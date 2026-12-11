@@ -69,6 +69,30 @@ no-SRAM RECURSION94 copy are still unknown. The sanitized source-bound record
 and all asset digests are in
 [`evidence/phase9-release.json`](../evidence/phase9-release.json).
 
+### Phase 9 desktop RetroArch proxy
+
+The installed macOS RetroArch application was selected as the available
+software proxy while a Steam Deck is unavailable. The macOS core was built
+from the same v0.3.0 source revision using the admitted project-authored MIT
+fixture. Its companion-host callback route passed with 144 video callbacks,
+144 input polls, 2,304 input-state queries, 144 audio batches and 114,650
+stereo frames. These are companion-host observations, not RetroArch frontend
+results. Direct command-line launches aborted before opening a frontend
+session. A subsequent GUI route loaded the exact module and fixture; Return
+cleared the title stripe, but the expected Right-driven green marker was not
+visible. Clean relaunch and frontend audio output remain unknown. See
+[`evidence/phase9-retroarch-desktop.json`](../evidence/phase9-retroarch-desktop.json).
+
+This local macOS build is not a published release and does not change Linux
+release provenance or qualify macOS distribution. SteamOS, Flatpak access,
+ES-DE resolution, physical controls/display/audio, latency and clean Deck
+lifecycle remain unknown; `DECK-01` is deferred beyond v0.3.0. The proxy also
+does not close the CPU, controller-I/O, VDP, SRAM, mapper or lock-on gaps.
+Plan 09-23's later successor query stopped before a new launch because a
+non-zombie process's executable path could not be established. It does not
+prove RetroArch absent and does not alter the earlier consumed claim or
+unknown launch/cleanup history; see the [sanitized result](../.planning/phases/GW-09-steam-deck-prerelease-and-measured-delivery/09-23-RESULT.json).
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation
@@ -373,3 +397,34 @@ Current primary references:
 - [Workflow-job attempt API](https://docs.github.com/en/rest/actions/workflow-jobs)
 - [Git reference API](https://docs.github.com/en/rest/git/refs)
 - [Release API and uploaded asset digests](https://docs.github.com/en/rest/releases/releases)
+
+### v0.4.0 required-lane repair (local)
+
+The v0.4 sanitized single-commit snapshot cannot satisfy the legacy
+`proven_revision` check because it does not carry the prior-tree commit that
+proves the independent-game-v2 fixture source revision. The v0.4 `libretro` lane
+therefore retires `libretro_admission`, `libretro_fixture_route` and
+`libretro_route_contract` from its required CTest roster and keeps the module,
+save, mapper, package, header-provenance and baseline contracts. The retired
+tests and `scripts/evidence/libretro_route.py` remain in the tree, byte-pinned
+by `tests/evidence/v04_libretro_lane_contract.py`; no production evidence was
+deleted or rewritten. The optional FM reference is mapped from its documented
+exit 77 to a visible SKIP by `scripts/ci/run_optional_fm.py`, while the
+assembler, receipt and ROM reproduction steps remain required.
+
+The hosted `macos-26` image moved from macOS 26.6.2 to 26.7.3, where the
+process-group status probe used by
+`NativeParserContract.test_process_group_and_stream_caps_are_enforced` returns
+`group-status-unavailable`; the same test passed on 26.6.2. That test now skips
+only on Darwin 26.7+ with that exact signature and stays strict on every other
+host and failure. This is a hosted-image regression, not a v0.4 behavior change.
+
+### v0.4.0 asset scope decision
+
+v0.4 ships the macOS arm64 SDK archive, the macOS arm64 Desktop archive and the
+Linux x86_64 Libretro core, matching `packaging/v04-members.json` and the Phase
+13 locked asset-scope decision. The Linux-core-only fallback was considered and
+rejected because the locked decision names both macOS assets.
+`scripts/package_sdk.py` and `scripts/package_desktop.py` accept exactly `0.4.0`
+and reject any unlisted version; the two archive names and
+`tests/evidence/v04_package_contract.py` enforce the roster.

@@ -96,7 +96,7 @@ run_required_ctest() {
   local lane=$1 junit=$2 leaks=$3 ctest_status=0
   TIMEFORMAT="ci-stage $lane-ctest %3R seconds"
   if { time env ASAN_OPTIONS=detect_leaks=$leaks UBSAN_OPTIONS=halt_on_error=1 \
-    ctest --test-dir "build/ci/$lane" --no-tests=error --output-junit ctest-junit.raw.xml; }; then
+    ctest --test-dir "build/ci/$lane" -E '^performance_gate_measure$' --no-tests=error --output-junit ctest-junit.raw.xml; }; then
     :
   else
     ctest_status=$?
@@ -155,5 +155,14 @@ run_required_ctest production build/ci/production/ctest-junit.xml "$leaks" || ex
 TIMEFORMAT='ci-stage production-api-contract %3R seconds'; time python3 tests/api/safety_contract.py --build build/ci/production --mode production \
   --out build/ci/production/safety-contract.json
 python3 scripts/evidence/phase4_report.py safety-lane-complete --build build --lane production
+TIMEFORMAT='ci-stage performance-gate %3R seconds'; time {
+  python3 -I tools/evidence/performance_gate.py --validate-only --baseline evidence/phase12-rtf-baseline.json
+  python3 -I tools/evidence/performance_gate.py --check-report --report evidence/phase12-rtf.json --baseline evidence/phase12-rtf-baseline.json
+}
+TIMEFORMAT='ci-stage performance-gate-measure %3R seconds'; time {
+  cmake --build build/ci/native --target gw_core_benchmark --parallel 2
+  python3 -I tools/evidence/performance_gate.py --measure --build build/ci/native --baseline evidence/phase12-rtf-baseline.json --allow-host-skip \
+    || echo 'performance-gate-measure: advisory — the live relative-drop check is load-sensitive; the deterministic validate/check-report gate already passed'
+}
 python3 scripts/evidence/phase4_report.py safety-finish --build build
 echo 'required-gate: PASS (native, ASan/UBSan, hooks-off, installed C/C++, hygiene, gameplay/report contracts)'

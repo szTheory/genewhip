@@ -1,0 +1,189 @@
+{
+  "captures": {
+    "page0": {
+      "artifact": "build/desktop4-prod/sega-mapper-checkpoint/field-3.bin",
+      "bytes": 229376,
+      "field_file": "field-3.bin",
+      "field_sequence": 3,
+      "height": 224,
+      "pixel": 13565815,
+      "sha256": "ac2aa7536121f6cf0ebaabb0ee940d1f1101dfa35034dae2bfd61dd72c029e12",
+      "width": 256
+    },
+    "page1": {
+      "artifact": "build/desktop4-prod/sega-mapper-checkpoint/field-11.bin",
+      "bytes": 229376,
+      "field_file": "field-11.bin",
+      "field_sequence": 11,
+      "height": 224,
+      "pixel": 5714225,
+      "sha256": "bf431427443dde88b1183e7c4e5f11c338f565f66887f1c4379bfe094505af24",
+      "width": 256
+    }
+  },
+  "controls": [
+    {
+      "exit": 1,
+      "fault_address": 10563827,
+      "fields": 4,
+      "id": "mapper-off",
+      "reached_fields": 1,
+      "stop_reason": 3,
+      "unsupported": 1
+    }
+  ],
+  "core": {
+    "desktop_sha256": "8016e57a89c0316be69c439db2fe3314aa9b98fa74e4422240f5cd288fe49d6c",
+    "headless_sha256": "3995f36148bc70de8e95db25b8d6c10b662da320e521b51e688baf0f2e4a6a92",
+    "identity": "a6a74d29eecea456c03d5ecd75c08c25b538c5089a12417d7c24bcbab609930b",
+    "identity_file": "evidence-Release/identity.h",
+    "identity_source_revision": "853fc0b117dfe3d36271edc90b5b5610e7b1b33a",
+    "identity_source_state": "clean"
+  },
+  "desktop_runs": [
+    {
+      "exit": 0,
+      "field11_hash": "52c9c7610f156325",
+      "field3_hash": "1a63da8d27df2325",
+      "field_hashes": [
+        {
+          "fnv1a64": "76db0823b07c9b25",
+          "sequence": 0
+        },
+        {
+          "fnv1a64": "1a63da8d27df2325",
+          "sequence": 1
+        },
+        {
+          "fnv1a64": "1a63da8d27df2325",
+          "sequence": 2
+        },
+        {
+          "fnv1a64": "1a63da8d27df2325",
+          "sequence": 3
+        },
+        {
+          "fnv1a64": "1a63da8d27df2325",
+          "sequence": 4
+        },
+        {
+          "fnv1a64": "1a63da8d27df2325",
+          "sequence": 5
+        },
+        {
+          "fnv1a64": "1a63da8d27df2325",
+          "sequence": 6
+        },
+        {
+          "fnv1a64": "1a63da8d27df2325",
+          "sequence": 7
+        },
+        {
+          "fnv1a64": "c90a22f931fd2525",
+          "sequence": 8
+        },
+        {
+          "fnv1a64": "52c9c7610f156325",
+          "sequence": 9
+        },
+        {
+          "fnv1a64": "52c9c7610f156325",
+          "sequence": 10
+        },
+        {
+          "fnv1a64": "52c9c7610f156325",
+          "sequence": 11
+        },
+        {
+          "fnv1a64": "52c9c7610f156325",
+          "sequence": 12
+        },
+        {
+          "fnv1a64": "52c9c7610f156325",
+          "sequence": 13
+        },
+        {
+          "fnv1a64": "52c9c7610f156325",
+          "sequence": 14
+        },
+        {
+          "fnv1a64": "52c9c7610f156325",
+          "sequence": 15
+        }
+      ],
+      "fields": 16,
+      "id": "desktop-page-holds"
+    }
+  ],
+  "fixture": {
+    "id": "genewhip-sega-mapper-v1",
+    "path": "fixtures/sega-mapper-v1/mapper.bin",
+    "profile": "GW_MAPPER_PROFILE_SEGA_512K_8BANK",
+    "rom_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+    "rom_size": 1048576
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "input": {
+    "events": [],
+    "note": "no scheduled input; the guest selects pages from its own code",
+    "ports": [
+      "gamepad",
+      "gamepad"
+    ],
+    "schedule": [
+      {
+        "field": 3,
+        "hold": "page 0"
+      },
+      {
+        "field": 11,
+        "hold": "page 1"
+      }
+    ]
+  },
+  "oracle": {
+    "oracle_id": "authored-mapper-page-table-v1",
+    "path": "fixtures/sega-mapper-v1/oracle.json",
+    "sha256": "3d2f4e5bdac102fa7484b92126d1079ff0ff3f504bb60e3cb726300e2097fa99"
+  },
+  "retroarch": {
+    "human_check": "load fixtures/sega-mapper-v1/mapper.bin, hold page 0 and page 1, and confirm the backdrop changes",
+    "lane": "private-stock-retroarch",
+    "reason": "private stock RetroArch lane is not automatable in this environment; the human observed both page holds at phase exit",
+    "status": "human-only"
+  },
+  "runs": [
+    {
+      "field_hash": "1a63da8d27df2325",
+      "field_sequence": 3,
+      "fields": 4,
+      "id": "headless-page0",
+      "page": "page 0",
+      "peek": "0000",
+      "ram_fnv1a64": "eb05052ea5b62325"
+    },
+    {
+      "field_hash": "52c9c7610f156325",
+      "field_sequence": 11,
+      "fields": 12,
+      "id": "headless-page1",
+      "page": "page 1",
+      "peek": "0001",
+      "ram_fnv1a64": "2cda956e38a3c46a"
+    }
+  ],
+  "schema": "genewhip-sega-mapper-checkpoint-v1",
+  "source_revision": "d4456d8de0ad5934b6c6189950c5e3c954ae8c3e",
+  "source_state": "dirty",
+  "visible_review": {
+    "status": "confirmed",
+    "required": "human",
+    "resume_signal": "confirmed",
+    "user_signal": "confirmed",
+    "note": "human confirmed the page-0/page-1 backdrop change at phase exit"
+  }
+}

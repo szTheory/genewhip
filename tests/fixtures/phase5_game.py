@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -39,6 +41,127 @@ def admitted(fixture_id: str) -> Path:
     return path
 
 
+def expected_outputs(root: Path, roster: dict) -> list[Path]:
+    """Return every fixed report/trace destination for this validated roster."""
+    output_dir = root / "build/phase5"
+    outputs = []
+    for fixture_id in dict.fromkeys(case["fixture_id"] for case in roster["cases"]):
+        cases = [case for case in roster["cases"] if case["fixture_id"] == fixture_id]
+        if not cases:
+            continue
+        if cases[0]["kind"] == "control":
+            outputs.extend(output_dir / f"control-repetition-{rep}.json" for rep in (1, 2))
+        elif cases[0]["kind"] == "candidate":
+            for case in cases:
+                outputs.extend(output_dir / f"baseline-{fixture_id}-{case['case_id']}-{rep}.jsonl"
+                               for rep in (1, 2))
+        else:
+            raise ValueError("baseline roster contains an unsupported fixture kind")
+    if len(outputs) != len(set(outputs)):
+        raise ValueError("baseline roster maps multiple runs to one output path")
+    if any(path.parent != output_dir for path in outputs):
+        raise ValueError("baseline roster output path is not a direct Phase 5 build file")
+    return outputs
+
+
+class OutputReservations:
+    """Own exclusive output entries and their parent directory handles."""
+    def __init__(self):
+        self.files: dict[Path, tuple[int, int, str]] = {}
+        self.directories: list[int] = []
+
+    def close(self):
+        first = None
+        for fd, _, _ in self.files.values():
+            try: os.close(fd)
+            except OSError as error:
+                if first is None: first = error
+        self.files.clear()
+        for fd in self.directories:
+            try: os.close(fd)
+            except OSError as error:
+                if first is None: first = error
+        self.directories.clear()
+        if first is not None: raise first
+
+    def write(self, path: Path, data: bytes):
+        fd, parent_fd, leaf = self.files[path]
+        self.validate(path)
+        offset = 0
+        while offset < len(data):
+            offset += os.write(fd, data[offset:])
+        os.fsync(fd)
+        info = os.stat(leaf, dir_fd=parent_fd, follow_symlinks=False)
+        held = os.fstat(fd)
+        if (info.st_dev, info.st_ino) != (held.st_dev, held.st_ino):
+            raise ValueError("reserved output pathname was replaced")
+
+    def validate(self, path: Path):
+        fd, parent_fd, leaf = self.files[path]
+        info = os.stat(leaf, dir_fd=parent_fd, follow_symlinks=False)
+        held = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) != (held.st_dev, held.st_ino):
+            raise ValueError("reserved output pathname was replaced")
+
+
+def reserve_outputs(root: Path, roster: dict, report: Path | None = None) -> OutputReservations:
+    """Exclusively reserve every collection destination before admission."""
+    root = Path(root).resolve()
+    outputs = expected_outputs(root, roster)
+    report = Path(report if report is not None else REPORT)
+    if not report.is_absolute(): report = root / report
+    report = Path(os.path.abspath(report))
+    fixed = [root / "evidence/phase5-baseline-process.json",
+             root / "evidence/phase5-failure-inventory.json"]
+    outputs = [*outputs, report, *fixed]
+    normalized = [os.path.normcase(os.path.normpath(str(path))) for path in outputs]
+    if len(normalized) != len(set(normalized)):
+        raise ValueError("collection output roles alias one destination")
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    reservations = OutputReservations()
+    try:
+        parents = {}
+        def open_parent(parent):
+            current_fd = os.open(parent.anchor, directory_flags)
+            try:
+                for part in parent.parts[1:]:
+                    try:
+                        next_fd = os.open(part, directory_flags, dir_fd=current_fd)
+                    except FileNotFoundError:
+                        try: os.mkdir(part, 0o755, dir_fd=current_fd)
+                        except FileExistsError: pass
+                        next_fd = os.open(part, directory_flags, dir_fd=current_fd)
+                    os.close(current_fd)
+                    current_fd = next_fd
+                return current_fd
+            except BaseException:
+                os.close(current_fd)
+                raise
+        for path in outputs:
+            parent = path.parent
+            if parent in parents: continue
+            parent_fd = open_parent(parent)
+            reservations.directories.append(parent_fd)
+            parents[parent] = parent_fd
+        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+        for path in outputs:
+            parent_fd = parents[path.parent]
+            fd = os.open(path.name, flags, 0o600, dir_fd=parent_fd)
+            reservations.files[path] = (fd, parent_fd, path.name)
+            info = os.fstat(fd)
+            if not (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size == 0):
+                raise OSError("reserved output descriptor failed validation")
+        return reservations
+    except FileExistsError:
+        try: reservations.close()
+        except OSError: pass
+        raise ValueError("Phase 5 collection destination collision") from None
+    except BaseException:
+        try: reservations.close()
+        except OSError: pass
+        raise
+
+
 def collect() -> dict:
     collection_started = time.monotonic()
     module = load_baseline()
@@ -47,6 +170,17 @@ def collect() -> dict:
     module.validate_roster(roster)
     if module.file_identity(CLIENT) != roster["client"]:
         raise ValueError("selected client differs from frozen client before execution")
+    reservations = reserve_outputs(ROOT, roster, REPORT)
+    try:
+        return _collect_reserved(collection_started, module, process, roster, reservations)
+    finally:
+        active_error = sys.exc_info()[0] is not None
+        try: reservations.close()
+        except OSError:
+            if not active_error: raise
+
+
+def _collect_reserved(collection_started, module, process, roster, reservations):
     proofs = []
     for fixture_id in dict.fromkeys(c["fixture_id"] for c in roster["cases"]):
         rom = admitted(fixture_id)
@@ -56,11 +190,12 @@ def collect() -> dict:
         if cases[0]["kind"] == "control":
             for rep in (1, 2):
                 path = ROOT / f"build/phase5/control-repetition-{rep}.json"
-                path.unlink(missing_ok=True)
                 command = ["python3", "-I", "tests/fixtures/phase4_game.py",
                            CLIENT.relative_to(ROOT).as_posix(), "--report", path.relative_to(ROOT).as_posix()]
                 start = time.monotonic()
+                reservations.validate(path)
                 result = process.run(command, cwd=ROOT, timeout=remaining(collection_started))
+                reservations.validate(path)
                 if result.returncode:
                     raise ValueError("unchanged six-case control process failed")
                 if path.stat().st_size > 1048576:
@@ -86,12 +221,13 @@ def collect() -> dict:
                 for rep in (1, 2):
                     # Diagnostic final output exposes the existing stop trace; do not retain peek/RAM bytes.
                     trace_path = ROOT / f"build/phase5/baseline-{fixture_id}-{case['case_id']}-{rep}.jsonl"
-                    trace_path.unlink(missing_ok=True)
                     command = [CLIENT.relative_to(ROOT).as_posix(), rom.relative_to(ROOT).as_posix(),
                                "--fields", str(fields), "--peek", "0xff0000", "1",
                                "--dump-instruction-trace", trace_path.relative_to(ROOT).as_posix()]
                     start = time.monotonic()
+                    reservations.validate(trace_path)
                     result = process.run(command, cwd=ROOT, timeout=remaining(collection_started))
+                    reservations.validate(trace_path)
                     selected = []
                     for line in result.stdout.splitlines():
                         if line.startswith("{"):
@@ -128,7 +264,8 @@ def collect() -> dict:
     process.public(receipts)
     process.public(rows)
     proof_path = ROOT / "evidence/phase5-baseline-process.json"
-    proof_path.write_text(json.dumps(receipts, sort_keys=True, indent=2) + "\n")
+    reservations.write(proof_path, (json.dumps(receipts, sort_keys=True, indent=2) + "\n").encode())
+    reservations.validate(proof_path)
     report = {"schema": module.REPORT_SCHEMA, "roster_sha256": module.digest(canonical(roster)),
               "repetitions": [1, 2], "records": rows, "process_receipts": module.file_identity(proof_path),
               "collection": {name + "_sha256": roster[name]["sha256"] for name in module.ROSTER_IDENTITIES}}
@@ -145,12 +282,14 @@ def collect() -> dict:
         "classification_limits": {"source_state_controller": "unsupported by retained public client",
                                   "reference_qualification": "separate from Genewhip playability"}}
     process.public(inventory)
-    REPORT.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
+    reservations.write(REPORT, (json.dumps(report, sort_keys=True, indent=2) + "\n").encode())
     inventory_path = ROOT / "evidence/phase5-failure-inventory.json"
-    inventory_path.write_text(json.dumps(inventory, sort_keys=True, indent=2) + "\n")
+    reservations.write(inventory_path, (json.dumps(inventory, sort_keys=True, indent=2) + "\n").encode())
+    reservations.validate(REPORT)
+    reservations.validate(proof_path)
+    reservations.validate(inventory_path)
     module.validate_handoff(inventory_path, report)
     return report
-
 
 def remaining(start: float) -> float:
     seconds = 600 - (time.monotonic() - start)
@@ -239,7 +378,7 @@ def main() -> int:
             args.output.write_text(json.dumps(roster, sort_keys=True, indent=2) + "\n")
             print(json.dumps({"outcome": "pass", "cases": roster["case_count"], "stages": len(roster["stages"])}))
         elif args.collect:
-            CLIENT, ROSTER, REPORT = args.collect.resolve(), args.roster.resolve(), args.output.resolve()
+            CLIENT, ROSTER, REPORT = args.collect.resolve(), args.roster.resolve(), Path(os.path.abspath(args.output))
             report = collect()
             print(json.dumps({"outcome": "pass", "rows": len(report["records"]),
                               "elapsed_seconds": report["collection"]["elapsed_seconds"],

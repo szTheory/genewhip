@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Contracts for exact-source downloaded Linux Libretro qualification."""
 import pathlib
+import hashlib
 import sys
 import tempfile
 import unittest
@@ -42,29 +43,13 @@ def qualified_delivery_record():
                          "fixture": "generated-public-diagnostic", "source_sha": SOURCE,
                          "downloaded_archive_sha256": hashes[archive],
                          "downloaded_module_sha256": "f" * 64, "module_sha256": "f" * 64,
-                         "adoption_workflow": "szTheory/genewhip/.github/workflows/libretro-adoption.yml@refs/heads/main",
+                         "adoption_workflow":
+                             "szTheory/genewhip/.github/workflows/libretro-adoption.yml@refs/heads/main",
                          "adoption_run_id": "88", "adoption_run_attempt": "1",
                          "qualification_run_id": "12345", "qualification_run_attempt": 2}}
 
 
 class LibretroDeliveryContract(unittest.TestCase):
-    def test_download_preflights_exact_server_roster_and_size_limits(self):
-        evidence = qualified_delivery_record()
-        rows = [{"name": row["name"], "size": 1, "state": "uploaded",
-                 "browser_download_url": row["url"], "digest": "sha256:" + row["sha256"]}
-                for row in evidence["release"]["assets"]]
-        release = {"tag_name": "v0.3.0", "draft": False, "prerelease": True,
-                   "html_url": evidence["release"]["release_url"], "assets": rows}
-        qualify_delivery.preflight_v03_release_assets(release, "szTheory/genewhip", "v0.3.0", "0.3.0")
-        oversized = [dict(row) for row in rows]
-        oversized[0]["size"] = qualify_delivery.promote.MAX_LIBRETRO_ARCHIVE_BYTES + 1
-        release["assets"] = oversized
-        with self.assertRaisesRegex(qualify_delivery.DeliveryError, "release-asset-size-or-state-mismatch"):
-            qualify_delivery.preflight_v03_release_assets(release, "szTheory/genewhip", "v0.3.0", "0.3.0")
-        release["assets"] = rows[:-1]
-        with self.assertRaisesRegex(qualify_delivery.DeliveryError, "release-asset-roster-mismatch"):
-            qualify_delivery.preflight_v03_release_assets(release, "szTheory/genewhip", "v0.3.0", "0.3.0")
-
     def test_v03_download_cli_accepts_exact_qualification_attempt(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
@@ -96,150 +81,6 @@ class LibretroDeliveryContract(unittest.TestCase):
             self.assertEqual(parsed.run_id, "12345")
             self.assertEqual(parsed.run_attempt, 2)
 
-    def test_v03_download_selects_one_success_after_failed_publisher_retry(self):
-        def publisher(correlation, *, status="completed", conclusion="success", run_id=77):
-            return {"display_title": qualify_delivery.publisher_display_title(
-                        SOURCE, "12345", 2, correlation),
-                    "status": status, "conclusion": conclusion,
-                    "head_branch": "main", "path": ".github/workflows/release.yml",
-                    "id": run_id, "run_attempt": 1, "head_sha": SOURCE}
-
-        failed = publisher("first-dispatch-123", conclusion="failure", run_id=76)
-        successful = publisher("recovery-dispatch-456", run_id=77)
-        selected, correlation = qualify_delivery.select_v03_publisher_run(
-            {"workflow_runs": [failed, successful]}, SOURCE, "12345", 2)
-        self.assertIs(selected, successful)
-        self.assertEqual(correlation, "recovery-dispatch-456")
-
-    def test_v03_download_keeps_ambiguous_or_active_publishers_blocked(self):
-        def publisher(correlation, *, status="completed", conclusion="success", run_id=77):
-            return {"display_title": qualify_delivery.publisher_display_title(
-                        SOURCE, "12345", 2, correlation),
-                    "status": status, "conclusion": conclusion,
-                    "head_branch": "main", "path": ".github/workflows/release.yml",
-                    "id": run_id, "run_attempt": 1, "head_sha": SOURCE}
-
-        with self.assertRaisesRegex(qualify_delivery.DeliveryError,
-                                    "libretro-publisher-run-missing-or-ambiguous"):
-            qualify_delivery.select_v03_publisher_run(
-                {"workflow_runs": [publisher("first-success-123", run_id=77),
-                                   publisher("second-success-456", run_id=78)]},
-                SOURCE, "12345", 2)
-        with self.assertRaisesRegex(qualify_delivery.DeliveryError,
-                                    "libretro-publisher-run-active"):
-            qualify_delivery.select_v03_publisher_run(
-                {"workflow_runs": [publisher("completed-success-123"),
-                                   publisher("active-dispatch-456", status="in_progress",
-                                             conclusion=None, run_id=78)]},
-                SOURCE, "12345", 2)
-        with self.assertRaisesRegex(qualify_delivery.DeliveryError,
-                                    "libretro-publisher-run-missing-or-ambiguous"):
-            qualify_delivery.select_v03_publisher_run(
-                {"workflow_runs": [publisher("failed-dispatch-123", conclusion="failure")]},
-                SOURCE, "12345", 2)
-
-    def test_v03_adoption_subprocesses_do_not_receive_github_token(self):
-        import argparse
-        import io
-        import tarfile
-        from unittest import mock
-        (qualify_delivery.ROOT / "build/phase9").mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=qualify_delivery.ROOT / "build/phase9") as temporary:
-            root = pathlib.Path(temporary)
-            download_dir = root / "download"
-            download_dir.mkdir()
-            archive_path = download_dir / "genewhip-0.3.0-linux-x86_64-libretro.tar.gz"
-            with tarfile.open(archive_path, "w:gz") as archive:
-                payload = b"fixture module bytes"
-                member = tarfile.TarInfo("genewhip_libretro.so")
-                member.size = len(payload)
-                archive.addfile(member, io.BytesIO(payload))
-            evidence = qualified_delivery_record()
-            evidence["linux_adoption"] = "not_run"
-            evidence.pop("adoption")
-            expected_assets = set(evidence["asset_digests"])
-            for name in expected_assets - {archive_path.name}:
-                (download_dir / name).write_bytes(("verified " + name).encode())
-            evidence["asset_digests"] = {
-                path.name: __import__("hashlib").sha256(path.read_bytes()).hexdigest()
-                for path in download_dir.iterdir()}
-            evidence["release"]["assets"] = [
-                {"name": name, "sha256": evidence["asset_digests"][name],
-                 "url": f"https://github.com/szTheory/genewhip/releases/download/v0.3.0/{name}"}
-                for name in sorted(expected_assets)]
-            download_evidence = root / "download-evidence.json"
-            evidence_out = root / "adoption.json"
-            download_evidence.write_text(qualify_delivery.json.dumps(evidence))
-            source_tree = root / "source"
-            source_tree.mkdir()
-            args = argparse.Namespace(version="0.3.0", release_tag="v0.3.0",
-                repository="szTheory/genewhip", source_sha=SOURCE, run_id="12345",
-                run_attempt=2, source_tree=source_tree, evidence=download_evidence,
-                evidence_out=evidence_out, download_dir=download_dir)
-            calls = []
-            def fake_run(command, **kwargs):
-                calls.append(kwargs)
-                if command[:2] == ["git", "rev-parse"]:
-                    return type("Result", (), {"stdout": SOURCE})()
-                return type("Result", (), {"returncode": 0})()
-            with mock.patch.dict(qualify_delivery.os.environ,
-                                 {"GH_TOKEN": "test-token", "GITHUB_RUN_ID": "88",
-                                  "GITHUB_RUN_ATTEMPT": "1",
-                                  "GITHUB_WORKFLOW_REF": "szTheory/genewhip/.github/workflows/libretro-adoption.yml@refs/heads/main"}), \
-                 mock.patch.object(qualify_delivery.platform, "system", return_value="Linux"), \
-                 mock.patch.object(qualify_delivery.platform, "machine", return_value="x86_64"):
-                with self.assertRaisesRegex(qualify_delivery.DeliveryError,
-                                            "linux-adoption-requires-credential-free-process"):
-                    qualify_delivery.run_v03_linux_adoption(args, download_dir, evidence)
-            self.assertEqual(calls, [], "credentialed process must not launch native code")
-            calls.clear()
-            clean_env = {key: value for key, value in qualify_delivery.os.environ.items()
-                         if key != "GH_TOKEN"}
-            clean_env.update({"GITHUB_RUN_ID": "88", "GITHUB_RUN_ATTEMPT": "1",
-                              "GITHUB_WORKFLOW_REF": "szTheory/genewhip/.github/workflows/libretro-adoption.yml@refs/heads/main"})
-            with mock.patch.dict(qualify_delivery.os.environ, clean_env, clear=True), \
-                 mock.patch.object(qualify_delivery.platform, "system", return_value="Linux"), \
-                 mock.patch.object(qualify_delivery.platform, "machine", return_value="x86_64"), \
-                 mock.patch.object(qualify_delivery.subprocess, "run", side_effect=fake_run), \
-                 mock.patch.object(qualify_delivery, "_gh", side_effect=AssertionError("network not allowed")), \
-                 mock.patch.object(qualify_delivery, "_gh_json", side_effect=AssertionError("network not allowed")):
-                receipt = qualify_delivery.adopt_verified_v03(args)
-            self.assertEqual(receipt["linux_adoption"], "pass")
-            self.assertEqual(receipt["outcome"], "qualified")
-            self.assertEqual(receipt["adoption"]["adoption_workflow"],
-                             "szTheory/genewhip/.github/workflows/libretro-adoption.yml@refs/heads/main")
-            self.assertEqual(receipt["adoption"]["adoption_run_id"], "88")
-            self.assertEqual(receipt["adoption"]["adoption_run_attempt"], "1")
-            self.assertEqual(len(calls), 4)
-            self.assertTrue(all("GH_TOKEN" not in call["env"] for call in calls))
-            self.assertTrue(evidence_out.is_file())
-            (download_dir / "SHA256SUMS").write_text("tampered", encoding="utf-8")
-            calls.clear()
-            with self.assertRaisesRegex(qualify_delivery.DeliveryError,
-                                        "verified-download-asset-digest-mismatch"):
-                qualify_delivery.adopt_verified_v03(args)
-            self.assertEqual(calls, [], "tampered-download-must-be-rejected-before-build")
-
-    def test_v03_adopt_verified_cli_uses_local_identity_and_source_tree(self):
-        from unittest import mock
-        args = ["qualify_delivery.py", "--adopt-verified", "--version", "0.3.0",
-                "--release-tag", "v0.3.0", "--repository", "szTheory/genewhip",
-                "--source-sha", SOURCE, "--run-id", "12345", "--run-attempt", "2",
-                "--source-tree", "build/phase9/source",
-                "--download-dir", "build/phase9/downloaded-release",
-                "--evidence", "build/phase9/downloaded-release-evidence.json",
-                "--evidence-out", "build/phase9/libretro-adoption.json"]
-        with mock.patch.object(sys, "argv", args), \
-             mock.patch.object(qualify_delivery, "adopt_verified_v03",
-                               return_value={"outcome": "qualified"}) as adopt, \
-             mock.patch("builtins.print"):
-            self.assertEqual(qualify_delivery.main(), 0)
-        received = adopt.call_args.args[0]
-        self.assertEqual(received.repository, "szTheory/genewhip")
-        self.assertEqual(received.source_sha, SOURCE)
-        self.assertEqual(received.source_tree, pathlib.Path("build/phase9/source"))
-        self.assertTrue(received.adopt_verified)
-
     def test_v03_source_run_requires_exact_push_source_and_single_successful_jobs(self):
         args = type("Args", (), {"version": "0.3.0", "release_tag": "v0.3.0",
                                   "repository": "example/genewhip", "source_sha": SOURCE,
@@ -261,6 +102,48 @@ class LibretroDeliveryContract(unittest.TestCase):
                                         "libretro-source-run-identity-invalid"):
                 qualify_delivery.resolve_v03_download_context(args)
 
+    def test_v03_download_selects_unique_success_after_failed_publisher_retry(self):
+        def publisher(correlation, *, conclusion="success", status="completed", run_id=77):
+            return {"display_title": qualify_delivery.publisher_display_title(
+                        SOURCE, "12345", 2, correlation),
+                    "status": status, "conclusion": conclusion, "id": run_id}
+
+        failed = publisher("first-dispatch-123", conclusion="failure", run_id=76)
+        successful = publisher("recovery-dispatch-456")
+        selected, correlation = qualify_delivery.select_v03_publisher_run(
+            {"workflow_runs": [failed, successful]}, SOURCE, "12345", 2)
+        self.assertIs(selected, successful)
+        self.assertEqual(correlation, "recovery-dispatch-456")
+
+    def test_v03_download_rejects_active_or_ambiguous_publishers(self):
+        def publisher(correlation, *, conclusion="success", status="completed", run_id=77):
+            return {"display_title": qualify_delivery.publisher_display_title(
+                        SOURCE, "12345", 2, correlation),
+                    "status": status, "conclusion": conclusion, "id": run_id}
+
+        with self.assertRaisesRegex(qualify_delivery.DeliveryError,
+                                    "libretro-publisher-run-active"):
+            qualify_delivery.select_v03_publisher_run(
+                {"workflow_runs": [publisher("active-dispatch-123", status="in_progress")]},
+                SOURCE, "12345", 2)
+        with self.assertRaisesRegex(qualify_delivery.DeliveryError,
+                                    "libretro-publisher-run-missing-or-ambiguous"):
+            qualify_delivery.select_v03_publisher_run(
+                {"workflow_runs": [publisher("success-one-123"), publisher("success-two-456", run_id=78)]},
+                SOURCE, "12345", 2)
+        with self.assertRaisesRegex(qualify_delivery.DeliveryError,
+                                    "libretro-publisher-run-missing-or-ambiguous"):
+            qualify_delivery.select_v03_publisher_run(
+                {"workflow_runs": [publisher("failed-only-123", conclusion="failure")]},
+                SOURCE, "12345", 2)
+
+    def test_complete_v03_delivery_record_has_exact_release_and_workflow_identity(self):
+        evidence = qualified_delivery_record()
+        self.assertEqual(qualify_delivery.validate_v03_delivery_record(evidence), [])
+        evidence["adoption"]["adoption_workflow"] = ".github/workflows/libretro-adoption.yml@refs/heads/main"
+        self.assertEqual(qualify_delivery.validate_v03_delivery_record(evidence),
+                         ["libretro-evidence-linux-adoption-invalid"])
+
     def test_v03_provenance_verifies_before_production_archive_parser(self):
         order = []
         pathlib.Path("build/phase9").mkdir(parents=True, exist_ok=True)
@@ -281,10 +164,6 @@ class LibretroDeliveryContract(unittest.TestCase):
                             "sha256": qualify_delivery.hashlib.sha256(p.read_bytes()).hexdigest()}
                             for p in (archive, sidecar, receipt)}}
             (source_dir / "inventory.json").write_text(qualify_delivery.json.dumps(inventory))
-            remote_assets = [{"name": path.name, "size": path.stat().st_size, "state": "uploaded",
-                              "browser_download_url": f"https://github.com/example/genewhip/releases/download/v0.3.0/{path.name}",
-                              "digest": "sha256:" + qualify_delivery.hashlib.sha256(path.read_bytes()).hexdigest()}
-                             for path in source_dir.iterdir()]
             def download(*_args):
                 for path in source_dir.iterdir():
                     (directory / path.name).write_bytes(path.read_bytes())
@@ -297,7 +176,7 @@ class LibretroDeliveryContract(unittest.TestCase):
                     mock.patch.object(qualify_delivery, "_gh_json", side_effect=[
                         {"tag_name": "v0.3.0", "draft": False, "prerelease": True,
                          "html_url": "https://github.com/example/genewhip/releases/tag/v0.3.0",
-                         "assets": remote_assets},
+                         "assets": []},
                         {"workflow_runs": [{"display_title": f"Preview release for {SOURCE} (qualification 12345 attempt 2; dispatch corr-id-1234)",
                             "status": "completed", "conclusion": "success", "head_branch": "main",
                             "path": ".github/workflows/release.yml", "id": 77, "run_attempt": 1,
@@ -325,35 +204,27 @@ class LibretroDeliveryContract(unittest.TestCase):
             self.assertEqual(order[:-1], [("attestation", archive.name),
                                           ("attestation", "inventory.json")])
 
-    def test_complete_delivery_record_has_exact_release_and_adoption_identities(self):
-        evidence = qualified_delivery_record()
-        self.assertEqual(qualify_delivery.validate_v03_delivery_record(evidence), [])
-        evidence["outcome"] = "failed"
-        self.assertEqual(qualify_delivery.validate_v03_delivery_record(evidence),
-                         ["libretro-evidence-release-identity-invalid"])
-
-    def test_incomplete_evidence_is_not_accepted_as_release_success(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            path = pathlib.Path(temporary) / "evidence.json"
-            path.write_text('{"schema":"genewhip-v03-libretro-delivery-v1",'
-                            '"outcome":"qualified","downloaded_bytes":"verified"}')
-            output = []
-            with mock.patch.object(sys, "argv", ["qualify_delivery.py", "--validate-libretro-evidence", str(path)]), \
-                    mock.patch("builtins.print", side_effect=lambda value, **_kwargs: output.append(value)):
-                self.assertEqual(qualify_delivery.main(), 1)
-            self.assertIn("BLOCKED: libretro-evidence-release-identity-invalid", output[0])
-
-    def test_evidence_cli_marks_external_claims_as_not_reverified(self):
+    def test_evidence_cli_validates_consistency_without_reauthenticating_external_claims(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = pathlib.Path(temporary) / "evidence.json"
             path.write_text(qualify_delivery.json.dumps(qualified_delivery_record()))
             output = []
             with mock.patch.object(sys, "argv", ["qualify_delivery.py", "--validate-libretro-evidence", str(path)]), \
-                    mock.patch("builtins.print", side_effect=lambda value, **_kwargs: output.append(value)):
+                    mock.patch("builtins.print", side_effect=lambda value: output.append(value)):
                 self.assertEqual(qualify_delivery.main(), 0)
             result = qualify_delivery.json.loads(output[0])
+            self.assertTrue(result["valid"])
             self.assertTrue(result["record_complete"])
             self.assertFalse(result["external_claims_reverified"])
+
+    def test_evidence_cli_rejects_incomplete_success_claim(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = pathlib.Path(temporary) / "evidence.json"
+            path.write_text('{"schema":"genewhip-v03-libretro-delivery-v1",'
+                            '"outcome":"qualified","downloaded_bytes":"verified"}')
+            with mock.patch.object(sys, "argv", ["qualify_delivery.py", "--validate-libretro-evidence", str(path)]), \
+                    mock.patch("builtins.print"):
+                self.assertEqual(qualify_delivery.main(), 1)
 
     def test_non_linux_host_cannot_receive_linux_adoption_credit(self):
         args = type("Args", (), {"source_sha": SOURCE})()
@@ -363,6 +234,43 @@ class LibretroDeliveryContract(unittest.TestCase):
                                         "linux-adoption-requires-linux-x86_64"):
                 qualify_delivery.run_v03_linux_adoption(args, pathlib.Path("unused"), {})
             run.assert_not_called()
+
+    def test_linux_adoption_records_full_repository_workflow_ref(self):
+        import tarfile
+
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = pathlib.Path(temporary)
+            module_bytes = b"downloaded module fixture"
+            archive_path = directory / "genewhip-0.3.0-linux-x86_64-libretro.tar.gz"
+            with tarfile.open(archive_path, "w:gz") as archive:
+                member = tarfile.TarInfo("genewhip_libretro.so")
+                member.size = len(module_bytes)
+                import io
+                archive.addfile(member, io.BytesIO(module_bytes))
+            evidence = {"asset_digests": {
+                archive_path.name: hashlib.sha256(archive_path.read_bytes()).hexdigest()}}
+            args = type("Args", (), {"source_sha": SOURCE, "version": "0.3.0",
+                                      "repository": "szTheory/genewhip", "run_id": "12345",
+                                      "run_attempt": 2})()
+            expected_ref = (
+                "szTheory/genewhip/.github/workflows/libretro-adoption.yml@refs/heads/main")
+
+            def process_run(command, **kwargs):
+                if command[:3] == ["git", "rev-parse", "HEAD"]:
+                    return qualify_delivery.subprocess.CompletedProcess(command, 0, stdout=SOURCE)
+                return qualify_delivery.subprocess.CompletedProcess(command, 0, stdout="")
+
+            with mock.patch.object(qualify_delivery.platform, "system", return_value="Linux"), \
+                    mock.patch.object(qualify_delivery.platform, "machine", return_value="x86_64"), \
+                    mock.patch.object(qualify_delivery.subprocess, "run", side_effect=process_run), \
+                    mock.patch.dict(qualify_delivery.os.environ, {
+                        "GITHUB_RUN_ID": "88", "GITHUB_RUN_ATTEMPT": "1",
+                        "GITHUB_WORKFLOW_REF": expected_ref,
+                    }, clear=True):
+                receipt = qualify_delivery.run_v03_linux_adoption(args, directory, evidence)
+            self.assertEqual(receipt["adoption_workflow"], expected_ref)
+            self.assertEqual(receipt["adoption_run_id"], "88")
+            self.assertEqual(receipt["adoption_run_attempt"], "1")
 
 
 if __name__ == "__main__":

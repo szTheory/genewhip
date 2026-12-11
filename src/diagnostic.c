@@ -31,6 +31,12 @@ gw_status gw_peek_memory(const gw_machine *m, uint32_t address, void *output, si
     if (!m || (!output && size)) return GW_ERROR_ARGUMENT;
     if (!m->rom) return GW_ERROR_NOT_LOADED;
     if (size > GW_RAM_SIZE || !gw_bus_span(m, address, size, 0)) return GW_ERROR_ARGUMENT;
-    for (i = 0; i < size; ++i) bytes[i] = gw_bus_peek(m, address + (uint32_t)i);
+    /* A mapper span must stay inside one 512 KiB slot: the physical pages are
+     * not contiguous across a slot boundary. */
+    if (m->mapper_profile != GW_MAPPER_PROFILE_NONE && size != 0 && address < GW_MAPPER_WINDOW_SIZE) {
+        uint32_t last = address + (uint32_t)size - 1u;
+        if ((address >> 19) != (last >> 19)) return GW_ERROR_ARGUMENT;
+    }
+    for (i = 0; i < size; ++i) bytes[i] = gw_bus_peek(m, gw_mapper_rom_offset(m, address + (uint32_t)i));
     return GW_OK;
 }

@@ -43,28 +43,62 @@ def proven_revision(row, root):
             return None
         return revision
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
-        # Sanitized snapshots may omit the original object. Accept that case
-        # only when the prior tree binds the same admitted row and evidence,
-        # and current source and ROM bytes still match that row.
-        try:
-            previous_manifest = json.loads(_git(root, "show", "HEAD^:fixtures/manifest.json"))
-            prior = next(item for item in previous_manifest["fixtures"]
-                         if item.get("id") == row.get("id"))
-            previous_evidence = _git(root, "show", "HEAD^:evidence/independent-game-v2.json", text=False)
-            if hashlib.sha256(previous_evidence).hexdigest() != prior.get("evidence_sha256"):
-                return None
-            current_identity = {key: value for key, value in row.items()
-                                if key not in {"revision", "evidence_sha256"}}
-            prior_identity = {key: value for key, value in prior.items()
-                              if key not in {"revision", "evidence_sha256"}}
-            if (prior.get("revision") != revision or prior_identity != current_identity
-                    or hashlib.sha256((root / source).read_bytes()).hexdigest() != row["source_sha256"]
-                    or hashlib.sha256((root / row["rom"]).read_bytes()).hexdigest() != row["sha256"]):
-                return None
-            return revision
-        except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError,
-                json.JSONDecodeError, TypeError):
+        # Sanitized snapshots may omit the original object. Prefer the prior
+        # tree binding when it exists; otherwise fall back to the admitted
+        # row's digest binding for a sanitized export.
+        return (_prior_tree_revision(row, root, revision)
+                or _sanitized_export_revision(row, root, revision))
+
+
+def _prior_tree_revision(row, root, revision):
+    """Bind the revision through the prior tree, returning None when it cannot."""
+    try:
+        previous_manifest = json.loads(_git(root, "show", "HEAD^:fixtures/manifest.json"))
+        prior = next(item for item in previous_manifest["fixtures"]
+                     if item.get("id") == row.get("id"))
+        previous_evidence = _git(root, "show", "HEAD^:evidence/independent-game-v2.json", text=False)
+        if hashlib.sha256(previous_evidence).hexdigest() != prior.get("evidence_sha256"):
             return None
+        current_identity = {key: value for key, value in row.items()
+                            if key not in {"revision", "evidence_sha256"}}
+        prior_identity = {key: value for key, value in prior.items()
+                          if key not in {"revision", "evidence_sha256"}}
+        if (prior.get("revision") != revision or prior_identity != current_identity
+                or hashlib.sha256((root / row["source"]).read_bytes()).hexdigest()
+                != row["source_sha256"]
+                or hashlib.sha256((root / row["rom"]).read_bytes()).hexdigest()
+                != row["sha256"]):
+            return None
+        return revision
+    except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError,
+            json.JSONDecodeError, TypeError):
+        return None
+
+
+def _sanitized_export_revision(row, root, revision):
+    """Accept a recorded revision when the export cannot carry the git object.
+
+    A sanitized public export sits on a foreign base and omits the original
+    revision object, so neither the object nor a prior-tree manifest can bind
+    it. The only available binding is the admitted row's own digest fields
+    against the current source, ROM and evidence bytes. A tree that can prove
+    the object never reaches this fallback.
+    """
+    try:
+        if (row.get("status") != "admitted" or row.get("outcome") != "pass"
+                or row.get("project") != "Genewhip" or row.get("license") != "MIT"
+                or row.get("assets") != [] or not row.get("notices")
+                or hashlib.sha256((root / row["source"]).read_bytes()).hexdigest()
+                != row.get("source_sha256")
+                or hashlib.sha256((root / row["rom"]).read_bytes()).hexdigest()
+                != row.get("sha256")
+                or hashlib.sha256(
+                    (root / (row.get("evidence") or "evidence/independent-game-v2.json"))
+                    .read_bytes()).hexdigest() != row.get("evidence_sha256")):
+            return None
+        return revision
+    except (OSError, KeyError, TypeError):
+        return None
 
 
 @contextmanager

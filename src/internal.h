@@ -49,6 +49,18 @@ struct gw_machine {
     gw_ym2612 ym;
     gw_z80 z80;
     gw_audio audio;
+    /* Instance-owned battery-backed save. Only the SRAM_8K_16BIT profile serves
+     * it; save_enabled is the 0x00a130f1 latch. rom_digest binds the save to the
+     * exact copied ROM bytes. */
+    uint8_t save[GW_SAVE_SIZE_8K];
+    uint8_t save_enabled;
+    uint32_t save_profile;
+    uint64_t rom_digest;
+    /* Instance-owned cartridge mapper. Only GW_MAPPER_PROFILE_SEGA_512K_8BANK
+     * uses the table; slot 0 is always page 0 and slots 1-7 are selected by
+     * byte writes to 0x00a130f3..0x00a130ff. Eight inline bytes, no allocation. */
+    uint32_t mapper_profile;
+    uint8_t mapper_bank[GW_MAPPER_SLOTS];
 #ifdef GW_TEST_HOOKS
     uint64_t allocations;
     size_t owned_bytes_current;
@@ -104,7 +116,12 @@ int gw_z80_io_read(gw_machine *m, uint16_t address, uint8_t *value);
 int gw_z80_io_write(gw_machine *m, uint16_t address, uint8_t value);
 void gw_z80_sync(gw_machine *m, uint64_t tick);
 int gw_bus_span(const gw_machine *m, uint32_t address, size_t size, int write);
+/* Physical peek: the address must already be in ROM/RAM space. Mapper-window
+ * addresses are logical; translate them with gw_mapper_rom_offset first. */
 uint8_t gw_bus_peek(const gw_machine *m, uint32_t address);
+/* Profile-gated 68000 cartridge translation. Identity for NONE or addresses
+ * outside 0x000000..0x3FFFFF; otherwise (mapper_bank[slot] * 512 KiB) + offset. */
+uint32_t gw_mapper_rom_offset(const gw_machine *m, uint32_t address);
 #ifdef GW_TEST_HOOKS
 /* Private vector-adapter seam; absent from hooks-off builds. */
 size_t gw_test_owned_bytes_current(const gw_machine *m);

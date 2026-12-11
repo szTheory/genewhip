@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "internal.h"
+#include <assert.h>
 
 #ifdef GW_TEST_HOOKS
 /* Copy the first bounded write observations, captured before each side effect.
@@ -101,7 +102,28 @@ int gw_bus_span(const gw_machine *m, uint32_t address, size_t size, int write)
     if (address > UINT32_C(0xffffff) || size > UINT32_C(0x1000000) - address)
         return 0;
     if (address >= UINT32_C(0xe00000)) return 1;
+    if (m->mapper_profile != GW_MAPPER_PROFILE_NONE && address < GW_MAPPER_WINDOW_SIZE) {
+        uint32_t physical = gw_mapper_rom_offset(m, address);
+        /* The mapper window is read-only; translate once and require the whole
+         * requested span at the translated physical offset to stay in ROM. */
+        if (write) return 0;
+        return physical <= m->rom_size && size <= m->rom_size - physical;
+    }
     return !write && address <= m->rom_size && size <= m->rom_size - address;
+}
+
+/* Only the 68000 cartridge read path uses this. gw_bus_peek stays physical so
+ * the Z80 nine-bit bank path and the diagnostic copy are unaffected. */
+uint32_t gw_mapper_rom_offset(const gw_machine *m, uint32_t address)
+{
+    uint32_t slot, offset;
+    if (m->mapper_profile == GW_MAPPER_PROFILE_NONE || address >= GW_MAPPER_WINDOW_SIZE)
+        return address;
+    slot = address >> 19;
+    offset = address & (GW_MAPPER_PAGE_SIZE - 1u);
+    assert(m->rom_size == 0 ||
+           (uint32_t)m->mapper_bank[slot] * GW_MAPPER_PAGE_SIZE < m->rom_size);
+    return (uint32_t)m->mapper_bank[slot] * GW_MAPPER_PAGE_SIZE + offset;
 }
 
 uint8_t gw_bus_peek(const gw_machine *m, uint32_t address)
@@ -168,6 +190,39 @@ static int access_ok(gw_machine *m, uint32_t address, unsigned size, int write)
     return 1;
 }
 
+/* Enabled battery-backed SRAM: a linear 16-bit lane at 0x00200000..0x00201fff.
+ * Bytes map directly; words use two big-endian adjacent bytes. Odd word starts
+ * fail closed; longwords reach here only as the existing two-word split. */
+static int save_window(const gw_machine *m, uint32_t address)
+{
+    return m->save_profile != GW_SAVE_PROFILE_NONE && m->save_enabled &&
+           address >= UINT32_C(0x00200000) && address <= UINT32_C(0x00201fff);
+}
+
+static int save_access(gw_machine *m, uint32_t address, unsigned size, int write, uint32_t *value)
+{
+    uint32_t offset = address - UINT32_C(0x00200000);
+    if (size != 1 && (address & 1u)) {
+        m->cpu.stop_reason = GW_STOP_UNSUPPORTED_ADDRESS;
+        m->cpu.fault_address = address;
+        return 0;
+    }
+    if (write) {
+        if (size == 1) {
+            m->save[offset] = (uint8_t)*value;
+        } else {
+            m->save[offset] = (uint8_t)(*value >> 8);
+            m->save[offset + 1u] = (uint8_t)*value;
+        }
+    } else {
+        *value = m->save[offset];
+        if (size == 2) *value = (*value << 8) | m->save[offset + 1u];
+    }
+    m->tick += 4 * GW_CPU_DIVIDER;
+    gw_z80_sync(m, m->tick);
+    return 1;
+}
+
 int gw_bus_read(gw_machine *m, uint32_t address, unsigned size, uint32_t *value)
 {
     uint32_t hi, lo;
@@ -200,12 +255,13 @@ int gw_bus_read(gw_machine *m, uint32_t address, unsigned size, uint32_t *value)
         *value |= *value << 8;
         return 1;
     }
+    if (save_window(m, address)) return save_access(m, address, size, 0, value);
     if (!access_ok(m, address, size, 0)) return 0;
     /* Ordered four-CPU-cycle transfers, before sampling/committing data.
      * ROM/RAM have no advancing devices or waits in this subset. */
     m->tick += 4 * GW_CPU_DIVIDER;
-    *value = gw_bus_peek(m, address);
-    if (size == 2) *value = (*value << 8) | gw_bus_peek(m, address + 1);
+    *value = gw_bus_peek(m, gw_mapper_rom_offset(m, address));
+    if (size == 2) *value = (*value << 8) | gw_bus_peek(m, gw_mapper_rom_offset(m, address + 1));
     return 1;
 }
 
@@ -228,13 +284,42 @@ int gw_bus_write(gw_machine *m, uint32_t address, unsigned size, uint32_t value)
     if (is_vdp(address)) return vdp_access(m, address, size, 1, &value);
     if (is_psg(address)) return psg_access(m, address, size, 1, &value);
     if (size == 1 && gw_io_decodes(address)) return io_access(m, address, 1, &value);
-    /* The cartridge-disable register is write-only for the selected linear
-     * no-SRAM profile. Preserve the modeled byte transfer without mutating ROM. */
-    if (address == UINT32_C(0x00a130f1) && size == 1 && value == 0) {
+    /* Sega mapper page registers: odd byte writes to 0x00a130f3..0x00a130ff
+     * select the six-bit page for slots 1-7. Values 0x40..0xff fail closed
+     * without charging clocks; accepted values are masked by page_count-1. */
+    if (m->mapper_profile == GW_MAPPER_PROFILE_SEGA_512K_8BANK && size == 1 &&
+        address >= UINT32_C(0x00a130f3) && address <= UINT32_C(0x00a130ff) && (address & 1u)) {
+        uint32_t slot = (address - UINT32_C(0x00a130f1)) >> 1;
+        uint32_t page_count = (uint32_t)(m->rom_size / GW_MAPPER_PAGE_SIZE);
+        /* An unloaded machine has no pages; mask to zero rather than underflow. */
+        uint32_t page_mask = page_count ? page_count - 1u : 0u;
+        if (value > UINT32_C(0x3f)) {
+            m->cpu.stop_reason = GW_STOP_UNSUPPORTED_ADDRESS;
+            m->cpu.fault_address = address;
+            return 0;
+        }
         m->tick += 4 * GW_CPU_DIVIDER;
         gw_z80_sync(m, m->tick);
+        m->mapper_bank[slot] = (uint8_t)(value & page_mask);
         return 1;
     }
+    /* The cartridge-disable register is write-only. The linear no-SRAM profile
+     * keeps its original value-zero success rule; the SRAM profile accepts only
+     * a byte value of 0 or 1 and latches bit 0 as the save enable. */
+    if (address == UINT32_C(0x00a130f1) && size == 1) {
+        if (m->save_profile == GW_SAVE_PROFILE_NONE && value == 0) {
+            m->tick += 4 * GW_CPU_DIVIDER;
+            gw_z80_sync(m, m->tick);
+            return 1;
+        }
+        if (m->save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT && value <= 1) {
+            m->tick += 4 * GW_CPU_DIVIDER;
+            gw_z80_sync(m, m->tick);
+            m->save_enabled = (uint8_t)(value & 1u);
+            return 1;
+        }
+    }
+    if (save_window(m, address)) return save_access(m, address, size, 1, &value);
     if (!access_ok(m, address, size, 1)) return 0;
     m->tick += 4 * GW_CPU_DIVIDER;
 #ifdef GW_TEST_HOOKS

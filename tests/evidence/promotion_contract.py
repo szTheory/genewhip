@@ -788,5 +788,26 @@ class PromotionContract(unittest.TestCase):
                 expected_reason="publication-default-branch-mismatch")
 
 
+class V04PromotionContract(unittest.TestCase):
+    """v0.4.0 constants and fail-closed validation without altering legacy paths."""
+
+    def test_v04_constants_and_rejection_of_legacy_inventory(self):
+        self.assertEqual(promote.V04_RELEASE_VERSION, "0.4.0")
+        self.assertEqual(promote.V04_INVENTORY_SCHEMA, "genewhip.release-inventory.v4")
+        self.assertEqual(len(promote.V04_PACKAGE_KINDS), 3)
+        with tempfile.TemporaryDirectory(prefix="gw-v04-promotion-") as temporary:
+            directory = pathlib.Path(temporary)
+            (directory / "inventory.json").write_text(json.dumps({
+                "schema": "genewhip.release-inventory.v1", "version": "0.1.0",
+                "source_revision": "a" * 40, "assets": {}}))
+            blockers = promote.validate_v04_inventory(directory, {
+                "schema": "genewhip.release-inventory.v1", "version": "0.1.0",
+                "source_revision": "a" * 40, "assets": {}}, "a" * 40)
+            self.assertEqual(blockers, ["inventory-version-invalid"])
+        self.assertEqual(promote.validate_recovery_version("0.4.0", 1),
+                         ["release-draft-recovery-version-forbidden"])
+        self.assertEqual(promote.validate_recovery_version("0.4.0", 0), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

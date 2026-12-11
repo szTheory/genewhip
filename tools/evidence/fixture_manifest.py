@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -21,6 +22,47 @@ ORIGINAL_ROM_BUILD_SCRIPT = "scripts/fixtures/build-original-roms.sh"
 ORIGINAL_ROM_TOOLCHAIN = "fixtures/independent-game/toolchain.lock"
 ORIGINAL_ROM_ORACLES = {"documented-hardware-behaviour", "guest-source-derived-arithmetic",
                         "documented-sn76489-formulas"}
+BATTERY_SAVE_KIND = "battery-save"
+BATTERY_SAVE_ID = "genewhip-battery-save-v1"
+BATTERY_SAVE_SOURCE = "fixtures/battery-save-v1/src/save.s"
+BATTERY_SAVE_ROM = "fixtures/battery-save-v1/save.bin"
+BATTERY_SAVE_BUILD = "fixtures/battery-save-v1/build.sh"
+BATTERY_SAVE_TOOLCHAIN = "fixtures/battery-save-v1/toolchain.lock"
+BATTERY_SAVE_NOTICE = "fixtures/battery-save-v1/NOTICES.md"
+BATTERY_SAVE_ORACLE_FILE = "fixtures/battery-save-v1/oracle.json"
+BATTERY_SAVE_EVIDENCE = "evidence/battery-save-v1.json"
+BATTERY_SAVE_ORACLES = {"authored-save-state-table-v1"}
+BATTERY_SAVE_ROM_SIZE = 0x4000
+BATTERY_SAVE_EXTRA_MEMORY = b"RA\xe0\x20\x00\x20\x00\x00\x00\x20\x1f\xff"
+BATTERY_SAVE_STATES = {
+    "fresh": {"sram_word": 1, "ram_marker": 0, "cram_entry0": "0x000e"},
+    "continued": {"sram_word": 2, "ram_marker": 1, "cram_entry0": "0x00e0"},
+    "residue": {"sram_word": 3, "ram_marker": 2, "cram_entry0": "0x0e00"},
+}
+BATTERY_SAVE_FORBIDDEN_ORACLE_TOKENS = ("genewhip", "emulator", "capture", "runtime", "stdout")
+CARTRIDGE_MAPPER_KIND = "cartridge-mapper"
+CARTRIDGE_MAPPER_ID = "genewhip-sega-mapper-v1"
+CARTRIDGE_MAPPER_SOURCE = "fixtures/sega-mapper-v1/src/mapper.s"
+CARTRIDGE_MAPPER_ROM = "fixtures/sega-mapper-v1/mapper.bin"
+CARTRIDGE_MAPPER_BUILD = "fixtures/sega-mapper-v1/build.sh"
+CARTRIDGE_MAPPER_TOOLCHAIN = "fixtures/sega-mapper-v1/toolchain.lock"
+CARTRIDGE_MAPPER_NOTICE = "fixtures/sega-mapper-v1/NOTICES.md"
+CARTRIDGE_MAPPER_ORACLE_FILE = "fixtures/sega-mapper-v1/oracle.json"
+CARTRIDGE_MAPPER_EVIDENCE = "evidence/sega-mapper-v1.json"
+CARTRIDGE_MAPPER_ORACLES = {"authored-mapper-page-table-v1"}
+CARTRIDGE_MAPPER_ROM_SIZE = 0x100000
+CARTRIDGE_MAPPER_MARKER = b"SEGA SSF"
+CARTRIDGE_MAPPER_ROM_END = 0x003FFFFF
+CARTRIDGE_MAPPER_WORK_RAM = (0x00FF0000, 0x00FFFFFF)
+CARTRIDGE_MAPPER_NO_EXTRA_MEMORY = b" " * 12
+CARTRIDGE_MAPPER_PAGE_MARKERS = ((0x000400, 0x06EC), (0x080400, 0x0224))
+CARTRIDGE_MAPPER_PAGES = {
+    "0": {"marker_word": "0x06ec", "cram_entry0": "0x06ec", "ram_marker": 0},
+    "1": {"marker_word": "0x0224", "cram_entry0": "0x0224", "ram_marker": 1},
+}
+CARTRIDGE_MAPPER_PROFILE = "va3-ntsc-u-sega-512k-8bank-v1"
+CARTRIDGE_MAPPER_INPUT = "sega-mapper-page-alternation-v1"
+CARTRIDGE_MAPPER_ASSEMBLER_SHA256 = "e43fcbed8b8f78b921f1e4f173cce089e6960ebaffa6debc5cabfd702db552d6"
 OUTCOMES = {"pass", "fail", "blocked", "unknown", "unsupported", "skipped", "infrastructure_error"}
 RUNTIME_OUTCOMES = OUTCOMES - {"blocked"}
 SPACES = {"AS_PROGRAM", "AS_OPCODES", "AS_DATA", "AS_IO", "AS_USER_PROGRAM", "AS_USER_OPCODES", "AS_CPU_SPACE"}
@@ -566,6 +608,228 @@ def validate_current_successor(document: dict, root: Path) -> str:
         return "successor-reference"
 
 
+def _nested_keys(value: object):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from _nested_keys(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _nested_keys(item)
+
+
+def _validate_battery_save(row: dict, root: Path) -> str:
+    """Admit the authored battery-save fixture only with exact, offline-checkable identities.
+
+    Reasons: path, admission, notice, content, source, build, oracle, evidence.
+    Rebuilding is a separate reproducibility stage (fixtures/battery-save-v1/build.sh).
+    """
+    root = Path(root)
+    build = row.get("build")
+    notices = row.get("notices")
+    if (row.get("id") != BATTERY_SAVE_ID or row.get("kind") != BATTERY_SAVE_KIND
+            or not isinstance(build, dict) or not isinstance(notices, list) or not notices
+            or not all(isinstance(item, str) for item in notices)):
+        return "admission"
+    if (not public_path(row.get("source")) or not public_path(row.get("rom"))
+            or not public_path(build.get("source")) or not public_path(build.get("toolchain"))
+            or not public_path(row.get("evidence"))
+            or not all(public_path(item) for item in notices)):
+        return "path"
+    if (row.get("source") != BATTERY_SAVE_SOURCE or row.get("rom") != BATTERY_SAVE_ROM
+            or row.get("evidence") != BATTERY_SAVE_EVIDENCE):
+        return "path"
+    if row.get("status") != "admitted" or row.get("outcome") != "pass":
+        return "admission"
+    if row.get("license") != "MIT" or row.get("assets") != []:
+        return "notice"
+    size = row.get("rom_bytes")
+    try:
+        rom = (root / row["rom"]).read_bytes()
+    except OSError:
+        return "content"
+    if (not isinstance(size, int) or isinstance(size, bool) or size != BATTERY_SAVE_ROM_SIZE
+            or len(rom) != size or digest_bytes(rom) != row.get("sha256")):
+        return "content"
+    if _hash_row(root / row["source"], row.get("source_sha256"), "source"):
+        return "source"
+    if (build.get("source") != BATTERY_SAVE_BUILD
+            or _hash_row(root / build["source"], build.get("sha256"), "build")
+            or build.get("toolchain") != BATTERY_SAVE_TOOLCHAIN
+            or build.get("command") != "fixtures/battery-save-v1/build.sh --verify-reproducible"):
+        return "build"
+    if BATTERY_SAVE_NOTICE not in notices or any(not (root / item).is_file() for item in notices):
+        return "notice"
+    try:
+        notice_text = (root / BATTERY_SAVE_NOTICE).read_text()
+    except (OSError, UnicodeDecodeError):
+        return "notice"
+    if ("solely authored for Genewhip" not in notice_text
+            or "repository MIT license" not in notice_text
+            or "status: admitted" not in notice_text.casefold()
+            or "no bundled assets" not in notice_text.casefold()):
+        return "notice"
+    if (rom[0x100:0x104] != b"SEGA"
+            or rom[0x1b0:0x1bc] != BATTERY_SAVE_EXTRA_MEMORY
+            or rom[0x1f0:0x1f3] != b"JUE"):
+        return "content"
+    stack, pc = struct.unpack_from(">II", rom)
+    if (not 0x00ff0000 <= stack <= 0x01000000
+            or pc < 0x200 or pc >= len(rom) or pc & 1):
+        return "content"
+    if (struct.unpack_from(">I", rom, 0x1a0)[0] != 0
+            or struct.unpack_from(">I", rom, 0x1a4)[0] != len(rom) - 1):
+        return "content"
+    lock = _json(root / BATTERY_SAVE_TOOLCHAIN)
+    executable = lock.get("assembler", {}).get("executable", {}) if isinstance(lock, dict) else {}
+    if (not isinstance(executable.get("sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", executable["sha256"])
+            or executable["sha256"] != "e43fcbed8b8f78b921f1e4f173cce089e6960ebaffa6debc5cabfd702db552d6"):
+        return "build"
+    if row.get("oracle") not in BATTERY_SAVE_ORACLES:
+        return "oracle"
+    oracle = _json(root / BATTERY_SAVE_ORACLE_FILE)
+    if (not isinstance(oracle, dict) or oracle.get("oracle_id") != row["oracle"]
+            or oracle.get("states") != BATTERY_SAVE_STATES):
+        return "oracle"
+    for key in _nested_keys(oracle):
+        lowered = str(key).casefold()
+        if any(token in lowered for token in BATTERY_SAVE_FORBIDDEN_ORACLE_TOKENS):
+            return "oracle"
+    try:
+        evidence_sha256 = digest(root / row["evidence"])
+    except OSError:
+        return "evidence"
+    if row.get("evidence_sha256") != evidence_sha256:
+        return "evidence"
+    evidence = _json(root / row["evidence"])
+    if not isinstance(evidence, dict):
+        return "evidence"
+    if (evidence.get("fixture_id") != row["id"]
+            or evidence.get("source_sha256") != row.get("source_sha256")
+            or evidence.get("build_script_sha256") != build.get("sha256")
+            or evidence.get("notice_sha256") != digest(root / BATTERY_SAVE_NOTICE)
+            or evidence.get("toolchain_lock_sha256") != digest(root / BATTERY_SAVE_TOOLCHAIN)
+            or evidence.get("assembler_sha256") != executable["sha256"]
+            or evidence.get("rom_sha256") != row.get("sha256")
+            or evidence.get("rom_bytes") != row.get("rom_bytes")
+            or not isinstance(evidence.get("clean_builds"), str)
+            or not evidence["clean_builds"].startswith("pass")):
+        return "evidence"
+    return "ok"
+
+
+def _validate_cartridge_mapper(row: dict, root: Path) -> str:
+    """Admit the authored Sega mapper fixture only with exact, offline-checkable identities.
+
+    Reasons: admission, path, notice, content, source, build, oracle, evidence.
+    Rebuilding is a separate reproducibility stage (fixtures/sega-mapper-v1/build.sh).
+    """
+    root = Path(root)
+    if not isinstance(row, dict):
+        return "admission"
+    build = row.get("build")
+    notices = row.get("notices")
+    if (row.get("id") != CARTRIDGE_MAPPER_ID or row.get("kind") != CARTRIDGE_MAPPER_KIND
+            or row.get("profile") != CARTRIDGE_MAPPER_PROFILE
+            or row.get("input") != CARTRIDGE_MAPPER_INPUT
+            or not isinstance(build, dict) or not isinstance(notices, list) or not notices
+            or not all(isinstance(item, str) for item in notices)):
+        return "admission"
+    if (not public_path(row.get("source")) or not public_path(row.get("rom"))
+            or not public_path(build.get("source")) or not public_path(build.get("toolchain"))
+            or not public_path(row.get("evidence"))
+            or not all(public_path(item) for item in notices)):
+        return "path"
+    if (row.get("source") != CARTRIDGE_MAPPER_SOURCE or row.get("rom") != CARTRIDGE_MAPPER_ROM
+            or row.get("evidence") != CARTRIDGE_MAPPER_EVIDENCE):
+        return "path"
+    if row.get("status") != "admitted" or row.get("outcome") != "pass":
+        return "admission"
+    if row.get("license") != "MIT" or row.get("assets") != []:
+        return "notice"
+    size = row.get("rom_bytes")
+    try:
+        rom = (root / row["rom"]).read_bytes()
+    except OSError:
+        return "content"
+    if (not isinstance(size, int) or isinstance(size, bool) or size != CARTRIDGE_MAPPER_ROM_SIZE
+            or len(rom) != size or digest_bytes(rom) != row.get("sha256")):
+        return "content"
+    if _hash_row(root / row["source"], row.get("source_sha256"), "source"):
+        return "source"
+    if (build.get("source") != CARTRIDGE_MAPPER_BUILD
+            or _hash_row(root / build["source"], build.get("sha256"), "build")
+            or build.get("toolchain") != CARTRIDGE_MAPPER_TOOLCHAIN
+            or build.get("command") != "fixtures/sega-mapper-v1/build.sh --verify-reproducible"):
+        return "build"
+    if CARTRIDGE_MAPPER_NOTICE not in notices or any(not (root / item).is_file() for item in notices):
+        return "notice"
+    try:
+        notice_text = (root / CARTRIDGE_MAPPER_NOTICE).read_text()
+    except (OSError, UnicodeDecodeError):
+        return "notice"
+    if ("solely authored for Genewhip" not in notice_text
+            or "repository MIT license" not in notice_text
+            or "status: admitted" not in notice_text.casefold()
+            or "no bundled assets" not in notice_text.casefold()):
+        return "notice"
+    stack, pc = struct.unpack_from(">II", rom)
+    if (not 0x00ff0000 <= stack <= 0x01000000
+            or pc < 0x200 or pc >= len(rom) or pc & 1):
+        return "content"
+    if (rom[0x100:0x108] != CARTRIDGE_MAPPER_MARKER
+            or struct.unpack_from(">I", rom, 0x1a0)[0] != 0
+            or struct.unpack_from(">I", rom, 0x1a4)[0] != CARTRIDGE_MAPPER_ROM_END
+            or struct.unpack_from(">I", rom, 0x1a8)[0] != CARTRIDGE_MAPPER_WORK_RAM[0]
+            or struct.unpack_from(">I", rom, 0x1ac)[0] != CARTRIDGE_MAPPER_WORK_RAM[1]
+            or rom[0x1b0:0x1bc] != CARTRIDGE_MAPPER_NO_EXTRA_MEMORY
+            or rom[0x1f0:0x1f3] != b"JUE"):
+        return "content"
+    for offset, marker in CARTRIDGE_MAPPER_PAGE_MARKERS:
+        if struct.unpack_from(">H", rom, offset)[0] != marker:
+            return "content"
+    lock = _json(root / CARTRIDGE_MAPPER_TOOLCHAIN)
+    executable = lock.get("assembler", {}).get("executable", {}) if isinstance(lock, dict) else {}
+    if (not isinstance(executable.get("sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", executable["sha256"])
+            or executable["sha256"] != CARTRIDGE_MAPPER_ASSEMBLER_SHA256):
+        return "build"
+    if row.get("oracle") not in CARTRIDGE_MAPPER_ORACLES:
+        return "oracle"
+    oracle = _json(root / CARTRIDGE_MAPPER_ORACLE_FILE)
+    if (not isinstance(oracle, dict) or oracle.get("schema") != "genewhip-sega-mapper-oracle-v1"
+            or oracle.get("oracle_id") != row["oracle"]
+            or oracle.get("pages") != CARTRIDGE_MAPPER_PAGES):
+        return "oracle"
+    for key in _nested_keys(oracle):
+        lowered = str(key).casefold()
+        if any(token in lowered for token in BATTERY_SAVE_FORBIDDEN_ORACLE_TOKENS):
+            return "oracle"
+    try:
+        evidence_sha256 = digest(root / row["evidence"])
+    except OSError:
+        return "evidence"
+    if row.get("evidence_sha256") != evidence_sha256:
+        return "evidence"
+    evidence = _json(root / row["evidence"])
+    if not isinstance(evidence, dict):
+        return "evidence"
+    if (evidence.get("schema") != "genewhip-sega-mapper-evidence-v1"
+            or evidence.get("fixture_id") != row["id"]
+            or evidence.get("source_sha256") != row.get("source_sha256")
+            or evidence.get("build_script_sha256") != build.get("sha256")
+            or evidence.get("notice_sha256") != digest(root / CARTRIDGE_MAPPER_NOTICE)
+            or evidence.get("toolchain_lock_sha256") != digest(root / CARTRIDGE_MAPPER_TOOLCHAIN)
+            or evidence.get("assembler_sha256") != executable["sha256"]
+            or evidence.get("rom_sha256") != row.get("sha256")
+            or evidence.get("rom_bytes") != row.get("rom_bytes")
+            or not isinstance(evidence.get("clean_builds"), str)
+            or not evidence["clean_builds"].startswith("pass")):
+        return "evidence"
+    return "ok"
+
+
 def _validate_original_rom(row: dict, root: Path) -> str:
     """Admit an original assembled ROM only with complete, offline-checkable provenance.
 
@@ -656,6 +920,14 @@ def validate(document, root, rom, *, candidate_evidence=None):
                 return result
         elif row["id"] == SUCCESSOR_GAME_ID:
             result = _validate_successor(row, root)
+            if result != "ok":
+                return result
+        elif row.get("kind") == BATTERY_SAVE_KIND:
+            result = _validate_battery_save(row, root)
+            if result != "ok":
+                return result
+        elif row.get("kind") == CARTRIDGE_MAPPER_KIND:
+            result = _validate_cartridge_mapper(row, root)
             if result != "ok":
                 return result
         elif row.get("kind") == ORIGINAL_ROM_KIND:

@@ -62,6 +62,8 @@ static bool callback_polled_before_input;
 static int selected_input_port = -1;
 static unsigned selected_input_id = RETRO_DEVICE_ID_JOYPAD_MASK;
 static unsigned input_queries;
+static unsigned input_query_ids[32];
+static int16_t selected_input_value = 1;
 static unsigned batch_calls;
 static size_t batch_offered_frames;
 static size_t batch_accepted_frames;
@@ -179,6 +181,8 @@ static int16_t RETRO_CALLCONV input_state_callback(unsigned port,
     unsigned route_bit = id == RETRO_DEVICE_ID_JOYPAD_START ? GW_BUTTON_START :
         id == RETRO_DEVICE_ID_JOYPAD_RIGHT ? GW_BUTTON_RIGHT : 0u;
     ++input_queries;
+    if (input_queries <= sizeof(input_query_ids) / sizeof(input_query_ids[0]))
+        input_query_ids[input_queries - 1u] = id;
     callback_input_arguments_valid = callback_input_arguments_valid &&
         port < 2u && device == RETRO_DEVICE_JOYPAD && index == 0u &&
         id <= RETRO_DEVICE_ID_JOYPAD_R3;
@@ -187,7 +191,7 @@ static int16_t RETRO_CALLCONV input_state_callback(unsigned port,
     if (fixture_route_input)
         return port == 0u && route_bit != 0u &&
             (fixture_route_mask & route_bit) != 0u ? 1 : 0;
-    return ((int)port == selected_input_port && id == selected_input_id) ? 1 : 0;
+    return ((int)port == selected_input_port && id == selected_input_id) ? selected_input_value : 0;
 }
 
 static void *required_symbol(void *library, const char *name)
@@ -423,6 +427,8 @@ static void install_callbacks(libretro_api *api)
     selected_input_port = -1;
     selected_input_id = RETRO_DEVICE_ID_JOYPAD_MASK;
     input_queries = 0;
+    memset(input_query_ids, 0, sizeof(input_query_ids));
+    selected_input_value = 1;
     batch_calls = 0;
     batch_offered_frames = 0;
     batch_accepted_frames = 0;
@@ -1433,6 +1439,350 @@ static void run_pixels_stop(libretro_api *api)
     puts("PASS: bounded 0RGB1555 conversion, sticky stop and recovery");
 }
 
+static uint32_t probe_pixel(unsigned x, unsigned y)
+{
+    uint32_t value = 0u;
+    memcpy(&value, callback_video + ((size_t)y * 320u + x) * sizeof(value), sizeof(value));
+    return value;
+}
+
+static size_t read_probe_payload(const char *path, uint8_t **data)
+{
+    FILE *file = fopen(path, "rb");
+    long length;
+    size_t count;
+    CHECK(file != NULL, "open synthetic probe payload");
+    CHECK(fseek(file, 0, SEEK_END) == 0 && (length = ftell(file)) >= 0 && fseek(file, 0, SEEK_SET) == 0,
+        "measure synthetic probe payload");
+    *data = (uint8_t *)malloc((size_t)length);
+    CHECK(*data != NULL, "allocate synthetic probe payload");
+    count = fread(*data, 1u, (size_t)length, file);
+    CHECK(count == (size_t)length && fclose(file) == 0, "read synthetic probe payload");
+    return count;
+}
+
+static uint16_t save_word(const uint8_t *mirror)
+{
+    return (uint16_t)(((unsigned)mirror[0] << 8) | (unsigned)mirror[1]);
+}
+
+static void save_set_word(uint8_t *mirror, uint16_t word)
+{
+    mirror[0] = (uint8_t)(word >> 8);
+    mirror[1] = (uint8_t)word;
+}
+
+static uint32_t callback_pixel(unsigned x, unsigned y)
+{
+    uint32_t value = 0u;
+    if (callback_pixel_bytes != sizeof(value) || x >= callback_width ||
+        y >= callback_height)
+        return 0u;
+    memcpy(&value,
+        callback_video + ((size_t)y * callback_width + x) * sizeof(value),
+        sizeof(value));
+    return value;
+}
+
+/* Minimal valid ROM with no extra-memory header, so the adapter selects the
+ * NONE save profile. Vectors are valid; the program is a one-instruction loop. */
+static void build_no_sram_rom(uint8_t *rom)
+{
+    memset(rom, 0, 1024u);
+    rom[0] = 0x00u; rom[1] = 0xffu; rom[2] = 0xffu; rom[3] = 0x00u;
+    rom[4] = 0x00u; rom[5] = 0x00u; rom[6] = 0x02u; rom[7] = 0x00u;
+    rom[0x200] = 0x60u; /* BRA.S to itself */
+    rom[0x201] = 0xfeu;
+}
+
+static void run_save_memory(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    uint8_t no_sram_rom[1024];
+    struct retro_game_info game;
+    uint8_t *mirror;
+    void *pointer;
+    unsigned id;
+
+    build_no_sram_rom(no_sram_rom);
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load battery-save fixture from memory");
+
+    CHECK(api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == (size_t)GW_SAVE_SIZE_8K,
+        "save fixture exposes exactly 8192 bytes");
+    pointer = api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(pointer != NULL, "save fixture exposes a non-NULL save buffer");
+    mirror = (uint8_t *)pointer;
+    CHECK(save_word(mirror) == 0u, "a fresh save load starts from zero bytes");
+    for (id = RETRO_MEMORY_SYSTEM_RAM; id <= RETRO_MEMORY_ROM; ++id) {
+        CHECK(api->get_memory_data(id) == NULL && api->get_memory_size(id) == 0u,
+            "only RETRO_MEMORY_SAVE_RAM is exposed");
+    }
+    CHECK(api->serialize_size() == 0u && !api->serialize(NULL, 0u) &&
+        !api->unserialize(NULL, 0u), "save RAM is not advertised as serialization");
+
+    /* Guest-to-host: the boot-once fixture reads the zeroed save, writes word 1
+     * and stays in its VBlank loop, so later fields keep the mirror stable. Read
+     * a bottom-row pixel rendered after the guest has written CRAM. */
+    begin_run_observation();
+    api->run();
+    CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == pointer,
+        "save pointer is stable across the first run");
+    CHECK(save_word(mirror) == 1u &&
+        callback_pixel(0u, callback_height - 1u) == UINT32_C(0x00ff0000),
+        "the fresh guest writes word 1 and draws the red fresh state");
+
+    begin_run_observation();
+    api->run();
+    CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == pointer,
+        "save pointer is stable across the second run");
+    CHECK(save_word(mirror) == 1u &&
+        callback_pixel(0u, callback_height - 1u) == UINT32_C(0x00ff0000),
+        "a guest word write remains visible in the mirror on a later field");
+
+    begin_run_observation();
+    api->run();
+    CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == pointer &&
+        save_word(mirror) == 1u,
+        "save pointer and bytes remain stable across a third run");
+
+    /* Host-to-guest: a frontend write into the returned buffer before a run
+     * reaches the guest, which continues and writes the next word back. */
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "reload the battery-save fixture");
+    CHECK(api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == (size_t)GW_SAVE_SIZE_8K &&
+        api->get_memory_data(RETRO_MEMORY_SAVE_RAM) != NULL,
+        "reload re-exposes the save buffer");
+    mirror = (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(save_word(mirror) == 0u, "reload clears the previous save bytes");
+    save_set_word(mirror, 1u);
+    begin_run_observation();
+    api->run();
+    CHECK(save_word(mirror) == 2u &&
+        callback_pixel(0u, callback_height - 1u) == UINT32_C(0x0000ff00),
+        "a frontend word write before retro_run reaches the guest and is written back");
+
+    /* Exported bytes alone carry continuation into a fresh load: word 2 selects
+     * the authored residue state and writes word 3. */
+    {
+        uint16_t exported = save_word(mirror);
+        CHECK(exported == 2u, "the second instance exports word 2");
+        CHECK(api->load_game(&game), "reload from exported bytes only");
+        mirror = (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+        CHECK(api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == (size_t)GW_SAVE_SIZE_8K &&
+            mirror != NULL && save_word(mirror) == 0u,
+            "a fresh load starts from zero before importing exported bytes");
+        save_set_word(mirror, exported);
+        begin_run_observation();
+        api->run();
+        CHECK(save_word(mirror) == 3u &&
+            callback_pixel(0u, callback_height - 1u) == UINT32_C(0x000000ff),
+            "exported word 2 continues into the residue state and writes word 3");
+    }
+
+    /* No-SRAM content: no save region, no serialization. */
+    api->unload_game();
+    CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+        api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+        "unload clears the save buffer");
+    game = memory_game(no_sram_rom, sizeof(no_sram_rom));
+    CHECK(api->load_game(&game), "load no-SRAM content");
+    CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+        api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+        "no-SRAM content exposes no save buffer");
+    for (id = RETRO_MEMORY_SYSTEM_RAM; id <= RETRO_MEMORY_ROM; ++id) {
+        CHECK(api->get_memory_data(id) == NULL && api->get_memory_size(id) == 0u,
+            "no-SRAM content exposes no other memory region");
+    }
+    CHECK(api->serialize_size() == 0u && !api->serialize(NULL, 0u) &&
+        !api->unserialize(NULL, 0u), "no-SRAM content advertises no serialization");
+
+    /* A failed replacement clears the exposed buffer; a later fresh load starts
+     * from zero instead of the previous game's bytes. */
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "reload the save fixture before the failure case");
+    begin_run_observation();
+    api->run();
+    CHECK(save_word((const uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM)) == 1u,
+        "save fixture writes word 1 before the failed replacement");
+    {
+        struct retro_game_info bad = memory_game(NULL, rom_size);
+        CHECK(!api->load_game(&bad), "reject a failed replacement load");
+        CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+            api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+            "a failed replacement exposes no stale save bytes");
+    }
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the save fixture after a failed replacement");
+    CHECK(api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == (size_t)GW_SAVE_SIZE_8K &&
+        save_word((const uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM)) == 0u,
+        "a fresh load after failure starts from zero save bytes");
+
+    api->unload_game();
+    api->deinit();
+    free(rom);
+    puts("PASS: actual Libretro save RAM size, stable mirror and bidirectional synchronization");
+}
+
+static void run_mapper(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    uint8_t *unmarked;
+    struct retro_game_info game;
+    uint32_t bottom_pixels[16] = {0u};
+    uint32_t distinct[2] = {0u, 0u};
+    unsigned distinct_count = 0u;
+    unsigned field;
+    uint32_t page0_pixel;
+    uint32_t page1_pixel;
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the SEGA SSF mapper fixture from memory");
+    CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+        api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+        "the mapper fixture exposes no save region");
+
+    for (field = 0u; field < 16u; ++field) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid && pixel_format_accepted,
+            "the mapper fixture completes one video field per observation");
+        bottom_pixels[field] = callback_pixel(0u, callback_height - 1u);
+    }
+    for (field = 0u; field < 16u; ++field) {
+        uint32_t value = bottom_pixels[field];
+        if (value == 0u)
+            continue;
+        if (distinct_count == 0u) {
+            distinct[0] = value;
+            distinct_count = 1u;
+        } else if (value != distinct[0] && distinct_count == 1u) {
+            distinct[1] = value;
+            distinct_count = 2u;
+        } else if (value != distinct[0] && value != distinct[1]) {
+            distinct_count = 3u;
+        }
+    }
+    CHECK(distinct_count == 2u,
+        "the mapper fixture renders exactly two distinct nonzero page colors");
+    page0_pixel = bottom_pixels[3];
+    page1_pixel = bottom_pixels[11];
+    CHECK(page0_pixel != 0u && page1_pixel != 0u && page0_pixel != page1_pixel,
+        "authored field 3 and field 11 hold different bank-dependent pixels");
+    CHECK((distinct[0] == page0_pixel && distinct[1] == page1_pixel) ||
+        (distinct[0] == page1_pixel && distinct[1] == page0_pixel),
+        "both observed colors are the authored page-0 and page-1 observations");
+
+    /* Removing the header marker must not silently infer a mapper: the same
+     * bytes load as a linear ROM and never show the page-1 pixel. */
+    unmarked = (uint8_t *)malloc(rom_size);
+    CHECK(unmarked != NULL, "allocate an unmarked mapper fixture copy");
+    memcpy(unmarked, rom, rom_size);
+    memset(unmarked + UINT32_C(0x100), 0, 8u);
+    game = memory_game(unmarked, rom_size);
+    CHECK(api->load_game(&game), "load the unmarked fixture copy as linear content");
+    {
+        uint32_t first;
+        uint32_t second;
+        begin_run_observation();
+        api->run();
+        first = callback_pixel(0u, callback_height - 1u);
+        begin_run_observation();
+        api->run();
+        second = callback_pixel(0u, callback_height - 1u);
+        CHECK(first == second,
+            "the unmarked linear copy keeps a stable field");
+        CHECK(first != page1_pixel,
+            "the mapper is never inferred without the SEGA SSF header");
+    }
+    free(unmarked);
+
+    /* A SEGA SSF header on an unsupported mapper size must fail the load. */
+    {
+        uint8_t *unsupported = (uint8_t *)calloc((size_t)UINT32_C(0x80000), 1u);
+        struct retro_game_info rejected;
+        CHECK(unsupported != NULL, "allocate an unsupported mapper-size ROM");
+        unsupported[0] = 0x00u; unsupported[1] = 0xffu;
+        unsupported[2] = 0xffu; unsupported[3] = 0x00u;
+        unsupported[4] = 0x00u; unsupported[5] = 0x00u;
+        unsupported[6] = 0x02u; unsupported[7] = 0x00u;
+        memcpy(unsupported + UINT32_C(0x100), "SEGA SSF", 8u);
+        unsupported[0x200] = 0x60u;
+        unsupported[0x201] = 0xfeu;
+        rejected = memory_game(unsupported, (size_t)UINT32_C(0x80000));
+        CHECK(!api->load_game(&rejected),
+            "reject an unsupported mapper size declared by SEGA SSF");
+        CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+            api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+            "a rejected mapper load exposes no save region");
+        video_calls = 0u;
+        api->run();
+        CHECK(video_calls == 0u,
+            "a rejected mapper load leaves no running machine");
+        free(unsupported);
+    }
+
+    api->unload_game();
+    api->deinit();
+    free(rom);
+    puts("PASS: actual Libretro adapter selects the SEGA SSF mapper and renders bank-dependent fields");
+}
+
+static void run_input_probe(libretro_api *api, const char *payload_path)
+{
+    uint8_t *bytes = NULL;
+    size_t size = read_probe_payload(payload_path, &bytes);
+    struct retro_game_info game = memory_game(bytes, size);
+    struct retro_system_info info = {0};
+    CHECK(size == 24u && memcmp(bytes, "GENEWHIP INPUT PROBE V1\n", size) == 0,
+        "accept only fixed synthetic probe payload");
+    api->get_system_info(&info);
+    CHECK(info.library_name != NULL && strcmp(info.library_name, "Genewhip Input Probe") == 0 &&
+        info.library_version != NULL && strcmp(info.library_version, "0.1-probe") == 0 &&
+        info.valid_extensions != NULL && strcmp(info.valid_extensions, "gwprobe") == 0 && !info.need_fullpath,
+        "distinct test probe identity and memory content contract");
+    install_callbacks(api);
+    {
+        struct retro_game_info wrong = memory_game((const uint8_t *)"unrelated", 9u);
+        CHECK(!api->load_game(NULL) && !api->load_game(&wrong),
+            "reject null and unrelated content cleanly");
+        environment_accept_xrgb8888 = false;
+        CHECK(!api->load_game(&game), "reject required XRGB8888 negotiation failure");
+        environment_accept_xrgb8888 = true;
+    }
+    CHECK(api->load_game(&game), "load synthetic probe through actual shared module");
+    selected_input_port = -1;
+    api->run();
+    CHECK(poll_calls == 1u && input_queries == 2u && callback_input_arguments_valid && callback_polled_before_input &&
+        input_query_ids[0] == RETRO_DEVICE_ID_JOYPAD_START && input_query_ids[1] == RETRO_DEVICE_ID_JOYPAD_RIGHT,
+        "poll exactly once before port-zero JOYPAD Start and Right queries");
+    CHECK(callback_width == 320u && callback_height == 224u && callback_pitch == 1280u && pixel_format_accepted,
+        "capture exact XRGB8888 probe geometry and pitch");
+    CHECK(probe_pixel(0u,0u)==UINT32_C(0x000000ff) && probe_pixel(50u,50u)==UINT32_C(0x00303030) &&
+        probe_pixel(50u,100u)==UINT32_C(0x00303030) && probe_pixel(50u,150u)==UINT32_C(0x00303030),
+        "identity border and all indicators start inactive");
+    selected_input_port=0; selected_input_id=RETRO_DEVICE_ID_JOYPAD_START; selected_input_value=7; api->run();
+    CHECK(probe_pixel(50u,50u)==UINT32_C(0x00ffffff) && probe_pixel(50u,100u)==UINT32_C(0x00303030) &&
+        probe_pixel(50u,150u)==UINT32_C(0x00303030), "Start changes only Start-seen indicator");
+    selected_input_id=RETRO_DEVICE_ID_JOYPAD_RIGHT; api->run();
+    CHECK(probe_pixel(50u,100u)==UINT32_C(0x0000ff00) && probe_pixel(50u,150u)==UINT32_C(0x0000ff00),
+        "Right lights current and persistent indicators");
+    selected_input_port=-1; api->run();
+    CHECK(probe_pixel(50u,100u)==UINT32_C(0x00303030) && probe_pixel(50u,150u)==UINT32_C(0x0000ff00),
+        "released Right clears current indicator and retains seen indicator");
+    api->reset(); api->run();
+    CHECK(probe_pixel(50u,50u)==UINT32_C(0x00303030) && probe_pixel(50u,150u)==UINT32_C(0x00303030),
+        "reset clears independent input latches");
+    api->unload_game(); free(bytes);
+    puts("PASS: isolated libretro input callback drives source-defined pixels");
+}
+
 int main(int argc, char **argv)
 {
     static const char *const mandatory_exports[] = {
@@ -1475,8 +1825,14 @@ int main(int argc, char **argv)
         run_pixels_stop(&api);
     else if (strcmp(argv[1], "fixture-route") == 0)
         run_fixture_route(&api, argv[3], argv[4], argv[5], argv[6]);
+    else if (strcmp(argv[1], "input-probe") == 0)
+        run_input_probe(&api, argv[3]);
+    else if (strcmp(argv[1], "save-memory") == 0)
+        run_save_memory(&api, argv[3]);
+    else if (strcmp(argv[1], "mapper") == 0)
+        run_mapper(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop or fixture-route");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory or mapper");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;

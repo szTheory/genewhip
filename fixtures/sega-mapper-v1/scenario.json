@@ -1,0 +1,43 @@
+{
+  "schema": "genewhip-sega-mapper-scenario-v1",
+  "scenario_id": "sega-mapper-page-alternation-v1",
+  "fixture_id": "genewhip-sega-mapper-v1",
+  "profile": "va3-ntsc-u-sega-512k-8bank-v1",
+  "mapper_profile": "sega-512k-8bank",
+  "runs": [
+    {
+      "id": "page-0",
+      "field": 3,
+      "expect_page": "page 0",
+      "expect_cram_entry0": "0x06ec",
+      "expect_ram_marker": 0,
+      "expect_peek": "0000"
+    },
+    {
+      "id": "page-1",
+      "field": 11,
+      "expect_page": "page 1",
+      "expect_cram_entry0": "0x0224",
+      "expect_ram_marker": 1,
+      "expect_peek": "0001"
+    }
+  ],
+  "controls": [
+    {
+      "id": "wrong-bank",
+      "expect_failure": "claiming field 11 holds page 0 must fail the authored page predicate"
+    },
+    {
+      "id": "no-bank-write",
+      "expect_failure": "a variant without the 0xa130f3 page writes produces identical field hashes and pixels"
+    },
+    {
+      "id": "mapper-off",
+      "expect_failure": "the mapper-off profile stops unsupported at the 0xa130f3 write"
+    },
+    {
+      "id": "page-out-of-range",
+      "expect_failure": "page values 2 and 3 alias on a 1 MiB ROM while 0x40 stops typed"
+    }
+  ]
+}

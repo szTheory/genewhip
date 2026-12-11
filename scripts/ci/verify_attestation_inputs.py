@@ -68,9 +68,8 @@ def validate_inputs(directory, expected, identity_directory=None):
             return ["attestation-input-inventory-invalid"]
         blockers = promote.validate_v02_inventory(directory, inventory, expected["source_sha"])
         return ["attestation-input-v02-" + blockers[0]] if blockers else []
-    if inventory.get("version") in promote.V03_RELEASE_VERSIONS:
-        if (inventory.get("schema") != "genewhip.release-inventory.v3"
-                or inventory.get("run_id") != expected.get("run_id")
+    if inventory.get("schema") == "genewhip.release-inventory.v3":
+        if (inventory.get("run_id") != expected.get("run_id")
                 or inventory.get("run_attempt") != expected.get("run_attempt")):
             return ["attestation-input-run-identity-mismatch"]
         _, blockers = promote.validate_release_inventory(directory, inventory)
@@ -78,6 +77,16 @@ def validate_inputs(directory, expected, identity_directory=None):
             return ["attestation-input-inventory-invalid"]
         blockers = promote.validate_v03_libretro_inventory(directory, inventory, expected["source_sha"])
         return ["attestation-input-libretro-" + blockers[0]] if blockers else []
+    if inventory.get("version") == promote.V04_RELEASE_VERSION:
+        if (inventory.get("schema") != promote.V04_INVENTORY_SCHEMA
+                or inventory.get("run_id") != expected.get("run_id")
+                or inventory.get("run_attempt") != expected.get("run_attempt")):
+            return ["attestation-input-run-identity-mismatch"]
+        _, blockers = promote.validate_release_inventory(directory, inventory)
+        if blockers:
+            return ["attestation-input-inventory-invalid"]
+        blockers = promote.validate_v04_inventory(directory, inventory, expected["source_sha"])
+        return ["attestation-input-v04-" + blockers[0]] if blockers else []
     if (inventory.get("schema") != "genewhip.release-inventory.v1"
             or inventory.get("version") != "0.1.0"):
         return ["attestation-input-inventory-source-mismatch"]
@@ -121,6 +130,7 @@ def main(argv=None):
     check = modes.add_parser("verify")
     check.add_argument("--directory", type=Path, required=True)
     check.add_argument("--identity-directory", type=Path, required=True)
+    check.add_argument("--version", choices=("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0"))
     args = parser.parse_args(argv)
     if args.mode == "write-identity":
         value = identity(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"],
@@ -142,6 +152,14 @@ def main(argv=None):
                         qualification_nonce=os.environ.get("GENEWHIP_QUALIFICATION_NONCE"),
                         base_sha=os.environ.get("GITHUB_BASE_SHA"))
     blockers = validate_inputs(args.directory, expected, args.identity_directory)
+    if args.version is not None:
+        try:
+            inventory_version = json.loads(
+                (args.directory / "inventory.json").read_text(encoding="utf-8")).get("version")
+        except (OSError, json.JSONDecodeError):
+            inventory_version = None
+        if inventory_version != args.version:
+            blockers = blockers + ["attestation-input-version-mismatch"]
     if blockers:
         for blocker in blockers:
             print("REJECT: " + blocker, file=sys.stderr)

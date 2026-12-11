@@ -31,7 +31,7 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(4)
+#define GW_API_VERSION UINT32_C(6)
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
@@ -48,6 +48,27 @@ extern "C" {
 #define GW_AUDIO_MIX_V1 UINT32_C(1)
 #define GW_AUDIO_FILTER_BLEP_V1 UINT32_C(1)
 #define GW_AUDIO_FLAG_DISABLED UINT32_C(1)
+/* Battery-backed cartridge save (SRAM). One documented profile only: a linear
+ * 16-bit 8 KiB window at 0x00200000..0x00201fff, enabled through the existing
+ * write-only 0x00a130f1 register (bit 0). The host owns persistence; the core
+ * never reads a path, clock or environment. */
+#define GW_SAVE_SIZE_8K UINT32_C(8192)
+#define GW_SAVE_PROFILE_NONE UINT32_C(0)
+#define GW_SAVE_PROFILE_SRAM_8K_16BIT UINT32_C(1)
+/* Cartridge mapper profile (opt-in). One documented profile only: the Sega
+ * bank-switched mapper presents eight 512 KiB slots over 0x000000..0x3FFFFF.
+ * Slot 0 is fixed to page 0; byte writes to the odd registers
+ * 0x00a130f3, f5, f7, f9, fb, fd and ff select a six-bit page for slots 1-7.
+ * 0x00a130f1 stays the Phase 10 SRAM/control register. Supported ROM sizes are
+ * exactly 1, 2 or 4 MiB power-of-two images (2, 4 or 8 pages). NONE is the
+ * default and keeps every pre-existing linear and SRAM behavior. SSF2, 32X,
+ * other mappers, TMSS and commercial compatibility remain unproven. */
+#define GW_MAPPER_PROFILE_NONE UINT32_C(0)
+#define GW_MAPPER_PROFILE_SEGA_512K_8BANK UINT32_C(1)
+#define GW_MAPPER_PAGE_SIZE UINT32_C(0x80000)
+#define GW_MAPPER_SLOTS UINT32_C(8)
+#define GW_MAPPER_WINDOW_SIZE UINT32_C(0x400000)
+#define GW_MAPPER_MIN_ROM_SIZE UINT32_C(0x100000)
 enum { GW_AUDIO_CHIP_YM_PORT0 = 1, GW_AUDIO_CHIP_YM_PORT1 = 2, GW_AUDIO_CHIP_PSG = 3 };
 enum { GW_AUDIO_SOURCE_68000 = 1, GW_AUDIO_SOURCE_Z80 = 2 };
 /* Integer headroom of 2^32 ticks. The longest single stall inside one bus access is a
@@ -74,7 +95,8 @@ enum {
     GW_ERROR_TIME = 7,
     GW_ERROR_CAPACITY = 8,
     GW_ERROR_UNSUPPORTED = 9,
-    GW_ERROR_EMPTY = 10 /* No completed video field exists yet. */
+    GW_ERROR_EMPTY = 10, /* No completed video field exists yet. */
+    GW_ERROR_SAVE = 11   /* Save identity/size mismatch; nothing was copied. */
 };
 enum {
     GW_STOP_TARGET = 0,
@@ -113,7 +135,34 @@ typedef struct gw_config {
     uint32_t port_device[2];
     /* 0 disables PCM synthesis only; otherwise 8000..192000 Hz. Fixed per instance. */
     uint32_t audio_rate_hz;
+    /* Cartridge save profile (GW_SAVE_PROFILE_*). Zero (NONE) keeps the existing
+     * no-SRAM behavior. Any value other than NONE or SRAM_8K_16BIT is rejected
+     * with GW_ERROR_PROFILE. Fixed per instance; append-only API field. */
+    uint32_t save_profile;
+    /* Cartridge mapper profile (GW_MAPPER_PROFILE_*). Zero (NONE) keeps the
+     * existing linear ROM view. GW_MAPPER_PROFILE_SEGA_512K_8BANK is the one
+     * documented opt-in Sega profile: eight 512 KiB slots over
+     * 0x000000..0x3FFFFF, slot 0 fixed to page 0, page selectors at
+     * 0x00a130f3..0x00a130ff and 1/2/4 MiB power-of-two images. Any other
+     * value is rejected with GW_ERROR_PROFILE. Fixed per instance;
+     * append-only API field. */
+    uint32_t mapper_profile;
 } gw_config;
+
+/* Save identity and geometry. Zero-initialize, set struct_size = sizeof(struct)
+ * and version = GW_API_VERSION before passing to gw_get_save_info or
+ * gw_set_save_data. reserved must be zero. rom_digest is FNV-1a 64 over the
+ * exact copied ROM bytes. Copy-out queries fill profile, size, rom_size and
+ * rom_digest; the host container reader fills them the same way. */
+typedef struct gw_save_info {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t profile;    /* GW_SAVE_PROFILE_SRAM_8K_16BIT */
+    uint32_t size;       /* GW_SAVE_SIZE_8K */
+    uint32_t rom_size;   /* Exact loaded ROM length in bytes. */
+    uint32_t reserved;   /* Must be zero. */
+    uint64_t rom_digest; /* FNV-1a 64 of the copied ROM bytes. */
+} gw_save_info;
 
 typedef struct gw_audio_read_result {
     uint32_t struct_size;
@@ -245,7 +294,8 @@ gw_status gw_get_audio_writes(const gw_machine *machine, gw_audio_write *writes,
 uint32_t gw_api_version(void);
 /* On failure *out is unchanged. Success transfers ownership to caller.
  * PROFILE rejects any profile other than VA3_NTSC_U (including other regions);
- * region is part of profile, not an independent inferred setting. UNSUPPORTED
+ * region is part of profile, not an independent inferred setting. PROFILE also
+ * rejects any mapper_profile other than NONE or SEGA_512K_8BANK. UNSUPPORTED
  * rejects any reset_policy other than DETERMINISTIC_ZERO. ARGUMENT rejects
  * NULL pointers or diagnostics > 1; VERSION rejects wrong structure size/version.
  * Memory: one fixed machine allocation plus at most GW_MAX_ROM_SIZE ROM bytes.
@@ -261,7 +311,12 @@ void gw_destroy(gw_machine *machine); /* NULL is permitted; otherwise exactly on
  * Caller can release bytes after
  * return. Validate size/vectors before replacing ROM. Failure leaves machine
  * unchanged. Header metadata is advisory, never a profile override. Successful
- * load performs cold init. No SRAM, mapper, TMSS or peripheral support. */
+ * load performs cold init. One documented battery-backed save profile and one
+ * documented opt-in Sega mapper profile are supported (see GW_SAVE_PROFILE_* and
+ * GW_MAPPER_PROFILE_*). With GW_MAPPER_PROFILE_SEGA_512K_8BANK only exactly 1,
+ * 2 or 4 MiB power-of-two images are accepted; every other size returns
+ * GW_ERROR_ROM before allocation. SSF2, 32X, other mappers, TMSS and commercial
+ * compatibility remain unproven. Header metadata never selects a profile. */
 gw_status gw_load_rom(gw_machine *machine, const void *bytes, size_t size);
 /* Cold init: zero RAM/registers as emulator policy, clear events/counters/stops,
  * restart timeline at zero, fetch SSP/PC (four word cycles, ready tick 112).
@@ -324,8 +379,34 @@ gw_status gw_get_diagnostics(const gw_machine *machine, gw_diagnostic_record *re
 /* Side-effect-free byte copy for diagnostic inspection, not an emulated bus
  * read. At most GW_RAM_SIZE bytes; contiguous loaded ROM or work RAM only.
  * 24-bit address space, RAM mirrors at 0xe00000..0xffffff. Zero size permits
- * NULL output. Invalid span leaves output unchanged. No wrapping spans. */
+ * NULL output. When the mapper profile is active, addresses below the
+ * GW_MAPPER_WINDOW_SIZE are translated through the 68000 bank table and a span
+ * whose first and last bytes fall in different 512 KiB slots is rejected.
+ * Invalid span leaves output unchanged. No wrapping spans. */
 gw_status gw_peek_memory(const gw_machine *machine, uint32_t address, void *output, size_t size);
+
+/* Battery-backed save exchange. The core owns the bounded 8192-byte buffer;
+ * the host owns filesystem persistence. The buffer is zeroed by a successful
+ * gw_load_rom, preserved by gw_cold_init and gw_console_reset, and its enable
+ * latch is cleared by load and cold init. None of these calls allocate. */
+/* Copy the current save identity. ARGUMENT for NULL pointers; VERSION for a
+ * wrong struct_size/version; NOT_LOADED before a successful load; UNSUPPORTED
+ * for the NONE profile. On failure the output is unchanged. */
+gw_status gw_get_save_info(const gw_machine *machine, gw_save_info *info);
+/* Copy the save byte capacity (GW_SAVE_SIZE_8K). Same error ordering as
+ * gw_get_save_info except that nothing is written on failure. */
+gw_status gw_get_save_size(const gw_machine *machine, uint32_t *size);
+/* Copy exactly GW_SAVE_SIZE_8K bytes; capacity below that returns CAPACITY and
+ * leaves the output unchanged. ARGUMENT for NULL machine/output; NOT_LOADED
+ * before load; UNSUPPORTED for the NONE profile. */
+gw_status gw_get_save_data(const gw_machine *machine, void *output, size_t capacity);
+/* Validate then copy. The identity must match profile, exact size, ROM size and
+ * ROM digest, reserved must be zero and size must equal GW_SAVE_SIZE_8K;
+ * anything else returns GW_ERROR_SAVE (or ARGUMENT for reserved) without
+ * mutating any save byte. ARGUMENT for NULL pointers; VERSION for a wrong
+ * struct_size/version; NOT_LOADED before load; UNSUPPORTED for the NONE profile. */
+gw_status gw_set_save_data(gw_machine *machine, const gw_save_info *info,
+    const void *bytes, size_t size);
 
 #ifdef __cplusplus
 }

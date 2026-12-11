@@ -1,0 +1,162 @@
+{
+  "playable_denominator": 3,
+  "playable_rows": [
+    {
+      "checkpoint_field": 20,
+      "checkpoint_name": "independent-game-v2 field 20",
+      "checkpoint_record": "evidence/phase12-independent-game-v2-checkpoint.json",
+      "checkpoint_sha256": "3fa77c4c53d1497005dda8166234cda87ffa33f95262d89357663b346c0be5fa",
+      "fixture_id": "genewhip-independent-game-v2",
+      "identities": {
+        "core": {
+          "desktop_sha256": "3834e5470956ef2d2bb84694ee499e1a9ea8b1be42017f29d80c6625b14eccc7",
+          "headless_sha256": "090836e8bcc17f62141d0b800163800176e5b7cf0c7301284eb57770df94dc1f",
+          "identity": "9a80032931f1f22c41279a372e28122a6a00a3c93bdbd1174310955a313d47c4",
+          "identity_file": "evidence-Release/identity.h",
+          "identity_source_revision": "f35971896dc640fc63a14a0a50814c814b6afd1f",
+          "identity_source_state": "clean"
+        },
+        "fixture": {
+          "id": "genewhip-independent-game-v2",
+          "path": "fixtures/independent-game-v2/game.bin",
+          "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+          "rom_size": 16384
+        },
+        "host": {
+          "machine": "arm64",
+          "release": "25.6.0",
+          "system": "Darwin"
+        },
+        "input": {
+          "control_compiled_sha256": null,
+          "control_sha256": "e6bba843d0cb5b23bdf4f7888709eb50ab41cd5532eaef9fc4f5df2047c252ee",
+          "mode": "replay",
+          "positive_compiled_sha256": null,
+          "positive_sha256": "65e9beb3d4a54f4452c4d61ca6e4c78f157efa840cbcaaf56d7c48a13c08de26"
+        },
+        "source": {
+          "revision": "6c07b6d16156cc97cdc05027e051574c240f81c2",
+          "state": "dirty"
+        }
+      },
+      "retroarch_record": "evidence/phase12-independent-game-v2-retroarch.json",
+      "retroarch_sha256": "e959539aeab34acbd8fd001576e1190eb3c0b557a607b21f1f176b279541b633",
+      "retroarch_status": "unknown",
+      "title": "independent-game-v2"
+    },
+    {
+      "checkpoint_field": 120,
+      "checkpoint_name": "Tank Battle field 120",
+      "checkpoint_record": "evidence/phase12-tank-battle-checkpoint.json",
+      "checkpoint_sha256": "18b53db1c6809a12291dc3247d101475e2708809412a3ae95f8fd4d95b2ee28d",
+      "fixture_id": "genewhip-phase5-a",
+      "identities": {
+        "core": {
+          "desktop_sha256": "3834e5470956ef2d2bb84694ee499e1a9ea8b1be42017f29d80c6625b14eccc7",
+          "headless_sha256": "090836e8bcc17f62141d0b800163800176e5b7cf0c7301284eb57770df94dc1f",
+          "identity": "8e97713d937f25d31013050f6aa4731c69ffa2e051bdb46352b4e67cfeb3eb95",
+          "identity_file": "evidence-Release/identity.h",
+          "identity_source_revision": "761d34f2f786a6ac058b02de308522735f5e361c",
+          "identity_source_state": "dirty"
+        },
+        "fixture": {
+          "id": "genewhip-phase5-a",
+          "path": "fixtures/phase5-a/game.bin",
+          "rom_sha256": "ceb75f72a08565424e88ed0a38d0d682e2c7f7cbb6e98b920f442b108e09f723",
+          "rom_size": 524288
+        },
+        "host": {
+          "machine": "arm64",
+          "release": "25.6.0",
+          "system": "Darwin"
+        },
+        "input": {
+          "control_compiled_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f",
+          "control_sha256": null,
+          "mode": "route",
+          "positive_compiled_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
+          "positive_sha256": null
+        },
+        "source": {
+          "revision": "bb96ccf6b5ccee9c31103bb2377f50697408fa87",
+          "state": "dirty"
+        }
+      },
+      "retroarch_record": "evidence/phase12-tank-battle-retroarch.json",
+      "retroarch_sha256": "715830533e8a77de084b88bec86dc675c0ed2ab98b1d8e24139b4c800100835f",
+      "retroarch_status": "unknown",
+      "title": "Tank Battle"
+    },
+    {
+      "checkpoint_field": 3602,
+      "checkpoint_name": "RECURSION94 attempt 4 terminal field 3602",
+      "checkpoint_record": "evidence/phase12-recursion94-checkpoint.json",
+      "checkpoint_sha256": "9ce95c0be0acb4725dcf0a8f15a1161c4702bd96fe3e412a188b33f778618527",
+      "fixture_id": "genewhip-phase5-b",
+      "identities": {
+        "core": {
+          "desktop_sha256": "3834e5470956ef2d2bb84694ee499e1a9ea8b1be42017f29d80c6625b14eccc7",
+          "headless_sha256": "090836e8bcc17f62141d0b800163800176e5b7cf0c7301284eb57770df94dc1f",
+          "identity": "8e97713d937f25d31013050f6aa4731c69ffa2e051bdb46352b4e67cfeb3eb95",
+          "identity_file": "evidence-Release/identity.h",
+          "identity_source_revision": "761d34f2f786a6ac058b02de308522735f5e361c",
+          "identity_source_state": "dirty"
+        },
+        "fixture": {
+          "id": "genewhip-phase5-b",
+          "path": "fixtures/phase5-b/game.bin",
+          "rom_sha256": "d334b18a46c4ffa6436b3e0bb95c0947cf6047ac96d5145cbf2d0f0ead5071ff",
+          "rom_size": 1048576
+        },
+        "host": {
+          "machine": "arm64",
+          "release": "25.6.0",
+          "system": "Darwin"
+        },
+        "input": {
+          "control_compiled_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd",
+          "control_sha256": null,
+          "mode": "route",
+          "positive_compiled_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
+          "positive_sha256": null
+        },
+        "source": {
+          "revision": "4d9c5da520890a3c476e49749dbf7dd7c27dc140",
+          "state": "dirty"
+        }
+      },
+      "retroarch_record": "evidence/phase12-recursion94-retroarch.json",
+      "retroarch_sha256": "119bb714e77d8c3d259252cf65fb4a937e041fb7fe5d6da3dec23ac82e4e0254",
+      "retroarch_status": "unknown",
+      "title": "RECURSION94"
+    }
+  ],
+  "schema": "genewhip-phase12-corpus-checkpoint-v1",
+  "supplementary_rows": [
+    {
+      "checkpoint_record": "evidence/phase10-save-checkpoint.json",
+      "checkpoint_record_sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0",
+      "excluded_from_playable_denominator": true,
+      "fixture_id": "genewhip-battery-save-v1",
+      "reference": "evidence/phase12-supplementary-checkpoints.json",
+      "reference_sha256": "6c9d495338f9b3196dc617daf6e67b16124db059e8f29073235c1fde0c0899a3",
+      "retroarch_status": "skipped",
+      "visible_review_status": "confirmed"
+    },
+    {
+      "checkpoint_record": "evidence/sega-mapper-checkpoint.json",
+      "checkpoint_record_sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b",
+      "excluded_from_playable_denominator": true,
+      "fixture_id": "genewhip-sega-mapper-v1",
+      "reference": "evidence/phase12-supplementary-checkpoints.json",
+      "reference_sha256": "6c9d495338f9b3196dc617daf6e67b16124db059e8f29073235c1fde0c0899a3",
+      "retroarch_status": "human-only",
+      "visible_review_status": "confirmed"
+    }
+  ],
+  "visible_review": {
+    "required": "human",
+    "resume_signal": "confirmed",
+    "status": "pending"
+  }
+}

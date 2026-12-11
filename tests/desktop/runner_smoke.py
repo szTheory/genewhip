@@ -445,6 +445,111 @@ def hash_lines(result):
     return [line for line in result.stdout.decode().splitlines() if line.startswith("{")]
 
 
+def sram_word(container):
+    payload = container.read_bytes()[36:]
+    assert len(payload) == 8192, len(payload)
+    return struct.unpack(">H", payload[0:2])[0]
+
+
+def runner_save():
+    # rom is the authored battery-save fixture; pad_echo (if present) is a
+    # different valid cartridge used to prove a replacement does not inherit
+    # the old save identity.
+    assert rom.name == "save.bin", rom
+    with tempfile.TemporaryDirectory() as directory:
+        base = Path(directory)
+        container = base / "container.gwsv"
+        args = ("--fields", 8, "--save-profile", "sram-8k", "--save", container,
+                "--print-field-hashes", rom)
+        fresh = run(*args)
+        assert fresh.returncode == 0, fresh.stderr
+        assert container.stat().st_size == 8228, container.stat().st_size
+        assert b"SAVE: wrote" in fresh.stderr, fresh.stderr
+        assert sram_word(container) == 1
+        fresh_hashes = hash_lines(fresh)
+        assert len(fresh_hashes) == 9, len(fresh_hashes)  # 8 fields and the final line
+        continued = run(*args)
+        assert continued.returncode == 0, continued.stderr
+        assert sram_word(container) == 2
+        continued_hashes = hash_lines(continued)
+        assert fresh_hashes != continued_hashes, "continuation did not change the field hashes"
+        assert fresh_hashes[-1] != continued_hashes[-1], "final field hash did not change"
+
+        good = container.read_bytes()
+        foreign = bytearray(good)
+        foreign[20] ^= 0xff  # different ROM digest, valid header
+        controls = {
+            "foreign": bytes(foreign),
+            "truncated": good[:100],
+            "oversized": good + b"\x00",
+            "corrupt-magic": b"XXXX" + good[4:],
+        }
+        for name, data in controls.items():
+            sub = base / name
+            sub.mkdir()
+            bad = sub / "container.gwsv"
+            bad.write_bytes(data)
+            result = run("--fields", 8, "--save-profile", "sram-8k", "--save", bad,
+                         "--print-field-hashes", rom)
+            assert result.returncode == 0, (name, result.stderr)
+            assert b"SAVE: reject " in result.stderr, (name, result.stderr)
+            assert b"SAVE: skip" not in result.stderr, (name, result.stderr)
+            assert hash_lines(result) == fresh_hashes, (name, "negative control did not stay fresh")
+
+        usage = run("--fields", 1, "--save-profile", "bogus", rom)
+        assert usage.returncode == 2 and b"usage:" in usage.stderr, usage.stderr
+
+        if pad_echo is not None and pad_echo.exists():
+            drop_dir = base / "drop"
+            drop_dir.mkdir()
+            replaced = drop_dir / "container.gwsv"
+            primed = run("--fields", 8, "--save-profile", "sram-8k", "--save", replaced,
+                         "--print-field-hashes", rom)
+            assert primed.returncode == 0, primed.stderr
+            before = replaced.read_bytes()
+            script = drop_dir / "drop.script"
+            script.write_text(f"2 drop {pad_echo}\n")
+            dropped = run("--fields", 6, "--host-script", script, "--save-profile", "sram-8k",
+                          "--save", replaced, "--print-field-hashes", rom)
+            assert dropped.returncode == 0, dropped.stderr
+            assert b"SAVE: skip identity" in dropped.stderr, dropped.stderr
+            assert replaced.read_bytes() == before, "old save was overwritten under the new identity"
+
+
+def runner_mapper():
+    # rom is the authored Sega mapper fixture: a 1 MiB SEGA SSF image whose
+    # guest selects page 0 for field 3 and page 1 for field 11.
+    assert rom.name == "mapper.bin", rom
+    page0 = run("--fields", 4, "--mapper", "sega", "--print-field-hashes", rom)
+    page1 = run("--fields", 12, "--mapper", "sega", "--print-field-hashes", rom)
+    for result in (page0, page1):
+        assert result.returncode == 0, result.stderr
+
+    def field_hash(result, sequence):
+        for line in hash_lines(result):
+            record = json.loads(line)
+            if record.get("sequence") == sequence:
+                return record["fnv1a64"]
+        raise AssertionError((sequence, result.stdout, result.stderr))
+
+    hash_page0 = field_hash(page0, 3)
+    hash_page1 = field_hash(page1, 11)
+    assert hash_page0 != hash_page1, (hash_page0, hash_page1)
+
+    # Mapper off stops unsupported at the page write before the guest can reach
+    # page 1, so no page-1 hash (or any later field) is ever produced.
+    off = run("--fields", 4, "--mapper", "none", "--print-field-hashes", rom)
+    assert off.returncode != 0, (off.stdout, off.stderr)
+    assert b"STOP: Unsupported" in off.stderr, off.stderr
+    assert b"fault a130f3" in off.stderr, off.stderr
+    off_sequences = {json.loads(line).get("sequence") for line in hash_lines(off)}
+    assert off_sequences == {None}, (off_sequences, off.stdout)
+    assert hash_page1 not in {json.loads(line).get("fnv1a64") for line in hash_lines(off)}
+
+    bogus = run("--fields", 1, "--mapper", "bogus", rom)
+    assert bogus.returncode == 2 and b"usage:" in bogus.stderr, bogus.stderr
+
+
 def runner_input_replay():
     with tempfile.TemporaryDirectory() as directory:
         base = Path(directory)
@@ -551,6 +656,7 @@ CASES = {"runner_fields": runner_fields, "runner_errors": runner_errors,
          "runner_audio_reset": runner_audio_reset,
          "runner_stats": runner_stats,
          "runner_input_replay": runner_input_replay, "runner_drop": runner_drop,
+         "runner_save": runner_save, "runner_mapper": runner_mapper,
          "runner_live_display": runner_live_display,
          "runner_live_audio": runner_live_audio}
 if case == "runner_presentation_contract":

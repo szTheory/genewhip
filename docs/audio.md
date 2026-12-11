@@ -1,4 +1,4 @@
-# Audio contract (API 4)
+# Audio contract (API 6)
 
 This page describes the deterministic core PCM interface and the audio behavior
 implemented across the Phase 3 sound slice and the bounded Phase 4 game/desktop

@@ -333,7 +333,7 @@ def _candidate_assessment(observations: list[dict], analysis: dict) -> dict:
         "critical_path_comparison_status": analysis["status"],
         "reason": (
             "No comparable before/after optimization evidence exists. The observed preparation "
-            "runs on separate macOS jobs in parallel; sharing its outputs would add a producer/" 
+            "runs on separate macOS jobs in parallel; sharing its outputs would add a producer/"
             "consumer artifact boundary that is not currently present or identity-validated. "
             "Do not alter the required graph without proof of net critical-path or runner savings."
         ),

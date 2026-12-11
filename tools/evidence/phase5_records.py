@@ -1092,7 +1092,20 @@ def _historical(root=REPO_ROOT):
     root = Path(root)
     docs = []
     for relative, expected in HISTORICAL_ANCHORS.items():
-        data = (root / relative).read_bytes()
+        path = root / relative
+        # Milestone archiving moves completed phase directories under
+        # .planning/milestones/*-phases/. The byte anchor is unchanged; resolve
+        # the archived copy only when the original phase path is absent.
+        if not path.is_file() and relative.startswith('.planning/phases/'):
+            archived = sorted(root.glob('.planning/milestones/*-phases/'
+                                        + relative[len('.planning/phases/'):]))
+            if len(archived) == 1:
+                path = archived[0]
+            elif not archived:
+                raise ValueError('archived phase for historical anchor is missing: ' + relative)
+            else:
+                raise ValueError('archived phase for historical anchor is ambiguous: ' + relative)
+        data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() != expected:
             raise ValueError('historical byte anchor mismatch: ' + relative)
         if relative.endswith('.json'):

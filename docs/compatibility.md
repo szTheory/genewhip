@@ -4,6 +4,28 @@ Genewhip publishes scoped evidence for three named titles: the independently aut
 
 The generated v0.2 matrix separates the `core`, `software-sdl`, and `native-sdl` clients and reports `load`, `boot`, `interaction`, `sustained`, and `completion` stages. Every cell has one of six outcomes: `pass`, `fail`, `unsupported`, `skipped`, `unknown`, or `infrastructure-error`, together with a reason, whether the stage was reached, and its evidence dependencies. A pass requires source-derived progress observations and bound evidence identities. A status string alone cannot qualify a row.
 
+## Phase 12 playable corpus and visible checkpoints
+
+Phase 12 publishes a three-title playable corpus with named visible checkpoints in the SDL3 desktop runner. The desktop stock RetroArch lane is recorded separately: all three automated lanes are `unknown` boot/title screenshots with a reason and a human check, and none is counted as a pass.
+
+| Title | Fixture | Named visible checkpoint |
+|---|---|---|
+| Tank Battle | `genewhip-phase5-a` | field 120, `p1_score_one` reached at `0x00FF0433` |
+| RECURSION94 | `genewhip-phase5-b` | attempt 4, tick 690, terminal field 3602, `late_program_stable` at `0x00FF150B` |
+| independent-game-v2 | `genewhip-independent-game-v2` | moved-marker field 20 after the field-4 P1 Right hold |
+
+The battery-save (`genewhip-battery-save-v1`) and Sega mapper (`genewhip-sega-mapper-v1`) fixtures are supplementary capability rows. They are excluded from the three-title playable denominator and keep their Phase 10 and Phase 11 reviews; they are not re-reviewed in the Phase 12 phase-exit session.
+
+The combined record `evidence/phase12-corpus-checkpoint.json` binds every newly admitted fixture's exact source, core, fixture, input and host identity by SHA-256. The record keeps `visible_review.status: pending`; the automated stock RetroArch lanes are `unknown` with a reason and a human check, and a skip or human-only lane is never promoted to `pass`. The owner deferred the phase-exit human session on 2026-12-10, so the desktop stock RetroArch half remains unverified and is carried as a documented limitation. Named checkpoints remain bounded routes and markers; they do not establish whole-game completion, physical display or audio quality, latency, or unmeasured-platform support.
+
+## Battery-backed save scope
+
+Genewhip supports exactly one battery-backed save profile: a linear 16-bit 8 KiB window at `0x00200000..0x00201fff` enabled by a `0xA130F1` byte of 1. The only admitted fixture is the authored `genewhip-battery-save-v1` ROM with its source-derived three-state oracle. Unproven cases include odd-lane boards, other save sizes, write-protect bit 1, EEPROM or FRAM, mapper banking beyond the one documented Sega profile, commercial saves and snapshots. A successful continuation on the authored fixture is not a retail-board or broad save-compatibility claim.
+
+## Cartridge mapper scope
+
+Genewhip supports one documented Sega mapper profile, `GW_MAPPER_PROFILE_SEGA_512K_8BANK`: eight 512 KiB slots over `0x000000..0x3FFFFF` with slot 0 fixed to page 0 and `0xA130F3..0xFF` page selectors for slots 1..7, for exactly 1/2/4 MiB power-of-two images. The only admitted fixture is the authored `genewhip-sega-mapper-v1` ROM with its source-derived page-table oracle. The private stock RetroArch lane remains unknown or human-only until it is actually run and observed. SSF2, 32X, lock-on, other mappers, region variants and commercial titles remain unproven. A page-0/page-1 difference on the authored fixture is not a retail-cartridge or broad mapper-compatibility claim.
+
 ## Denominators and limits
 
 The declared core roster contains 24 fresh executions: six control cases repeated twice, plus three source-derived cases for each of the two newly admitted games, also repeated twice. Five stage cells are recorded for every execution, for 120 core stage cells. The separate software-SDL and native-SDL rosters each contain six title cases across Tank Battle and RECURSION94. Their cases do not inherit the core repetition count. The original control-session host roster remains separate from these two-title host denominators.

@@ -45,6 +45,18 @@ void gw_test_fail_next_rom_allocation(gw_machine *m) { if (m) m->fail_next_rom_a
 
 uint32_t gw_api_version(void) { return GW_API_VERSION; }
 
+/* FNV-1a 64 over the exact copied ROM bytes. Binds a save to its cartridge
+ * without reading a path, clock or environment. */
+static uint64_t rom_digest(const uint8_t *bytes, size_t size)
+{
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (size_t i = 0; i < size; ++i) {
+        hash ^= bytes[i];
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash;
+}
+
 static int reset_stack_frame_in_work_ram(uint32_t sp)
 {
     /* A7 is 32 bits, but the MC68000 presents only A23..A0 to the bus.
@@ -60,6 +72,10 @@ gw_status gw_create(const gw_config *config, gw_machine **out)
     if (config->struct_size != sizeof(*config) || config->version != GW_API_VERSION)
         return GW_ERROR_VERSION;
     if (config->profile != GW_PROFILE_VA3_NTSC_U) return GW_ERROR_PROFILE;
+    if (config->save_profile != GW_SAVE_PROFILE_NONE &&
+        config->save_profile != GW_SAVE_PROFILE_SRAM_8K_16BIT) return GW_ERROR_PROFILE;
+    if (config->mapper_profile != GW_MAPPER_PROFILE_NONE &&
+        config->mapper_profile != GW_MAPPER_PROFILE_SEGA_512K_8BANK) return GW_ERROR_PROFILE;
     if (config->reset_policy != GW_RESET_DETERMINISTIC_ZERO) return GW_ERROR_UNSUPPORTED;
     if (config->diagnostics > 1) return GW_ERROR_ARGUMENT;
     if (config->audio_rate_hz != 0 && (config->audio_rate_hz < GW_AUDIO_MIN_RATE_HZ ||
@@ -71,6 +87,8 @@ gw_status gw_create(const gw_config *config, gw_machine **out)
     if (!m) return GW_ERROR_MEMORY;
     memset(m, 0, sizeof(*m));
     m->config = *config;
+    m->save_profile = config->save_profile;
+    m->mapper_profile = config->mapper_profile;
     m->diagnostic_capacity = config->diagnostics ? GW_DIAGNOSTIC_CAPACITY : 0;
     gw_audio_cold_init(&m->audio, config->audio_rate_hz);
     gw_psg_cold_init(m);
@@ -103,12 +121,21 @@ gw_status gw_load_rom(gw_machine *m, const void *bytes, size_t size)
     pc = gw_be32(input + 4);
     if ((sp & 1u) || sp < UINT32_C(0xe00006) || !reset_stack_frame_in_work_ram(sp) ||
         (pc & 1u) || pc < 512 || pc > size - 2) return GW_ERROR_ROM;
+    /* The Sega mapper profile accepts exactly 1, 2 or 4 MiB power-of-two
+     * images (2, 4 or 8 pages). Every other size is rejected before allocation,
+     * so a failed replacement leaves the machine unchanged. */
+    if (m->mapper_profile == GW_MAPPER_PROFILE_SEGA_512K_8BANK &&
+        size != UINT32_C(0x100000) && size != UINT32_C(0x200000) &&
+        size != UINT32_C(0x400000)) return GW_ERROR_ROM;
     copy = core_allocate(m, size);
     if (!copy) return GW_ERROR_MEMORY;
     memcpy(copy, input, size);
     core_free(m, m->rom, m->rom_size);
     m->rom = copy;
     m->rom_size = size;
+    m->rom_digest = rom_digest(copy, size);
+    memset(m->save, 0, sizeof(m->save));
+    m->save_enabled = 0;
     return gw_cold_init(m);
 }
 
@@ -116,9 +143,24 @@ gw_status gw_cold_init(gw_machine *m)
 {
     if (!m) return GW_ERROR_ARGUMENT;
     if (!m->rom) return GW_ERROR_NOT_LOADED;
+    /* Deterministic power-on bank latch: slot N shows page N masked by the
+     * loaded page count (so a 4 MiB image boots linear), and slot 0 is fixed to
+     * page 0. The cartridge latch survives console/guest reset. */
+    if (m->mapper_profile == GW_MAPPER_PROFILE_SEGA_512K_8BANK) {
+        uint32_t page_count = (uint32_t)(m->rom_size / GW_MAPPER_PAGE_SIZE);
+        uint32_t page_mask = page_count ? page_count - 1u : 0u;
+        for (uint32_t i = 0; i < GW_MAPPER_SLOTS; ++i)
+            m->mapper_bank[i] = (uint8_t)(i & page_mask);
+        m->mapper_bank[0] = 0;
+    } else {
+        memset(m->mapper_bank, 0, sizeof(m->mapper_bank));
+    }
     memset(m->ram, 0, sizeof(m->ram));
     m->tick = 0;
     m->event_count = 0;
+    /* Battery-backed save bytes and the ROM digest survive cold init; only the
+     * bus enable latch clears. */
+    m->save_enabled = 0;
     gw_diagnostics_clear(m);
     gw_audio_cold_init(&m->audio, m->config.audio_rate_hz);
     gw_psg_cold_init(m);
@@ -290,5 +332,57 @@ gw_status gw_get_video_field(const gw_machine *m, gw_video_field *field, const u
     field->flags = 0;
     memset(field->reserved, 0, sizeof(field->reserved));
     *pixels = &o->buffers[o->back ^ 1u][0][0];
+    return GW_OK;
+}
+
+gw_status gw_get_save_info(const gw_machine *m, gw_save_info *info)
+{
+    if (!m || !info) return GW_ERROR_ARGUMENT;
+    if (info->struct_size != sizeof(*info) || info->version != GW_API_VERSION)
+        return GW_ERROR_VERSION;
+    if (!m->rom) return GW_ERROR_NOT_LOADED;
+    if (m->save_profile == GW_SAVE_PROFILE_NONE) return GW_ERROR_UNSUPPORTED;
+    info->profile = m->save_profile;
+    info->size = GW_SAVE_SIZE_8K;
+    info->rom_size = (uint32_t)m->rom_size;
+    info->reserved = 0;
+    info->rom_digest = m->rom_digest;
+    return GW_OK;
+}
+
+gw_status gw_get_save_size(const gw_machine *m, uint32_t *size)
+{
+    if (!m || !size) return GW_ERROR_ARGUMENT;
+    if (!m->rom) return GW_ERROR_NOT_LOADED;
+    if (m->save_profile == GW_SAVE_PROFILE_NONE) return GW_ERROR_UNSUPPORTED;
+    *size = GW_SAVE_SIZE_8K;
+    return GW_OK;
+}
+
+gw_status gw_get_save_data(const gw_machine *m, void *output, size_t capacity)
+{
+    if (!m || !output) return GW_ERROR_ARGUMENT;
+    if (!m->rom) return GW_ERROR_NOT_LOADED;
+    if (m->save_profile == GW_SAVE_PROFILE_NONE) return GW_ERROR_UNSUPPORTED;
+    if (capacity < GW_SAVE_SIZE_8K) return GW_ERROR_CAPACITY;
+    memcpy(output, m->save, GW_SAVE_SIZE_8K);
+    return GW_OK;
+}
+
+gw_status gw_set_save_data(gw_machine *m, const gw_save_info *info,
+    const void *bytes, size_t size)
+{
+    if (!m || !info || !bytes) return GW_ERROR_ARGUMENT;
+    if (info->struct_size != sizeof(*info) || info->version != GW_API_VERSION)
+        return GW_ERROR_VERSION;
+    if (!m->rom) return GW_ERROR_NOT_LOADED;
+    if (m->save_profile == GW_SAVE_PROFILE_NONE) return GW_ERROR_UNSUPPORTED;
+    if (info->reserved) return GW_ERROR_ARGUMENT;
+    /* Whole-identity validation precedes the only mutation. */
+    if (info->profile != m->save_profile || info->size != GW_SAVE_SIZE_8K ||
+        info->rom_size != (uint32_t)m->rom_size || info->rom_digest != m->rom_digest ||
+        size != GW_SAVE_SIZE_8K)
+        return GW_ERROR_SAVE;
+    memcpy(m->save, bytes, GW_SAVE_SIZE_8K);
     return GW_OK;
 }

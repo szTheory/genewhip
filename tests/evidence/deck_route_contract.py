@@ -82,7 +82,7 @@ class DeckRouteContract(unittest.TestCase):
         self.assert_rejected(cases)
 
     def test_private_fields_wrong_release_and_fixture_substitution_are_rejected(self):
-        private = complete_observation(); private["device"]["conditions"] = "/" + "home/private/game.bin"
+        private = complete_observation(); private["local_rom_path"] = "/" + "home" + "/private/game.bin"
         wrong_release = complete_observation(); wrong_release["release"]["source_workflow"] = "other.yml"
         authored_fixture = complete_observation(); authored_fixture["route"]["route_id"] = "phase8-authored-fixture"
         unavailable = complete_observation(); unavailable["copy_availability"] = "unavailable"

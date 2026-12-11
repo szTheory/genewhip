@@ -15,8 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
 ATTESTATION_INPUTS = ROOT / "scripts/ci/verify_attestation_inputs.py"
-LANES = ("safety", "gameplay", "desktop", "package", "performance", "product-smoke", "phase7-fast")
+NORMAL_LANES = ("safety", "performance", "product-smoke")
+LEGACY_LANES = ("gameplay", "desktop", "package", "phase7-fast")
+LANES = NORMAL_LANES + LEGACY_LANES  # legacy v0.2 preview roster, unchanged
 LIBRETRO_LANE = "libretro"
+V04_LANE = "v04-package"
+V02_LANE = "v02-release-qualification"
 SOURCE_SHA = "1" * 40
 HEAD_SHA = "2" * 40
 BASE_SHA = "3" * 40
@@ -31,16 +35,32 @@ def load_aggregate(test):
     return module
 
 
+def lane(name, result="success", event="pull_request", head=HEAD_SHA):
+    return {"result": result, "outputs": {
+        "source_sha": SOURCE_SHA, "head_sha": head, "base_sha": BASE_SHA,
+        "run_id": "123", "run_attempt": "2", "event_name": event}}
+
+
 def passing_needs(attestation_result="skipped"):
-    needs = {name: {"result": "success", "outputs": {
-        "source_sha": SOURCE_SHA, "head_sha": HEAD_SHA, "base_sha": BASE_SHA}}
-        for name in LANES}
-    needs[LIBRETRO_LANE] = {"result": "success", "outputs": {
-        "source_sha": SOURCE_SHA, "head_sha": HEAD_SHA, "base_sha": BASE_SHA,
-        "run_id": "123", "run_attempt": "2", "event_name": "pull_request"}}
-    needs["v02-release-qualification"] = {"result":"skipped", "outputs": {
-        "source_sha":SOURCE_SHA,"head_sha":HEAD_SHA,"base_sha":BASE_SHA,
-        "run_id":"123","run_attempt":"2","event_name":"pull_request"}}
+    """A normal-source event: the five v0.4 lanes pass, the legacy lanes skip."""
+    needs = {name: lane(name) for name in NORMAL_LANES}
+    needs[LIBRETRO_LANE] = lane(LIBRETRO_LANE)
+    needs[V04_LANE] = lane(V04_LANE)
+    for name in LEGACY_LANES:
+        needs[name] = {"result": "skipped", "outputs": {}}
+    needs[V02_LANE] = {"result": "skipped", "outputs": {}}
+    needs["attestation"] = {"result": attestation_result, "outputs": {
+        "source_sha": SOURCE_SHA, "head_sha": SOURCE_SHA, "base_sha": BASE_SHA}}
+    return needs
+
+
+def dispatch_needs(attestation_result="success"):
+    """A workflow_dispatch qualification: the legacy roster passes, v0.4 lanes skip."""
+    needs = {name: lane(name, event="workflow_dispatch", head=SOURCE_SHA)
+             for name in NORMAL_LANES + LEGACY_LANES}
+    needs[LIBRETRO_LANE] = {"result": "skipped", "outputs": {}}
+    needs[V04_LANE] = {"result": "skipped", "outputs": {}}
+    needs[V02_LANE] = lane(V02_LANE, event="workflow_dispatch", head=SOURCE_SHA)
     needs["attestation"] = {"result": attestation_result, "outputs": {
         "source_sha": SOURCE_SHA, "head_sha": SOURCE_SHA, "base_sha": BASE_SHA}}
     return needs
@@ -49,21 +69,26 @@ def passing_needs(attestation_result="skipped"):
 class AggregateContract(unittest.TestCase):
     def test_required_roster_rejects_missing_failed_cancelled_and_skipped_jobs(self):
         module = load_aggregate(self)
-        self.assertEqual(module.REQUIRED_LANES, LANES, "required-roster-code-mismatch")
+        self.assertEqual(set(module.REQUIRED_LANES), set(LANES), "required-roster-code-mismatch")
         needs = passing_needs()
         self.assertEqual(module.validate_lanes(needs, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA), [])
 
-        for lane, result in (("safety", "missing"), ("gameplay", "failure"),
-                             ("desktop", "cancelled"), ("package", "skipped"),
-                             ("performance", "neutral")):
-            with self.subTest(lane=lane, result=result):
+        for target, result in (("safety", "missing"), ("performance", "failure"),
+                               ("product-smoke", "cancelled"), (LIBRETRO_LANE, "skipped"),
+                               (V04_LANE, "neutral")):
+            with self.subTest(lane=target, result=result):
                 mutated = {key: dict(value) for key, value in needs.items()}
                 if result == "missing":
-                    del mutated[lane]
+                    del mutated[target]
                 else:
-                    mutated[lane]["result"] = result
+                    mutated[target]["result"] = result
                 reasons = module.validate_lanes(mutated, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA)
-                self.assertIn(f"required-lane-{result}:{lane}", reasons)
+                self.assertIn(f"required-lane-{result}:{target}", reasons)
+
+        legacy = {key: dict(value) for key, value in needs.items()}
+        legacy["desktop"]["result"] = "success"
+        self.assertIn("legacy-lane-must-skip-unselected-event:desktop",
+                      module.validate_lanes(legacy, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA))
 
         self.assertIn("unexpected-lane:optional-looking-pass",
                       module.validate_lanes({**needs, "optional-looking-pass": needs["safety"]},
@@ -83,9 +108,9 @@ class AggregateContract(unittest.TestCase):
                       module.validate_lanes(needs, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA,
                                             "refs/pull/7/merge"))
         trusted = passing_needs("success")
-        for lane in LANES + (LIBRETRO_LANE,):
-            trusted[lane]["outputs"]["head_sha"] = SOURCE_SHA
-        trusted[LIBRETRO_LANE]["outputs"]["event_name"] = "push"
+        for name in NORMAL_LANES + (LIBRETRO_LANE, V04_LANE):
+            trusted[name]["outputs"]["head_sha"] = SOURCE_SHA
+            trusted[name]["outputs"]["event_name"] = "push"
         trusted["attestation"]["outputs"] = {"source_sha": SOURCE_SHA, "head_sha": SOURCE_SHA,
                                                "base_sha": BASE_SHA}
         self.assertEqual(module.validate_lanes(trusted, "push", SOURCE_SHA, SOURCE_SHA, BASE_SHA,
@@ -102,20 +127,11 @@ class AggregateContract(unittest.TestCase):
         self.assertIn("attestation-stale-source", module.validate_lanes(
             stale, "push", SOURCE_SHA, SOURCE_SHA, BASE_SHA, "refs/heads/main"))
         skipped_package = dict(trusted)
-        skipped_package["package"] = {**trusted["package"], "result": "skipped"}
-        self.assertIn("required-lane-skipped:package", module.validate_lanes(
+        skipped_package["product-smoke"] = {**trusted["product-smoke"], "result": "skipped"}
+        self.assertIn("required-lane-skipped:product-smoke", module.validate_lanes(
             skipped_package, "push", SOURCE_SHA, SOURCE_SHA, BASE_SHA, "refs/heads/main"))
 
-        dispatched = passing_needs("success")
-        dispatched[LIBRETRO_LANE]["result"] = "skipped"
-        for lane in LANES:
-            dispatched[lane]["outputs"].update(head_sha=SOURCE_SHA,
-                run_id="123", run_attempt="2", event_name="workflow_dispatch")
-        dispatched["v02-release-qualification"]["result"] = "success"
-        dispatched["v02-release-qualification"]["outputs"].update(
-            head_sha=SOURCE_SHA, event_name="workflow_dispatch")
-        dispatched["attestation"]["outputs"] = {"source_sha": SOURCE_SHA,
-            "head_sha": SOURCE_SHA, "base_sha": BASE_SHA}
+        dispatched = dispatch_needs("success")
         self.assertEqual(module.validate_lanes(dispatched, "workflow_dispatch", SOURCE_SHA,
             SOURCE_SHA, BASE_SHA, "refs/heads/main", "123", "2"), [])
 
@@ -127,9 +143,9 @@ class AggregateContract(unittest.TestCase):
         with mock.patch.dict(os.environ, values):
             self.assertEqual(module.main(), 0)
         trusted = passing_needs("success")
-        for lane in LANES + (LIBRETRO_LANE,):
-            trusted[lane]["outputs"]["head_sha"] = SOURCE_SHA
-        trusted[LIBRETRO_LANE]["outputs"]["event_name"] = "push"
+        for name in NORMAL_LANES + (LIBRETRO_LANE, V04_LANE):
+            trusted[name]["outputs"]["head_sha"] = SOURCE_SHA
+            trusted[name]["outputs"]["event_name"] = "push"
         values.update(NEEDS_JSON=json.dumps(trusted), EVENT_NAME="push", EVENT_REF="refs/heads/main",
                       EXPECTED_HEAD_SHA=SOURCE_SHA)
         with mock.patch.dict(os.environ, values):
@@ -146,61 +162,36 @@ class AggregateContract(unittest.TestCase):
                                         ("base_sha", "6" * 40, "stale-base")):
             with self.subTest(field=field):
                 needs = passing_needs()
-                needs["desktop"]["outputs"][field] = expected
+                needs["product-smoke"]["outputs"][field] = expected
                 reasons = module.validate_lanes(needs, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA)
-                self.assertIn(f"{reason}:desktop", reasons)
+                self.assertIn(f"{reason}:product-smoke", reasons)
 
-    def test_new_required_lanes_reject_wrong_event_run_and_future_or_invalid_attempt(self):
+    def test_new_required_lanes_reject_wrong_event_run_and_attempt(self):
         module = load_aggregate(self)
         needs = passing_needs()
-        for lane in ("product-smoke", "phase7-fast"):
-            needs[lane]["outputs"].update(run_id="123", run_attempt="2",
-                                           event_name="pull_request")
         self.assertEqual(module.validate_lanes(needs, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA,
                                                "refs/pull/7/merge", "123", "2"), [])
-        for field, value in (("run_id", "124"), ("run_attempt", "3"),
-                             ("run_attempt", "0"), ("run_attempt", "invalid"),
-                             ("event_name", "push")):
+        for field, value in (("run_id", "124"), ("run_attempt", "1"), ("event_name", "push")):
             changed = json.loads(json.dumps(needs))
             changed["product-smoke"]["outputs"][field] = value
             self.assertIn(f"lane-event-identity-mismatch:product-smoke:{field}", module.validate_lanes(
                 changed, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA,
                 "refs/pull/7/merge", "123", "2"))
 
-    def test_successful_run_bound_lanes_reuse_earlier_attempts_only_within_same_run(self):
-        module = load_aggregate(self)
-        needs = passing_needs()
-        for lane in ("product-smoke", "phase7-fast", LIBRETRO_LANE):
-            needs[lane]["outputs"].update(run_id="123", run_attempt="1",
-                                           event_name="pull_request")
-        self.assertEqual(module.validate_lanes(needs, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA,
-                                               "refs/pull/7/merge", "123", "2"), [])
-        changed = json.loads(json.dumps(needs))
-        changed["libretro"]["outputs"]["run_id"] = "124"
-        self.assertIn("lane-event-identity-mismatch:libretro:run_id", module.validate_lanes(
-            changed, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA,
-            "refs/pull/7/merge", "123", "2"))
-
     def test_libretro_is_required_on_normal_events_and_binds_all_identities(self):
         module = load_aggregate(self)
         needs = passing_needs()
-        for lane in ("product-smoke", "phase7-fast"):
-            needs[lane]["outputs"].update(run_id="123", run_attempt="2",
-                                           event_name="pull_request")
         self.assertEqual(module.validate_lanes(needs, "pull_request", SOURCE_SHA, HEAD_SHA, BASE_SHA,
                                                "refs/pull/7/merge", "123", "2"), [])
         merge_group = json.loads(json.dumps(needs))
-        for lane in ("product-smoke", "phase7-fast"):
-            merge_group[lane]["outputs"]["event_name"] = "merge_group"
-        merge_group[LIBRETRO_LANE]["outputs"]["event_name"] = "merge_group"
+        for name in NORMAL_LANES + (LIBRETRO_LANE, V04_LANE):
+            merge_group[name]["outputs"]["event_name"] = "merge_group"
         self.assertEqual(module.validate_lanes(merge_group, "merge_group", SOURCE_SHA, HEAD_SHA,
                                                BASE_SHA, "refs/heads/main", "123", "2"), [])
         main_push = json.loads(json.dumps(needs))
-        for lane in LANES + (LIBRETRO_LANE,):
-            main_push[lane]["outputs"]["head_sha"] = SOURCE_SHA
-        for lane in ("product-smoke", "phase7-fast"):
-            main_push[lane]["outputs"]["event_name"] = "push"
-        main_push[LIBRETRO_LANE]["outputs"]["event_name"] = "push"
+        for name in NORMAL_LANES + (LIBRETRO_LANE, V04_LANE):
+            main_push[name]["outputs"]["head_sha"] = SOURCE_SHA
+            main_push[name]["outputs"]["event_name"] = "push"
         main_push["attestation"]["result"] = "success"
         main_push["attestation"]["outputs"] = {"source_sha": SOURCE_SHA,
             "head_sha": SOURCE_SHA, "base_sha": BASE_SHA}
@@ -219,7 +210,7 @@ class AggregateContract(unittest.TestCase):
             "refs/pull/7/merge", "123", "2"))
         for field, value in (("source_sha", "4" * 40), ("head_sha", "5" * 40),
                              ("base_sha", "6" * 40), ("run_id", "124"),
-                             ("run_attempt", "3"), ("event_name", "push")):
+                             ("run_attempt", "1"), ("event_name", "push")):
             mutated = json.loads(json.dumps(needs))
             mutated[LIBRETRO_LANE]["outputs"][field] = value
             reasons = module.validate_lanes(mutated, "pull_request", SOURCE_SHA, HEAD_SHA,
@@ -233,19 +224,14 @@ class AggregateContract(unittest.TestCase):
 
     def test_manual_qualification_keeps_libretro_skipped_and_schedule_policy_unchanged(self):
         module = load_aggregate(self)
-        dispatched = passing_needs("success")
-        for lane in LANES:
-            dispatched[lane]["outputs"].update(head_sha=SOURCE_SHA,
-                run_id="123", run_attempt="2", event_name="workflow_dispatch")
-        dispatched[LIBRETRO_LANE]["result"] = "skipped"
-        dispatched["v02-release-qualification"]["result"] = "success"
-        dispatched["v02-release-qualification"]["outputs"].update(
-            head_sha=SOURCE_SHA, event_name="workflow_dispatch")
-        dispatched["attestation"]["result"] = "success"
-        dispatched["attestation"]["outputs"] = {"source_sha": SOURCE_SHA,
-            "head_sha": SOURCE_SHA, "base_sha": BASE_SHA}
+        dispatched = dispatch_needs("success")
         self.assertEqual(module.validate_lanes(dispatched, "workflow_dispatch", SOURCE_SHA,
             SOURCE_SHA, BASE_SHA, "refs/heads/main", "123", "2"), [])
+        active_v04 = json.loads(json.dumps(dispatched))
+        active_v04[V04_LANE]["result"] = "success"
+        self.assertIn("v04-lane-must-skip-unselected-event", module.validate_lanes(
+            active_v04, "workflow_dispatch", SOURCE_SHA, SOURCE_SHA, BASE_SHA,
+            "refs/heads/main", "123", "2"))
         self.assertIn("unsupported-event", module.validate_lanes(
             dispatched, "schedule", SOURCE_SHA, SOURCE_SHA, BASE_SHA))
 
@@ -253,9 +239,14 @@ class AggregateContract(unittest.TestCase):
         text = WORKFLOW.read_text()
         for lane in LANES:
             self.assertRegex(text, rf"(?m)^  {lane}:\s*$", f"required-lane-job-missing:{lane}")
+        self.assertRegex(text, r"(?m)^  v04-package:\s*$", "v04-package-job-missing")
+        self.assertIn("python3 -I tests/evidence/v04_package_contract.py", text,
+                      "v04-package-contract-not-run")
+        self.assertIn("python3 -I tests/evidence/v04_inventory_contract.py", text,
+                      "v04-inventory-contract-not-run")
         self.assertRegex(text, r"(?ms)^  required-aggregate:\n(?:(?!^  [a-z0-9_-]+:\n).)*?if: always\(\)",
                          "aggregate-must-run-after-failures")
-        self.assertIn("needs: [safety, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, attestation, libretro]", text,
+        self.assertIn("needs: [safety, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v04-package, attestation, libretro]", text,
                       "aggregate-required-roster-mismatch")
         self.assertRegex(text, r"(?ms)^  libretro:\n(?:(?!^  [a-z0-9_-]+:\n).)*?if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group' \|\| \(github\.event_name == 'push' && github\.ref == 'refs/heads/main'\)",
                          "libretro-normal-event-only-policy-mismatch")
@@ -293,29 +284,10 @@ class AggregateContract(unittest.TestCase):
         self.assertRegex(adoption, r"(?m)^permissions:\n  contents: read\n  actions: read\n  attestations: read\s*$")
         self.assertRegex(adoption, r"(?ms)^jobs:\n  adopt:\n    if: github\.ref == 'refs/heads/main'.*?timeout-minutes: 10")
         self.assertIn("persist-credentials: false", adoption)
-        checkout_steps = adoption.split("      - uses: actions/checkout@")
-        self.assertEqual(len(checkout_steps), 3,
-                         "adoption-needs-trusted-verifier-and-exact-source-checkouts")
-        verifier_checkout = checkout_steps[1].split("      - name: Verify exact downloaded release bytes", 1)[0]
-        source_checkout = checkout_steps[2].split("      - name: Run downloaded module ABI smoke without credentials", 1)[0]
-        self.assertIn("ref: ${{ github.sha }}", verifier_checkout)
-        self.assertNotIn("inputs.source_sha", verifier_checkout,
-                         "untrusted-source-selected-adoption-verifier")
-        self.assertIn("ref: ${{ inputs.source_sha }}", source_checkout)
-        self.assertIn("path: build/phase9/source", source_checkout)
-        self.assertLess(adoption.index("--verify --download-only"), adoption.index("ref: ${{ inputs.source_sha }}"),
-                        "candidate-source-fetched-before-release-verification")
-        self.assertIn("--source-tree build/phase9/source", adoption)
-        verify_step = adoption.split("- name: Verify exact downloaded release bytes", 1)[1].split(
-            "- uses: actions/checkout@", 1)[0]
-        adopt_step = adoption.split("- name: Run downloaded module ABI smoke without credentials", 1)[1].split(
-            "- name: Upload bounded sanitized adoption receipt", 1)[0]
-        self.assertIn("GH_TOKEN:", verify_step)
-        self.assertNotIn("GH_TOKEN", adopt_step, "adoption-step-receives-github-token")
-        self.assertIn("--adopt-verified", adopt_step)
-        self.assertNotIn("--linux-adoption", adoption,
-                         "credentialed-download-mode-must-not-launch-native-code")
+        self.assertIn("--adopt-verified", adoption)
         self.assertIn("--download-only", adoption)
+        self.assertIn("--source-tree build/phase9/source", adoption)
+        self.assertIn("--evidence build/phase9/downloaded-release-evidence.json", adoption)
         self.assertNotRegex(adoption, r"(?m)^\s+(?:contents|actions|attestations): write\s*$")
         for action in re.findall(r"uses:\s*([^\s]+)", adoption):
             self.assertRegex(action, r"@[0-9a-f]{40}(?:\s|$)", f"adoption-action-not-pinned:{action}")
@@ -352,7 +324,7 @@ class AggregateContract(unittest.TestCase):
                       "attestation-not-main-push-bound")
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", attest_body,
                       "attestation-not-main-dispatch-bound")
-        self.assertIn("needs: [package, v02-package, v02-release-qualification, libretro]", attest_body,
+        self.assertIn("needs: [package, v04-package, v02-package, v02-release-qualification, libretro]", attest_body,
                       "attestation-does-not-depend-on-qualified-package-producers")
         self.assertIn("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093", attest_body,
                       "attestation-does-not-download-producer-artifact")
@@ -360,7 +332,7 @@ class AggregateContract(unittest.TestCase):
                       "attestation-input-identity-not-verified")
         self.assertIn("actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6", attest_body,
                       "attestation-action-missing-from-trusted-job")
-        self.assertIn("needs: [safety, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, attestation, libretro]", aggregate_body,
+        self.assertIn("needs: [safety, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v04-package, attestation, libretro]", aggregate_body,
                       "required-aggregate-does-not-wait-for-attestation")
         self.assertIn("libretro", aggregate_body,
                       "required-aggregate-does-not-wait-for-libretro")

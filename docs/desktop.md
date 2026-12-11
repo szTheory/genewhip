@@ -9,6 +9,12 @@ raster diagnostic. The game result is bounded to six source-derived cases/840 fi
 actual vsync, acoustic quality, and latency remain unknown. Package identities and checksums are in
 [`packaging/desktop/README.md`](../packaging/desktop/README.md).
 
+<a id="phase12-corpus"></a>
+
+## Phase 12 corpus checkpoint and real-time factor
+
+The Phase 12 playable corpus names one visible checkpoint per title for this runner: Tank Battle at field 120, RECURSION94 at attempt 4, terminal field 3602, and independent-game-v2 at the moved-marker field 20. The combined checkpoint route, the field dumps and the pending phase-exit session are recorded in `evidence/phase12-corpus-checkpoint.json`. The published real-time factor table and its fail-closed regression gate are described in [performance](performance.md); the named host remains macOS 26.6.2 arm64.
+
 <a id="v02-errors"></a>
 
 ## Startup and cartridge recovery
@@ -37,7 +43,7 @@ grep -q '^REJECT: invalid-rom ' "$ERROR_LOG"
 grep -q '^fields=30 ' "$ERROR_LOG"
 ```
 
-The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.2.0 and API 4; do not change an API version just because the package version changed.
+The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.2.0 and API 6; do not change an API version just because the package version changed.
 
 ## Build
 

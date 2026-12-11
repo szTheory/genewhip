@@ -31,7 +31,6 @@ TMPFS_BYTES = "2147483648"
 CONTAINER_NAME_PREFIX = "genewhip-libretro-tracer-"
 IMAGE_TAG_PREFIX = "genewhip-libretro-tracer:local-"
 IMAGE_ID_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
-SOURCE_SHA_RE = re.compile(r"[0-9a-f]{40}\Z")
 
 
 class RunnerError(RuntimeError):
@@ -136,26 +135,11 @@ def _docker_path(docker_path: str | None) -> str:
     return found
 
 
-def _source_sha(root: pathlib.Path) -> str:
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD^{commit}"],
-            text=True, capture_output=True, timeout=DOCKER_COMMAND_TIMEOUT_SECONDS, check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        raise RunnerError("cannot resolve the checkout commit for the Linux tracer") from None
-    source_sha = result.stdout.strip()
-    if result.returncode != 0 or not SOURCE_SHA_RE.fullmatch(source_sha):
-        raise RunnerError("cannot resolve the checkout commit for the Linux tracer")
-    return source_sha
-
-
 def run(root: pathlib.Path = ROOT, docker_path: str | None = None) -> int:
     """Build and run the tracer; return the tracer's exact exit status."""
     root = pathlib.Path(root).resolve()
     if not (root / "scripts/package_libretro.py").is_file():
         raise RunnerError("checkout root is missing scripts/package_libretro.py")
-    source_sha = _source_sha(root)
     if not DOCKERFILE.is_file() or not CONTAINER_CONTEXT.is_dir():
         raise RunnerError("pinned Libretro tracer Docker build context is missing")
     if not hasattr(os, "getuid") or not hasattr(os, "getgid"):
@@ -230,8 +214,7 @@ def run(root: pathlib.Path = ROOT, docker_path: str | None = None) -> int:
             f"--memory-swap={MEMORY_SWAP}", f"--pids-limit={PIDS_LIMIT}", f"--tmpfs={tmpfs}",
             f"--mount={mount}", "--workdir=/tmp", "--env=HOME=/tmp", "--env=TMPDIR=/tmp",
             "--env=XDG_CACHE_HOME=/tmp/.cache", "--env=CMAKE_BUILD_PARALLEL_LEVEL=2",
-            image_id, "python3", "-I", "/work/source/scripts/package_libretro.py",
-            "--self-test", "--tracer", "--source-sha", source_sha,
+            image_id, "python3", "-I", "/work/source/scripts/package_libretro.py", "--self-test", "--tracer",
         ]
         cleanup_container = container_name
         print("Running the isolated Linux x86_64 package tracer…", flush=True)

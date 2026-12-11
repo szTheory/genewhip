@@ -1,3 +1,13 @@
+## v0.4.0 playable preview
+
+The v0.4.0 desktop archive is built from exact clean source as
+`genewhip-0.4.0-playable-preview-macos-arm64.tar.gz`. It contains the SDL3 and
+headless runners plus the admitted `genewhip-battery-save-v1` and
+`genewhip-sega-mapper-v1` fixtures, their notices, source/build recipes and the
+Phase 10/11 checkpoint records. It is native macOS arm64, unsigned and
+unnotarized. Physical Steam Deck, Sega CD/32X, snapshots, whole-game and
+commercial compatibility, and unmeasured platforms remain unproven.
+
 # Playable v0.2.0 desktop preview
 
 The local v0.2.0 archive is development-only. It is not a published release; public-source, hosted promotion, and external download-adoption evidence remain pending. Published v0.1.0 assets are separate and immutable.

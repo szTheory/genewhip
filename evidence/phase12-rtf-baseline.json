@@ -1,0 +1,69 @@
+{
+  "allowances": [],
+  "build_identity": {
+    "build_configuration_sha256": "590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f",
+    "cmake": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_C_COMPILER": "/usr/bin/cc",
+      "CMAKE_GENERATOR": "Ninja",
+      "GENEWHIP_BUILD_DESKTOP": "ON",
+      "GENEWHIP_TEST_HOOKS": "OFF"
+    }
+  },
+  "created": "2026-12-10",
+  "floor_rtf": 1.0,
+  "host_identity": {
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "max_relative_drop": 0.1,
+  "measured_source_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
+  "measured_source_revisions": [
+    "4d9c5da520890a3c476e49749dbf7dd7c27dc140",
+    "761d34f2f786a6ac058b02de308522735f5e361c",
+    "bb96ccf6b5ccee9c31103bb2377f50697408fa87"
+  ],
+  "measurement_identity_sha256": "72c234de71264029de3352a9f9c05c820d946a37610caf4e139bf1565b4cc584",
+  "playable_denominator": 3,
+  "review_by": "2027-06-30",
+  "rows": [
+    {
+      "fixture_id": "genewhip-phase5-a",
+      "max_rtf": 16.293467834155145,
+      "measured_fields": 4196,
+      "median_rtf": 14.291283441030716,
+      "method": "route",
+      "min_rtf": 13.112728437661657,
+      "role": "playable",
+      "sample_count": 5,
+      "spread_rtf": 3.180739396493488
+    },
+    {
+      "fixture_id": "genewhip-phase5-b",
+      "max_rtf": 16.170762238825436,
+      "measured_fields": 3631,
+      "median_rtf": 15.434593231191641,
+      "method": "route",
+      "min_rtf": 14.674250704816911,
+      "role": "playable",
+      "sample_count": 5,
+      "spread_rtf": 1.4965115340085244
+    },
+    {
+      "fixture_id": "genewhip-independent-game-v2",
+      "max_rtf": 26.12563261292607,
+      "measured_fields": 600,
+      "median_rtf": 25.93253405425363,
+      "method": "control",
+      "min_rtf": 25.010268966334888,
+      "role": "playable",
+      "sample_count": 5,
+      "spread_rtf": 1.115363646591181
+    }
+  ],
+  "schema": "genewhip-phase12-rtf-baseline-v1",
+  "source_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
+  "source_revision": "9ecad54afbe50a5015670b626ebb683555c0c159",
+  "source_state": "clean"
+}

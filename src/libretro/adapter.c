@@ -26,6 +26,9 @@ static bool initialized;
 static bool use_xrgb8888;
 static bool run_failed;
 static bool have_last_frame;
+static uint8_t save_mirror[GW_SAVE_SIZE_8K];
+static gw_save_info save_identity;
+static bool save_available;
 static unsigned last_width = GW_LIBRETRO_MAX_WIDTH;
 static unsigned last_height = GW_ACTIVE_LINES;
 static uint64_t next_audio_index;
@@ -55,6 +58,58 @@ static bool is_unsupported_stop(uint32_t reason)
     return reason == GW_STOP_UNSUPPORTED_INSTRUCTION ||
         reason == GW_STOP_UNSUPPORTED_ADDRESS ||
         reason == GW_STOP_UNSUPPORTED_STATE;
+}
+
+/* Host-side, advisory profile selection from the cartridge header's extra-memory
+ * field at 0x01b0: "RA", type 0xe0 (16-bit battery-backed), 0x20, start
+ * 0x00200000 and end 0x00201fff. The core never parses headers; a different or
+ * absent field loads with GW_SAVE_PROFILE_NONE and unchanged behavior. */
+static bool header_declares_save_profile(const uint8_t *data, size_t size)
+{
+    static const uint8_t extra_start[4] = {0x00u, 0x20u, 0x00u, 0x00u};
+    static const uint8_t extra_end[4] = {0x00u, 0x20u, 0x1fu, 0xffu};
+
+    if (data == NULL || size < (size_t)UINT32_C(0x01bc))
+        return false;
+    return data[UINT32_C(0x01b0)] == 0x52u && data[UINT32_C(0x01b1)] == 0x41u &&
+        data[UINT32_C(0x01b2)] == 0xe0u && data[UINT32_C(0x01b3)] == 0x20u &&
+        memcmp(data + UINT32_C(0x01b4), extra_start, sizeof(extra_start)) == 0 &&
+        memcmp(data + UINT32_C(0x01b8), extra_end, sizeof(extra_end)) == 0;
+}
+
+/* Host-side, advisory mapper selection from the cartridge header's system name
+ * at 0x0100: exactly eight bytes "SEGA SSF" request the one documented mapper
+ * profile. The header only selects a profile; the core validates ROM size and
+ * never trusts cartridge identity. Any other content loads as NONE. */
+static bool header_declares_sega_mapper(const uint8_t *data, size_t size)
+{
+    if (data == NULL || size < (size_t)UINT32_C(0x0108))
+        return false;
+    return memcmp(data + UINT32_C(0x0100), "SEGA SSF", 8u) == 0;
+}
+
+static void clear_save_state(void)
+{
+    save_available = false;
+    memset(save_mirror, 0, sizeof(save_mirror));
+    memset(&save_identity, 0, sizeof(save_identity));
+}
+
+/* Push frontend writes into the core before a run; pull guest writes after it.
+ * Both are no-ops without a declared save profile. */
+static bool push_save_mirror(void)
+{
+    if (!save_available)
+        return true;
+    return gw_set_save_data(owned_machine, &save_identity, save_mirror,
+        GW_SAVE_SIZE_8K) == GW_OK;
+}
+
+static bool pull_save_mirror(void)
+{
+    if (!save_available)
+        return true;
+    return gw_get_save_data(owned_machine, save_mirror, GW_SAVE_SIZE_8K) == GW_OK;
 }
 
 static void clear_frame_state(void)
@@ -298,7 +353,7 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
     if (info == NULL)
         return;
     info->library_name = "Genewhip";
-    info->library_version = "0.3.0";
+    info->library_version = "0.4.0";
     info->valid_extensions = "bin|gen";
     info->need_fullpath = false;
     info->block_extract = false;
@@ -351,6 +406,10 @@ RETRO_API void retro_run(void)
         emit_last_or_blank_frame();
         return;
     }
+    if (!push_save_mirror()) {
+        fail_run();
+        return;
+    }
 
     diagnostics.struct_size = sizeof(diagnostics);
     diagnostics.version = GW_API_VERSION;
@@ -376,6 +435,8 @@ RETRO_API void retro_run(void)
         fail_run();
         return;
     }
+    if (!pull_save_mirror())
+        run_failed = true;
     if (result.stop_reason != GW_STOP_FIELD_COMPLETE) {
         if (is_unsupported_stop(result.stop_reason)) {
             if (!discard_incomplete_audio())
@@ -436,6 +497,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     gw_machine *candidate = NULL;
     gw_machine *previous;
 
+    clear_save_state();
     if (game == NULL || game->data == NULL ||
         game->size < GW_MIN_ROM_SIZE || game->size > GW_MAX_ROM_SIZE ||
         (game->size & 1u) != 0u) {
@@ -448,10 +510,22 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     config.port_device[0] = GW_DEVICE_PAD3;
     config.port_device[1] = GW_DEVICE_PAD3;
     config.audio_rate_hz = GW_LIBRETRO_AUDIO_RATE;
+    config.save_profile = header_declares_save_profile(game->data, game->size)
+        ? GW_SAVE_PROFILE_SRAM_8K_16BIT : GW_SAVE_PROFILE_NONE;
+    config.mapper_profile = header_declares_sega_mapper(game->data, game->size)
+        ? GW_MAPPER_PROFILE_SEGA_512K_8BANK : GW_MAPPER_PROFILE_NONE;
     if (gw_create(&config, &candidate) != GW_OK)
         return reject_game_load(NULL);
     if (gw_load_rom(candidate, game->data, game->size) != GW_OK)
         return reject_game_load(candidate);
+    if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT) {
+        save_identity.struct_size = sizeof(save_identity);
+        save_identity.version = GW_API_VERSION;
+        if (gw_get_save_info(candidate, &save_identity) != GW_OK)
+            return reject_game_load(candidate);
+        memset(save_mirror, 0, sizeof(save_mirror));
+        save_available = true;
+    }
 
     previous = owned_machine;
     owned_machine = candidate;
@@ -474,8 +548,11 @@ RETRO_API bool retro_load_game_special(unsigned type,
 
 RETRO_API void retro_unload_game(void)
 {
+    /* The mirror was refreshed after the last retro_run. Pulling again here
+     * could overwrite save bytes a frontend wrote after its final run. */
     gw_destroy(owned_machine);
     owned_machine = NULL;
+    clear_save_state();
     run_failed = false;
     next_audio_index = 0;
     memset(audio_buffer, 0, sizeof(audio_buffer));
@@ -489,12 +566,14 @@ RETRO_API unsigned retro_get_region(void)
 
 RETRO_API void *retro_get_memory_data(unsigned id)
 {
-    (void)id;
+    if (id == RETRO_MEMORY_SAVE_RAM && save_available)
+        return save_mirror;
     return NULL;
 }
 
 RETRO_API size_t retro_get_memory_size(unsigned id)
 {
-    (void)id;
+    if (id == RETRO_MEMORY_SAVE_RAM && save_available)
+        return GW_SAVE_SIZE_8K;
     return 0;
 }

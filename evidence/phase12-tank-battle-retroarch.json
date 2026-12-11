@@ -1,0 +1,38 @@
+{
+  "app_executable": "RetroArch.app/Contents/MacOS/RetroArch",
+  "app_sha256": "ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65",
+  "checkpoint_field": 120,
+  "checkpoint_verified": false,
+  "command": [
+    "RetroArch.app/Contents/MacOS/RetroArch",
+    "-L",
+    "build/phase9-regression/genewhip_libretro.dylib",
+    "fixtures/phase5-a/game.bin",
+    "--max-frames=120",
+    "--max-frames-ss",
+    "--max-frames-ss-path=build/desktop4-prod/phase12/retroarch/phase5-a-field120.png"
+  ],
+  "core_sha256": "8bd1bbc63831eeab8653e8d9492a9fbc77d49e0bd88b3502e6c6a0d9e5c0985b",
+  "fixture_id": "genewhip-phase5-a",
+  "host_identity": {
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "human_check": "Load fixtures/phase5-a/game.bin with the project libretro core in stock RetroArch, drive the fixture to its named field-120 checkpoint, and record the observed screenshot SHA-256 in the phase-exit human_observation block",
+  "input": {
+    "kind": "none",
+    "replay_sha256": null
+  },
+  "max_frames": 120,
+  "reason": "stock app produced a boot/title/idle screenshot; no input replay matching the named checkpoint",
+  "rom_sha256": "ceb75f72a08565424e88ed0a38d0d682e2c7f7cbb6e98b920f442b108e09f723",
+  "schema": "genewhip-phase12-retroarch-checkpoint-v1",
+  "screenshot": {
+    "bytes": 12109,
+    "max_frames": 120,
+    "path": "build/desktop4-prod/phase12/retroarch/phase5-a-field120.png",
+    "sha256": "7b23ae0f721677b9e8046c9ead0b58b275bf36630313c16d4a841e0ae1e23ab4"
+  },
+  "status": "unknown"
+}

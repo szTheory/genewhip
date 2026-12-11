@@ -1,0 +1,186 @@
+{
+  "captures": {
+    "control": {
+      "bytes": 286720,
+      "field_file": "field-119.bin",
+      "field_sequence": 119,
+      "height": 224,
+      "nonblank": true,
+      "pixel": 0,
+      "sha256": "2287e53d2bf3bf35b42e55deb9e49dcf870a6f85bb51ee3cda3396dd496afedd",
+      "width": 320
+    },
+    "positive": {
+      "bytes": 286720,
+      "field_file": "field-119.bin",
+      "field_sequence": 119,
+      "height": 224,
+      "nonblank": true,
+      "pixel": 0,
+      "sha256": "2287e53d2bf3bf35b42e55deb9e49dcf870a6f85bb51ee3cda3396dd496afedd",
+      "width": 320
+    }
+  },
+  "controls": {
+    "control": {
+      "case": "withhold-early-hit",
+      "compiled_sdl_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f",
+      "compiled_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f"
+    },
+    "positive": {
+      "case": "full-route",
+      "compiled_sdl_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
+      "compiled_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d"
+    }
+  },
+  "core_build": {
+    "desktop_sha256": "3834e5470956ef2d2bb84694ee499e1a9ea8b1be42017f29d80c6625b14eccc7",
+    "headless_sha256": "090836e8bcc17f62141d0b800163800176e5b7cf0c7301284eb57770df94dc1f",
+    "identity": "8e97713d937f25d31013050f6aa4731c69ffa2e051bdb46352b4e67cfeb3eb95",
+    "identity_file": "evidence-Release/identity.h",
+    "identity_source_revision": "761d34f2f786a6ac058b02de308522735f5e361c",
+    "identity_source_state": "dirty"
+  },
+  "desktop_runs": {
+    "control": {
+      "case": "withhold-early-hit",
+      "field_hash": "b093bd1508d3e725",
+      "field_sequence": 119,
+      "id": "desktop-control"
+    },
+    "positive": {
+      "case": "full-route",
+      "field_hash": "b093bd1508d3e725",
+      "field_sequence": 119,
+      "id": "desktop-positive"
+    }
+  },
+  "fixture": {
+    "id": "genewhip-phase5-a",
+    "path": "fixtures/phase5-a/game.bin",
+    "profile": "VA3-NTSC-U",
+    "rom_sha256": "ceb75f72a08565424e88ed0a38d0d682e2c7f7cbb6e98b920f442b108e09f723",
+    "rom_size": 524288
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "input": {
+    "control_case": "withhold-early-hit",
+    "control_compiled_sdl_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f",
+    "control_compiled_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f",
+    "delivery_map": "fixtures/phase6/recursion94-consumed-map-v1.json",
+    "mode": "route",
+    "positive_case": "full-route",
+    "positive_compiled_sdl_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
+    "positive_compiled_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d"
+  },
+  "oracle": {
+    "path": "fixtures/phase5-a/oracle.json",
+    "sha256": "2bf285d507c3e7c917329f3c4601c48d17fcdc14f4c01c8665fb98bbfe94fc3e"
+  },
+  "predicates": {
+    "control": {
+      "p1_score_one": {
+        "evidence_field": 0,
+        "evidence_reached": false,
+        "evidence_value": 0,
+        "observed_fields": 3660,
+        "observed_value": 0,
+        "reached": false
+      }
+    },
+    "positive": {
+      "p1_score_one": {
+        "evidence_field": 336,
+        "evidence_reached": true,
+        "evidence_value": 1,
+        "observed_fields": 4196,
+        "observed_value": 2,
+        "reached": true
+      }
+    }
+  },
+  "registry_row": {
+    "checkpoint": {
+      "capture_field": 120,
+      "checkpoint_predicate": "p1_score_one",
+      "control_case": "withhold-early-hit",
+      "control_fields": 120,
+      "evidence_fixture": "tank-battle",
+      "input_mode": "route",
+      "positive_case": "full-route",
+      "positive_fields": 120,
+      "predicate_address": "0x00FF0433",
+      "predicate_field": 336,
+      "predicate_value": 1
+    },
+    "fixture_id": "genewhip-phase5-a",
+    "license": "See per-material terms; mixed components",
+    "manifest_id": "genewhip-phase5-a",
+    "notices": [
+      "fixtures/phase5-a/NOTICES.md"
+    ],
+    "profile": "VA3-NTSC-U",
+    "rom": "fixtures/phase5-a/game.bin",
+    "rom_sha256": "ceb75f72a08565424e88ed0a38d0d682e2c7f7cbb6e98b920f442b108e09f723",
+    "source": "fixtures/phase5-a/source.tar",
+    "source_sha256": "0751013a99631e08b0309bfde06c8ff578abeda0113c3b208aaf81951a1e6753"
+  },
+  "runs": {
+    "control": {
+      "capture_field": 120,
+      "case": "withhold-early-hit",
+      "compiled_sdl_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f",
+      "compiled_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f",
+      "field_hash": "b093bd1508d3e725",
+      "field_sequence": 119,
+      "fields": 3660,
+      "id": "headless-control",
+      "peek": "00",
+      "ram_fnv1a64": "25993f814b46af6d",
+      "route_metadata": {
+        "candidate_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f",
+        "field": 120,
+        "field_sequence": 119,
+        "p1_x": 3,
+        "p1_y": 12,
+        "p2_x": 32,
+        "p2_y": 12,
+        "schema": "genewhip-phase6-route-capture-v1"
+      }
+    },
+    "positive": {
+      "capture_field": 120,
+      "case": "full-route",
+      "compiled_sdl_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
+      "compiled_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
+      "field_hash": "b093bd1508d3e725",
+      "field_sequence": 119,
+      "fields": 4196,
+      "id": "headless-positive",
+      "peek": "02",
+      "ram_fnv1a64": "1122ad26356a39aa",
+      "route_metadata": {
+        "candidate_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
+        "field": 120,
+        "field_sequence": 119,
+        "p1_x": 3,
+        "p1_y": 9,
+        "p2_x": 32,
+        "p2_y": 9,
+        "schema": "genewhip-phase6-route-capture-v1"
+      }
+    }
+  },
+  "schema": "genewhip-phase12-visible-checkpoint-v1",
+  "source_revision": "bb96ccf6b5ccee9c31103bb2377f50697408fa87",
+  "source_state": "dirty",
+  "visible_review": {
+    "required": "human",
+    "resume_signal": "confirmed",
+    "status": "pending"
+  }
+}

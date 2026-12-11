@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "purpose": "battery-save fixture assembler identity; unknown required values block qualification",
+  "assembler": {
+    "name": "GNU Binutils assembler",
+    "version": "2.47",
+    "target": "m68k-elf",
+    "source_url": "https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.bz2",
+    "source_archive_sha256": "3068128c75cda9f898ccb4211d360246e8e195ffcc9dfb655b23ae23a54800e8",
+    "executable": {
+      "name": "m68k-elf-as",
+      "sha256": "e43fcbed8b8f78b921f1e4f173cce089e6960ebaffa6debc5cabfd702db552d6"
+    }
+  }
+}

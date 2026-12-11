@@ -50,7 +50,6 @@ SAFE_CTEST_DIAGNOSTIC_METHODS = frozenset({
     "NativeParserContract.test_partial_json_cannot_erase_completed_process_receipt",
     "NativeParserContract.test_bounded_malformed_route_matrix_both_clients",
     "NativeParserContract.test_process_group_and_stream_caps_are_enforced",
-    "NativeParserContract.test_monitored_directory_uses_no_follow_direntry_stat",
     "NativeParserContract.test_process_group_is_killed_when_leader_exits_first",
     "NativeParserContract.test_monitored_symlink_is_rejected_before_process_start",
     "NativeParserContract.test_preimport_popen_denial_is_observed_and_sticky",
@@ -102,6 +101,13 @@ SAFE_CTEST_DIAGNOSTIC_METHODS = frozenset({
     "BaselineRecordContract.test_dependent_process_terminated_even_after_parent_exits",
     "BaselineRecordContract.test_handoff_private_injection_has_named_rejection",
     "BaselineRecordContract.test_failure_handoff_keeps_every_candidate_fail_skip_and_unknown",
+    "BaselineRecordContract.test_collection_final_outputs_use_owned_descriptors",
+    "BaselineRecordContract.test_failed_admission_cleans_owned_empty_reservations",
+    "BaselineRecordContract.test_collection_rejects_output_aliases",
+    "BaselineRecordContract.test_collection_closes_all_reservations_on_success_and_failure",
+    "BaselineRecordContract.test_preflight_rejects_existing_report_and_trace_outputs",
+    "BaselineRecordContract.test_failed_reservation_preserves_empty_replacement",
+    "BaselineRecordContract.test_collection_reserves_all_destinations_before_admission",
 })
 SAFE_CTEST_DIAGNOSTIC_PREFIX = "GENEWHIP_TEST_RESULT:"
 PHASE5_PROCESS_DIAGNOSTIC_METHOD = "BaselineRecordContract.test_real_process_output_cap_timeout_and_status"

@@ -1,0 +1,689 @@
+#!/usr/bin/env python3
+"""Fail-closed Phase 12 real-time factor (RTF) performance gate.
+
+The gate binds a committed baseline to the scoped measured core/fixture
+identity (``measurement_identity_sha256``) plus a host class, compares each
+playable row against the 1.0 absolute floor and the 10 percent relative-drop
+threshold, and refuses to pass on a missing, malformed, stale or review-expired
+baseline. An explicit, unexpired, reasoned allowance may relax only the
+relative-drop check for its named row; it can never waive the floor, a missing
+row, an unmeasured row, a host mismatch or a missing/stale baseline.
+
+``--publish-baseline`` records a baseline from a measured report without
+re-measuring. ``--measure`` runs the focused playable measurement through
+``corpus_rtf.py`` and then applies ``--check-report``.
+
+Records carry repository-relative paths and digests only: no ROM/save bytes,
+absolute home paths, emails or personal names.
+"""
+import argparse
+import importlib.util
+import json
+import math
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import date, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BASELINE_SCHEMA = "genewhip-phase12-rtf-baseline-v1"
+REPORT_SCHEMA = "genewhip-phase12-rtf-v1"
+ROW_SCHEMA = "genewhip-phase12-rtf-row-v1"
+FLOOR_RTF = 1.0
+MAX_RELATIVE_DROP = 0.10
+PLAYABLE_DENOMINATOR = 3
+REVIEW_BY = "2027-06-30"
+HOST_SYSTEM = "Darwin"
+HOST_MACHINE = "arm64"
+SKIP_RETURN_CODE = 77
+REQUIRED_SAMPLE_COUNT = 5
+DEFAULT_BASELINE = ROOT / "evidence" / "phase12-rtf-baseline.json"
+DEFAULT_REPORT = ROOT / "evidence" / "phase12-rtf.json"
+PLAYABLE_FIXTURES = ("genewhip-phase5-a", "genewhip-phase5-b",
+                     "genewhip-independent-game-v2")
+
+
+class GateError(RuntimeError):
+    """A fail-closed gate rejection."""
+
+
+def _load_module(name, relative):
+    path = ROOT / relative
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def corpus_rtf():
+    if not hasattr(corpus_rtf, "_module"):
+        corpus_rtf._module = _load_module("gw_corpus_rtf_gate",
+                                          "tools/evidence/corpus_rtf.py")
+    return corpus_rtf._module
+
+
+def _git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+
+
+def host_identity():
+    return {"system": os.uname().sysname, "release": os.uname().release,
+            "machine": os.uname().machine}
+
+
+def in_host_class(identity):
+    return identity.get("system") == HOST_SYSTEM \
+        and identity.get("machine") == HOST_MACHINE
+
+
+def measured_dirty_paths():
+    """Modified tracked or untracked files inside the scoped measured set.
+
+    Derive the scope from ``corpus_rtf`` so the publish dirty check and the
+    identity hash cannot drift apart.
+    """
+    scope = corpus_rtf()
+    paths = list(scope.MEASURED_PATHS)
+    paths.extend(f":(exclude){prefix.rstrip('/')}"
+                 for prefix in scope.MEASURED_EXCLUDED_PREFIXES)
+    fields = _git("status", "--porcelain", "--", *paths)
+    return [line for line in fields.splitlines() if line.strip()]
+
+
+def parse_date(value, label):
+    if not isinstance(value, str):
+        raise GateError(f"{label} must be an ISO date string")
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError as error:
+        raise GateError(f"{label} is not an ISO date: {error}")
+
+
+def today_value(today):
+    if today is None:
+        return date.today()
+    return parse_date(today, "--today")
+
+
+def _finite_positive(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) \
+        and math.isfinite(value) and value > 0
+
+
+def audience_public(value, where):
+    try:
+        corpus_rtf().assert_public(value)
+    except corpus_rtf().PrivacyError as error:
+        raise GateError(f"{where} carries private content: {error}")
+
+
+# ---------------------------------------------------------------------------
+# Baseline publishing and validation
+# ---------------------------------------------------------------------------
+def load_report(path):
+    try:
+        report = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as error:
+        raise GateError(f"cannot read report {path}: {error}")
+    if report.get("schema") != REPORT_SCHEMA:
+        raise GateError(f"report schema is not {REPORT_SCHEMA}")
+    return report
+
+
+def load_baseline(path):
+    try:
+        baseline = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as error:
+        raise GateError(f"cannot read baseline {path}: {error}")
+    return baseline
+
+
+def baseline_row(row):
+    if row.get("status") != "measured":
+        raise GateError(f"{row.get('fixture_id')}: playable row is not measured")
+    if row.get("sample_count") != REQUIRED_SAMPLE_COUNT:
+        raise GateError(f"{row.get('fixture_id')}: expected {REQUIRED_SAMPLE_COUNT} "
+                        f"samples, found {row.get('sample_count')}")
+    samples = row.get("samples") or []
+    if len(samples) != REQUIRED_SAMPLE_COUNT:
+        raise GateError(f"{row.get('fixture_id')}: sample list is not "
+                        f"{REQUIRED_SAMPLE_COUNT} long")
+    for sample in samples:
+        if not _finite_positive(sample.get("elapsed_ns")):
+            raise GateError(f"{row.get('fixture_id')}: sample is not finite positive")
+    if not _finite_positive(row.get("median_rtf")):
+        raise GateError(f"{row.get('fixture_id')}: median RTF is not finite positive")
+    for key in ("min_rtf", "max_rtf", "spread_rtf"):
+        if not isinstance(row.get(key), (int, float)) or not math.isfinite(row[key]):
+            raise GateError(f"{row.get('fixture_id')}: {key} is not finite")
+    return {
+        "fixture_id": row["fixture_id"],
+        "role": row["role"],
+        "method": row["method"],
+        "measured_fields": row["measured_fields"],
+        "sample_count": row["sample_count"],
+        "median_rtf": row["median_rtf"],
+        "min_rtf": row["min_rtf"],
+        "max_rtf": row["max_rtf"],
+        "spread_rtf": row["spread_rtf"],
+    }
+
+
+def publish_baseline(report_path, baseline_path, today=None):
+    report = load_report(report_path)
+    rows = {row["fixture_id"]: row for row in report.get("rows", [])}
+    if report.get("playable_denominator") != PLAYABLE_DENOMINATOR:
+        raise GateError("report playable denominator is not 3")
+    missing = [fixture for fixture in PLAYABLE_FIXTURES if fixture not in rows]
+    if missing:
+        raise GateError("report is missing playable rows: " + ", ".join(missing))
+    playable = [rows[fixture] for fixture in PLAYABLE_FIXTURES]
+    for row in playable:
+        if row.get("role") != "playable":
+            raise GateError(f"{row['fixture_id']}: role is not playable")
+        if row.get("excluded_from_playable_denominator"):
+            raise GateError(f"{row['fixture_id']}: playable row is excluded")
+    if any(row.get("role") != "supplementary"
+           for row in report["rows"] if row["fixture_id"] not in PLAYABLE_FIXTURES):
+        raise GateError("a non-playable report row is not labelled supplementary")
+    if any(row["fixture_id"] in PLAYABLE_FIXTURES
+           for row in report["rows"] if row.get("role") == "supplementary"):
+        raise GateError("a playable fixture is labelled supplementary")
+
+    dirty = measured_dirty_paths()
+    if dirty:
+        raise GateError("refusing to publish from a dirty measured-input state: "
+                        + "; ".join(dirty[:5]))
+    current_host = host_identity()
+    if not in_host_class(current_host):
+        raise GateError("refusing to publish from a host outside the named "
+                        f"{HOST_SYSTEM} {HOST_MACHINE} class")
+
+    measurement_identity = corpus_rtf().measurement_identity_sha256()
+    source_identity = corpus_rtf().source_identity_sha256()
+    for row in playable:
+        if row.get("measurement_identity_sha256") != measurement_identity:
+            raise GateError(f"{row['fixture_id']}: measured identity does not match "
+                            "the current measured-input set")
+        if row.get("source_identity_sha256") != source_identity:
+            raise GateError(f"{row['fixture_id']}: source identity does not match")
+        if row.get("host_identity", {}).get("system") != current_host["system"] \
+                or row.get("host_identity", {}).get("machine") != current_host["machine"]:
+            raise GateError(f"{row['fixture_id']}: row host differs from this host")
+
+    baseline = {
+        "schema": BASELINE_SCHEMA,
+        "playable_denominator": PLAYABLE_DENOMINATOR,
+        "floor_rtf": FLOOR_RTF,
+        "max_relative_drop": MAX_RELATIVE_DROP,
+        "allowances": [],
+        "source_revision": _git("rev-parse", "HEAD").strip(),
+        "source_state": "clean",
+        "source_identity_sha256": source_identity,
+        "measured_source_identity_sha256": source_identity,
+        "measurement_identity_sha256": measurement_identity,
+        "measured_source_revisions": sorted({row["source_revision"] for row in playable}),
+        "build_identity": playable[0]["build_identity"],
+        "host_identity": current_host,
+        "created": today_value(today).isoformat(),
+        "review_by": REVIEW_BY,
+        "rows": [baseline_row(row) for row in playable],
+    }
+    audience_public(baseline, "baseline")
+    Path(baseline_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(baseline_path).write_text(json.dumps(baseline, indent=2, sort_keys=True) + "\n")
+    print(f"published baseline: {_display(baseline_path)} "
+          f"measurement={measurement_identity[:12]} rows={len(baseline['rows'])}")
+    return baseline
+
+
+def _display(path):
+    path = Path(path)
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.name
+
+
+def validate_allowance(allowance, today):
+    if not isinstance(allowance, dict):
+        raise GateError("allowance entry is not an object")
+    if not allowance.get("reason"):
+        raise GateError("allowance has no reason")
+    if allowance.get("waives", "relative_drop") != "relative_drop":
+        raise GateError("an allowance may relax only the relative-drop check")
+    for key in ("fixture_id", "id"):
+        if not allowance.get(key):
+            raise GateError(f"allowance is missing {key}")
+    expires = parse_date(allowance.get("expires"), "allowance expires")
+    if expires < today:
+        raise GateError(f"allowance {allowance['id']} expired on {expires.isoformat()}")
+
+
+def validate_baseline(baseline, today=None):
+    if not isinstance(baseline, dict):
+        raise GateError("baseline is not an object")
+    if baseline.get("schema") != BASELINE_SCHEMA:
+        raise GateError(f"baseline schema is not {BASELINE_SCHEMA}")
+    for key in ("source_revision", "source_state", "source_identity_sha256",
+                "measured_source_identity_sha256", "measurement_identity_sha256",
+                "build_identity", "host_identity", "review_by", "created"):
+        if not baseline.get(key):
+            raise GateError(f"baseline is missing {key}")
+    if baseline.get("playable_denominator") != PLAYABLE_DENOMINATOR:
+        raise GateError("baseline playable denominator is not 3")
+    if baseline.get("floor_rtf") != FLOOR_RTF:
+        raise GateError("baseline floor is not 1.0")
+    if baseline.get("max_relative_drop") != MAX_RELATIVE_DROP:
+        raise GateError("baseline relative-drop threshold is not 0.10")
+    if not isinstance(baseline.get("allowances"), list):
+        raise GateError("baseline allowances is not a list")
+    baseline_host = baseline.get("host_identity") or {}
+    if not in_host_class(baseline_host):
+        raise GateError("baseline host is outside the named macOS arm64 class")
+    if not in_host_class(host_identity()):
+        raise GateError("this host is outside the named macOS arm64 class")
+    current_identity = corpus_rtf().measurement_identity_sha256()
+    if baseline.get("measurement_identity_sha256") != current_identity:
+        raise GateError("baseline measurement identity is stale: the scoped "
+                        "measured-input set changed")
+    if len(str(baseline["measurement_identity_sha256"])) != 64:
+        raise GateError("baseline measurement identity is not a SHA-256 digest")
+    rows = baseline.get("rows") or []
+    if len(rows) != PLAYABLE_DENOMINATOR:
+        raise GateError("baseline does not contain exactly three playable rows")
+    ids = [row.get("fixture_id") for row in rows]
+    if sorted(ids) != sorted(PLAYABLE_FIXTURES):
+        raise GateError("baseline rows are not the three playable fixtures")
+    if any(row.get("role") != "playable" for row in rows):
+        raise GateError("baseline contains a non-playable row")
+    for row in rows:
+        if not _finite_positive(row.get("median_rtf")):
+            raise GateError(f"{row.get('fixture_id')}: baseline median is not "
+                            "finite positive")
+    reference = today_value(today)
+    if parse_date(baseline["review_by"], "review_by") < reference:
+        raise GateError("baseline review date has passed without renewal")
+    for allowance in baseline["allowances"]:
+        validate_allowance(allowance, reference)
+    audience_public(baseline, "baseline")
+    return baseline
+
+
+# ---------------------------------------------------------------------------
+# Report comparison
+# ---------------------------------------------------------------------------
+def matching_allowance(baseline, fixture_id, today):
+    for allowance in baseline.get("allowances") or []:
+        if allowance.get("fixture_id") == fixture_id:
+            validate_allowance(allowance, today)
+            return allowance
+    return None
+
+
+def check_report(report, baseline, today=None, out=None):
+    validate_baseline(baseline, today=today)
+    reference = today_value(today)
+    if report.get("schema") != REPORT_SCHEMA:
+        raise GateError(f"report schema is not {REPORT_SCHEMA}")
+    if report.get("playable_denominator") != PLAYABLE_DENOMINATOR:
+        raise GateError("report playable denominator is not 3")
+    for row in report.get("rows", []):
+        if row.get("role") not in ("playable", "supplementary"):
+            raise GateError(f"{row.get('fixture_id')}: report role is invalid")
+        median, low, high = row.get("median_rtf"), row.get("min_rtf"), row.get("max_rtf")
+        if median is not None:
+            if not _finite_positive(median):
+                raise GateError(f"{row.get('fixture_id')}: report median is not "
+                                "finite positive")
+            if not (_finite_positive(low) and _finite_positive(high)) \
+                    or not low <= median <= high:
+                raise GateError(f"{row.get('fixture_id')}: report median is outside "
+                                "its observed range")
+    host = report_host(report)
+    baseline_host = baseline["host_identity"]
+    if host.get("system") != baseline_host.get("system") \
+            or host.get("machine") != baseline_host.get("machine"):
+        raise GateError("report host differs from the baseline host")
+    rows = {row.get("fixture_id"): row for row in report.get("rows", [])}
+    results, applied = [], []
+    for anchor in baseline["rows"]:
+        fixture_id = anchor["fixture_id"]
+        row = rows.get(fixture_id)
+        if row is None:
+            raise GateError(f"{fixture_id}: playable row is missing from the report")
+        if row.get("status") != "measured":
+            raise GateError(f"{fixture_id}: playable row is not measured "
+                            f"({row.get('status')})")
+        if row.get("role") != "playable":
+            raise GateError(f"{fixture_id}: report role is not playable")
+        if row.get("sample_count") != REQUIRED_SAMPLE_COUNT:
+            raise GateError(f"{fixture_id}: report does not carry "
+                            f"{REQUIRED_SAMPLE_COUNT} samples")
+        samples = row.get("samples") or []
+        if len(samples) != REQUIRED_SAMPLE_COUNT \
+                or not all(_finite_positive(item.get("elapsed_ns")) for item in samples):
+            raise GateError(f"{fixture_id}: report samples are not finite positive")
+        median = row.get("median_rtf")
+        if not _finite_positive(median):
+            raise GateError(f"{fixture_id}: report median is not finite positive")
+        if median < FLOOR_RTF:
+            raise GateError(f"{fixture_id}: median RTF {median:.4f} is below the "
+                            f"{FLOOR_RTF} floor")
+        row_report = {"fixture_id": fixture_id, "median_rtf": median,
+                      "baseline_median_rtf": anchor["median_rtf"],
+                      "floor_rtf": FLOOR_RTF}
+        threshold = anchor["median_rtf"] * (1.0 - MAX_RELATIVE_DROP)
+        if median < threshold:
+            allowance = matching_allowance(baseline, fixture_id, reference)
+            if allowance is None:
+                raise GateError(f"{fixture_id}: median RTF {median:.4f} is more than "
+                                f"{int(MAX_RELATIVE_DROP * 100)} percent below the "
+                                f"baseline {anchor['median_rtf']:.4f}")
+            reason = allowance["reason"]
+            print(f"allowance-applied:{allowance['id']}:{reason}:"
+                  f"expires={allowance['expires']}")
+            applied.append({"id": allowance["id"], "fixture_id": fixture_id,
+                            "reason": reason, "expires": allowance["expires"]})
+            row_report["allowance_applied"] = allowance["id"]
+        results.append(row_report)
+    payload = {
+        "schema": "genewhip-phase12-rtf-gate-result-v1",
+        "status": "pass",
+        "host_identity": host,
+        "measurement_identity_sha256": baseline["measurement_identity_sha256"],
+        "floor_rtf": FLOOR_RTF,
+        "max_relative_drop": MAX_RELATIVE_DROP,
+        "allowances_applied": applied,
+        "rows": results,
+    }
+    if out is not None:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    for item in results:
+        print(f"{item['fixture_id']}: {item['median_rtf']:.3f}x "
+              f"(baseline {item['baseline_median_rtf']:.3f}x)")
+    print("performance gate: PASS")
+    return payload
+
+
+def report_host(report):
+    rows = report.get("rows") or []
+    for row in rows:
+        if row.get("host_identity"):
+            return row["host_identity"]
+    return {}
+
+
+# ---------------------------------------------------------------------------
+# Measurement lane
+# ---------------------------------------------------------------------------
+def measure(build, baseline_path, out, allow_host_skip=False):
+    build = Path(build)
+    benchmark = build / "gw_core_benchmark"
+    if not benchmark.is_file() or not os.access(benchmark, os.X_OK):
+        raise GateError(f"gw_core_benchmark is absent from {_display(build)}; "
+                        "build it before measuring")
+    host = host_identity()
+    if not in_host_class(host):
+        print(f"skipped: host-not-measured: this host is {host.get('system')} "
+              f"{host.get('machine')}, not {HOST_SYSTEM} {HOST_MACHINE}")
+        return SKIP_RETURN_CODE if not allow_host_skip else 0
+    baseline = load_baseline(baseline_path)
+    validate_baseline(baseline)
+    with tempfile.TemporaryDirectory(prefix="gw-performance-gate-") as temporary:
+        row_dir = Path(temporary)
+        command = [sys.executable, "-I", str(ROOT / "tools/evidence/corpus_rtf.py"),
+                   "--build", str(build), "--rows", "playable", "--out", str(row_dir)]
+        result = subprocess.run(command, cwd=ROOT, text=True)
+        if result.returncode != 0:
+            raise GateError("focused playable measurement failed")
+        rows = [json.loads(path.read_text()) for path in sorted(row_dir.glob("*-rtf.json"))]
+        if len(rows) != PLAYABLE_DENOMINATOR:
+            raise GateError(f"measurement produced {len(rows)} rows, expected 3")
+        report = {"schema": REPORT_SCHEMA, "playable_denominator": PLAYABLE_DENOMINATOR,
+                  "rows": sorted(rows, key=lambda row: row["fixture_id"])}
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+        check_report(report, baseline, out=None)
+    print(f"measured report: {_display(out)}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Self-test
+# ---------------------------------------------------------------------------
+def _synthetic(identity, host=None):
+    host = host or {"system": HOST_SYSTEM, "release": "25.6.0", "machine": HOST_MACHINE}
+    rows = []
+    for fixture in PLAYABLE_FIXTURES:
+        rows.append({
+            "fixture_id": fixture, "role": "playable", "method": "control",
+            "measured_fields": 600, "sample_count": 5,
+            "samples": [{"elapsed_ns": 23_000_000_000}] * 5,
+            "median_rtf": 1.5, "min_rtf": 0.5, "max_rtf": 2.0, "spread_rtf": 1.5,
+            "status": "measured",
+            "measurement_identity_sha256": identity,
+            "source_identity_sha256": identity,
+            "source_revision": "0" * 40, "source_state": "clean",
+            "build_identity": {"cmake": {"CMAKE_BUILD_TYPE": "Release"}},
+            "host_identity": host,
+        })
+    baseline = {
+        "schema": BASELINE_SCHEMA, "playable_denominator": PLAYABLE_DENOMINATOR,
+        "floor_rtf": FLOOR_RTF, "max_relative_drop": MAX_RELATIVE_DROP,
+        "allowances": [], "source_revision": "0" * 40, "source_state": "clean",
+        "source_identity_sha256": identity,
+        "measured_source_identity_sha256": identity,
+        "measurement_identity_sha256": identity,
+        "build_identity": {"cmake": {"CMAKE_BUILD_TYPE": "Release"}},
+        "host_identity": host, "created": "2026-12-10", "review_by": REVIEW_BY,
+        "rows": [{key: row[key] for key in
+                  ("fixture_id", "role", "method", "measured_fields", "sample_count",
+                   "median_rtf", "min_rtf", "max_rtf", "spread_rtf")}
+                 for row in rows],
+    }
+    report = {"schema": REPORT_SCHEMA, "playable_denominator": PLAYABLE_DENOMINATOR,
+              "rows": rows}
+    return baseline, report
+
+
+def _replace_row(document, fixture, **changes):
+    for row in document["rows"]:
+        if row["fixture_id"] == fixture:
+            row.update(changes)
+            return document
+    raise AssertionError(f"missing synthetic row {fixture}")
+
+
+def _expect_failure(label, function):
+    try:
+        function()
+    except GateError:
+        return
+    raise AssertionError(f"self-test expected a failure for {label}")
+
+
+def run_self_test(baseline_path=None, report_path=None):
+    identity = "a" * 64
+    baseline, report = _synthetic(identity)
+
+    def validated(**mutations):
+        import copy
+        candidate = copy.deepcopy(baseline)
+        candidate.update(mutations)
+        validate_baseline(candidate)
+        return candidate
+
+    # A committed baseline must validate against the real measured-input set.
+    if baseline_path is not None:
+        committed = load_baseline(baseline_path)
+        validate_baseline(committed)
+        check_report(load_report(report_path), committed)
+        for key in ("source_revision", "source_state", "source_identity_sha256",
+                    "measured_source_identity_sha256", "measurement_identity_sha256",
+                    "build_identity", "host_identity", "review_by", "created"):
+            if key not in committed:
+                raise AssertionError(f"committed baseline lacks {key}")
+        if committed["allowances"] != []:
+            raise AssertionError("committed baseline allowances are not empty")
+
+    # Synthetic baseline validation: patched identity so the real tree matches.
+    import copy
+    baseline["measurement_identity_sha256"] = corpus_rtf().measurement_identity_sha256()
+    baseline["source_identity_sha256"] = baseline["measurement_identity_sha256"]
+    baseline["measured_source_identity_sha256"] = baseline["measurement_identity_sha256"]
+    validated()
+
+    _expect_failure("missing identity", lambda: validated(measurement_identity_sha256=""))
+    _expect_failure("malformed identity",
+                    lambda: validated(measurement_identity_sha256="deadbeef"))
+    _expect_failure("stale identity",
+                    lambda: validated(measurement_identity_sha256="b" * 64))
+    _expect_failure("host class mismatch",
+                    lambda: validated(host_identity={"system": "Linux",
+                                                     "release": "6", "machine": "x86_64"}))
+    _expect_failure("missing floor", lambda: validated(floor_rtf=None))
+    _expect_failure("wrong drop threshold", lambda: validated(max_relative_drop=0.5))
+    _expect_failure("supplementary row",
+                    lambda: validated(rows=baseline["rows"][:2]))
+    _expect_failure("malformed allowance",
+                    lambda: validated(allowances=[{"id": "a", "fixture_id": "x"}]))
+    _expect_failure("expired allowance",
+                    lambda: validated(allowances=[{"id": "a", "fixture_id": "x",
+                                                   "reason": "r", "expires": "2020-01-01"}],
+                                      ))
+    _expect_failure("expired review",
+                    lambda: validate_baseline(baseline, today="2027-07-01"))
+
+    # Synthetic report comparisons; patch identity as above for the baseline.
+    import copy
+
+    def compared(mutate_report=None, mutate_baseline=None, today=None):
+        candidate_base = copy.deepcopy(baseline)
+        candidate_base["measurement_identity_sha256"] = \
+            corpus_rtf().measurement_identity_sha256()
+        candidate_base["source_identity_sha256"] = \
+            corpus_rtf().measurement_identity_sha256()
+        candidate_base["measured_source_identity_sha256"] = \
+            corpus_rtf().measurement_identity_sha256()
+        if mutate_baseline:
+            mutate_baseline(candidate_base)
+        candidate = copy.deepcopy(report)
+        if mutate_report:
+            mutate_report(candidate)
+        return check_report(candidate, candidate_base, today=today)
+
+    compared()
+    _expect_failure("floor violation",
+                    lambda: compared(lambda doc: _replace_row(
+                        doc, PLAYABLE_FIXTURES[0], median_rtf=0.99)))
+    _expect_failure("relative drop",
+                    lambda: compared(lambda doc: _replace_row(
+                        doc, PLAYABLE_FIXTURES[1], median_rtf=1.34)))
+    # Exactly at the 10 percent boundary passes.
+    compared(lambda doc: _replace_row(doc, PLAYABLE_FIXTURES[1], median_rtf=0.9 * 1.5))
+    _expect_failure("missing row",
+                    lambda: compared(lambda doc: doc.update(
+                        rows=[row for row in doc["rows"]
+                              if row["fixture_id"] != PLAYABLE_FIXTURES[2]])))
+    _expect_failure("unmeasured row",
+                    lambda: compared(lambda doc: _replace_row(
+                        doc, PLAYABLE_FIXTURES[2], status="unmeasured")))
+    _expect_failure("host mismatch",
+                    lambda: compared(lambda doc: _replace_row(
+                        doc, PLAYABLE_FIXTURES[0],
+                        host_identity={"system": "Linux", "release": "6",
+                                       "machine": "x86_64"})))
+    _expect_failure("missing baseline",
+                    lambda: load_baseline(ROOT / "evidence" / "does-not-exist.json"))
+
+    # A valid, unexpired, reasoned allowance relaxes only the relative drop.
+    def with_allowance(document):
+        document["allowances"] = [{"id": "rtf-1",
+                                   "fixture_id": PLAYABLE_FIXTURES[1],
+                                   "reason": "thermal outlier on the named host",
+                                   "expires": "2027-01-31"}]
+    compared(lambda doc: _replace_row(doc, PLAYABLE_FIXTURES[1], median_rtf=1.34),
+             mutate_baseline=with_allowance)
+    # The allowance cannot waive the floor.
+    _expect_failure("allowance cannot waive floor",
+                    lambda: compared(lambda doc: _replace_row(
+                        doc, PLAYABLE_FIXTURES[1], median_rtf=0.99),
+                        mutate_baseline=with_allowance))
+    # An expired allowance is rejected even with a reason.
+    def expired_allowance(document):
+        document["allowances"] = [{"id": "rtf-2",
+                                   "fixture_id": PLAYABLE_FIXTURES[1],
+                                   "reason": "old exception",
+                                   "expires": "2026-01-01"}]
+    _expect_failure("expired allowance is rejected",
+                    lambda: compared(lambda doc: _replace_row(
+                        doc, PLAYABLE_FIXTURES[1], median_rtf=1.34),
+                        mutate_baseline=expired_allowance))
+
+    # Privacy rejection.
+    _expect_failure("absolute home path",
+                    lambda: audience_public({"note": "/" + "Users" + "/example/x"},
+                                            "synthetic"))
+
+    # A missing benchmark binary fails closed.
+    with tempfile.TemporaryDirectory(prefix="gw-gate-selftest-") as empty:
+        _expect_failure("missing benchmark",
+                        lambda: measure(empty, baseline_path or DEFAULT_BASELINE,
+                                        Path(empty) / "out.json"))
+    print("performance gate self-test: PASS")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--publish-baseline", action="store_true")
+    mode.add_argument("--validate-only", action="store_true")
+    mode.add_argument("--check-report", action="store_true")
+    mode.add_argument("--measure", action="store_true")
+    mode.add_argument("--self-test", action="store_true")
+    parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
+    parser.add_argument("--build", type=Path, default=None)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--allow-host-skip", action="store_true")
+    parser.add_argument("--today", default=None)
+    args = parser.parse_args(argv)
+
+    try:
+        if args.self_test:
+            return run_self_test(args.baseline, args.report)
+        if args.publish_baseline:
+            publish_baseline(args.report, args.baseline, today=args.today)
+            return 0
+        if args.validate_only:
+            validate_baseline(load_baseline(args.baseline), today=args.today)
+            print(f"baseline valid: {_display(args.baseline)}")
+            return 0
+        if args.check_report:
+            payload = check_report(load_report(args.report),
+                                   load_baseline(args.baseline),
+                                   today=args.today, out=args.out)
+            return 0 if payload["status"] == "pass" else 1
+        if args.measure:
+            if args.build is None:
+                raise GateError("--measure requires --build")
+            return measure(args.build, args.baseline,
+                           args.out or Path("build") / "phase12-rtf-report.json",
+                           allow_host_skip=args.allow_host_skip)
+    except GateError as error:
+        print(f"performance-gate: FAIL: {error}", file=sys.stderr)
+        return 1
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

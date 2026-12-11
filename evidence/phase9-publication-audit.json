@@ -1,0 +1,1072 @@
+{
+  "admitted_public_fixtures": [
+    {
+      "archive_member": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/diagnostic.bin",
+      "artifact_id": "13518431408",
+      "fixture_id": "genewhip-diagnostic-v1",
+      "provenance": "fixtures/manifest.json",
+      "rights": "MIT",
+      "sha256": "411191ba90be4a31898f90401c159022df724419129ab10da3c8c6478e045e9a",
+      "size": 1024
+    },
+    {
+      "archive_member": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/independent-game-v2.bin",
+      "artifact_id": "13518431408",
+      "fixture_id": "genewhip-independent-game-v2",
+      "provenance": "fixtures/manifest.json",
+      "rights": "MIT",
+      "sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+      "size": 16384
+    },
+    {
+      "archive_member": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/raster-toy.bin",
+      "artifact_id": "13518431408",
+      "fixture_id": "genewhip-raster-toy-v1",
+      "provenance": "fixtures/raster-toy/NOTICES.md",
+      "rights": "project-mit",
+      "sha256": "fded06ae78eb1177f5e65ac43a849092bf1b6458fd39d59d78c6a191889865ab",
+      "size": 32768
+    }
+  ],
+  "ci_summary": {
+    "decision": "no-change",
+    "unknowns_preserved": [
+      "job-queue-unavailable",
+      "workflow-terminal-time-unavailable"
+    ],
+    "workflow_changed": false
+  },
+  "coverage": {
+    "asset_expected_count": 5,
+    "byte_count": 61312,
+    "expanded_byte_count": 133120,
+    "expected_count": 5,
+    "hosted_artifact_count": 9,
+    "hosted_artifact_expected": 9,
+    "hosted_log_count": 12,
+    "hosted_log_expected": 12,
+    "hosted_run_byte_coverage": "complete",
+    "hosted_runs_expected": 3,
+    "inspected_count": 5,
+    "total_audit_byte_cap": 16777216,
+    "total_audited_bytes": 8594129
+  },
+  "findings": [],
+  "hosted_artifacts": [
+    {
+      "artifact_id": "13517821463",
+      "decompressed_bytes": 1775,
+      "finding_categories": [],
+      "member_count": 2,
+      "members": [
+        {
+          "name": "desktop-e6b2db97231d40b6ae2ff29cb7280bc1/summary.json",
+          "sha256": "1ae78e66a5ed9607fc33ae00581510bfe667233788b28471a7dc918367f0b97b",
+          "size": 887
+        },
+        {
+          "name": "sdk-67fe1c7499be4d1aa4f31d5b6eb9caec/summary.json",
+          "sha256": "8e4993f5a8ccc8866e4ef222790f4d3788aeedb43be35526dd0cc851c69a6f86",
+          "size": 888
+        }
+      ],
+      "name": "ci-package-memory-42245809297-1",
+      "sha256": "fbbae6c8c10a5bc73886af4e7f265a25054c97c315d365fbcf142d3cb9f0b452",
+      "size": 1361
+    },
+    {
+      "artifact_id": "13517873420",
+      "decompressed_bytes": 80283,
+      "finding_categories": [],
+      "member_count": 3,
+      "members": [
+        {
+          "name": "host-evidence.json",
+          "sha256": "c63ad000f2535eef159515917160a818e755f26fd70b84a2c4bd4c36086b6218",
+          "size": 470
+        },
+        {
+          "name": "phase4-host-live.json",
+          "sha256": "1019739108562dfa3bcd836d0fa8d578f28592ff4ccd0338c564a54052d3a412",
+          "size": 27105
+        },
+        {
+          "name": "phase4-host-sessions.json",
+          "sha256": "15740ca548b4c95dd2954e2aef1eab78d1e7668ba488766694e5ec53bacb2820",
+          "size": 52708
+        }
+      ],
+      "name": "phase4-host-evidence-42245809297-1",
+      "sha256": "90cad4465604b60aaffc9a762f4760ad97bd00dcee488f0a260c5df9ea8fbcf3",
+      "size": 10644
+    },
+    {
+      "artifact_id": "13517976536",
+      "decompressed_bytes": 266,
+      "finding_categories": [],
+      "member_count": 1,
+      "members": [
+        {
+          "name": "_ci-identity.json",
+          "sha256": "eae683ddeb25238945a75976241cb11d54601a2aa23e6a291a3d7be9d16a8a80",
+          "size": 266
+        }
+      ],
+      "name": "release-identity-42245809297-1",
+      "sha256": "2f231f50da3133cc81d2d86e6e8c8bc16765ccee1696114736fcafbea0a19086",
+      "size": 337
+    },
+    {
+      "artifact_id": "13518170727",
+      "decompressed_bytes": 8114,
+      "finding_categories": [],
+      "member_count": 1,
+      "members": [
+        {
+          "name": "libretro-route.json",
+          "sha256": "7c87f30d60bb571cbcd0ccc50f1087a85de4b187ca6ef991d8baec5266908371",
+          "size": 8114
+        }
+      ],
+      "name": "libretro-route-42245809297-1",
+      "sha256": "1cba0d6112faaf480fd30e5f34b38c5cd31d7b8cb07c3e0047b950945a4eda7b",
+      "size": 2017
+    },
+    {
+      "artifact_id": "13518197434",
+      "decompressed_bytes": 38167,
+      "finding_categories": [],
+      "member_count": 16,
+      "members": [
+        {
+          "name": "native/ctest-junit.xml",
+          "sha256": "2915c77175228f1f3e4097693f4f9cbea4bbda32962e30a149a2749ee8a2f16c",
+          "size": 6266
+        },
+        {
+          "name": "native/safety-completion.json",
+          "sha256": "ed9d36990fe0500740089926c2c2be0b04937aa1439afaa69b3d24fe6bdb5896",
+          "size": 6367
+        },
+        {
+          "name": "native/safety-config.json",
+          "sha256": "a28030f27b8cc0d836848a17ce6ebf8320b275c33528b73255a77627e7a222c1",
+          "size": 306
+        },
+        {
+          "name": "native/safety-contract.json",
+          "sha256": "9b4be10f013837f94c6f2ca43af28a61dee32809e72b8918764f2205a1d751a5",
+          "size": 347
+        },
+        {
+          "name": "production/ctest-junit.xml",
+          "sha256": "16d80c836e80f17e86b9b25ce71a6f8023072b026c14d00902f8780e487e554b",
+          "size": 4772
+        },
+        {
+          "name": "production/safety-completion.json",
+          "sha256": "3b03c6beee0875adf2976a08d0537133ac9e9754ac1a00a96a88420ef075b31e",
+          "size": 5251
+        },
+        {
+          "name": "production/safety-config.json",
+          "sha256": "2452f62b12327ac7a471188b968ac3479ab034fc5c96e586199361f1b975693b",
+          "size": 311
+        },
+        {
+          "name": "production/safety-contract.json",
+          "sha256": "3867f4f9c291f20e0c35efd0faefb3a4a92a92ebac1571d0abe390e33e415938",
+          "size": 356
+        },
+        {
+          "name": "safety-complete.json",
+          "sha256": "d1e53ecc5492d0c2ad6d287daa7f3032b7a44734339e14579fdda3384402a8bf",
+          "size": 533
+        },
+        {
+          "name": "safety-run.json",
+          "sha256": "c00c5ccc04139b201d176ea93dbb2f87c6caddcd65f460fd7d7d055ba7fddf47",
+          "size": 241
+        },
+        {
+          "name": "sanitizer/ctest-junit.xml",
+          "sha256": "2915c77175228f1f3e4097693f4f9cbea4bbda32962e30a149a2749ee8a2f16c",
+          "size": 6266
+        },
+        {
+          "name": "sanitizer/safety-completion.json",
+          "sha256": "e5d6476dba85335c6b333ae8f05d70ff96555309f7024815273ed7831eb520aa",
+          "size": 6373
+        },
+        {
+          "name": "sanitizer/safety-config.json",
+          "sha256": "18dcb4fac5a941c73c82ea607fc3ebe6b25f729c77e61303a373d6545093cbd4",
+          "size": 309
+        },
+        {
+          "name": "sanitizer/safety-contract.json",
+          "sha256": "9b4be10f013837f94c6f2ca43af28a61dee32809e72b8918764f2205a1d751a5",
+          "size": 347
+        },
+        {
+          "name": "source-revision.txt",
+          "sha256": "7047cfa7095853da8aee017c0ef46a2fa66982dcf41bcee51f2ff132357c29df",
+          "size": 41
+        },
+        {
+          "name": "toolchain.txt",
+          "sha256": "cfe0115498df7658a0d3059dc27856b60efe4d9d645e615868d6aca135b055dd",
+          "size": 81
+        }
+      ],
+      "name": "safety-evidence-42245809297-1",
+      "sha256": "cbe337de50cc7b66022618c1766c64f21694d0ad77e354eefb46154cc83427c2",
+      "size": 12818
+    },
+    {
+      "artifact_id": "13518431408",
+      "decompressed_bytes": 5391355,
+      "finding_categories": [],
+      "member_count": 8,
+      "members": [
+        {
+          "name": "SHA256SUMS",
+          "sha256": "75fdfb215bb36d2c791064d3712a58a39b40af04567230980ab28917e8c208d2",
+          "size": 910
+        },
+        {
+          "archive_members": [
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/bin/genewhip-desktop",
+              "sha256": "aa67b75903a88744893fa491a139503fca21fc5cd8edc97557dd0c767d6b4324",
+              "size": 3077232,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/bin/gw_headless",
+              "sha256": "45d2910fed598296e239b470fe45dc9a442dcbe5f319acebff160d9dacfb675a",
+              "size": 143048,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/checksums.json",
+              "sha256": "6851cf310a13122e432c70efd7482194662cd9aabaccbd72b2738a944a721807",
+              "size": 3091,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/metadata.json",
+              "sha256": "8fbdec7cae1458fd741c0bbc4d50d81336009fc0448884f900ea187d04940c44",
+              "size": 2714,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/LICENSE",
+              "sha256": "b8e36e8389389d6bd3e76b1253cde60220aab9b2539b49e86f210a8a25a57139",
+              "size": 1078,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/README.md",
+              "sha256": "cc0cc7bed8f4278686fb21dfdb6a38e9cbbabe7331d141227b5ca7edfc106b0e",
+              "size": 6457,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/SDL3-LICENSE.txt",
+              "sha256": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
+              "size": 884,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/THIRD-PARTY-ymfm.txt",
+              "sha256": "10d443941f2ed0397beeab140c0f8acd2303f932168d74456982403aba85c4b1",
+              "size": 6268,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/desktop.md",
+              "sha256": "9dbe601c0a9e221117868a155983acdbe3353c818bae4ba10d732202504b9055",
+              "size": 25464,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/independent-game-v2-NOTICES.md",
+              "sha256": "6c680b42eea8e56285bea806512d6ddeefa163745a7ac2760182091cbdc13f9b",
+              "size": 1473,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/independent-game-v2-demo.log",
+              "sha256": "11cc83e73ba6efc456434d07f9a1b2ad5365e4dbe9331442d9a7a42f1512b592",
+              "size": 123,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/independent-game-v2-host-controls.json",
+              "sha256": "3bece05f616f9b152f222b9f4d930c117d9f73ff228062e381e218058611c6fb",
+              "size": 1881,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/independent-game-v2-oracle.json",
+              "sha256": "1a9d99cb01496f26fe3dc33d0c1bcb0cf22bd9178088fa183e5bba37a8600f42",
+              "size": 3053,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/independent-game-v2-scenario.json",
+              "sha256": "c702dd10287a9363405fd9269e05989954eb447d0973246bb59a10f74920dbb2",
+              "size": 6188,
+              "type": "regular"
+            },
+            {
+              "fixture_id": "genewhip-independent-game-v2",
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/independent-game-v2.bin",
+              "sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+              "size": 16384,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/independent-game-v2.s",
+              "sha256": "b74cd12ec371767e8fb338feca808e59e63f569eb93298bb2470d20f8e4e9cfe",
+              "size": 4399,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/input.md",
+              "sha256": "2eb9e756a43f1109052e8a6bea29588b1f5f8f897e5e58e06fd567201d5f9cb2",
+              "size": 9722,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/manifest.json",
+              "sha256": "90dad91238afb8869323bc2f004bca2bb8aaaa0a137488f9e9a4100ca26776f0",
+              "size": 25760,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/phase4-diagnostic.json",
+              "sha256": "b0e6342be44fb6bc39cf1c5965086147882301cabffcb73ea6bb77a8fd505e6b",
+              "size": 1399,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/phase4-evidence.json",
+              "sha256": "185420d0614f200193c8567fe85e3337e78f957ee629774a29386058261ee142",
+              "size": 33128,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/phase4-gameplay.json",
+              "sha256": "03aab368543bbdcd91d1c746d9a0ea8cbc3336c8a13511c1c26fab4d11f6ceb3",
+              "size": 18884,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/raster-toy-NOTICES.md",
+              "sha256": "31a388cc177d2d8ff1fd3565735c40a25914290302f1561ae7781c3c95615f61",
+              "size": 2232,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/raster-toy-demo.log",
+              "sha256": "0466f17e3649a056daccd6386eacc159e89c6d358c8e58a10bbd724cbbffee10",
+              "size": 309,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/raster-toy-scenario.json",
+              "sha256": "fb444e5d8cf77eb0a0c3142466d41ea9d285bfd3115b2c36a636de7625dbc4b2",
+              "size": 12591,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/raster-toy-z80-driver.inc",
+              "sha256": "7ad3985efc4c3ba67a03b3adb7de334a1b4eb66f117d8012ef21c97a5796b86a",
+              "size": 8654,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/raster-toy-z80-driver.s",
+              "sha256": "6c4ae30dd66c15b6cdc3efb2660914d48fd4388a49113c6d9fdce679570d5fd1",
+              "size": 3256,
+              "type": "regular"
+            },
+            {
+              "fixture_id": "genewhip-raster-toy-v1",
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/raster-toy.bin",
+              "sha256": "fded06ae78eb1177f5e65ac43a849092bf1b6458fd39d59d78c6a191889865ab",
+              "size": 32768,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/raster-toy.s",
+              "sha256": "ea04a9895e249188a6f8609a8e94861d16e0e5e6bade3afef6014f87530c5e41",
+              "size": 17118,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/sdl3.json",
+              "sha256": "9ae5e429d05578036df21cfde9e39a4aacedc839e1adea0c33b847a78f7092d3",
+              "size": 2280,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f/share/genewhip/video.md",
+              "sha256": "a9baaa5653de25470b8c577633c2acb3dca2d3d3c2686d61d7f5f53a1118cb86",
+              "size": 40417,
+              "type": "regular"
+            }
+          ],
+          "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f.tar.gz",
+          "sha256": "c8b948bb0494dd96efe08464194d7d2b685edee701681e0299bf8059038e1ee2",
+          "size": 1297782
+        },
+        {
+          "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f.tar.gz.qualification.json",
+          "sha256": "40b7d85f8f45e9e819ef0444b08819a085a5402b3c117e91066feadc2c9221e6",
+          "size": 1135
+        },
+        {
+          "name": "genewhip-0.1.0-playable-preview-macos-arm64-a15194ed9c6f.tar.gz.sha256",
+          "sha256": "e58edf61da37a1c578ad2d316af65d5ba15f4e2998f5c35a78415a9fb7d42b3f",
+          "size": 130
+        },
+        {
+          "archive_members": [
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/bin/gw_diagnostic_runner",
+              "sha256": "5fa9f1f6876ed9f7187203836961d5c27aeaff958060e4a5fe5c2f057adb2975",
+              "size": 106648,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/bin/gw_validate_evidence",
+              "sha256": "d6978309f1e220ccca76c467b6fb5bb83f51559e820d262eed5ddb608764f8df",
+              "size": 34296,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/checksums.json",
+              "sha256": "0fe36a7af089865ab17a6a898580c270df4361ec40f1eb32e91b2f7bff795c93",
+              "size": 2657,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/include/genewhip/genewhip.h",
+              "sha256": "fae8cbfb3b0e5e3e7f41063eaabe3dae1ae9e71293a341b8d794532063da0f19",
+              "size": 16946,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/lib/cmake/Genewhip/GenewhipConfig.cmake",
+              "sha256": "6a7525ea7f0b1d6cb5b657fee60ec10921fd66b7168d34666a1fbfaf6c318f42",
+              "size": 976,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/lib/cmake/Genewhip/GenewhipConfigVersion.cmake",
+              "sha256": "bcfadc3a489a3340bf62e83ccd41b9b9de34c51e5bc281539cad9e5a7bd947f6",
+              "size": 3277,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/lib/cmake/Genewhip/GenewhipTargets-release.cmake",
+              "sha256": "a63c1dabebc0b602ff171236b2d8c536a43a9a7282d9b2dc5b65f0aa78a25f15",
+              "size": 855,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/lib/cmake/Genewhip/GenewhipTargets.cmake",
+              "sha256": "01b043533504b1e3a95ed433b069e430f0507c9aad543bbb4d1da4cb872ab6ad",
+              "size": 4117,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/lib/libgenewhip_core.a",
+              "sha256": "68353c70bc7643732e49022a12e4c10c91c6a0e18fb186f71e86fa24ae54c61d",
+              "size": 91584,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/metadata.json",
+              "sha256": "4f8674d96d7de462fd821ee2374b7351de9eba943ff0bedabf7a1b9bf72c6af2",
+              "size": 634,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/LICENSE",
+              "sha256": "b8e36e8389389d6bd3e76b1253cde60220aab9b2539b49e86f210a8a25a57139",
+              "size": 1078,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/README.md",
+              "sha256": "b382bfe12dcbd4af8d3a59fbe912b81654170008bb6a25eebe188340c842a9d5",
+              "size": 4600,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/SingleStepTests-LICENSE",
+              "sha256": "9b9e332ee11019f131e945d40e20ab0c48b52921754dc03fe62cc85b579e6c61",
+              "size": 1072,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/THIRD-PARTY-ymfm.txt",
+              "sha256": "10d443941f2ed0397beeab140c0f8acd2303f932168d74456982403aba85c4b1",
+              "size": 6268,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/consumer/CMakeLists.txt",
+              "sha256": "e6c56bb46d68df7456eb9edaeda9d14d085c403849208dd14eecab7eb2338f50",
+              "size": 899,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/consumer/header.cpp",
+              "sha256": "fcbfb3b6498664b7579c892c626f93b984acecc9a08384de5cf505d7707afddc",
+              "size": 1325,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/consumer/install_smoke.cmake",
+              "sha256": "84af36253b52b0fe184adb5d4c618584beee58d8ad4b132d2ce47cc37ac117ff",
+              "size": 2507,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/consumer/main.c",
+              "sha256": "c22101eb6be6fddb46c9ee977794f2c9ae13cbeef6bed4c988ec45876aa84d6c",
+              "size": 15415,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/consumer/negative_oracle.cmake",
+              "sha256": "6a87c4f2c3849dd686b800aa76b2fe1cf1bb3ecc3224ca8b748c8456e4048633",
+              "size": 324,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/core.md",
+              "sha256": "e90d9efab6fc076164f4cef53d94e9487334603a65421057d492e0f9a0060133",
+              "size": 52792,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/diagnostic-evidence.json",
+              "sha256": "6623c673ded66004a39ef867553bd0b48ac62d01b5487d0e2c8ae3ccdfabf598",
+              "size": 870,
+              "type": "regular"
+            },
+            {
+              "fixture_id": "genewhip-diagnostic-v1",
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/diagnostic.bin",
+              "sha256": "411191ba90be4a31898f90401c159022df724419129ab10da3c8c6478e045e9a",
+              "size": 1024,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/input.json",
+              "sha256": "91c4db8bac340b74dd939c4456145d6f6867b1c58a0996ebdec70db081ac062b",
+              "size": 148,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/manifest.json",
+              "sha256": "90dad91238afb8869323bc2f004bca2bb8aaaa0a137488f9e9a4100ca26776f0",
+              "size": 25760,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/notices/THIRD-PARTY-ymfm.txt",
+              "sha256": "10d443941f2ed0397beeab140c0f8acd2303f932168d74456982403aba85c4b1",
+              "size": 6268,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f/share/genewhip/schema.json",
+              "sha256": "0ddc0c704c17b05ad448d15b7ba92c9d020a7e43bb1dd37bdad3f48fb377aa77",
+              "size": 2110,
+              "type": "regular"
+            }
+          ],
+          "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f.tar.gz",
+          "sha256": "278c21c0071421da8acca8e14b11d76240428d10ccf1fa1fc51fcd6c2d67be4e",
+          "size": 146872
+        },
+        {
+          "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f.tar.gz.qualification.json",
+          "sha256": "4fe4e4b5c4c607a223b3c3b96500655f54997a3fd08a5722907a5d99dbf1b40c",
+          "size": 877
+        },
+        {
+          "name": "genewhip-0.1.0-sdk-diagnostic-darwin-arm64-a15194ed9c6f.tar.gz.sha256",
+          "sha256": "a32b365833c3f496b6f1f74119091b03ab1828e18b0944469867ecb5329e7f65",
+          "size": 129
+        },
+        {
+          "name": "inventory.json",
+          "sha256": "328125dcbd853dc358ac34a1ae00c7b66a725b8c6629ab1a764a2c77fc1a7a18",
+          "size": 1120
+        }
+      ],
+      "name": "release-input-42245809297-1",
+      "sha256": "7d310bb54790fab22d2ed16925942e43f6886aeb7a816e19c1d26d074edb4904",
+      "size": 1450615
+    },
+    {
+      "artifact_id": "13518455579",
+      "decompressed_bytes": 194432,
+      "finding_categories": [],
+      "member_count": 5,
+      "members": [
+        {
+          "name": "SHA256SUMS",
+          "sha256": "b7559f1e78bebb41eaa09cc3c1794545d5ae229d5f7733701705e4ec907dc077",
+          "size": 437
+        },
+        {
+          "archive_members": [
+            {
+              "name": "LIBRETRO-HEADER-LICENSE.txt",
+              "sha256": "c0ed7f246722caa012dcdc438ef77b9a19de60792e69dd8559689dd8d1d97f81",
+              "size": 1196,
+              "type": "regular"
+            },
+            {
+              "name": "LICENSE",
+              "sha256": "b8e36e8389389d6bd3e76b1253cde60220aab9b2539b49e86f210a8a25a57139",
+              "size": 1078,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip_libretro.info",
+              "sha256": "47ea229aaecec4c59885dc694c50e63025e961d4fedf7c9bf8bc4bc6f7eb4ade",
+              "size": 183,
+              "type": "regular"
+            },
+            {
+              "name": "genewhip_libretro.so",
+              "sha256": "234027315e2bc32870b6ca9b336ffa4ec3f531e20d19b88bae6b2dd63d88e0c2",
+              "size": 118328,
+              "type": "regular"
+            }
+          ],
+          "name": "genewhip-0.3.0-linux-x86_64-libretro.tar.gz",
+          "sha256": "964382c780325d8d9fedcd1fd6bc29c2f2475aa3ec070bc5c1bc98e7874ffc1b",
+          "size": 59294
+        },
+        {
+          "name": "genewhip-0.3.0-linux-x86_64-libretro.tar.gz.qualification.json",
+          "sha256": "79fbab18e8ec560724e3c44552d16c33ba440b408197a2e382a353b08d12dd43",
+          "size": 839
+        },
+        {
+          "name": "genewhip-0.3.0-linux-x86_64-libretro.tar.gz.sha256",
+          "sha256": "eaa141a5f71ef95101b7c5314bfea4ce59dc1f731c2123c509108c91b88502cc",
+          "size": 110
+        },
+        {
+          "name": "inventory.json",
+          "sha256": "6e720bf72df0da2fe64fc7a0ea270ec2bc5eea680c83c74e551e529fc449ffae",
+          "size": 632
+        }
+      ],
+      "name": "libretro-input-42245809297-1",
+      "sha256": "0b74824d6c5bbd66f7a0e004ca1e65a7519dd74d86eceb632b5dbb2ebabf124f",
+      "size": 62152
+    },
+    {
+      "artifact_id": "13518875320",
+      "decompressed_bytes": 266,
+      "finding_categories": [],
+      "member_count": 1,
+      "members": [
+        {
+          "name": "_ci-identity.json",
+          "sha256": "eae683ddeb25238945a75976241cb11d54601a2aa23e6a291a3d7be9d16a8a80",
+          "size": 266
+        }
+      ],
+      "name": "libretro-identity-42245809297-1",
+      "sha256": "4ee89f298f6c069bc90bd884d27ccf7ed63ddd62e9da291dad116021894948d3",
+      "size": 337
+    },
+    {
+      "artifact_id": "13521594435",
+      "decompressed_bytes": 3717,
+      "finding_categories": [],
+      "member_count": 1,
+      "members": [
+        {
+          "name": "libretro-adoption.json",
+          "sha256": "49d579a099206847673f43496bb6c68e824fc4cadec9ae3fb6ea3f79f30f5a25",
+          "size": 3717
+        }
+      ],
+      "name": "libretro-adoption-42255702598-1",
+      "sha256": "e7851f916f49e3e909cc0a2d7f34770d8686081c29da03138a1937082dfe0d5e",
+      "size": 1187
+    }
+  ],
+  "hosted_logs": [
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127987598499",
+      "name": "qualification-product-smoke",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "7bb84327534849f323347ca2f4c74ed12880214c856880e7b942d0305b2f7267",
+      "size": 124053
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127987598789",
+      "name": "qualification-phase7-fast",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "028e2cd96e0975f2eff140f6c80d8c7b165b67d59a7cef31277c25ca8fd282bd",
+      "size": 143931
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127987598833",
+      "name": "qualification-gameplay",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "ef825ac9e2a3385162345d6e6395de5d13e15c3628f39d31dca146a6a535d3a8",
+      "size": 156359
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127987598936",
+      "name": "qualification-safety",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "b7813a85ff34570e1a981b66e0dc2e0dda4b317abaca09696de21d39dd0919df",
+      "size": 286751
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127987598964",
+      "name": "qualification-libretro",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "f398f577a3779832cbaa096a53429946a4f29d8953c84938cc592127ee7955a2",
+      "size": 91593
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127987598990",
+      "name": "qualification-performance",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "343a321f0c54e69f42131c1045bde396d64307448908b74896814e83983489ad",
+      "size": 39838
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127987599145",
+      "name": "qualification-desktop",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "6d83e92c3365d07aa49f091946cb628ac04ad9f12bb45e6c2cb57668dbb48e1a",
+      "size": 75675
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127987599180",
+      "name": "qualification-package",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "2a979b2bab6b4baa64fc652b4ed9b52f870d9b5a6a4954c96cc9c58e04a80010",
+      "size": 56093
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127990178138",
+      "name": "qualification-attestation",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "2275e974a0d269cf79a984a17183cc4311fb10ce761fba6ec1beadbced7ce945",
+      "size": 73913
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127995124506",
+      "name": "qualification-required-ci",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42245809297",
+      "run_kind": "qualification",
+      "sha256": "df19a95fc14fa562de02abe08f6a237e2de4ad3c0a0f16ca924b5027966de860",
+      "size": 33389
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "127996655657",
+      "name": "publisher-promote",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42248415370",
+      "run_kind": "publisher",
+      "sha256": "74ba795fbdbe67a7515f6f14d804855831b51a5458948b095570ae5eb8868aee",
+      "size": 26922
+    },
+    {
+      "attempt": 1,
+      "finding_categories": [],
+      "job_id": "128022194267",
+      "name": "adoption-adopt",
+      "representation": "GitHub connector decoded job-log text; UTF-8 re-encoding preserves delivered BOM. Digest is for delivered text bytes, not original compressed log bytes.",
+      "run_id": "42255702598",
+      "run_kind": "adoption",
+      "sha256": "27af55f83c08c1e05b7698c68ffebb15b123753f45f84203388a11285a3612a9",
+      "size": 31337
+    }
+  ],
+  "hosted_run_inventory": [
+    {
+      "artifact_count": 8,
+      "attempt": 1,
+      "jobs": [
+        {
+          "job_id": "127987598499",
+          "name": "qualification-product-smoke",
+          "status": "success"
+        },
+        {
+          "job_id": "127987598789",
+          "name": "qualification-phase7-fast",
+          "status": "success"
+        },
+        {
+          "job_id": "127987598833",
+          "name": "qualification-gameplay",
+          "status": "success"
+        },
+        {
+          "job_id": "127987598936",
+          "name": "qualification-safety",
+          "status": "success"
+        },
+        {
+          "job_id": "127987598964",
+          "name": "qualification-libretro",
+          "status": "success"
+        },
+        {
+          "job_id": "127987598990",
+          "name": "qualification-performance",
+          "status": "success"
+        },
+        {
+          "job_id": "127987599145",
+          "name": "qualification-desktop",
+          "status": "success"
+        },
+        {
+          "job_id": "127987599180",
+          "name": "qualification-package",
+          "status": "success"
+        },
+        {
+          "job_id": "127990178138",
+          "name": "qualification-attestation",
+          "status": "success"
+        },
+        {
+          "job_id": "127995124506",
+          "name": "qualification-required-ci",
+          "status": "success"
+        },
+        {
+          "job_id": "127987600937",
+          "name": "v02-benchmark-recursion94",
+          "status": "skipped"
+        },
+        {
+          "job_id": "127987601027",
+          "name": "v02-runtime",
+          "status": "skipped"
+        },
+        {
+          "job_id": "127987601060",
+          "name": "v02-benchmark-control",
+          "status": "skipped"
+        },
+        {
+          "job_id": "127987601164",
+          "name": "extended",
+          "status": "skipped"
+        },
+        {
+          "job_id": "127987603018",
+          "name": "v02-release-qualification",
+          "status": "skipped"
+        },
+        {
+          "job_id": "127987603119",
+          "name": "v02-benchmark-tank-battle",
+          "status": "skipped"
+        },
+        {
+          "job_id": "127987603940",
+          "name": "v02-package",
+          "status": "skipped"
+        }
+      ],
+      "kind": "qualification",
+      "run_id": "42245809297",
+      "workflow": ".github/workflows/ci.yml"
+    },
+    {
+      "artifact_count": 0,
+      "attempt": 1,
+      "jobs": [
+        {
+          "job_id": "127996655657",
+          "name": "promote",
+          "status": "success"
+        }
+      ],
+      "kind": "publisher",
+      "no_artifact_reason": "successful promote job; artifact endpoint returned an empty list",
+      "run_id": "42248415370",
+      "workflow": ".github/workflows/release.yml"
+    },
+    {
+      "artifact_count": 1,
+      "attempt": 1,
+      "jobs": [
+        {
+          "job_id": "128022194267",
+          "name": "adopt",
+          "status": "success"
+        }
+      ],
+      "kind": "adoption",
+      "run_id": "42255702598",
+      "workflow": "szTheory/genewhip/.github/workflows/libretro-adoption.yml@refs/heads/main"
+    }
+  ],
+  "inventory_digest": "26be8994c60716039040998787f723e467e6f65f05ad752835fec88e75fe85d6",
+  "items": [
+    {
+      "archive_members": [],
+      "identity": [
+        "a15194ed9c6f49dc3c2432c095117f91a6fe1d54",
+        "42245809297",
+        1
+      ],
+      "kind": "text",
+      "name": "SHA256SUMS",
+      "sha256": "b7559f1e78bebb41eaa09cc3c1794545d5ae229d5f7733701705e4ec907dc077",
+      "size": 437
+    },
+    {
+      "archive_members": [
+        {
+          "name": "LIBRETRO-HEADER-LICENSE.txt",
+          "sha256": "c0ed7f246722caa012dcdc438ef77b9a19de60792e69dd8559689dd8d1d97f81",
+          "size": 1196,
+          "type": "regular"
+        },
+        {
+          "name": "LICENSE",
+          "sha256": "b8e36e8389389d6bd3e76b1253cde60220aab9b2539b49e86f210a8a25a57139",
+          "size": 1078,
+          "type": "regular"
+        },
+        {
+          "name": "genewhip_libretro.info",
+          "sha256": "47ea229aaecec4c59885dc694c50e63025e961d4fedf7c9bf8bc4bc6f7eb4ade",
+          "size": 183,
+          "type": "regular"
+        },
+        {
+          "name": "genewhip_libretro.so",
+          "sha256": "234027315e2bc32870b6ca9b336ffa4ec3f531e20d19b88bae6b2dd63d88e0c2",
+          "size": 118328,
+          "type": "regular"
+        }
+      ],
+      "identity": [
+        "a15194ed9c6f49dc3c2432c095117f91a6fe1d54",
+        "42245809297",
+        1
+      ],
+      "kind": "archive",
+      "name": "genewhip-0.3.0-linux-x86_64-libretro.tar.gz",
+      "sha256": "964382c780325d8d9fedcd1fd6bc29c2f2475aa3ec070bc5c1bc98e7874ffc1b",
+      "size": 59294
+    },
+    {
+      "archive_members": [],
+      "identity": [
+        "a15194ed9c6f49dc3c2432c095117f91a6fe1d54",
+        "42245809297",
+        1
+      ],
+      "kind": "text",
+      "name": "genewhip-0.3.0-linux-x86_64-libretro.tar.gz.qualification.json",
+      "sha256": "79fbab18e8ec560724e3c44552d16c33ba440b408197a2e382a353b08d12dd43",
+      "size": 839
+    },
+    {
+      "archive_members": [],
+      "identity": [
+        "a15194ed9c6f49dc3c2432c095117f91a6fe1d54",
+        "42245809297",
+        1
+      ],
+      "kind": "text",
+      "name": "genewhip-0.3.0-linux-x86_64-libretro.tar.gz.sha256",
+      "sha256": "eaa141a5f71ef95101b7c5314bfea4ce59dc1f731c2123c509108c91b88502cc",
+      "size": 110
+    },
+    {
+      "archive_members": [],
+      "identity": [
+        "a15194ed9c6f49dc3c2432c095117f91a6fe1d54",
+        "42245809297",
+        1
+      ],
+      "kind": "text",
+      "name": "inventory.json",
+      "sha256": "6e720bf72df0da2fe64fc7a0ea270ec2bc5eea680c83c74e551e529fc449ffae",
+      "size": 632
+    }
+  ],
+  "privacy_requirement": "closed",
+  "provenance": {
+    "adoption_run": "42255702598",
+    "publisher_run": "42248415370",
+    "qualification_run": "42245809297",
+    "repository": "szTheory/genewhip",
+    "source_sha": "a15194ed9c6f49dc3c2432c095117f91a6fe1d54",
+    "tag": "v0.3.0"
+  },
+  "status": "complete"
+}
