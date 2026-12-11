@@ -670,6 +670,13 @@ def adopt_linux(args, release: dict) -> dict:
         members = verify_archive_members(archive_root)
         save_fixture = packaged_path(archive_root, SAVE_FIXTURE_MEMBER)
         mapper_fixture = packaged_path(archive_root, MAPPER_FIXTURE_MEMBER)
+        fixtures = {"source": "downloaded-desktop-archive",
+                    "battery_save_sha256": sha256_file(save_fixture),
+                    "sega_mapper_sha256": sha256_file(mapper_fixture)}
+        require_equal("battery-save fixture digest", fixtures["battery_save_sha256"],
+                      members["fixtures"]["battery_save"]["sha256"])
+        require_equal("sega-mapper fixture digest", fixtures["sega_mapper_sha256"],
+                      members["fixtures"]["sega_mapper"]["sha256"])
 
         host = build_libretro_host(source_tree, scratch / "host-build")
         lanes["smoke"] = run_host_mode(host, "smoke", module, save_fixture)
@@ -693,9 +700,7 @@ def adopt_linux(args, release: dict) -> dict:
         "host_build": {"target": "libretro_host",
                        "source_revision": release["source_sha"],
                        "source_state": "exact-checkout"},
-        "fixtures": {"source": "downloaded-desktop-archive",
-                     "battery_save_sha256": sha256_file(save_fixture),
-                     "sega_mapper_sha256": sha256_file(mapper_fixture)},
+        "fixtures": fixtures,
         "host": f"Linux {platform.machine().lower()}",
         "lanes": lanes,
         "save": {"save_size": PAYLOAD_SIZE, "continuation": "pass"
