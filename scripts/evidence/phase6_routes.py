@@ -1022,6 +1022,190 @@ def _validate_host_process(process: dict, receipt_ref: dict, cap: int) -> None:
         raise Invalid("host-process-binding")
 
 
+def _validate_host_process_history(report: dict) -> None:
+    """Validate all retained attempt processes and their owned receipts."""
+    roster_reason = "host-process-roster"
+    attempt_reason = "host-attempt-process"
+    binding_reason = "host-attempt-binding"
+    expected_routes = {
+        (fixture, case): (600 if fixture == "recursion94" else 300)
+        for fixture, cases in (
+            ("recursion94", ("full-route", "withhold-first-plate", "withhold-final-b")),
+            ("tank-battle", ("full-route", "withhold-early-hit", "withhold-late-hit")),
+        ) for case in cases
+    }
+
+    def identity(process):
+        if not isinstance(process, dict):
+            raise Invalid(attempt_reason)
+        pid, pgid = process.get("pid"), process.get("pgid")
+        if type(pid) is not int or pid <= 0 or type(pgid) is not int or pgid != pid:
+            raise Invalid(attempt_reason)
+        return pid
+
+    def owned_directory(value, *, parent=None):
+        if (not isinstance(value, str) or not value or "\\" in value or
+                pathlib.PurePosixPath(value).is_absolute() or
+                pathlib.PurePosixPath(value).as_posix() != value or
+                any(part in ("", ".", "..") for part in pathlib.PurePosixPath(value).parts)):
+            raise Invalid(binding_reason)
+        path = ROOT.joinpath(*pathlib.PurePosixPath(value).parts)
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(ROOT.resolve(strict=True))
+            if not path.is_dir() or path.is_symlink():
+                raise Invalid(binding_reason)
+            current = path
+            while current != ROOT and current != current.parent:
+                if current.is_symlink():
+                    raise Invalid(binding_reason)
+                current = current.parent
+            if parent is not None and (resolved == parent or not resolved.is_relative_to(parent)):
+                raise Invalid(binding_reason)
+            return path, resolved
+        except (OSError, ValueError, RuntimeError) as error:
+            if isinstance(error, Invalid):
+                raise
+            raise Invalid(binding_reason) from error
+
+    resources = report.get("resources")
+    if not isinstance(resources, dict):
+        raise Invalid(binding_reason)
+    owned_path, owned_resolved = owned_directory(resources.get("owned_directory"))
+    runs = report.get("runs")
+    if not isinstance(runs, list) or len(runs) != len(expected_routes):
+        raise Invalid(roster_reason)
+    selected = {}
+    for row in runs:
+        if (not isinstance(row, dict) or not isinstance(row.get("fixture"), str) or
+                not isinstance(row.get("case"), str) or
+                (row["fixture"], row["case"]) not in expected_routes):
+            raise Invalid(roster_reason)
+        key = (row["fixture"], row["case"])
+        if key in selected or row.get("status") != "pass":
+            raise Invalid(roster_reason)
+        selected[key] = row.get("process")
+        identity(selected[key])
+    if set(selected) != set(expected_routes):
+        raise Invalid(roster_reason)
+
+    attempts = report.get("attempts")
+    controls = report.get("controls")
+    if not isinstance(attempts, list) or not attempts or not isinstance(controls, dict) or controls.get("outcome") != "pass":
+        raise Invalid(roster_reason)
+    control_process = controls.get("process")
+    control_pid = identity(control_process)
+    validated_attempts = []
+    seen_pids = set()
+    seen_directories = set()
+    pass_attempts = {}
+    for attempt in attempts:
+        if not isinstance(attempt, dict):
+            raise Invalid(attempt_reason)
+        if not isinstance(attempt.get("fixture"), str) or not isinstance(attempt.get("case"), str):
+            raise Invalid(attempt_reason)
+        key = (attempt["fixture"], attempt["case"])
+        if key not in expected_routes:
+            raise Invalid(attempt_reason)
+        status = attempt.get("status")
+        process = attempt.get("process")
+        pid = identity(process)
+        if pid in seen_pids or pid == control_pid:
+            raise Invalid(roster_reason)
+        seen_pids.add(pid)
+        cap = expected_routes[key]
+        process_status = process.get("status")
+        if status in ("pass", "fail"):
+            rc = process.get("return_code")
+            if (process_status != "completed" or type(rc) is not int or
+                    (status == "pass" and rc != 0) or (status == "fail" and rc == 0) or
+                    process.get("process_group_cleanup") != "confirmed" or
+                    process.get("bound_violation") is not False or
+                    type(process.get("wall_seconds")) not in (int, float) or
+                    not math.isfinite(process["wall_seconds"]) or
+                    not 0 <= process["wall_seconds"] <= cap):
+                raise Invalid(attempt_reason)
+            for field, limit in (("stdout_bytes", 1048576), ("stderr_bytes", 1048576),
+                                 ("report_bytes", 8388608)):
+                value = process.get(field)
+                if type(value) is not int or not 0 <= value <= limit:
+                    raise Invalid(attempt_reason)
+            if status == "pass":
+                pass_attempts.setdefault(key, []).append(process)
+        elif status == "incomplete-failed":
+            reconciliation = process.get("cleanup_reconciliation")
+            if (process_status != "exception" or process.get("process_group_cleanup") != "confirmed-after-reconciliation" or
+                    not isinstance(reconciliation, dict) or reconciliation.get("confirmed") is not True or
+                    reconciliation.get("pgid") != pid or type(reconciliation.get("pgid")) is not int or
+                    reconciliation.get("matching_processes") != []):
+                raise Invalid(attempt_reason)
+        else:
+            raise Invalid(attempt_reason)
+
+        attempt_path, attempt_resolved = owned_directory(attempt.get("attempt_directory"), parent=owned_resolved)
+        if attempt_resolved in seen_directories:
+            raise Invalid(roster_reason)
+        seen_directories.add(attempt_resolved)
+        receipt_path = attempt_path / "process.json"
+        if not receipt_path.is_file() or receipt_path.is_symlink():
+            raise Invalid(binding_reason)
+        ref = attempt.get("process_receipt")
+        try:
+            if ref is None:
+                ref = {"path": receipt_path.relative_to(ROOT).as_posix(), "sha256": digest(receipt_path)}
+            elif (not isinstance(ref, dict) or ref.get("path") != receipt_path.relative_to(ROOT).as_posix() or
+                    set(ref) != {"path", "sha256"}):
+                raise Invalid(binding_reason)
+            receipt = _read_receipt(ref, binding_reason, 16 * 1024 * 1024)
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            if isinstance(error, Invalid):
+                raise Invalid(binding_reason) from error
+            raise Invalid(binding_reason) from error
+        if not isinstance(receipt, dict) or receipt.get("processes") != [process]:
+            raise Invalid(binding_reason)
+        if status == "incomplete-failed" and receipt.get("cleanup_reconciliation") != process["cleanup_reconciliation"]:
+            raise Invalid(attempt_reason)
+        validated_attempts.append(process)
+
+    for key, process in selected.items():
+        matches = pass_attempts.get(key, [])
+        if len(matches) != 1 or matches[0] != process:
+            raise Invalid(roster_reason)
+    control_ref = controls.get("process_receipt")
+    try:
+        if not isinstance(control_ref, dict):
+            raise Invalid(roster_reason)
+        control_receipt = _read_receipt(control_ref, "host-process-binding", 16 * 1024 * 1024)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        if isinstance(error, Invalid):
+            raise
+        raise Invalid(roster_reason) from error
+    if not isinstance(control_receipt, dict) or control_receipt.get("processes") != [control_process]:
+        raise Invalid(roster_reason)
+    declared = report.get("processes")
+    expected_processes = validated_attempts + [control_process]
+    if (not isinstance(declared, list) or len(declared) != len(expected_processes) or
+            any(declared.count(process) != 1 for process in expected_processes)):
+        raise Invalid(roster_reason)
+
+
+def _validate_host_selected_process_accounting(report: dict, rows: list) -> dict:
+    """Retain selected-run uniqueness and controls PID separation checks."""
+    selected_processes = [row["process"] for row in rows]
+    if len({process["pid"] for process in selected_processes}) != 6:
+        raise Invalid("host-process-roster")
+    declared = report.get("processes")
+    if not isinstance(declared, list) or any(declared.count(process) != 1 for process in selected_processes):
+        raise Invalid("host-process-roster")
+    controls = report.get("controls")
+    if not isinstance(controls, dict) or controls.get("outcome") != "pass":
+        raise Invalid("host-controls")
+    _validate_host_process(controls.get("process"), controls.get("process_receipt"), 600)
+    if controls["process"]["pid"] in {process["pid"] for process in selected_processes}:
+        raise Invalid("host-process-roster")
+    return controls
+
+
 def validate_host_report(report: dict, candidate: dict, *, trusted_runtime_identity=None) -> None:
     """Validate actual SDL host observations against the immutable current core product."""
     if not isinstance(report, dict) or report.get("schema") != "genewhip-phase6-host-v1":
@@ -1030,6 +1214,7 @@ def validate_host_report(report: dict, candidate: dict, *, trusted_runtime_ident
         raise Invalid("host-backend")
     if report.get("backend") == "native" and report.get("status") == "blocked-capability":
         raise Invalid("host-native-capability")
+    _validate_host_process_history(report)
     if report.get("candidate_sha256") != canonical_digest(candidate):
         raise Invalid("host-candidate-identity")
     identity = report.get("host_identity")
@@ -1163,18 +1348,7 @@ def validate_host_report(report: dict, candidate: dict, *, trusted_runtime_ident
             raise Invalid("host-renderer")
         if report["backend"] == "native" and (host.get("video_driver") != "cocoa" or host.get("audio_driver") != "coreaudio"):
             raise Invalid("host-native-capability")
-    selected_processes=[row["process"] for row in rows]
-    if len({process["pid"] for process in selected_processes})!=6:
-        raise Invalid("host-process-roster")
-    declared=report.get("processes")
-    if not isinstance(declared,list) or any(declared.count(process)!=1 for process in selected_processes):
-        raise Invalid("host-process-roster")
-    controls = report.get("controls")
-    if not isinstance(controls, dict) or controls.get("outcome") != "pass":
-        raise Invalid("host-controls")
-    _validate_host_process(controls.get("process"),controls.get("process_receipt"),600)
-    if controls["process"]["pid"] in {process["pid"] for process in selected_processes} or declared.count(controls["process"])!=1:
-        raise Invalid("host-process-roster")
+    controls = _validate_host_selected_process_accounting(report, rows)
     control_report_ref = controls.get("report")
     control_report = _read_receipt(control_report_ref, "host-controls-report", 8 * 1024 * 1024)
     required = {"pause", "resume", "reset", "mute", "unmute", "replace", "drop", "reject-cartridge", "exit"}

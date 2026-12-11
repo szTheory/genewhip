@@ -168,7 +168,44 @@ if(GENEWHIP_BUILD_DESKTOP)
       ${PROJECT_SOURCE_DIR}/tests/devices/roms/pad_echo.bin $<TARGET_FILE:gw_headless>)
     set_tests_properties(${case} PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
   endforeach()
-  # Opt-in real-window lane (GENEWHIP_LIVE_DISPLAY=1); skips visibly without it or a window server.
+  add_test(NAME runner_save COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/runner_smoke.py
+    runner_save $<TARGET_FILE:genewhip_desktop> ${PROJECT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin
+    ${PROJECT_BINARY_DIR}/tests/devices/backdrop.bin)
+  set_tests_properties(runner_save PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+  add_test(NAME runner_mapper COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/runner_smoke.py
+    runner_mapper $<TARGET_FILE:genewhip_desktop> ${PROJECT_SOURCE_DIR}/fixtures/sega-mapper-v1/mapper.bin)
+  set_tests_properties(runner_mapper PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+  add_test(NAME phase10_save_checkpoint COMMAND ${Python3_EXECUTABLE} -I
+    ${PROJECT_SOURCE_DIR}/tests/evidence/phase10_save_checkpoint.py
+    --headless $<TARGET_FILE:gw_headless> --desktop $<TARGET_FILE:genewhip_desktop>
+    --fixture ${PROJECT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin)
+  set_tests_properties(phase10_save_checkpoint PROPERTIES TIMEOUT 120 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+  add_test(NAME mapper_visible_checkpoint COMMAND ${Python3_EXECUTABLE} -I
+    ${PROJECT_SOURCE_DIR}/tests/evidence/mapper_visible_checkpoint.py --check
+    --headless $<TARGET_FILE:gw_headless> --desktop $<TARGET_FILE:genewhip_desktop>
+    --fixture ${PROJECT_SOURCE_DIR}/fixtures/sega-mapper-v1/mapper.bin
+    --oracle ${PROJECT_SOURCE_DIR}/fixtures/sega-mapper-v1/oracle.json)
+  set_tests_properties(mapper_visible_checkpoint PROPERTIES TIMEOUT 120 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+  add_test(NAME corpus_checkpoint_independent_game_v2 COMMAND ${Python3_EXECUTABLE} -I
+    ${PROJECT_SOURCE_DIR}/tests/evidence/corpus_visible_checkpoint.py --check
+    --fixture-id genewhip-independent-game-v2 --build ${PROJECT_BINARY_DIR}
+    --scratch ${PROJECT_BINARY_DIR}/phase12)
+  set_tests_properties(corpus_checkpoint_independent_game_v2 PROPERTIES TIMEOUT 180
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+  add_test(NAME corpus_checkpoint_tank_battle COMMAND ${Python3_EXECUTABLE} -I
+    ${PROJECT_SOURCE_DIR}/tests/evidence/corpus_visible_checkpoint.py --check
+    --fixture-id genewhip-phase5-a --headless $<TARGET_FILE:gw_headless>
+    --desktop $<TARGET_FILE:genewhip_desktop> --build ${PROJECT_BINARY_DIR}
+    --scratch ${PROJECT_BINARY_DIR}/phase12)
+  set_tests_properties(corpus_checkpoint_tank_battle PROPERTIES TIMEOUT 300
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+  add_test(NAME corpus_checkpoint_recursion94 COMMAND ${Python3_EXECUTABLE} -I
+    ${PROJECT_SOURCE_DIR}/tests/evidence/corpus_visible_checkpoint.py --check
+    --fixture-id genewhip-phase5-b --headless $<TARGET_FILE:gw_headless>
+    --desktop $<TARGET_FILE:genewhip_desktop> --build ${PROJECT_BINARY_DIR}
+    --scratch ${PROJECT_BINARY_DIR}/phase12)
+  set_tests_properties(corpus_checkpoint_recursion94 PROPERTIES TIMEOUT 600
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
   add_test(NAME runner_live_display COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/runner_smoke.py
     runner_live_display $<TARGET_FILE:genewhip_desktop> ${PROJECT_BINARY_DIR}/tests/devices/backdrop.bin
     ${PROJECT_SOURCE_DIR}/tests/devices/roms/pad_echo.bin)

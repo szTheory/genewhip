@@ -1,0 +1,15 @@
+{
+  "assembler_sha256": "e43fcbed8b8f78b921f1e4f173cce089e6960ebaffa6debc5cabfd702db552d6",
+  "build_script_sha256": "ad7d62b3ac69529d0ec21a3132cb99800aecff8996656e5dc6e0f98a11c4e70f",
+  "clean_builds": "pass: two clean builds are byte-identical",
+  "disposition": "admitted",
+  "extra_memory_header_hex": "5241e0200020000000201fff",
+  "fixture_id": "genewhip-battery-save-v1",
+  "notice_sha256": "849653d03712b5fedaee32cd90dc328a7d8fac355bde32939372252520e68ed1",
+  "rights": "pass: original authored source, repository MIT, no assets",
+  "rom_bytes": 16384,
+  "rom_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+  "schema": "genewhip-battery-save-evidence-v1",
+  "source_sha256": "2cd0c263a244ec5346bcc7758249cfec1db240fafcbac53486fef58bbc366f76",
+  "toolchain_lock_sha256": "9c0ee204a283e9c8eb1b16e3ba4527656c737602c32a3c79790181426c120691"
+}

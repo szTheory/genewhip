@@ -1,0 +1,14 @@
+{
+  "assembler_sha256": "e43fcbed8b8f78b921f1e4f173cce089e6960ebaffa6debc5cabfd702db552d6",
+  "build_script_sha256": "8f0cf7039e13aede74ee4fd40619b9c83c140321637fc8b549ae9551d96a2e04",
+  "clean_builds": "pass: two independent clean assemblies are byte-identical",
+  "disposition": "admitted",
+  "fixture_id": "genewhip-sega-mapper-v1",
+  "notice_sha256": "1df8bd8dfde5d945dd5c2a19ccc38883c46b9c766c265cc308208ac196418372",
+  "rights": "pass: original authored source, repository MIT, no assets",
+  "rom_bytes": 1048576,
+  "rom_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+  "schema": "genewhip-sega-mapper-evidence-v1",
+  "source_sha256": "cccdcb46b9a18b86276687d5b900a2451e4c5acf5aed12d87aae943b7ef0d80a",
+  "toolchain_lock_sha256": "cde152df6f257dc258719d0c24806b62d0f7e595fbd7b7b402ad68343741593e"
+}

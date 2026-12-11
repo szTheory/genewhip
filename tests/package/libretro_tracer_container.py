@@ -31,14 +31,6 @@ class LibretroTracerContainerContract(unittest.TestCase):
         self.root = pathlib.Path(self.temp.name) / "checkout with spaces"
         (self.root / "scripts").mkdir(parents=True)
         (self.root / "scripts/package_libretro.py").write_text("# source fixture\n", encoding="utf-8")
-        subprocess.run(["git", "init", "--quiet", str(self.root)], check=True)
-        subprocess.run(["git", "-C", str(self.root), "config", "user.name", "Genewhip Test"], check=True)
-        subprocess.run(["git", "-C", str(self.root), "config", "user.email", "test@example.invalid"], check=True)
-        subprocess.run(["git", "-C", str(self.root), "add", "scripts/package_libretro.py"], check=True)
-        subprocess.run(["git", "-C", str(self.root), "commit", "--quiet", "-m", "fixture"], check=True)
-        self.source_sha = subprocess.check_output(
-            ["git", "-C", str(self.root), "rev-parse", "HEAD"], text=True,
-        ).strip()
         self.fake_bin = pathlib.Path(self.temp.name) / "fake docker bin"
         self.fake_bin.mkdir()
         self.docker = self.fake_bin / "docker"
@@ -113,8 +105,7 @@ class LibretroTracerContainerContract(unittest.TestCase):
         self.assertTrue(any(arg.startswith("--user=") for arg in run))
         self.assertIn("--env=CMAKE_BUILD_PARALLEL_LEVEL=2", run)
         self.assertIn(IMAGE_ID, run)
-        self.assertEqual(run[-7:], ["python3", "-I", "/work/source/scripts/package_libretro.py",
-                                    "--self-test", "--tracer", "--source-sha", self.source_sha])
+        self.assertEqual(run[-5:], ["python3", "-I", "/work/source/scripts/package_libretro.py", "--self-test", "--tracer"])
         self.assertNotIn("--library", run)
         self.assertFalse(any("docker.sock" in arg for call in calls for arg in call))
         mounts = [arg for arg in run if arg.startswith("--mount=")]

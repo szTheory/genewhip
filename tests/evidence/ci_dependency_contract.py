@@ -25,7 +25,7 @@ def current_tool_cache_root():
 
 class CIDependencyContract(unittest.TestCase):
     def test_current_keyring_pin_is_updated_without_rewriting_historical_lock(self):
-        expected_current = "8013de59880f7a59f53b6bd207f4d2a408d67b84a82fa9cba1dbbf443428e2db"
+        expected_current = "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
         historical = "0fe55175b96a8ea1c4b670cc3fe11d56b341e4eff81b161ea49958ae550be6ca"
         recipe = (ROOT / "fixtures/independent-game/toolchain/build-binutils.sh").read_text()
         validator = (ROOT / "tests/evidence/independent_game_toolchain.py").read_text()

@@ -119,6 +119,22 @@ uint64_t gw_test_state_digest(const gw_machine *m)
         hash=digest_byte(hash,'E');hash=digest_byte(hash,'X');hash=digest_byte(hash,'T');hash=digest_byte(hash,1);
         hash=digest_byte(hash,m->io.ext_data);hash=digest_byte(hash,m->io.ext_ctrl);
     }
+    /* Tagged SRAM extension: only a machine that declares a save profile hashes
+     * the enable latch and buffer, so frozen no-SRAM digests are unchanged. */
+    if (m->save_profile != GW_SAVE_PROFILE_NONE) {
+        hash=digest_byte(hash,'S');hash=digest_byte(hash,'R');hash=digest_byte(hash,'A');hash=digest_byte(hash,'M');
+        hash=digest_byte(hash,1);
+        hash=digest_u32(hash,m->save_profile);
+        hash=digest_byte(hash,m->save_enabled);
+        for (size_t i=0;i<sizeof(m->save);++i) hash=digest_byte(hash,m->save[i]);
+    }
+    /* Tagged mapper extension: only an active mapper profile hashes its profile
+     * and eight-byte bank table, so frozen linear and SRAM digests are unchanged. */
+    if (m->mapper_profile != GW_MAPPER_PROFILE_NONE) {
+        hash=digest_byte(hash,'M');hash=digest_byte(hash,'A');hash=digest_byte(hash,'P');hash=digest_byte(hash,1);
+        hash=digest_u32(hash,m->mapper_profile);
+        for (unsigned i=0;i<GW_MAPPER_SLOTS;++i) hash=digest_byte(hash,m->mapper_bank[i]);
+    }
     return hash;
 }
 #endif

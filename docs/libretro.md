@@ -4,6 +4,36 @@ For the downloaded Steam Deck Flatpak and ES-DE setup path, see
 [Steam Deck setup](steam-deck.md). That guide documents configured RetroArch
 directories and does not claim physical-device qualification.
 
+## Desktop RetroArch evidence scope
+
+Phase 9 uses the installed macOS RetroArch application as a software proxy
+while a Steam Deck is unavailable. The admitted project-authored MIT fixture
+and the macOS module are bound to the qualified v0.3.0 source revision. The
+current record validates those identities and the separate companion-host
+callback route, including stereo audio frame accounting. It does **not** pass
+the actual RetroArch route. Later private-copy attempts launched the owned
+application but did not produce complete fixture-progress or normal-close/relaunch
+receipts. The exact owned apps were separately closed and observed absent;
+those cleanup observations do not complete the missing acceptance proof.
+Input-driven visible progress, clean close/relaunch, and frontend audio output remain `unknown`.
+
+The local module is a development build, not a published macOS release. The
+Linux release checksum and attestation remain separate evidence. Companion
+callbacks establish core behavior under that host only; they do not establish
+RetroArch audio consumption, audible physical output, Steam Deck behavior,
+latency, or whole-game compatibility. The synthetic fixture route also does
+not close CPU, controller-I/O, VDP, SRAM, mapper, or lock-on compatibility
+gaps. Image loading or decoding alone is not emulation compatibility.
+
+Plan 09-23's successor admission query could not establish the current
+RetroArch executable path, so it stopped before a fixture launch. It retained
+no app, key, capture, permission-query, or termination activity for that query;
+the earlier consumed claim and its unknown launch/cleanup history remain
+unchanged. See the [historical admission result](../.planning/phases/GW-09-steam-deck-prerelease-and-measured-delivery/09-23-RESULT.json)
+and the [current private-route result](../.planning/phases/GW-09-steam-deck-prerelease-and-measured-delivery/09-26-RESULT.json).
+Native acceptance testing is paused while the capture-setup hang and failed deadline
+unwind are unresolved.
+
 Genewhip provides an optional, private Libretro API-version-1 shared core. It
 uses the existing C17 machine API; it does not add Libretro symbols to the
 public Genewhip SDK.
@@ -43,9 +73,7 @@ Engine that can run `linux/amd64` containers. Docker image preparation downloads
 the pinned public inputs when they are not cached; the tracer container itself
 has no network. Its build context is restricted to
 `tools/containers/libretro-tracer`, and it mounts the checkout read-only at
-`/work/source`. The host resolves the checkout commit and passes that SHA to
-the tracer, so the mounted worktree does not need to expose Git's host-only
-metadata. The container writes build output and caches only to its
+`/work/source`. The container writes build output and caches only to its
 disposable `/tmp`; it receives no Docker socket, host home, credentials, SSH
 agent, or forwarded environment secrets.
 
@@ -175,12 +203,28 @@ exists, the bounded queue is drained and discarded.
 
 ## Reported capabilities and limits
 
-The current profile is VA3 NTSC-U only. `retro_get_region` reports NTSC. The
-core does not support SRAM or other memory regions, serialization, special or
-subsystem loads, cheats, filesystem/VFS content, no-game operation, hardware
-rendering, analog/six-button input, other regions, or unsupported mappers. The
-corresponding mandatory ABI entry points return null, zero, or false, or remain
-inert as appropriate.
+The current profile is VA3 NTSC-U only. `retro_get_region` reports NTSC. Save
+memory is exposed only through `RETRO_MEMORY_SAVE_RAM`, and only when the loaded
+content declares the exact `RA/E0/20/0x00200000/0x00201fff` header that selects
+`GW_SAVE_PROFILE_SRAM_8K_16BIT`. In that case `retro_get_memory_data` returns one
+stable, never-reallocated 8 KiB adapter mirror and `retro_get_memory_size` returns
+8192; every other memory ID remains `NULL`/0, and content without that header
+keeps the existing no-SRAM behavior. The mirror is pushed into the core with
+`gw_set_save_data` before each run and pulled back with `gw_get_save_data` after
+every successful run, including a run that stops on an unsupported CPU
+operation before completing a field. There is no second pull on unload, so a
+frontend write made into the mirror after its final run is not overwritten
+before unload; the frontend observes the same buffer it owns. The adapter selects the one documented mapper profile,
+`GW_MAPPER_PROFILE_SEGA_512K_8BANK`, only from an exact eight-byte `SEGA SSF`
+header at `0x0100`; no other header field infers a mapper, an unsupported size
+declared by that header fails the load, and other mappers remain unsupported.
+The core does not support other memory regions, serialization, special or subsystem
+loads, cheats, filesystem/VFS content, no-game operation, hardware rendering,
+analog/six-button input, other regions, or unsupported mappers.
+`retro_serialize_size` returns 0 and `retro_serialize`/`retro_unserialize` return
+false, so snapshots, rewind and netplay remain explicitly unsupported. The
+corresponding mandatory ABI entry points otherwise return null, zero, or false, or
+remain inert as appropriate.
 
 These statements describe the implemented adapter contract. They do not claim
 whole-game compatibility, broad hardware correctness, physical video/audio

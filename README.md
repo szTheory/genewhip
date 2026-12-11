@@ -13,7 +13,7 @@ Start with one of these task paths:
 | Area | Current evidence |
 |---|---|
 | Console profile | Model 1 VA3, NTSC-U, pre-TMSS; deterministic Genewhip reset policy |
-| Cartridges | Copied linear ROMs up to 4 MiB; no mapper, SRAM/save, TMSS, or firmware |
+| Cartridges | Copied linear ROMs up to 4 MiB, or one opt-in bank-switched profile `GW_MAPPER_PROFILE_SEGA_512K_8BANK` for 1/2/4 MiB images; one linear 8 KiB 16-bit save profile at 0x00200000..0x00201fff enabled by a 0xA130F1 byte of 1; SSF2, 32X, other mappers, other save devices, TMSS and firmware remain unproven |
 | Video | Bounded progressive VDP subset, 256/320 by 224 fields; unsupported modes stop explicitly; no interlace or mid-line effects |
 | Input | Two configurable three-button ports; keyboard/gamepad and scripted replay in the desktop runner |
 | Sound | Connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, deterministic PCM; exact VA3 FM reset wiring and broad game audio remain unknown |
@@ -39,7 +39,7 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" -R '^installed_consumer$' --output-on-failure --no-tests=error
 ```
 
-For a clean checkout's full local gate, use `bash scripts/ci/required-gate.sh`. API 4 is a source/structure version; the package version is 0.2.0. This is a pre-1.0 project: recompile consumers for an API version change, and do not assume a stable cross-compiler binary ABI. Input logs have their own `genewhip-input-log 1` format version; changing that header is independent of either version number.
+For a clean checkout's full local gate, use `bash scripts/ci/required-gate.sh`. API 6 is a source/structure version; the package version is 0.2.0. This is a pre-1.0 project: recompile consumers for an API version change, and do not assume a stable cross-compiler binary ABI. Input logs have their own `genewhip-input-log 1` format version; changing that header is independent of either version number.
 
 For no-emulator contract feedback and the SDL-free core build, see the [local testing guide](docs/local-testing.md).
 
@@ -53,4 +53,4 @@ The [v0.2.0 release page](https://github.com/szTheory/genewhip/releases/tag/v0.2
 
 The [fixture manifest guide](fixtures/README.md) identifies the original diagnostic and game sources, revisions, MIT notices, ROM identities, and bounded evidence. Pong remains rejected because generated-byte rights, reproducible build, and runtime/SRAM evidence are unresolved. Preserve the project MIT license and all SDL3, ymfm, and fixture notices in copied or redistributed packages.
 
-See [core limits](docs/core.md), [video](docs/video.md), [input](docs/input.md), and [audio](docs/audio.md) for unsupported hardware, model-scoped assumptions, and remaining unknowns. The project does not claim cycle-accurate 68000 timing, complete VDP/VDP modes, save devices, general cartridge support, broad game compatibility, or universal host support.
+See [core limits](docs/core.md), [video](docs/video.md), [input](docs/input.md), and [audio](docs/audio.md) for unsupported hardware, model-scoped assumptions, and remaining unknowns. Phase 12 publishes a three-title playable corpus (Tank Battle, RECURSION94 and independent-game-v2) with named visible checkpoints and a real-time factor table protected by a fail-closed regression gate; battery-save and mapper fixtures are supplementary rows excluded from that three-title denominator. See [performance](docs/performance.md) and [compatibility](docs/compatibility.md). The named host remains macOS 26.6.2 arm64; the gate records a visible skip rather than a pass on other hosts. Battery-backed save support is limited to one linear 8 KiB 16-bit profile at 0x00200000..0x00201fff enabled by a 0xA130F1 byte of 1. Unproven cases include odd-lane boards, other save sizes, write-protect bit 1, EEPROM or FRAM, SSF2, 32X, other mapper banking beyond the one documented Sega profile, lock-on, region variants, commercial saves and snapshots. The project does not claim cycle-accurate 68000 timing, complete VDP/VDP modes, broad save-device support, general cartridge support, broad game compatibility, whole-game completion, physical display/audio quality, latency, or universal host support.

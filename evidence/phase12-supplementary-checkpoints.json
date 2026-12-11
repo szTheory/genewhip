@@ -1,0 +1,94 @@
+{
+  "playable_denominator": 3,
+  "rows": [
+    {
+      "checkpoint_record": "evidence/phase10-save-checkpoint.json",
+      "checkpoint_record_sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0",
+      "checkpoint_schema": "genewhip-phase10-save-checkpoint-v1",
+      "core_identity": {
+        "identity": "6ac965e2611f1f187f4a098cde509433af2d18c31e6e800c10e5bb79f7fd29ac",
+        "identity_source_revision": "605b56e7f89ff8aa4f6743813edf8ce3f8d7eef2",
+        "identity_source_state": "dirty"
+      },
+      "excluded_from_playable_denominator": true,
+      "fixture_id": "genewhip-battery-save-v1",
+      "fixture_oracle": {
+        "oracle_id": "authored-save-state-table-v1",
+        "schema": "genewhip-battery-save-oracle-v1"
+      },
+      "fixture_profile": "sram-8k-16bit",
+      "fixture_rom_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+      "host": {
+        "machine": "arm64",
+        "release": "25.6.0",
+        "system": "Darwin"
+      },
+      "input_identity": {
+        "events": [],
+        "fields": 8,
+        "kind": "save-continuation-reference"
+      },
+      "retroarch": {
+        "lane": "private-stock-retroarch",
+        "reason": "no pre-existing .srm destination was designated (set GENEWHIP_RETROARCH_SRM); the private lane was not launched",
+        "status": "skipped"
+      },
+      "role": "supplementary",
+      "source_revision": "0c73ce9065168ddc97bd3bc2f2887f136a5250fc",
+      "source_state": "dirty",
+      "title": "Battery Save v1",
+      "visible_review_status": "confirmed"
+    },
+    {
+      "checkpoint_record": "evidence/sega-mapper-checkpoint.json",
+      "checkpoint_record_sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b",
+      "checkpoint_schema": "genewhip-sega-mapper-checkpoint-v1",
+      "core_identity": {
+        "identity": "a6a74d29eecea456c03d5ecd75c08c25b538c5089a12417d7c24bcbab609930b",
+        "identity_source_revision": "853fc0b117dfe3d36271edc90b5b5610e7b1b33a",
+        "identity_source_state": "clean"
+      },
+      "excluded_from_playable_denominator": true,
+      "fixture_id": "genewhip-sega-mapper-v1",
+      "fixture_oracle": {
+        "oracle_id": "authored-mapper-page-table-v1",
+        "sha256": "3d2f4e5bdac102fa7484b92126d1079ff0ff3f504bb60e3cb726300e2097fa99"
+      },
+      "fixture_profile": "GW_MAPPER_PROFILE_SEGA_512K_8BANK",
+      "fixture_rom_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+      "host": {
+        "machine": "arm64",
+        "release": "25.6.0",
+        "system": "Darwin"
+      },
+      "input_identity": {
+        "events": [],
+        "kind": "mapper-reference",
+        "schedule": [
+          {
+            "field": 3,
+            "hold": "page 0"
+          },
+          {
+            "field": 11,
+            "hold": "page 1"
+          }
+        ]
+      },
+      "retroarch": {
+        "human_check": "load fixtures/sega-mapper-v1/mapper.bin, hold page 0 and page 1, and confirm the backdrop changes",
+        "lane": "private-stock-retroarch",
+        "reason": "private stock RetroArch lane is not automatable in this environment; the human observed both page holds at phase exit",
+        "status": "human-only"
+      },
+      "role": "supplementary",
+      "source_revision": "d4456d8de0ad5934b6c6189950c5e3c954ae8c3e",
+      "source_state": "dirty",
+      "title": "Sega Mapper v1",
+      "visible_review_status": "confirmed"
+    }
+  ],
+  "schema": "genewhip-phase12-supplementary-checkpoints-v1",
+  "supplementary_count": 2,
+  "version": 1
+}

@@ -1,3 +1,15 @@
+# SDL-free SDK archive
+
+## v0.4.0 SDK package
+
+The v0.4.0 SDK is built from exact clean source as
+`genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz`. It contains the installed C
+API, static core, CMake package files, diagnostic runner/validator, consumer
+example, notices, metadata and checksums, and no admitted game corpus. Package
+version 0.4.0 is independent of the source API version (currently API 6) and the
+`genewhip-input-log 1` format. The archive is native macOS arm64, unsigned and
+unnotarized. The 0.4.0 desktop archive is a separate download.
+
 # SDL-free v0.2.0 SDK archive
 
 The current v0.2.0 SDK is a local development-only qualification artifact. Public-source qualification, hosted promotion, and download adoption remain pending; the published v0.1.0 archive remains available separately. Package version 0.2.0, public API version 4, and input-log format version 1 are distinct.

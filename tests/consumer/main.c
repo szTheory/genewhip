@@ -135,7 +135,7 @@ static void audio_contract(const uint8_t *rom, size_t rom_size)
     config.profile = GW_PROFILE_VA3_NTSC_U;
     config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
     config.audio_rate_hz = 48000;
-    CHECK(gw_api_version() == 4, "installed API version 4");
+    CHECK(gw_api_version() == GW_API_VERSION, "installed API version");
     CHECK(gw_create(&config, &m) == GW_OK, "audio consumer create");
     CHECK(gw_load_rom(m, rom, rom_size) == GW_OK, "audio consumer load");
     CHECK(gw_configure_audio_trace(m, 16) == GW_OK, "configure chip-write trace");

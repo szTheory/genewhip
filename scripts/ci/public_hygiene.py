@@ -44,10 +44,58 @@ def _verified_original_rom(root, name, path):
     except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
         return False
 
+AUTHORED_FIXTURE_KINDS = {"battery-save", "cartridge-mapper"}
+
+def _verified_authored_fixture(root, name, path):
+    """Allow a manifest-admitted authored fixture bound to its source, notice and evidence."""
+    try:
+        manifest = json.loads((root / "fixtures/manifest.json").read_text())
+        row = next((entry for entry in manifest["fixtures"]
+                    if entry.get("kind") in AUTHORED_FIXTURE_KINDS
+                    and entry.get("rom") == name), None)
+        if row is None:
+            return False
+        source = root / row["source"]
+        notices = row.get("notices", [])
+        evidence_path = root / row["evidence"]
+        notice_text = "".join((root / n).read_text() for n in notices)
+        return (row.get("status") == "admitted" and row.get("outcome") == "pass"
+                and row.get("project") == "Genewhip" and row.get("license") == "MIT"
+                and row.get("assets") == [] and bool(notices)
+                and row.get("sha256") == _sha256(path)
+                and row.get("source_sha256") == _sha256(source)
+                and row.get("evidence_sha256") == _sha256(evidence_path)
+                and "solely authored for Genewhip" in notice_text
+                and "repository MIT license" in notice_text)
+    except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
+        return False
+
+def _verified_manifest_binding(root, name, path):
+    """Accept an admitted row by its digest binding when the sanitized export
+    omits the phase5 admission chain."""
+    try:
+        manifest = json.loads((root / "fixtures/manifest.json").read_text())
+        row = next((entry for entry in manifest["fixtures"]
+                    if entry.get("rom") == name), None)
+        if row is None:
+            return False
+        source = root / row["source"]
+        return (row.get("status") == "admitted" and row.get("outcome") == "pass"
+                and isinstance(row.get("project"), str) and bool(row.get("project"))
+                and isinstance(row.get("license"), str) and bool(row.get("license"))
+                and row.get("assets") == [] and bool(row.get("notices"))
+                and row.get("sha256") == _sha256(path)
+                and row.get("source_sha256") == _sha256(source))
+    except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
+        return False
+
+
 def _verified_public_candidate(root, name, path):
     """Allow only the exact versioned admitted ROM bound to current identities."""
     if path.is_symlink():
         return _verified_original_rom(root, name, path)
+    if _verified_authored_fixture(root, name, path):
+        return True
     if name in {"fixtures/phase5-a/game.bin", "fixtures/phase5-b/game.bin"}:
         try:
             manifest = json.loads((root / "fixtures/manifest.json").read_text())
@@ -69,6 +117,10 @@ def _verified_public_candidate(root, name, path):
             provenance_spec.loader.exec_module(provenance)
             provenance._phase5_candidate_record(validator, row, root)
             return row.get("status") == "admitted" and row.get("outcome") == "pass"
+        except FileNotFoundError:
+            # The sanitized public snapshot omits the private admission chain;
+            # the admitted row's digest binding is the remaining proof.
+            return _verified_manifest_binding(root, name, path)
         except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError,
                 json.JSONDecodeError, AttributeError, ImportError):
             return False

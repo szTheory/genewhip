@@ -5,6 +5,7 @@
  */
 #include "input_log.h"
 #include "rom_file.h"
+#include "save_file.h"
 #include "session.h"
 #include "route_controller.h"
 #include <dirent.h>
@@ -20,6 +21,7 @@
 #define GW_ROUTE_CAPTURE_AUDIO_MAX_BYTES (16u * 1024u * 1024u)
 
 static uint8_t rom_buffer[GW_MAX_ROM_SIZE];
+static uint8_t save_buffer[GW_SAVE_SIZE_8K];
 static gw_audio_write audio_trace[GW_AUDIO_TRACE_CAPACITY];
 
 static int usage(void)
@@ -30,6 +32,8 @@ static int usage(void)
           "                 [--dump-fields DIR [--capture-field N | --capture-attempt-tick A T]] [--peek ADDRESS LENGTH]\n"
           "                 [--audio-rate N] [--dump-audio FILE] [--dump-audio-trace FILE]\n"
           "                 [--dump-instruction-trace FILE]\n"
+          "                 [--save FILE --save-profile none|sram-8k]\n"
+          "                 [--mapper none|sega]\n"
           "  devices: pad3 | none\n", stderr);
     return 2;
 }
@@ -282,6 +286,9 @@ int main(int argc, char **argv)
     const char *rom_path = NULL, *replay_path = NULL, *record_path = NULL, *reason = NULL, *dump_dir = NULL;
     const char *dump_audio_path = NULL, *dump_trace_path = NULL, *dump_instruction_path = NULL;
     const char *route_plan_path = NULL, *route_report_path = NULL;
+    const char *save_path = NULL;
+    int save_write_blocked = 0;
+    const char *save_block_reason = NULL;
     unsigned long long route_probe_pc = 0;
     unsigned long long route_stop_horizon = 308;
     int route_instruction_probe = 0;
@@ -357,6 +364,18 @@ int main(int argc, char **argv)
             config.diagnostics = 1;
         } else if (!strcmp(argv[i], "--route-report") && i + 1 < argc) {
             route_report_path = argv[++i];
+        } else if (!strcmp(argv[i], "--save") && i + 1 < argc) {
+            save_path = argv[++i];
+        } else if (!strcmp(argv[i], "--save-profile") && i + 1 < argc) {
+            if (!strcmp(argv[i + 1], "none")) config.save_profile = GW_SAVE_PROFILE_NONE;
+            else if (!strcmp(argv[i + 1], "sram-8k")) config.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+            else return usage();
+            ++i;
+        } else if (!strcmp(argv[i], "--mapper") && i + 1 < argc) {
+            if (!strcmp(argv[i + 1], "none")) config.mapper_profile = GW_MAPPER_PROFILE_NONE;
+            else if (!strcmp(argv[i + 1], "sega")) config.mapper_profile = GW_MAPPER_PROFILE_SEGA_512K_8BANK;
+            else return usage();
+            ++i;
         } else if (!strcmp(argv[i], "--port-device") && i + 2 < argc) {
             if (!parse_device(argv[i + 1], &config.port_device[0]) ||
                 !parse_device(argv[i + 2], &config.port_device[1])) return usage();
@@ -409,6 +428,25 @@ int main(int argc, char **argv)
     }
     if (replay_path) (void)gw_session_attach_log(&session, &log, GW_SESSION_REPLAY);
     else if (record_path) (void)gw_session_attach_log(&session, &log, GW_SESSION_RECORD);
+    if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT && save_path) {
+        gw_save_info info = {0};
+        const char *save_reason = NULL;
+        info.struct_size = sizeof(info);
+        info.version = GW_API_VERSION;
+        if (gw_save_file_read(save_path, save_buffer, sizeof(save_buffer), &info, &save_reason) == 0) {
+            if (gw_set_save_data(session.machine, &info, save_buffer, sizeof(save_buffer)) != GW_OK) {
+                fputs("SAVE: reject identity\n", stderr);
+                save_write_blocked = 1;
+                save_block_reason = "identity";
+            }
+        } else if (!save_reason || strcmp(save_reason, "missing") != 0) {
+            /* The path exists but was rejected (unreadable, malformed, ...).
+             * Keep the existing bytes instead of replacing them on exit. */
+            fprintf(stderr, "SAVE: reject %s\n", save_reason ? save_reason : "read");
+            save_write_blocked = 1;
+            save_block_reason = save_reason ? save_reason : "read";
+        }
+    }
     if (dump_audio_path) {
         audio_out = fopen(dump_audio_path, route_plan_path ? "wbx" : "wb");
         if (!audio_out) { fputs("ERROR: could not write audio dump\n", stderr); exit_code = 1; }
@@ -505,6 +543,22 @@ int main(int argc, char **argv)
     if ((have_peek ? gw_session_print_final_peek(&session, stdout, (uint32_t)peek_address, (size_t)peek_length)
                    : gw_session_print_final(&session, stdout)) != 0) exit_code = 1;
     if (dump_audio_path && gw_session_print_audio_summary(&session, stdout) != 0) exit_code = 1;
+    if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT && save_path) {
+        gw_save_info info = {0};
+        const char *save_reason = NULL;
+        info.struct_size = sizeof(info);
+        info.version = GW_API_VERSION;
+        if (save_write_blocked) {
+            fprintf(stderr, "SAVE: preserve %s\n", save_block_reason ? save_block_reason : "read");
+        } else if (gw_get_save_info(session.machine, &info) != GW_OK ||
+            gw_get_save_data(session.machine, save_buffer, sizeof(save_buffer)) != GW_OK ||
+            gw_save_file_write(save_path, &info, save_buffer, sizeof(save_buffer), &save_reason) != 0) {
+            fprintf(stderr, "SAVE: reject %s\n", save_reason ? save_reason : "write");
+            exit_code = 1;
+        } else {
+            fprintf(stderr, "SAVE: wrote %s\n", save_path);
+        }
+    }
     if (audio_out && fclose(audio_out) != 0) exit_code = 1;
     gw_session_route_plan_free(&route_plan);
     if (dump_trace_path && dump_audio_trace(session.machine, dump_trace_path) != 0) {

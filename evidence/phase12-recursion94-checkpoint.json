@@ -1,0 +1,191 @@
+{
+  "captures": {
+    "control": {
+      "bytes": 286720,
+      "field_file": "field-3601.bin",
+      "field_sequence": 3601,
+      "height": 224,
+      "nonblank": true,
+      "pixel": 16777215,
+      "sha256": "3aeba0559ad6ad2495a6a2cb52a6bc34ffd2cb5ffdbe0926d071c597569bfe4c",
+      "width": 320
+    },
+    "positive": {
+      "bytes": 286720,
+      "field_file": "field-3601.bin",
+      "field_sequence": 3601,
+      "height": 224,
+      "nonblank": true,
+      "pixel": 16777215,
+      "sha256": "3aeba0559ad6ad2495a6a2cb52a6bc34ffd2cb5ffdbe0926d071c597569bfe4c",
+      "width": 320
+    }
+  },
+  "controls": {
+    "control": {
+      "case": "withhold-final-b",
+      "compiled_sdl_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd",
+      "compiled_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd"
+    },
+    "positive": {
+      "case": "full-route",
+      "compiled_sdl_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
+      "compiled_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b"
+    }
+  },
+  "core_build": {
+    "desktop_sha256": "3834e5470956ef2d2bb84694ee499e1a9ea8b1be42017f29d80c6625b14eccc7",
+    "headless_sha256": "090836e8bcc17f62141d0b800163800176e5b7cf0c7301284eb57770df94dc1f",
+    "identity": "8e97713d937f25d31013050f6aa4731c69ffa2e051bdb46352b4e67cfeb3eb95",
+    "identity_file": "evidence-Release/identity.h",
+    "identity_source_revision": "761d34f2f786a6ac058b02de308522735f5e361c",
+    "identity_source_state": "dirty"
+  },
+  "desktop_runs": {
+    "control": {
+      "case": "withhold-final-b",
+      "field_hash": "ebef3b40ee176b3a",
+      "field_sequence": 3601,
+      "id": "desktop-control"
+    },
+    "positive": {
+      "case": "full-route",
+      "field_hash": "ebef3b40ee176b3a",
+      "field_sequence": 3601,
+      "id": "desktop-positive"
+    }
+  },
+  "fixture": {
+    "id": "genewhip-phase5-b",
+    "path": "fixtures/phase5-b/game.bin",
+    "profile": "VA3-NTSC-U",
+    "rom_sha256": "d334b18a46c4ffa6436b3e0bb95c0947cf6047ac96d5145cbf2d0f0ead5071ff",
+    "rom_size": 1048576
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "input": {
+    "control_case": "withhold-final-b",
+    "control_compiled_sdl_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd",
+    "control_compiled_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd",
+    "delivery_map": "fixtures/phase6/recursion94-consumed-map-v1.json",
+    "mode": "route",
+    "positive_case": "full-route",
+    "positive_compiled_sdl_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
+    "positive_compiled_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b"
+  },
+  "oracle": {
+    "path": "fixtures/phase5-b/oracle.json",
+    "sha256": "5715af3a29ff25ba3550e1086b71bd7315ad7ee647073ae6a6e1cee55566e389"
+  },
+  "predicates": {
+    "control": {
+      "late_program_stable": {
+        "evidence_field": 0,
+        "evidence_reached": false,
+        "evidence_value": 0,
+        "observed_fields": 3631,
+        "observed_value": 8,
+        "reached": false
+      }
+    },
+    "positive": {
+      "late_program_stable": {
+        "evidence_field": 3600,
+        "evidence_reached": true,
+        "evidence_value": 1,
+        "observed_fields": 3631,
+        "observed_value": 1,
+        "reached": true
+      }
+    }
+  },
+  "registry_row": {
+    "checkpoint": {
+      "capture_attempt_tick": {
+        "attempt": 4,
+        "tick": 690
+      },
+      "capture_field": 3602,
+      "capture_mode": "field",
+      "checkpoint_predicate": "late_program_stable",
+      "control_case": "withhold-final-b",
+      "control_fields": 3631,
+      "evidence_fixture": "recursion94",
+      "input_mode": "route",
+      "positive_case": "full-route",
+      "positive_fields": 3631,
+      "predicate_address": "0x00FF150B",
+      "predicate_field": 3600,
+      "predicate_value": 1
+    },
+    "fixture_id": "genewhip-phase5-b",
+    "license": "See per-material terms; mixed components",
+    "manifest_id": "genewhip-phase5-b",
+    "notices": [
+      "fixtures/phase5-b/NOTICES.md"
+    ],
+    "profile": "VA3-NTSC-U",
+    "rom": "fixtures/phase5-b/game.bin",
+    "rom_sha256": "d334b18a46c4ffa6436b3e0bb95c0947cf6047ac96d5145cbf2d0f0ead5071ff",
+    "source": "fixtures/phase5-b/source.tar",
+    "source_sha256": "d6302d23168fb7e20e643c97eed0c694ef702b23cea0b26897e0bb8152e3ad1b"
+  },
+  "runs": {
+    "control": {
+      "capture_field": 3602,
+      "case": "withhold-final-b",
+      "compiled_sdl_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd",
+      "compiled_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd",
+      "field_hash": "ebef3b40ee176b3a",
+      "field_sequence": 3601,
+      "fields": 3631,
+      "id": "headless-control",
+      "peek": "08",
+      "ram_fnv1a64": "1f98b81ba60be2a2",
+      "route_metadata": {
+        "actor_x_px": 288,
+        "actor_y_px": 113,
+        "attempt": 4,
+        "candidate_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd",
+        "field": 3602,
+        "field_sequence": 3601,
+        "schema": "genewhip-phase6-route-capture-v1",
+        "source_tick": 690
+      }
+    },
+    "positive": {
+      "capture_field": 3602,
+      "case": "full-route",
+      "compiled_sdl_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
+      "compiled_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
+      "field_hash": "ebef3b40ee176b3a",
+      "field_sequence": 3601,
+      "fields": 3631,
+      "id": "headless-positive",
+      "peek": "01",
+      "ram_fnv1a64": "1e9c66a121642458",
+      "route_metadata": {
+        "actor_x_px": 288,
+        "actor_y_px": 113,
+        "attempt": 4,
+        "candidate_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
+        "field": 3602,
+        "field_sequence": 3601,
+        "schema": "genewhip-phase6-route-capture-v1",
+        "source_tick": 690
+      }
+    }
+  },
+  "schema": "genewhip-phase12-visible-checkpoint-v1",
+  "source_revision": "4d9c5da520890a3c476e49749dbf7dd7c27dc140",
+  "source_state": "dirty",
+  "visible_review": {
+    "required": "human",
+    "resume_signal": "confirmed",
+    "status": "pending"
+  }
+}

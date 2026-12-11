@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 #include "audio.h"
 #include "rom_file.h"
+#include "save_file.h"
 #include "session.h"
 #include "route_controller.h"
 #include "renderer_capture_detail.h"
@@ -77,6 +78,7 @@ static const struct { SDL_GamepadButton button; uint32_t mask; } PAD_MAP[] = {
 #define MAX_GAMEPADS 4
 
 static uint8_t rom_buffer[GW_MAX_ROM_SIZE];
+static uint8_t save_buffer[GW_SAVE_SIZE_8K];
 
 static int dump_audio_frames(FILE *out, const int16_t *frames, uint32_t count)
 {
@@ -109,6 +111,8 @@ static int usage(void)
           "       [--renderer-capture-field N --renderer-capture-output FILE]\n"
           "       [--route-input-contract MASK[,MASK...]]\n"
           "       [--stats-interval N]\n"
+          "       [--save FILE --save-profile none|sram-8k]\n"
+          "       [--mapper none|sega]\n"
           "       [--port1 keyboard|gamepad|none] [--port2 keyboard|gamepad|none] ROM\n", stderr);
     return 2;
 }
@@ -908,7 +912,8 @@ fail:
 int main(int argc, char **argv)
 {
     gw_config config = {sizeof(gw_config), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
-        GW_RESET_DETERMINISTIC_ZERO, 0, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}, GW_RUNNER_AUDIO_HZ};
+        GW_RESET_DETERMINISTIC_ZERO, 0, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}, GW_RUNNER_AUDIO_HZ,
+        GW_SAVE_PROFILE_NONE, GW_MAPPER_PROFILE_NONE};
     gw_input_log log;
     int have_log = 0, print_hashes = 0;
     runner r;
@@ -919,6 +924,11 @@ int main(int argc, char **argv)
     uint64_t stats_start_ns = 0;
     const char *rom_path = NULL, *script_path = NULL, *reason = NULL, *record_path = NULL, *replay_path = NULL;
     const char *stats_path = NULL, *dump_audio_path = NULL;
+    const char *save_path = NULL;
+    int save_write_blocked = 0;
+    const char *save_block_reason = NULL;
+    gw_save_info initial_save_info;
+    int have_initial_save_info = 0;
     const char *route_plan_path = NULL, *route_report_path = NULL;
     const char *route_diagnostic_path = NULL;
     const char *route_input_contract_text = NULL;
@@ -947,6 +957,18 @@ int main(int argc, char **argv)
             if (!parse_count(argv[++i], UINT32_MAX, &stats_interval) || stats_interval == 0) return usage();
         } else if (!strcmp(argv[i], "--stats") && i + 1 < argc) {
             stats_path = argv[++i];
+        } else if (!strcmp(argv[i], "--save") && i + 1 < argc) {
+            save_path = argv[++i];
+        } else if (!strcmp(argv[i], "--save-profile") && i + 1 < argc) {
+            if (!strcmp(argv[i + 1], "none")) config.save_profile = GW_SAVE_PROFILE_NONE;
+            else if (!strcmp(argv[i + 1], "sram-8k")) config.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+            else return usage();
+            ++i;
+        } else if (!strcmp(argv[i], "--mapper") && i + 1 < argc) {
+            if (!strcmp(argv[i + 1], "none")) config.mapper_profile = GW_MAPPER_PROFILE_NONE;
+            else if (!strcmp(argv[i + 1], "sega")) config.mapper_profile = GW_MAPPER_PROFILE_SEGA_512K_8BANK;
+            else return usage();
+            ++i;
         } else if (!strcmp(argv[i], "--host-script") && i + 1 < argc) {
             script_path = argv[++i];
         } else if (!strcmp(argv[i], "--record") && i + 1 < argc) {
@@ -1086,6 +1108,31 @@ int main(int argc, char **argv)
         return 1;
     }
     if (have_log) (void)gw_session_attach_log(&r.session, &log, replay_path ? GW_SESSION_REPLAY : GW_SESSION_RECORD);
+    if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT) {
+        initial_save_info.struct_size = sizeof(initial_save_info);
+        initial_save_info.version = GW_API_VERSION;
+        if (save_path && gw_get_save_info(r.session.machine, &initial_save_info) == GW_OK)
+            have_initial_save_info = 1;
+        if (save_path) {
+            gw_save_info info = {0};
+            const char *save_reason = NULL;
+            info.struct_size = sizeof(info);
+            info.version = GW_API_VERSION;
+            if (gw_save_file_read(save_path, save_buffer, sizeof(save_buffer), &info, &save_reason) == 0) {
+                if (gw_set_save_data(r.session.machine, &info, save_buffer, sizeof(save_buffer)) != GW_OK) {
+                    fputs("SAVE: reject identity\n", stderr);
+                    save_write_blocked = 1;
+                    save_block_reason = "identity";
+                }
+            } else if (!save_reason || strcmp(save_reason, "missing") != 0) {
+                /* Keep an existing-but-unreadable or malformed save instead of
+                 * replacing it with a fresh container at exit. */
+                fprintf(stderr, "SAVE: reject %s\n", save_reason ? save_reason : "read");
+                save_write_blocked = 1;
+                save_block_reason = save_reason ? save_reason : "read";
+            }
+        }
+    }
 
     if (route_virtual_gamepad)
         (void)SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
@@ -1364,6 +1411,28 @@ int main(int argc, char **argv)
     SDL_DestroyWindow(r.window);
     runner_audio_close(&audio);
     SDL_Quit();
+    if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT && save_path) {
+        gw_save_info info = {0};
+        const char *save_reason = NULL;
+        info.struct_size = sizeof(info);
+        info.version = GW_API_VERSION;
+        if (save_write_blocked) {
+            fprintf(stderr, "SAVE: preserve %s\n", save_block_reason ? save_block_reason : "read");
+        } else if (exit_code == 0) {
+            if (!have_initial_save_info || gw_get_save_info(r.session.machine, &info) != GW_OK ||
+                info.profile != initial_save_info.profile ||
+                info.rom_size != initial_save_info.rom_size ||
+                info.rom_digest != initial_save_info.rom_digest) {
+                fputs("SAVE: skip identity\n", stderr);
+            } else if (gw_get_save_data(r.session.machine, save_buffer, sizeof(save_buffer)) != GW_OK ||
+                       gw_save_file_write(save_path, &info, save_buffer, sizeof(save_buffer), &save_reason) != 0) {
+                fprintf(stderr, "SAVE: reject %s\n", save_reason ? save_reason : "write");
+                exit_code = 1;
+            } else {
+                fputs("SAVE: wrote\n", stderr);
+            }
+        }
+    }
     gw_session_close(&r.session);
     gw_session_route_plan_free(&route_plan);
     if (have_log) gw_input_log_free(&log);

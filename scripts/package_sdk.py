@@ -144,9 +144,9 @@ def _stage_consumer(source, destination, version):
     _set_consumer_package_version(destination / "CMakeLists.txt", version)
 
 
-def _load_v02_roster(path=None):
-    roster = _json(path or ROOT / "packaging/v02-members.json")
-    if roster.get("schema") != "genewhip-v02-package-members-v1" or roster.get("release_version") != "0.2.0":
+def _load_roster(path, schema, release_version):
+    roster = _json(path)
+    if roster.get("schema") != schema or roster.get("release_version") != release_version:
         raise ValueError("package-roster-version")
     rights = roster.get("rights")
     if not isinstance(rights, dict):
@@ -172,6 +172,16 @@ def _load_v02_roster(path=None):
             if notice_member not in by_path:
                 raise ValueError("package-required-notice-missing")
     return roster
+
+
+def _load_v02_roster(path=None):
+    return _load_roster(path or ROOT / "packaging/v02-members.json",
+                        "genewhip-v02-package-members-v1", "0.2.0")
+
+
+def _load_v04_roster(path=None):
+    return _load_roster(path or ROOT / "packaging/v04-members.json",
+                        "genewhip-v04-package-members-v1", "0.4.0")
 
 
 def _unknown_public_closure(input_path, temp_root):
@@ -419,16 +429,227 @@ def _validate_v02_members(stage, kind, roster):
     if expected != actual:
         raise ValueError("package-member-roster-mismatch")
 
+
+def _validate_v04_members(stage, kind, roster):
+    expected = {row["path"] for row in roster[kind]["members"]}
+    actual = {p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()} | {"checksums.json"}
+    if expected != actual:
+        raise ValueError("package-member-roster-mismatch missing=" + ",".join(sorted(expected - actual)) +
+                         " extra=" + ",".join(sorted(actual - expected)))
+
+
+def _extract_source_revision(revision, destination):
+    archive = subprocess.check_output(["git", "archive", revision], cwd=ROOT)
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source_tar:
+        source_tar.extractall(destination)
+
+
+def _verify_exact_inventory(root):
+    inventory_path = pathlib.Path(root) / "checksums.json"
+    expected = json.loads(inventory_path.read_text())
+    actual = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in root.rglob("*") if p.is_file() and p != inventory_path}
+    if not isinstance(expected, dict) or expected != actual:
+        raise ValueError("package-content-checksum")
+    return actual
+
+
+def _smoke_v04_sdk(pending, digest, revision, roster_path):
+    """Relocate, verify and execute the exact SDK bytes before returning a pass."""
+    roster = _load_v04_roster(roster_path)
+    with tempfile.TemporaryDirectory(prefix="gw-sdk-v04-smoke-") as directory:
+        scratch = pathlib.Path(directory)
+        with tarfile.open(pending, "r:*") as tar:
+            rows = [row for row in tar.getmembers() if row.isfile()]
+            roots = {pathlib.PurePosixPath(row.name).parts[0] for row in rows}
+            if len(roots) != 1:
+                raise ValueError("archive-root")
+            root = roots.pop()
+            for row in rows:
+                target = scratch / row.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(tar.extractfile(row).read())
+                target.chmod(row.mode & 0o777)
+        sdk = scratch / root
+        _verify_exact_inventory(sdk)
+        metadata = json.loads((sdk / "metadata.json").read_text())
+        if metadata.get("source_revision") != revision or metadata.get("source_state") != "clean":
+            raise ValueError("package-source-identity")
+        moved = scratch / "relocated"
+        sdk.rename(moved)
+        home, cache = scratch / "fresh-home", scratch / "empty-cache"
+        home.mkdir()
+        cache.mkdir()
+        env = dict(os.environ, HOME=str(home), XDG_CACHE_HOME=str(cache),
+                   CMAKE_DISABLE_FIND_PACKAGE_SDL3="TRUE", CMAKE_FIND_USE_PACKAGE_REGISTRY="FALSE")
+        report = subprocess.check_output(
+            [str(moved / "bin/gw_diagnostic_runner"), str(moved / "share/genewhip/diagnostic.bin")],
+            cwd=scratch, env=env, text=True, timeout=60)
+        (moved / "share/genewhip/diagnostic-evidence.json").write_text(report + "\n")
+        subprocess.run([str(moved / "bin/gw_validate_evidence"),
+                        str(moved / "share/genewhip/diagnostic-evidence.json")],
+                       cwd=scratch, env=env, check=True, timeout=60)
+        build = scratch / "consumer-build"
+        subprocess.run(["cmake", "-S", str(moved / "share/genewhip/consumer"), "-B", str(build),
+                        "-DCMAKE_PREFIX_PATH=" + str(moved), "-DGW_HOOKS=OFF",
+                        "-DGW_ROM=" + str(moved / "share/genewhip/diagnostic.bin"),
+                        "-DCMAKE_DISABLE_FIND_PACKAGE_SDL3=TRUE",
+                        "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE"],
+                       cwd=scratch, env=env, check=True, timeout=180,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        subprocess.run(["cmake", "--build", str(build), "--parallel", "2"], cwd=scratch,
+                       env=env, check=True, timeout=300, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.STDOUT)
+        subprocess.run(["ctest", "--test-dir", str(build), "--output-on-failure"],
+                       cwd=scratch, env=env, check=True, timeout=180,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    return {"schema": "genewhip-sdk-package-smoke", "version": 4, "outcome": "pass",
+            "source_revision": revision, "source_state": "clean", "relocated": True,
+            "inventory": "exact", "c_consumer": "pass", "cpp_header": "pass",
+            "diagnostic": "pass", "package_digest": digest}
+
+
+def _build_v04(args):
+    """Build the exact-source 0.4.0 SDL-free SDK from the reviewed v0.4 roster."""
+    roster = _load_v04_roster()
+    if args.release_version != "0.4.0":
+        raise ValueError("release-version-not-supported")
+    revision = identity()
+    if not re.fullmatch(r"[0-9a-f]{40}", args.source_sha) or args.source_sha != revision:
+        raise ValueError("source-sha-must-match-actual-clean-head")
+    if not (ROOT / "packaging/v04-members.json").is_file():
+        raise ValueError("v04-roster-missing")
+    api_version, input_version = _api_and_input_versions()
+    output = pathlib.Path(args.output_dir).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    name = "genewhip-0.4.0-sdk-diagnostic-darwin-arm64"
+    with tempfile.TemporaryDirectory(prefix="gw-sdk-v04-") as temp:
+        scratch = pathlib.Path(temp)
+        source, build, stage = ROOT, scratch / "build", scratch / name
+        subprocess.run(["cmake", "-S", str(source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
+                        "-DBUILD_TESTING=OFF", "-DGENEWHIP_TEST_HOOKS=OFF",
+                        "-DGENEWHIP_BUILD_DESKTOP=OFF",
+                        "-DGENEWHIP_INSTALL_PACKAGE_VERSION=0.4.0",
+                        "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE"], check=True)
+        build_env = dict(os.environ, ZERO_AR_DATE="1")
+        subprocess.run(["cmake", "--build", str(build), "--parallel", "2"], check=True,
+                       env=build_env, timeout=900)
+        install = scratch / "install"
+        subprocess.run(["cmake", "--install", str(build), "--prefix", str(install)],
+                       check=True, timeout=120)
+        if platform.system() == "Darwin":
+            for library in install.rglob("*.a"):
+                subprocess.run(["ranlib", "-D", str(library)], check=True, timeout=60)
+        stage.mkdir(parents=True)
+        for row in roster["sdk"]["members"]:
+            target = stage / row["path"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            path, source_name = row["path"], row["source"]
+            if path in ("metadata.json", "checksums.json", "share/genewhip/diagnostic-evidence.json"):
+                continue
+            if path.startswith(("bin/", "include/", "lib/")):
+                shutil.copy2(install / path, target)
+            elif path == "share/genewhip/diagnostic.bin":
+                shutil.copyfile(build / "diagnostic.bin", target)
+            elif path == "share/genewhip/README.md":
+                target.write_text(
+                    "# Genewhip v0.4.0 SDK package\n\n"
+                    f"Package version 0.4.0; C API {api_version}; input-log format {input_version}. "
+                    "This SDL-free SDK contains the diagnostic, installed C API, C/C++ consumer "
+                    "example, notices and the admitted battery-save and Sega mapper core support. "
+                    "It contains no admitted game corpus. The archive is native macOS arm64, unsigned "
+                    "and unnotarized, and makes no whole-game or commercial-compatibility claim.\n")
+            elif path.startswith("share/genewhip/consumer/"):
+                shutil.copy2(source / source_name, target)
+            else:
+                shutil.copy2(source / source_name, target)
+        _set_consumer_package_version(stage / "share/genewhip/consumer/CMakeLists.txt", "0.4.0")
+        report = subprocess.check_output(
+            [str(install / "bin/gw_diagnostic_runner"), str(stage / "share/genewhip/diagnostic.bin")],
+            text=True, timeout=60)
+        (stage / "share/genewhip/diagnostic-evidence.json").write_text(report + "\n")
+        subprocess.run([str(install / "bin/gw_validate_evidence"),
+                        str(stage / "share/genewhip/diagnostic-evidence.json")],
+                       check=True, timeout=60)
+        rights = {row["path"]: row["rights"] for row in roster["sdk"]["members"]
+                  if row["path"] not in ("metadata.json", "checksums.json")}
+        binary_paths = ["lib/libgenewhip_core.a", "bin/gw_diagnostic_runner", "bin/gw_validate_evidence"]
+        runtime_identity = hashlib.sha256("\n".join(
+            f"{path}:{hashlib.sha256((stage/path).read_bytes()).hexdigest()}"
+            for path in binary_paths).encode()).hexdigest()
+        metadata = {"schema_version": 4, "version": "0.4.0", "release_version": "0.4.0",
+                    "api_version": api_version, "input_log_version": input_version,
+                    "kind": "SDL-free SDK/diagnostic",
+                    "source_revision": revision, "source_state": "clean",
+                    "configuration": json.loads(report)["configuration"],
+                    "system": platform.system(), "architecture": platform.machine(),
+                    "host_class": "macos-arm64-measured",
+                    "signing": "unsigned, unnotarized",
+                    "os_version": platform.mac_ver()[0] or platform.release(),
+                    "compiler": run(os.environ.get("CC", "cc"), "--version").splitlines()[0],
+                    "cmake": run("cmake", "--version").splitlines()[0],
+                    "build": "Release; C17; static; hooks off; SDL-free; offline core",
+                    "runtime_content_identity": runtime_identity,
+                    "required_members": sorted(p for p in rights),
+                    "member_rights": rights,
+                    "limitations": "Unproven: physical Steam Deck external routes; Sega CD/32X; "
+                                   "savestate snapshots; whole-game and commercial compatibility; "
+                                   "unmeasured platforms and architectures; unsigned/unnotarized"}
+        (stage / "metadata.json").write_text(json.dumps(metadata, sort_keys=True, indent=2) + "\n")
+        payload = sorted(p for p in stage.rglob("*") if p.is_file())
+        personal_path = re.compile(rb"/(?:Users|home)/[A-Za-z0-9_.-]+/(?:projects|Desktop|Documents|Downloads|Library)/")
+        home_path = str(pathlib.Path.home().resolve()).encode()
+        for path in payload:
+            body = path.read_bytes()
+            if (str(ROOT).encode() in body or str(scratch).encode() in body or home_path in body
+                    or personal_path.search(body)):
+                raise ValueError("private-path-in-package: " + path.relative_to(stage).as_posix())
+        checksum_map = {p.relative_to(stage).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                        for p in payload}
+        (stage / "checksums.json").write_text(json.dumps(checksum_map, sort_keys=True, indent=2) + "\n")
+        _validate_v04_members(stage, "sdk", roster)
+        epoch = int(run("git", "show", "-s", "--format=%ct", revision))
+        pending = scratch / "sdk.tar.gz"
+        with pending.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+                for path in sorted(p for p in stage.rglob("*") if p.is_file()):
+                    data = path.read_bytes()
+                    info = tarfile.TarInfo(name + "/" + path.relative_to(stage).as_posix())
+                    info.size, info.mtime, info.mode = len(data), epoch, 0o755 if os.access(path, os.X_OK) else 0o644
+                    tar.addfile(info, io.BytesIO(data))
+        digest = hashlib.sha256(pending.read_bytes()).hexdigest()
+        smoke_result = _smoke_v04_sdk(pending, digest, revision, ROOT / "packaging/v04-members.json")
+        archive = output / (name + ".tar.gz")
+        shutil.copyfile(pending, archive)
+        archive.with_suffix(archive.suffix + ".sha256").write_text(digest + "  " + archive.name + "\n")
+        receipt = {"schema": "genewhip-local-package-qualification", "version": 2,
+                   "release_version": "0.4.0", "kind": "SDL-free SDK/diagnostic archive",
+                   "outcome": "pass", "source_revision": revision, "source_state": "clean",
+                   "archive": archive.name, "archive_sha256": digest,
+                   "runtime_content_identity": runtime_identity, "api_version": api_version,
+                   "input_log_version": input_version, "smoke": smoke_result,
+                   "publication": "not published; local exact-byte 0.4.0 qualification"}
+        receipt_path = output / (archive.name + ".qualification.json")
+        receipt_path.write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
+        print(json.dumps({"archive": str(archive), "sha256": digest, "receipt": str(receipt_path),
+                          "source_revision": revision, "source_state": "clean"}, sort_keys=True))
+
+
 def main():
     if "--release-version" in sys.argv[1:]:
         parser = argparse.ArgumentParser(description="Build explicitly versioned Genewhip SDK archives")
-        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0"))
+        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.4.0"))
         parser.add_argument("--source-sha", required=True)
-        parser.add_argument("--public-evidence", required=True, type=pathlib.Path)
+        parser.add_argument("--public-evidence", type=pathlib.Path)
         parser.add_argument("--output-dir", required=True, type=pathlib.Path)
         parser.add_argument("--development-only", action="store_true")
         args = parser.parse_args()
+        if args.release_version == "0.4.0":
+            _build_v04(args)
+            return
         if args.release_version == "0.2.0":
+            if args.public_evidence is None:
+                raise ValueError("public-evidence-required-for-0.2.0")
             _build_v02(args)
             return
         # Legacy 0.1.0 builds retain the historical command/receipt contract.

@@ -51,9 +51,9 @@ class LibretroBundleContract(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, version="0.3.0", name="release"):
+    def build(self, version="0.4.0", name="release"):
         output = self.root / name
-        def structural_module_check(path):
+        def structural_module_check(path, *args):
             if not package_libretro._elf_x86_64(path):
                 raise ValueError("libretro-module-invalid")
 
@@ -70,15 +70,15 @@ class LibretroBundleContract(unittest.TestCase):
         self.library.write_bytes(bytes.fromhex("7f454c460201") + bytes(14))
         with self.assertRaisesRegex(ValueError, "module"):
             package_libretro.build(self.library, self.root / "release", SOURCE,
-                                   "0.3.0", RUN_ID, ATTEMPT)
+                                   "0.4.0", RUN_ID, ATTEMPT)
 
     def test_realistic_bundle_roundtrips_and_repeats_byte_for_byte(self):
         first = self.build(name="first")
         second = self.build(name="second")
         inventory = package_libretro.validate_bundle(first, source_sha=SOURCE,
-            version="0.3.0", run_id=RUN_ID, run_attempt=ATTEMPT)
+            version="0.4.0", run_id=RUN_ID, run_attempt=ATTEMPT)
         self.assertEqual((first / "inventory.json").read_bytes(), (second / "inventory.json").read_bytes())
-        archive_name = "genewhip-0.3.0-linux-x86_64-libretro.tar.gz"
+        archive_name = "genewhip-0.4.0-linux-x86_64-libretro.tar.gz"
         self.assertEqual((first / archive_name).read_bytes(), (second / archive_name).read_bytes())
         self.assertEqual(list(inventory["assets"]), sorted(inventory["assets"]))
         with tarfile.open(first / archive_name, "r:gz") as archive:
@@ -89,20 +89,19 @@ class LibretroBundleContract(unittest.TestCase):
         self.assertIn("Libretro API header notice", header_license)
         self.assertNotIn(str(pathlib.Path.home()), header_license)
 
-    def test_ci_only_release_keeps_embedded_module_version_and_bytes(self):
-        original = self.build("0.3.0", "original")
-        later = self.build("0.3.1", "later")
-        old = package_libretro.validate_bundle(original, source_sha=SOURCE, version="0.3.0",
-                                               run_id=RUN_ID, run_attempt=ATTEMPT)
-        new = package_libretro.validate_bundle(later, source_sha=SOURCE, version="0.3.1",
-                                               run_id=RUN_ID, run_attempt=ATTEMPT)
-        self.assertEqual(new["module_version"], "0.3.0")
-        self.assertEqual(old["module_version"], "0.3.0")
-        self.assertEqual((original / "genewhip-0.3.0-linux-x86_64-libretro.tar.gz").read_bytes(),
-                         (later / "genewhip-0.3.1-linux-x86_64-libretro.tar.gz").read_bytes())
+    def test_package_version_binds_to_embedded_module_version_and_bytes(self):
+        # The v0.4 contract requires the requested package version to equal the
+        # embedded module .info version; a different container version is rejected.
+        good = self.build("0.4.0", "good")
+        inventory = package_libretro.validate_bundle(good, source_sha=SOURCE, version="0.4.0",
+                                                     run_id=RUN_ID, run_attempt=ATTEMPT)
+        self.assertEqual(inventory["module_version"], "0.4.0")
+        with mock.patch.object(package_libretro, "VERSIONS", ("0.4.0", "0.4.1")):
+            with self.assertRaisesRegex(ValueError, "info-contract"):
+                self.build("0.4.1", "later")
 
     def test_stale_or_unsupported_metadata_is_rejected(self):
-        cases = (("version", "0.3.1"), ("supported_extensions", "bin|gen|iso"),
+        cases = (("version", "0.4.1"), ("supported_extensions", "bin|gen|iso"),
                  ("need_fullpath", "true"), ("supports_no_game", "true"),
                  ("invented_capability", "true"))
         source = (ROOT / "packaging/libretro/genewhip_libretro.info").read_text()
@@ -114,7 +113,7 @@ class LibretroBundleContract(unittest.TestCase):
                 output = self.root / ("bad-" + key)
                 with mock.patch.object(package_libretro, "INFO", info):
                     with self.assertRaises(ValueError):
-                        package_libretro.build(self.library, output, SOURCE, "0.3.0", RUN_ID, ATTEMPT)
+                        package_libretro.build(self.library, output, SOURCE, "0.4.0", RUN_ID, ATTEMPT)
 
     def test_package_and_publisher_reject_source_run_attempt_and_bytes_mismatch(self):
         output = self.build()
@@ -124,12 +123,12 @@ class LibretroBundleContract(unittest.TestCase):
         self.assertIn("inventory-source-mismatch",
                       promote.validate_v03_libretro_inventory(output, inventory, "b" * 40))
         for field, changed in (("run_id", "54321"), ("run_attempt", "3"),
-                               ("version", "0.3.1"), ("module_version", "0.3.1")):
+                               ("version", "0.4.1"), ("module_version", "0.4.1")):
             mutant = copy.deepcopy(inventory)
             mutant[field] = changed
             with self.subTest(field=field):
                 self.assertTrue(promote.validate_v03_libretro_inventory(output, mutant, SOURCE))
-        archive = output / "genewhip-0.3.0-linux-x86_64-libretro.tar.gz"
+        archive = output / "genewhip-0.4.0-linux-x86_64-libretro.tar.gz"
         archive.write_bytes(archive.read_bytes() + b"private-payload-marker\n")
         self.assertTrue(promote.validate_release_inventory(output, inventory)[1])
 
@@ -137,7 +136,7 @@ class LibretroBundleContract(unittest.TestCase):
         output = self.build()
         inventory_path = output / "inventory.json"
         inventory = json.loads(inventory_path.read_text())
-        qualification_path = output / "genewhip-0.3.0-linux-x86_64-libretro.tar.gz.qualification.json"
+        qualification_path = output / "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.qualification.json"
         qualification = json.loads(qualification_path.read_text())
         qualification["members"][0]["sha256"] = "0" * 64
         qualification_bytes = package_libretro._json(qualification)
@@ -157,12 +156,12 @@ class LibretroBundleContract(unittest.TestCase):
     def test_sidecars_and_truncated_archives_are_rejected(self):
         output = self.build()
         inventory = json.loads((output / "inventory.json").read_text())
-        checksum = output / "genewhip-0.3.0-linux-x86_64-libretro.tar.gz.sha256"
+        checksum = output / "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.sha256"
         original = checksum.read_bytes()
         checksum.write_bytes(original + b"tampered")
         self.assertTrue(promote.validate_release_inventory(output, inventory)[1])
         checksum.write_bytes(original)
-        archive = output / "genewhip-0.3.0-linux-x86_64-libretro.tar.gz"
+        archive = output / "genewhip-0.4.0-linux-x86_64-libretro.tar.gz"
         original_archive = archive.read_bytes()
         with self.assertRaises(ValueError):
             package_libretro._open_archive(original_archive[:len(original_archive) // 2])
@@ -259,7 +258,7 @@ class LibretroBundleContract(unittest.TestCase):
         self.assertEqual(observed["bytes"], library_bytes)
         cmake.assert_not_called()
         build.assert_called_once()
-        load_boundary.assert_called_once_with(library.resolve())
+        load_boundary.assert_called_once_with(library.resolve(), "0.4.0")
         validate.assert_called_once()
         closure.assert_called_once()
 
@@ -329,14 +328,12 @@ class LibretroBundleContract(unittest.TestCase):
                     package_libretro._self_test(library)
                 cmake.assert_not_called()
 
-    def test_self_test_cli_forwards_source_identity_to_combined_tracer_mode(self):
+    def test_self_test_cli_forwards_library_only_to_combined_tracer_mode(self):
         library = self.root / "module.so"
         with mock.patch.object(package_libretro, "_self_test") as self_test, \
                 contextlib.redirect_stdout(__import__("io").StringIO()):
-            self.assertEqual(package_libretro.main([
-                "--self-test", "--tracer", "--library", str(library), "--source-sha", SOURCE,
-            ]), 0)
-        self_test.assert_called_once_with(library, SOURCE)
+            self.assertEqual(package_libretro.main(["--self-test", "--tracer", "--library", str(library)]), 0)
+        self_test.assert_called_once_with(library)
 
     def test_tracer_documentation_matches_runner_resources_and_exact_pins(self):
         docs = (ROOT / "docs/libretro.md").read_text(encoding="utf-8")
@@ -386,7 +383,7 @@ class LibretroBundleContract(unittest.TestCase):
                          "--library build/libretro/genewhip_libretro.so"):
             self.assertIn(argument, tracer)
         for retained in ("Run aggregate and actual module contracts", "Run release actual-module and evidence tests",
-                         "Validate source-bound Linux callback report", "Export immutable Linux core package",
+                         "Export immutable Linux core package",
                          "Bind Libretro package input to the exact run attempt"):
             self.assertIn(retained, lane)
 

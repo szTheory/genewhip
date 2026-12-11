@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SDL-free session module: field stepping, pause, reset and bounded ROM reading.
-add_library(gw_session STATIC session.c route_controller.c rom_file.c input_log.c rate_ctl.c)
+add_library(gw_session STATIC session.c route_controller.c rom_file.c input_log.c rate_ctl.c save_file.c)
 target_include_directories(gw_session PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(gw_session PUBLIC Genewhip::core)
 set_target_properties(gw_session PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -31,7 +31,7 @@ if(BUILD_TESTING)
   add_test(NAME session_contract COMMAND session_contract)
   set_tests_properties(session_contract PROPERTIES TIMEOUT 15)
 
-  foreach(contract session_cadence input_log_contract)
+  foreach(contract session_cadence input_log_contract save_file_contract)
     add_executable(${contract} ${PROJECT_SOURCE_DIR}/tests/session/${contract}.c)
     target_include_directories(${contract} PRIVATE ${PROJECT_SOURCE_DIR}/tests/api)
     target_link_libraries(${contract} PRIVATE gw_session)
@@ -45,6 +45,8 @@ if(BUILD_TESTING)
   set_tests_properties(session_cadence PROPERTIES TIMEOUT 60)
   add_test(NAME input_log_contract COMMAND input_log_contract)
   set_tests_properties(input_log_contract PROPERTIES TIMEOUT 15)
+  add_test(NAME save_file_contract COMMAND save_file_contract)
+  set_tests_properties(save_file_contract PROPERTIES TIMEOUT 15)
 
   add_executable(rate_ctl_unit ${PROJECT_SOURCE_DIR}/tests/session/rate_ctl_unit.c)
   target_link_libraries(rate_ctl_unit PRIVATE gw_session)

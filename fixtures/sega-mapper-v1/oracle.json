@@ -1,0 +1,13 @@
+{
+  "schema": "genewhip-sega-mapper-oracle-v1",
+  "oracle_id": "authored-mapper-page-table-v1",
+  "provenance": "authored directly from the committed fixture source; not derived from any run",
+  "pages": {
+    "0": {"marker_word": "0x06ec", "cram_entry0": "0x06ec", "ram_marker": 0},
+    "1": {"marker_word": "0x0224", "cram_entry0": "0x0224", "ram_marker": 1}
+  },
+  "observations": {
+    "field_3": "page 0",
+    "field_11": "page 1"
+  }
+}

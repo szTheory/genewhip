@@ -1,0 +1,181 @@
+{
+  "captures": {
+    "continued": {
+      "artifact": "build/desktop4-prod/phase10-save-checkpoint/continued-field-7.bin",
+      "bytes": 229376,
+      "field_file": "field-7.bin",
+      "field_sequence": 7,
+      "sha256": "6465ec8e3e0cf54da4450e09537ace89fe4ffe39de26dc2362fe63bfcd2064c1"
+    },
+    "fresh": {
+      "artifact": "build/desktop4-prod/phase10-save-checkpoint/fresh-field-7.bin",
+      "bytes": 229376,
+      "field_file": "field-7.bin",
+      "field_sequence": 7,
+      "sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788"
+    }
+  },
+  "controls": [
+    {
+      "exit": 0,
+      "field_hash": "6a8a05d08abb2325",
+      "id": "foreign",
+      "matches_fresh": true,
+      "ram_marker": 0,
+      "rejection": "SAVE: reject identity",
+      "state": "fresh"
+    },
+    {
+      "exit": 0,
+      "field_hash": "6a8a05d08abb2325",
+      "id": "truncated",
+      "matches_fresh": true,
+      "ram_marker": 0,
+      "rejection": "SAVE: reject payload-size",
+      "state": "fresh"
+    },
+    {
+      "exit": 0,
+      "field_hash": "6a8a05d08abb2325",
+      "id": "oversized",
+      "matches_fresh": true,
+      "ram_marker": 0,
+      "rejection": "SAVE: reject payload-size",
+      "state": "fresh"
+    },
+    {
+      "exit": 0,
+      "field_hash": "6a8a05d08abb2325",
+      "id": "corrupt-magic",
+      "matches_fresh": true,
+      "ram_marker": 0,
+      "rejection": "SAVE: reject magic",
+      "state": "fresh"
+    }
+  ],
+  "core_build": {
+    "desktop_sha256": "09be1d96e318e77e75f5c4fde2d6dc4b06c67cea5f73a63e7f929f181f1bdb7c",
+    "headless_sha256": "903f66648af9a6b0c28d89878c026d7c4716b8b18c8a23f8236ed9be82d07049",
+    "identity": "6ac965e2611f1f187f4a098cde509433af2d18c31e6e800c10e5bb79f7fd29ac",
+    "identity_file": "evidence-Release/identity.h",
+    "identity_source_revision": "605b56e7f89ff8aa4f6743813edf8ce3f8d7eef2",
+    "identity_source_state": "dirty"
+  },
+  "desktop_runs": [
+    {
+      "container_sha256": "11d87108913cb9a7ff77550004179ce28860fe32abd60f0a2c8852feb5489e72",
+      "field_hash": "6a8a05d08abb2325",
+      "field_sequence": 7,
+      "final_fields": 8,
+      "id": "desktop-0",
+      "ram_marker": null,
+      "seed": "missing",
+      "sram_word": 1
+    },
+    {
+      "container_sha256": "2156bbae3a2656ee4879a43044b8a2692d9ca72419cc489917d76131c0568ec5",
+      "field_hash": "df1e64b432dd2325",
+      "field_sequence": 7,
+      "final_fields": 8,
+      "id": "desktop-1",
+      "ram_marker": null,
+      "seed": "process-a-container",
+      "sram_word": 2
+    }
+  ],
+  "fixture": {
+    "container_header_bytes": 36,
+    "container_sha256": {
+      "process-a": "11d87108913cb9a7ff77550004179ce28860fe32abd60f0a2c8852feb5489e72",
+      "process-b": "2156bbae3a2656ee4879a43044b8a2692d9ca72419cc489917d76131c0568ec5"
+    },
+    "container_size": 8228,
+    "id": "genewhip-battery-save-v1",
+    "oracle": {
+      "oracle_id": "authored-save-state-table-v1",
+      "provenance": "authored directly from the committed fixture source; not derived from any run",
+      "schema": "genewhip-battery-save-oracle-v1",
+      "states": {
+        "continued": {
+          "cram_entry0": "0x00e0",
+          "ram_marker": 1,
+          "sram_word": 2
+        },
+        "fresh": {
+          "cram_entry0": "0x000e",
+          "ram_marker": 0,
+          "sram_word": 1
+        },
+        "residue": {
+          "cram_entry0": "0x0e00",
+          "ram_marker": 2,
+          "sram_word": 3
+        }
+      }
+    },
+    "plugin": "GW_SAVE_PROFILE_SRAM_8K_16BIT",
+    "profile": "sram-8k-16bit",
+    "rom_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+    "rom_size": 16384
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "input_schedule": {
+    "events": [],
+    "fields": 8,
+    "ports": [
+      "gamepad",
+      "gamepad"
+    ]
+  },
+  "renderer_lane": {
+    "reason": "desktop --dump-fields is a route-capture directory that requires a route plan, capture identity and audio dump; the headless field dumps are the deterministic capture",
+    "status": "unavailable"
+  },
+  "retroarch": {
+    "lane": "private-stock-retroarch",
+    "reason": "no pre-existing .srm destination was designated (set GENEWHIP_RETROARCH_SRM); the private lane was not launched",
+    "status": "skipped"
+  },
+  "runs": [
+    {
+      "container_sha256": "11d87108913cb9a7ff77550004179ce28860fe32abd60f0a2c8852feb5489e72",
+      "field_hash": "6a8a05d08abb2325",
+      "field_sequence": 7,
+      "final_fields": 8,
+      "id": "headless-fresh",
+      "ram_marker": 0,
+      "seed": "missing",
+      "sram_word": 1
+    },
+    {
+      "container_sha256": "2156bbae3a2656ee4879a43044b8a2692d9ca72419cc489917d76131c0568ec5",
+      "field_hash": "df1e64b432dd2325",
+      "field_sequence": 7,
+      "final_fields": 8,
+      "id": "headless-continued",
+      "ram_marker": 1,
+      "seed": "process-a-container",
+      "sram_word": 2
+    }
+  ],
+  "schema": "genewhip-phase10-save-checkpoint-v1",
+  "source_revision": "0c73ce9065168ddc97bd3bc2f2887f136a5250fc",
+  "source_state": "dirty",
+  "visible_review": {
+    "confirmed": "2026-12-10",
+    "note": "Human confirmed the side-by-side render of field 7; the captured save-driven difference is real",
+    "observation": "side-by-side render of fresh versus continued field 7",
+    "rendered_colors": {
+      "continued": "green",
+      "fresh": "red"
+    },
+    "required": "human",
+    "resume_signal": "confirmed",
+    "status": "confirmed",
+    "user_signal": "Follow your recommendations."
+  }
+}

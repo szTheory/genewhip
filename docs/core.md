@@ -1,5 +1,20 @@
 # Diagnostic core contract and limits
 
+<a id="v04-package"></a>
+
+## v0.4.0 package scope
+
+Package version 0.4.0 is a distinct release label, not an API version: this source
+header reports API 6, and input logs keep the independent `genewhip-input-log 1`
+format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
+the installed C API, static core, CMake package files, diagnostic runner/validator,
+consumer example, notices and metadata; it contains no admitted game corpus. The
+0.4.0 playable desktop archive contains the SDL3 and headless runners plus the
+admitted `genewhip-battery-save-v1` and `genewhip-sega-mapper-v1` fixtures with their
+notices and checkpoint records. Both archives are native macOS arm64, unsigned and
+unnotarized. Physical Steam Deck routes, Sega CD/32X, snapshots, whole-game and
+commercial compatibility, and unmeasured platforms remain unproven.
+
 <a id="v02-embed"></a>
 
 ## Embed the exact v0.2.0 SDK
@@ -21,9 +36,9 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: this header still reports API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 6, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
-The C17 API 4 core executes original diagnostic and independent-game guests through
+The C17 API 6 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
 connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, and deterministic
 PCM. See [video](video.md), [input](input.md), and [audio](audio.md) for component
@@ -37,10 +52,12 @@ master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
 registers are deterministic Genewhip policies, not power-on hardware claims.
 No firmware, TMSS bypass, environment configuration or runtime dependency is used.
 
-## Integrator contract (API 4)
+## Integrator contract (API 6)
 
-`GW_API_VERSION` is 4 and is independent of the published 0.1.0 package and local
-v0.2.0 development package. Input logs use the separate format string
+`GW_API_VERSION` is 6 and is independent of the published 0.1.0 package and local
+v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
+API 4 and remains historical; this source tree is API 6. Input logs use the separate
+format string
 `genewhip-input-log 1`; neither contract changed for package version 0.2.0.
 Configuration/event/result structures must be
 zero-initialized with `struct_size = sizeof(value)` and the current version; exact
@@ -89,7 +106,16 @@ guest result, not a general game-compatibility claim; the separate v1 command-co
 port mirror word write and split long write, plus explicit byte-lane and odd-word
 stops (`gameplay_bus_contract`).
 
-ROM maps at zero up to its copied length, at most 4 MiB. Work RAM is 64 KiB,
+With the default `GW_MAPPER_PROFILE_NONE`, ROM maps at zero up to its copied
+length, at most 4 MiB. With the opt-in `GW_MAPPER_PROFILE_SEGA_512K_8BANK`, eight
+512 KiB slots cover `0x000000..0x3FFFFF`, slot 0 is fixed to page 0, and byte
+writes to `0xA130F3`, `0xA130F5`, `0xA130F7`, `0xA130F9`, `0xA130FB`, `0xA130FD`
+and `0xA130FF` select six-bit pages for slots 1..7, masked by `page_count - 1`.
+`0xA130F1` remains the Phase 10 SRAM/control register and never selects a page.
+Only 1/2/4 MiB power-of-two images are accepted; any other size is rejected
+before allocation. The Z80 nine-bit bank path remains physical and is not
+translated through the 68000 mapper table. SSF2, 32X, lock-on, other mappers,
+region variants and commercial compatibility remain unproven. Work RAM is 64 KiB,
 mirrored in the 0xe00000–0xffffff region. CPU addresses are masked to 24 bits.
 There is no open-bus approximation or mapper fallback. Header strings and region
 hints never override the caller's explicit profile. Loader validation initially
@@ -102,15 +128,20 @@ admits valid one-past-RAM reset pointers such as the admitted Tank vector
 rejection of zero, odd, unmapped, and boundary-crossing stack vectors. These are
 supported-input policies, not a complete cartridge identification test.
 
-For the ordinary linear-ROM/no-SRAM profile, one narrow cartridge-control
-operation is modeled: a byte write of zero to 24-bit address `0x00a130f1`
-completes without changing ROM. The address role follows Sega's 1993 register
-description; Charles MacDonald's *Sega Genesis hardware notes* v0.8 §4.3 reports
-the observed zero value and ROM overlay. This is medium-confidence evidence for
-that byte operation, not proof for every board or SRAM configuration. The
-existing four-CPU-clock bus-transfer cost is a bounded model inference; physical
-byte-lane and exact timing behavior remain unverified. Reads, other widths,
-nonzero values and neighboring addresses remain unsupported.
+The write-only cartridge-control register at `0x00A130F1` has two profile-gated
+behaviors. With the default `GW_SAVE_PROFILE_NONE`, a byte write of zero completes
+without changing ROM; reads, other widths and nonzero values remain unsupported.
+With `GW_SAVE_PROFILE_SRAM_8K_16BIT`, a byte write of 1 enables the one documented
+battery-backed window and a byte write of 0 disables it; other widths and larger
+values remain unsupported. The window is the linear 16-bit lane at
+`0x00200000..0x00201fff`; while enabled it overlays the ROM mapping with the
+instance-owned 8192-byte save buffer, bytes map directly, words use two big-endian
+adjacent bytes, and an odd word start fails closed. The address role follows Sega's
+1993 register description; Charles MacDonald's *Sega Genesis hardware notes* v0.8
+§4.3 reports the observed zero value and ROM overlay for the no-SRAM case. This is
+medium-confidence evidence for that byte operation, not proof for every board or
+retail save layout. The existing four-CPU-clock bus-transfer cost is a bounded
+model inference; physical byte-lane and exact timing behavior remain unverified.
 
 The address-register width and MC68000 24-bit bus distinction follow the
 [NXP-hosted M68000 User's Manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf),
@@ -162,7 +193,9 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 4 (API 4 adds audio
+The structure contract is exact-size at source API version 6 (API 6 adds the
+cartridge mapper profile; API 5 added the save
+profile and exchange functions; API 4 added audio
 configuration and PCM output; API 3 introduced the video field query and version 2
 added `overshoot_ticks`); recompile consumers against the current header. Targets/events above
 `GW_MAX_TARGET_TICK` are rejected before mutation. Reserved integer headroom
@@ -227,8 +260,9 @@ a general CPU timing or maximum-overshoot guarantee. See
 `evidence/phase6-safety.json` and `evidence/phase6-chunk.json` for the exact
 candidate identities and retained results.
 
-Future-affecting state inventory: selected profile/reset policy and audio rate,
-copied ROM and length, 64 KiB RAM, D0–D7, A0–A7, PC/SR, current tick, last attempted
+Future-affecting state inventory: selected profile/reset policy, audio rate and save
+profile, copied ROM and length and its FNV-1a64 digest, the 8192-byte save buffer and
+its `0xA130F1` enable latch, 64 KiB RAM, D0–D7, A0–A7, PC/SR, current tick, last attempted
 instruction address/opcode, terminal stop/fault, pending reset events in stable
 order, and PSG period/attenuation/latch/counter/output state and next step tick.
 Audio resampler continuation is instance-owned. PCM queue state is output-only and
@@ -314,6 +348,38 @@ unsupported addresses use `0x40000000 | z80_address`. No broad game compatibilit
 complete audio-chip coverage, cycle accuracy, physical host-quality claim, or
 published release is claimed.
 
+## API 5 save additions
+
+API 5 adds `gw_config.save_profile` and the battery-backed save exchange:
+`gw_get_save_info`, `gw_get_save_size`, `gw_get_save_data` and
+`gw_set_save_data`. The only non-NONE profile is
+`GW_SAVE_PROFILE_SRAM_8K_16BIT` with `GW_SAVE_SIZE_8K` (8192) bytes. The save
+buffer, enable latch, profile and ROM digest are instance-owned and fixed-size;
+the core never reads a save path, clock or environment. `gw_set_save_data`
+validates profile, exact size, ROM size, ROM digest and reserved before copying,
+returning `GW_ERROR_SAVE` (or `GW_ERROR_ARGUMENT` for a nonzero reserved field)
+without mutating any save byte on mismatch. Query and exchange calls on a NONE
+profile return `GW_ERROR_UNSUPPORTED`; calls before a successful load return
+`GW_ERROR_NOT_LOADED`. The host owns container files; see `docs/desktop.md` and
+`docs/libretro.md` for the two shipped exchange routes.
+
+## API 6 mapper additions
+
+API 6 adds `gw_config.mapper_profile` and the one documented opt-in cartridge
+mapper profile, `GW_MAPPER_PROFILE_SEGA_512K_8BANK`. The default
+`GW_MAPPER_PROFILE_NONE` keeps every pre-existing linear ROM, SRAM and Z80
+behavior. With the Sega profile, eight 512 KiB slots cover
+`0x000000..0x3FFFFF`, slot 0 is fixed to page 0, and byte writes to
+`0xA130F3`, `0xA130F5`, `0xA130F7`, `0xA130F9`, `0xA130FB`, `0xA130FD` and
+`0xA130FF` select six-bit pages for slots 1..7, masked by `page_count - 1`.
+`0xA130F1` stays the SRAM/control register. Only 1/2/4 MiB power-of-two images
+(2, 4 or 8 pages) are accepted; any other size returns `GW_ERROR_ROM` before
+allocation. The Z80 nine-bit bank path remains physical and is independent of
+the 68000 bank table. `gw_peek_memory` translates addresses below the mapper
+window through the same table and rejects a span that crosses a 512 KiB slot
+boundary. SSF2, 32X, lock-on, other mappers, TMSS, region variants and
+commercial compatibility remain unproven.
+
 ### Phase 1 contract amendments (API 3, historical)
 
 Statements from the Phase 1 contract that API 3 changed, with the plan that changed each:
@@ -345,7 +411,8 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current SDK and desktop metadata record API 4 and their package smokes reject other values.
+  current source and desktop metadata record API 6, while the already-published v0.2.0
+  SDK artifact remains API 4 and their package smokes reject other values.
 
 STOP behavior (02-18; STOP wake per D-22 and research Open Question 5). Each entry names
 file, assertion or sentence, old expectation, new expectation and reason:
@@ -466,6 +533,10 @@ still no public snapshot, so native layouts must not be serialized.
 | CPU USP (explicit supervisor MOVE access only) | zero policy | zero policy | yes, tagged nonzero extension |
 | Held buttons per port | cleared | kept | yes |
 | Port device configuration, version register | from `gw_config`; 0xA0 | kept | yes |
+| Save profile (`gw_config.save_profile`) | from `gw_config`; kept | kept | yes |
+| 8 KiB save buffer | zeroed by a successful load; kept by cold init | kept | yes |
+| Save enable latch (`0xA130F1` bit 0) | cleared by load and cold init | kept | yes |
+| ROM FNV-1a64 digest | recomputed on load; kept | kept | yes |
 | Field buffers (2 x 224 lines, XRGB8888), widths, has-field | cleared | kept (completed field survives) | no, output only |
 | Field sequence and dropped counters | cleared | kept | no, output only |
 | PSG tone periods, attenuation, latch, counters, outputs and next step | cleared | kept | yes |
@@ -473,8 +544,12 @@ still no public snapshot, so native layouts must not be serialized.
 | PCM queue, first index, loss and clip observations | cleared | kept | no, output only |
 | Per-run scratch (`fields_this_run`, next line tick) | cleared | kept | no, derived each run |
 
-Guest `RESET` resets neither the VDP, I/O devices nor PSG. Session state (input log,
-held masks, field cadence) belongs to the host layer, not the core (`docs/desktop.md`).
+Guest `RESET` resets neither the VDP, I/O devices nor PSG, and preserves the save
+buffer, enable latch and save profile. A successful load zeroes the save buffer,
+clears the latch and recomputes the ROM digest; cold init preserves the buffer and
+profile but clears the latch; console reset preserves all three. Session state (input
+log, held masks, field cadence) belongs to the host layer, not the core
+(`docs/desktop.md`).
 
 GW-06-04 adds on-chip EXT data/control latches without a third public pad or
 serial device. Nonzero EXT latches append a tagged little-endian extension to
@@ -607,7 +682,9 @@ At most4096 total records and1MiB are accepted. At most128 signal aliases are
 read through at most64 nonwrapping spans, each at most64 bytes. Effective source
 addresses remain in the descriptor and sidecar; tool reads explicitly use the
 documented low24 CPU bus mapping. `gw_peek_memory` remains strict and rejects
-addresses above0xFFFFFF. All structure/index/clock/capacity checks precede session
+addresses above0xFFFFFF. When `GW_MAPPER_PROFILE_SEGA_512K_8BANK` is active,
+spans below `0x400000` are translated through the 68000 bank table, and a span
+whose first and last bytes fall in different 512 KiB slots is rejected. All structure/index/clock/capacity checks precede session
 creation; source marker bytes are also checked against the loaded ROM before
 execution. Unknown versions, kinds, reserved words, truncated/trailing records,
 malformed buttons and nonmonotonic event clocks are rejected as `route-plan`.

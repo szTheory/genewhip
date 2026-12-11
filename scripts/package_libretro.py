@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from scripts import package_archive
 from scripts.release import promote
 
-VERSIONS = ("0.3.0", "0.3.1")
+VERSIONS = ("0.4.0",)
 MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_EXPANDED = 64 * 1024 * 1024
 MODULE_NAME = "genewhip_libretro.so"
@@ -100,8 +100,9 @@ def validate_bundle(directory: pathlib.Path, *, source_sha: str, version: str,
     values = _info_values(files["genewhip_libretro.info"].decode("utf-8"))
     if set(values) != INFO_KEYS:
         raise ValueError("libretro-info-contract-mismatch")
-    expected = {"display_name": "Genewhip", "corename": "genewhip_libretro", "version": "0.3.0",
-                "supported_extensions": "bin|gen", "need_fullpath": "false", "supports_no_game": "false"}
+    expected = {"display_name": "Genewhip", "corename": "genewhip_libretro", "version": version,
+                "supported_extensions": "bin|gen", "need_fullpath": "false",
+                "block_extract": "false", "supports_no_game": "false"}
     if any(values.get(key) != value for key, value in expected.items()):
         raise ValueError("libretro-info-contract-mismatch")
     if files["LICENSE"] != (ROOT / "LICENSE").read_bytes():
@@ -160,7 +161,7 @@ def _elf_x86_64_bytes(data: bytes) -> bool:
                for i in range(count))
 
 
-def _validate_module_contract(path: pathlib.Path) -> None:
+def _validate_module_contract(path: pathlib.Path, expected_version: str) -> None:
     """Load the real release module and compare exported identity to its .info."""
     if not _elf_x86_64(path):
         raise ValueError("libretro-module-invalid")
@@ -181,7 +182,7 @@ def _validate_module_contract(path: pathlib.Path) -> None:
         function(ctypes.byref(info))
     except (OSError, AttributeError) as error:
         raise ValueError("libretro-module-invalid") from error
-    if (info.library_name != b"Genewhip" or info.library_version != b"0.3.0"
+    if (info.library_name != b"Genewhip" or info.library_version != expected_version.encode()
             or info.valid_extensions != b"bin|gen" or info.need_fullpath or info.block_extract):
         raise ValueError("libretro-module-info-mismatch")
 
@@ -196,8 +197,9 @@ def build(library: pathlib.Path, output_dir: pathlib.Path, source_sha: str, vers
         raise ValueError("libretro-package-identity-invalid")
     if not re.fullmatch(r"[0-9]+", str(run_id)) or not re.fullmatch(r"[1-9][0-9]*", str(run_attempt)):
         raise ValueError("libretro-package-run-identity-invalid")
-    _validate_module_contract(library)
     info = INFO.read_bytes()
+    values = _info_values(info.decode("utf-8"))
+    _validate_module_contract(library, values.get("version", ""))
     header = (ROOT / "src/libretro/vendor/libretro.h").read_text(encoding="utf-8")
     license_block = header.split("@paragraph LICENSE", 1)[1].split("*/", 1)[0]
     third_party = ("Libretro API header notice\n\n" + license_block.replace("\n *", "\n").strip() + "\n").encode()
@@ -212,7 +214,7 @@ def build(library: pathlib.Path, output_dir: pathlib.Path, source_sha: str, vers
     (output_dir / (name + ".sha256")).write_text(f"{digest(archive)}  {name}\n", encoding="utf-8")
     values = _info_values(info.decode("utf-8"))
     if set(values) != INFO_KEYS or any(values.get(key) != value for key, value in {
-            "display_name": "Genewhip", "corename": "genewhip_libretro", "version": "0.3.0",
+            "display_name": "Genewhip", "corename": "genewhip_libretro", "version": version,
             "supported_extensions": "bin|gen", "need_fullpath": "false",
             "block_extract": "false", "supports_no_game": "false"}.items()):
         raise ValueError("libretro-info-contract-mismatch")
@@ -242,7 +244,7 @@ def _write_inventory(directory, version, source_sha, run_id, run_attempt, module
     return inventory
 
 
-def _self_test(library: pathlib.Path | None = None, source_sha: str | None = None) -> None:
+def _self_test(library: pathlib.Path | None = None) -> None:
     if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
         raise ValueError("libretro-tracer-requires-linux-x86_64-host")
     supplied_library = None
@@ -250,10 +252,7 @@ def _self_test(library: pathlib.Path | None = None, source_sha: str | None = Non
         supplied_library = pathlib.Path(library).resolve(strict=True)
         if not supplied_library.is_file():
             raise ValueError("libretro-module-invalid")
-    source = (subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-              if source_sha is None else source_sha)
-    if not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}", source):
-        raise ValueError("libretro-tracer-source-identity-invalid")
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     with tempfile.TemporaryDirectory(prefix="genewhip-libretro-tracer-") as temp:
         build_dir = pathlib.Path(temp) / "build"
         out = pathlib.Path(temp) / "release"
@@ -266,8 +265,8 @@ def _self_test(library: pathlib.Path | None = None, source_sha: str | None = Non
             # Supplied failures must be rejected as-is; they must never fall
             # through to a second, unrelated local build.
             module = supplied_library
-        build(module, out, source, "0.3.0", "1", "1")
-        inventory = validate_bundle(out, source_sha=source, version="0.3.0", run_id="1", run_attempt="1")
+        build(module, out, source, "0.4.0", "1", "1")
+        inventory = validate_bundle(out, source_sha=source, version="0.4.0", run_id="1", run_attempt="1")
         _recorded_publisher_closure(out, inventory, source)
     module_source = "supplied tested module" if supplied_library is not None else "temporary Release module"
     print(f"libretro-tracer: PASS ({module_source}; real Linux x86_64 module; production validators; "
@@ -324,7 +323,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--library", type=pathlib.Path)
     parser.add_argument("--source-sha")
-    parser.add_argument("--version", choices=VERSIONS, default="0.3.0")
+    parser.add_argument("--version", choices=VERSIONS, default="0.4.0")
     parser.add_argument("--output-dir", type=pathlib.Path)
     parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
     parser.add_argument("--run-attempt", default=os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
@@ -334,7 +333,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.self_test and args.tracer:
-            _self_test(args.library, args.source_sha)
+            _self_test(args.library)
             return 0
         if not args.library or not args.source_sha or not args.output_dir:
             parser.error("--library, --source-sha, and --output-dir are required")

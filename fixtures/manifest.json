@@ -43,7 +43,7 @@
       "outcome": "pass",
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
-      "revision": "e561e04afd9e9f600c418b51c58ad15f1644ef10",
+      "revision": "9c27f9ad0369ffa8cb8ca935dab887a3ccccc9e2",
       "rom": "fixtures/independent-game/game.bin",
       "sha256": "c17ad98e22d3237feac4f2dfe9d96295f32398a9ce8e4cf0b0542b1035bb0fc1",
       "source": "fixtures/independent-game/src/game.s",
@@ -553,7 +553,7 @@
         "source": "fixtures/independent-game-v2/build.sh",
         "toolchain": "GNU Binutils 2.47 source-built m68k-elf-as"
       },
-      "evidence_sha256": "1dbd848110894016c1a557f397db7a27e60cced2f34d3598b2250369eae763f7",
+      "evidence_sha256": "50365004d85f95cf15e2dc10bb7887d2f77231c23996b3c996986687e0c08d95",
       "id": "genewhip-independent-game-v2",
       "input": "genewhip-independent-game-v2",
       "license": "MIT",
@@ -564,7 +564,7 @@
       "outcome": "pass",
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
-      "revision": "7a2f3df7460a7a4c9ea1f11a52ab11747026bd2d",
+      "revision": "802eebb590cd553e7fb83679a9bf22d985f9f076",
       "rom": "fixtures/independent-game-v2/game.bin",
       "sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
       "source": "fixtures/independent-game-v2/src/game.s",
@@ -573,8 +573,8 @@
     },
     {
       "admission": {
-        "path": "evidence/phase5-public-admissions.json",
-        "sha256": "daebbe9458c62e0616d8cd5c3fdc37f8a33ebd8c0ec5550380d61a6a4ca15000"
+        "path": "evidence/phase5-admission-a.json",
+        "sha256": "558ac11e5aeeab2d209bfb41e1a3a6c2e23fdb749afcc294ffa167fb683766dd"
       },
       "assets": [],
       "build": {
@@ -603,8 +603,8 @@
     },
     {
       "admission": {
-        "path": "evidence/phase5-public-admissions.json",
-        "sha256": "daebbe9458c62e0616d8cd5c3fdc37f8a33ebd8c0ec5550380d61a6a4ca15000"
+        "path": "evidence/phase5-admission-b.json",
+        "sha256": "6bc39c7b8c0a2fd43b9bef758db39ece99a7e72aadafcb82af5d5027c3c2cd8d"
       },
       "assets": [],
       "build": {
@@ -629,6 +629,64 @@
       "sha256": "d334b18a46c4ffa6436b3e0bb95c0947cf6047ac96d5145cbf2d0f0ead5071ff",
       "source": "fixtures/phase5-b/source.tar",
       "source_sha256": "d6302d23168fb7e20e643c97eed0c694ef702b23cea0b26897e0bb8152e3ad1b",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "fixtures/battery-save-v1/build.sh --verify-reproducible",
+        "sha256": "ad7d62b3ac69529d0ec21a3132cb99800aecff8996656e5dc6e0f98a11c4e70f",
+        "source": "fixtures/battery-save-v1/build.sh",
+        "toolchain": "fixtures/battery-save-v1/toolchain.lock"
+      },
+      "evidence": "evidence/battery-save-v1.json",
+      "evidence_sha256": "ff8b4f811a3b0aab89918173d7549e86571d9aafd14ef4e79de7ab673987520f",
+      "id": "genewhip-battery-save-v1",
+      "input": "three-run-save-continuation-v1",
+      "kind": "battery-save",
+      "license": "MIT",
+      "notices": [
+        "fixtures/battery-save-v1/NOTICES.md"
+      ],
+      "oracle": "authored-save-state-table-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-sram-8k-16bit-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rom": "fixtures/battery-save-v1/save.bin",
+      "rom_bytes": 16384,
+      "sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+      "source": "fixtures/battery-save-v1/src/save.s",
+      "source_sha256": "2cd0c263a244ec5346bcc7758249cfec1db240fafcbac53486fef58bbc366f76",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "fixtures/sega-mapper-v1/build.sh --verify-reproducible",
+        "sha256": "8f0cf7039e13aede74ee4fd40619b9c83c140321637fc8b549ae9551d96a2e04",
+        "source": "fixtures/sega-mapper-v1/build.sh",
+        "toolchain": "fixtures/sega-mapper-v1/toolchain.lock"
+      },
+      "evidence": "evidence/sega-mapper-v1.json",
+      "evidence_sha256": "77c62484f883e336d0244d9ca5327f177c1a9aab3b05b0e19b22430c5c1d106f",
+      "id": "genewhip-sega-mapper-v1",
+      "input": "sega-mapper-page-alternation-v1",
+      "kind": "cartridge-mapper",
+      "license": "MIT",
+      "notices": [
+        "fixtures/sega-mapper-v1/NOTICES.md"
+      ],
+      "oracle": "authored-mapper-page-table-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-sega-512k-8bank-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rom": "fixtures/sega-mapper-v1/mapper.bin",
+      "rom_bytes": 1048576,
+      "sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+      "source": "fixtures/sega-mapper-v1/src/mapper.s",
+      "source_sha256": "cccdcb46b9a18b86276687d5b900a2451e4c5acf5aed12d87aae943b7ef0d80a",
       "status": "admitted"
     }
   ],

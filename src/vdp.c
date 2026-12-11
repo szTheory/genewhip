@@ -404,12 +404,16 @@ static int enqueue_data(gw_machine *m, uint32_t address, uint16_t data)
 /* Fetch one DMA source word through the mapping checks of the CPU bus path but without
  * charging bus time: DMA time is governed by access slots, not by 68000 transfers
  * (Pattern 4, 02-RESEARCH). Only ROM within its loaded size and work RAM are mapped;
- * anything else stops with the byte address as fault and never reads out of bounds. */
+ * anything else stops with the byte address as fault and never reads out of bounds.
+ * `gw_bus_span` speaks logical bus addresses and already translated the mapper window,
+ * but `gw_bus_peek` is physical, so the same translation must be applied here. */
 static int vdp_dma_source_word(gw_machine *m, uint32_t byte_address, uint16_t *word)
 {
+    uint32_t physical;
     if (!gw_bus_span(m, byte_address, 2, 0)) return unsupported_access(m, byte_address);
-    *word = (uint16_t)(((unsigned)gw_bus_peek(m, byte_address) << 8) |
-                       gw_bus_peek(m, byte_address + 1u));
+    physical = gw_mapper_rom_offset(m, byte_address);
+    *word = (uint16_t)(((unsigned)gw_bus_peek(m, physical) << 8) |
+                       gw_bus_peek(m, physical + 1u));
     return 1;
 }
 

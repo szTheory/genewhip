@@ -203,6 +203,222 @@ def _validate_v02_desktop_members(stage, roster):
                          " extra=" + ",".join(sorted(actual - expected)))
 
 
+def _json_lines(text):
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue
+
+
+def _field_hash(stdout):
+    value = None
+    for record in _json_lines(stdout):
+        if "fnv1a64" in record and "sequence" in record:
+            value = record["fnv1a64"]
+        elif "fields" in record and "ram_fnv1a64" in record:
+            value = record.get("fnv1a64", value)
+    return value
+
+
+def _smoke_v04_desktop(pending, digest, revision, roster_path):
+    """Extract, verify and exercise the packaged headless and desktop clients."""
+    package_sdk = _load_package_sdk()
+    roster = package_sdk._load_v04_roster(roster_path)
+    with tempfile.TemporaryDirectory(prefix="gw-desktop-v04-smoke-") as directory:
+        scratch = pathlib.Path(directory)
+        with tarfile.open(pending, "r:*") as tar:
+            rows = [row for row in tar.getmembers() if row.isfile()]
+            roots = {pathlib.PurePosixPath(row.name).parts[0] for row in rows}
+            if len(roots) != 1:
+                raise ValueError("archive-root")
+            root = roots.pop()
+            for row in rows:
+                target = scratch / row.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(tar.extractfile(row).read())
+                target.chmod(row.mode & 0o777)
+        package = scratch / root
+        check_staged_inventory(package)
+        metadata = json.loads((package / "metadata.json").read_text())
+        if metadata.get("source_revision") != revision or metadata.get("source_state") != "clean":
+            raise ValueError("package-source-identity")
+        env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        home, cache = scratch / "fresh-home", scratch / "empty-cache"
+        home.mkdir()
+        cache.mkdir()
+        env.update(HOME=str(home), XDG_CACHE_HOME=str(cache))
+        save_fixture = package / "share/genewhip/fixtures/battery-save-v1/save.bin"
+        mapper_fixture = package / "share/genewhip/fixtures/sega-mapper-v1/mapper.bin"
+        observed = {}
+        headless = package / "bin/gw_headless"
+        desktop = package / "bin/genewhip-desktop"
+        saves = scratch / "save-state"
+        saves.mkdir()
+
+        def run_headless(label, fixture, extra):
+            result = subprocess.run([str(headless), str(fixture), *map(str, extra)],
+                                    cwd=scratch, env=env, capture_output=True, text=True, timeout=120)
+            if result.returncode != 0:
+                raise ValueError("desktop-v04-headless-" + label + "-failed: " + result.stderr[-400:])
+            return _field_hash(result.stdout)
+
+        def run_desktop(label, fixture, extra, save_path):
+            result = subprocess.run([str(desktop), *map(str, extra), "--print-field-hashes", str(fixture)],
+                                    cwd=scratch, env=env, capture_output=True, text=True, timeout=180)
+            if result.returncode != 0:
+                raise ValueError("desktop-v04-desktop-" + label + "-failed: " + result.stderr[-400:])
+            return _field_hash(result.stdout)
+
+        observed["headless_save_fresh"] = run_headless(
+            "save-fresh", save_fixture,
+            ["--fields", "8", "--save-profile", "sram-8k", "--save", saves / "fresh.gwsave"])
+        observed["headless_save_continued"] = run_headless(
+            "save-continued", save_fixture,
+            ["--fields", "8", "--save-profile", "sram-8k", "--save", saves / "fresh.gwsave"])
+        observed["headless_mapper"] = run_headless(
+            "mapper", mapper_fixture, ["--fields", "8", "--mapper", "sega"])
+        observed["desktop_save"] = run_desktop(
+            "save", save_fixture,
+            ["--fields", "4", "--save-profile", "sram-8k", "--save", saves / "desktop.gwsave"], save_fixture)
+        observed["desktop_mapper"] = run_desktop(
+            "mapper", mapper_fixture, ["--fields", "4", "--mapper", "sega"], mapper_fixture)
+        if not all(isinstance(value, str) for value in observed.values()):
+            raise ValueError("desktop-v04-field-observation-missing")
+    return {"schema": "genewhip-desktop-package-smoke", "version": 4, "outcome": "pass",
+            "source_revision": revision, "source_state": "clean", "inventory": "exact",
+            "headless_save": "pass", "headless_mapper": "pass",
+            "desktop_save": "pass", "desktop_mapper": "pass",
+            "field_hashes": observed, "package_digest": digest}
+
+
+def _load_package_sdk():
+    spec = __import__("importlib.util", fromlist=["spec_from_file_location"])
+    loader = spec.spec_from_file_location("gw_v04_sdk_roster",
+        pathlib.Path(__file__).resolve().parent / "package_sdk.py")
+    module = spec.module_from_spec(loader)
+    loader.loader.exec_module(module)
+    module.ROOT = ROOT
+    return module
+
+
+def _v04_package(args):
+    """Build the exact-source 0.4.0 macOS arm64 playable preview."""
+    if platform.system() != "Darwin" or platform.machine() != "arm64":
+        raise ValueError("unsupported-build-host: native macOS arm64 required")
+    package_sdk = _load_package_sdk()
+    roster = package_sdk._load_v04_roster()
+    if identity() != args.source_sha:
+        raise ValueError("source-sha-not-clean-head")
+    revision = args.source_sha
+    output = args.output_dir.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    name = "genewhip-0.4.0-playable-preview-macos-arm64"
+    with tempfile.TemporaryDirectory(prefix="gw-desktop-v04-") as tmp:
+        scratch = pathlib.Path(tmp)
+        source, build, stage = ROOT, scratch / "build", scratch / name
+        env = dict(os.environ, ZERO_AR_DATE="1")
+        sdl_args, route = _v02_sdl_route()
+        maps = " ".join("-ffile-prefix-map=%s=." % p for p in (build, source))
+        configure_build(source, build, ["-DBUILD_TESTING=OFF", "-DGENEWHIP_TEST_HOOKS=OFF",
+            "-DGENEWHIP_BUILD_DESKTOP=ON", "-DGENEWHIP_INSTALL_PACKAGE_VERSION=0.4.0",
+            "-DCMAKE_C_FLAGS=" + maps, *sdl_args], env)
+        (stage / "bin").mkdir(parents=True)
+        shutil.copy2(build / "tools/desktop/genewhip-desktop", stage / "bin/genewhip-desktop")
+        shutil.copy2(build / "tools/session/gw_headless", stage / "bin/gw_headless")
+        for row in roster["desktop"]["members"]:
+            target = stage / row["path"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            path, source_name = row["path"], row["source"]
+            if path in ("metadata.json", "checksums.json", "bin/genewhip-desktop", "bin/gw_headless"):
+                continue
+            if path == "share/genewhip/README.md":
+                readme = (source / "packaging/desktop/README.md").read_text()
+                readme = readme.replace("0.2.0", "0.4.0").replace("0.1.0", "0.4.0")
+                readme += ("\nThis exact 0.4.0 local package includes the admitted battery-save "
+                           "and Sega mapper fixtures with notices and checkpoint records. It is "
+                           "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, snapshots, "
+                           "whole-game and commercial compatibility, and unmeasured platforms remain "
+                           "unproven.\n")
+                target.write_text(readme)
+                continue
+            source_path = source / source_name
+            if not source_path.is_file() or source_path.is_symlink():
+                raise ValueError("package-source-member-unavailable: " + source_name)
+            shutil.copyfile(source_path, target)
+        api_version, input_version = package_sdk._api_and_input_versions()
+        dependency = json.loads((source / "packaging/dependencies/sdl3.json").read_text())
+        manifest = json.loads((source / "fixtures/manifest.json").read_text())
+        fixture_ids = {"genewhip-battery-save-v1", "genewhip-sega-mapper-v1"}
+        fixtures = {row["id"]: {"rom_sha256": row["sha256"], "rom_bytes": row["rom_bytes"],
+                                "source_sha256": row["source_sha256"]}
+                    for row in manifest["fixtures"] if row.get("id") in fixture_ids}
+        if set(fixtures) != fixture_ids:
+            raise ValueError("v04-fixture-admission-missing")
+        payload = sorted(p for p in stage.rglob("*") if p.is_file())
+        home_path = str(pathlib.Path.home().resolve()).encode()
+        for path in payload:
+            body = path.read_bytes()
+            if str(ROOT).encode() in body or str(scratch).encode() in body or home_path in body or PERSONAL_PATH.search(body):
+                raise ValueError("private-path-in-package: " + path.relative_to(stage).as_posix())
+        required = sorted(p.relative_to(stage).as_posix() for p in payload)
+        rights = {row["path"]: row["rights"] for row in roster["desktop"]["members"]
+                  if row["path"] not in ("checksums.json", "metadata.json")}
+        runtime_identity = hashlib.sha256("\n".join(
+            f"{p}:{hashlib.sha256((stage/p).read_bytes()).hexdigest()}"
+            for p in ("bin/genewhip-desktop", "bin/gw_headless")).encode()).hexdigest()
+        metadata = {"schema_version": 4, "version": "0.4.0", "release_version": "0.4.0",
+            "api_version": api_version, "input_log_version": input_version,
+            "kind": "curated SDL3 desktop archive", "source_revision": revision,
+            "source_state": "clean", "signing": "unsigned, unnotarized",
+            "system": platform.system(), "architecture": platform.machine(),
+            "host_class": "macos-arm64-measured", "architectures": [platform.machine()],
+            "tested_os": platform.mac_ver()[0] or platform.release(),
+            "deployment_target": os.environ.get("MACOSX_DEPLOYMENT_TARGET", "toolchain default (not explicitly set)"),
+            "compiler": run(os.environ.get("CC", "cc"), "--version").splitlines()[0],
+            "cmake": run("cmake", "--version").splitlines()[0],
+            "build": "Release; C17; hooks off; SDL3 static from hash-verified local archive",
+            "sdl3_route": route, "sdl3_version": dependency["version"], "sdl3_sha256": dependency["sha256"],
+            "fixtures": fixtures, "runtime_content_identity": runtime_identity,
+            "required_members": required, "member_rights": rights,
+            "limitations": "Unproven: physical Steam Deck external routes; Sega CD/32X; savestate "
+                           "snapshots; whole-game and commercial compatibility; unmeasured "
+                           "platforms and architectures; unsigned/unnotarized"}
+        (stage / "metadata.json").write_text(json.dumps(metadata, sort_keys=True, indent=2) + "\n")
+        checksums = {p.relative_to(stage).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                     for p in sorted(p for p in stage.rglob("*") if p.is_file())}
+        (stage / "checksums.json").write_text(json.dumps(checksums, sort_keys=True, indent=2) + "\n")
+        _validate_v02_desktop_members(stage, roster)
+        epoch = int(run("git", "show", "-s", "--format=%ct", revision))
+        pending = scratch / "desktop.tar.gz"
+        with pending.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+                for path in sorted(p for p in stage.rglob("*") if p.is_file()):
+                    data = path.read_bytes()
+                    info = tarfile.TarInfo(name + "/" + path.relative_to(stage).as_posix())
+                    info.size, info.mtime, info.mode = len(data), epoch, 0o755 if os.access(path, os.X_OK) else 0o644
+                    tar.addfile(info, io.BytesIO(data))
+        digest = hashlib.sha256(pending.read_bytes()).hexdigest()
+        smoke_result = _smoke_v04_desktop(pending, digest, revision, ROOT / "packaging/v04-members.json")
+        archive = output / (name + ".tar.gz")
+        shutil.copyfile(pending, archive)
+        archive.with_suffix(archive.suffix + ".sha256").write_text(digest + "  " + archive.name + "\n")
+        receipt = {"schema": "genewhip-local-package-qualification", "version": 2,
+            "release_version": "0.4.0", "kind": "curated SDL3 desktop archive", "outcome": "pass",
+            "source_revision": revision, "source_state": "clean", "archive": archive.name,
+            "archive_sha256": digest, "runtime_content_identity": runtime_identity,
+            "api_version": api_version, "input_log_version": input_version,
+            "field_hashes": smoke_result["field_hashes"], "smoke": smoke_result,
+            "publication": "not published; local exact-byte 0.4.0 qualification"}
+        receipt_path = output / (archive.name + ".qualification.json")
+        receipt_path.write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
+        print(json.dumps({"archive": str(archive), "sha256": digest, "receipt": str(receipt_path),
+                          "source_revision": revision, "source_state": "clean",
+                          "field_hashes": smoke_result["field_hashes"]}, sort_keys=True))
+
+
 def _release_v02_build_scratch(scratch, archive, digest):
     """Keep the sealed archive; discard only this owned build's intermediates."""
     scratch = pathlib.Path(scratch).resolve(strict=True)
@@ -483,13 +699,18 @@ def main():
     legacy_source_sha = None
     if "--release-version" in sys.argv[1:]:
         parser = argparse.ArgumentParser(description="Build explicitly versioned Genewhip desktop archives")
-        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0"))
+        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.4.0"))
         parser.add_argument("--source-sha", required=True)
-        parser.add_argument("--public-evidence", required=True, type=pathlib.Path)
+        parser.add_argument("--public-evidence", type=pathlib.Path)
         parser.add_argument("--output-dir", required=True, type=pathlib.Path)
         parser.add_argument("--development-only", action="store_true")
         args = parser.parse_args()
+        if args.release_version == "0.4.0":
+            _v04_package(args)
+            return
         if args.release_version == "0.2.0":
+            if args.public_evidence is None:
+                raise ValueError("public-evidence-required-for-0.2.0")
             _v02_package(args)
             return
         legacy_output, legacy_source_sha = args.output_dir, args.source_sha

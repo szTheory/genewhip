@@ -1,0 +1,59 @@
+{
+  "build_identity": {
+    "build_configuration_sha256": "590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f",
+    "cmake": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_C_COMPILER": "/usr/bin/cc",
+      "CMAKE_GENERATOR": "Ninja",
+      "GENEWHIP_BUILD_DESKTOP": "ON",
+      "GENEWHIP_TEST_HOOKS": "OFF"
+    }
+  },
+  "excluded_from_playable_denominator": true,
+  "fixture_id": "genewhip-battery-save-v1",
+  "host_identity": {
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "input_identity": {
+    "kind": "headless-direct",
+    "note": "no scheduled input"
+  },
+  "max_rtf": 19.359167427307792,
+  "measured_fields": 600,
+  "measurement_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
+  "median_rtf": 19.077808386351105,
+  "method": "headless-direct",
+  "min_rtf": 19.025023938692353,
+  "role": "supplementary",
+  "sample_count": 5,
+  "samples": [
+    {
+      "elapsed_ns": 525676458
+    },
+    {
+      "elapsed_ns": 517068208
+    },
+    {
+      "elapsed_ns": 521595167
+    },
+    {
+      "elapsed_ns": 524693917
+    },
+    {
+      "elapsed_ns": 526149667
+    }
+  ],
+  "schema": "genewhip-phase12-rtf-row-v1",
+  "settings_identity": {
+    "save": null,
+    "save_profile": "sram-8k"
+  },
+  "source_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
+  "source_revision": "b0a029f4afc4e48a0f45c3643f0c7a13b9097b01",
+  "source_state": "dirty",
+  "spread_rtf": 0.33414348861543886,
+  "status": "measured",
+  "title": "Battery Save v1"
+}

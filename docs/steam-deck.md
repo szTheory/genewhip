@@ -1,6 +1,21 @@
 # Steam Deck setup: RetroArch Flatpak and ES-DE
 
-This guide describes how to use the downloaded Linux x86_64 core with RetroArch installed from Discover as a Flatpak, directly or through an ES-DE custom system. It does not claim that either launch path has been observed on a physical Deck. ES-DE custom-system resolution and Flatpak filesystem visibility depend on the installed app versions and settings and must be checked on the target device.
+Phase 9's current software scope is the installed macOS RetroArch desktop app and an admitted public fixture. A GUI route loaded the exact local module and fixture, and Return cleared the title stripe; the expected Right-driven green marker was not observed, and a clean relaunch was not established. This is not a Steam Deck acceptance result. `DECK-01` is deferred beyond v0.3.0. SteamOS and Flatpak access, ES-DE resolution, physical controls, display, audible output, latency, and clean close/relaunch on a Deck are all unknown. The instructions below preserve the planned Linux adoption procedure; static XML and documentation checks do not establish target behavior.
+
+The desktop evidence record is [`phase9-retroarch-desktop.json`](../evidence/phase9-retroarch-desktop.json). Its overall status and route remain `unknown`; it records the observed Start transition and the failed Right-marker checkpoint. The companion callback route passes separately and does not establish RetroArch output. The local macOS module is not a published release. The v0.3.0 release assets below remain the Linux x86_64 package with their original source and attestation identities.
+
+The later Plan 09-23 admission query ended before any new fixture launch because
+it could not identify the executable path of a process observed as non-zombie.
+This does not establish RetroArch absence or change the earlier consumed-claim,
+unknown-launch, and unknown-cleanup record. See the [successor result](../.planning/phases/GW-09-steam-deck-prerelease-and-measured-delivery/09-23-RESULT.json).
+
+Later private-copy desktop attempts launched the owned application but did not
+produce complete fixture-progress or normal-close/relaunch receipts. The exact
+owned apps were separately closed and observed absent; those cleanup observations
+do not establish the missing acceptance result. Native acceptance testing is
+paused while the capture-setup hang and failed deadline unwind are unresolved.
+See the [current desktop result](../.planning/phases/GW-09-steam-deck-prerelease-and-measured-delivery/09-26-RESULT.json).
+The qualified release and adoption instructions below retain their original scope.
 
 ## Verify the downloaded release
 
@@ -64,15 +79,15 @@ The launch command uses ES-DE's documented `%EMULATOR_RETROARCH%`, `%CORE_RETROA
 
 Ensure the game directory is visible to both ES-DE and RetroArch. If the RetroArch Flatpak cannot read it, use only the selected-directory read-only override above. Do not add a broad permission for ES-DE or RetroArch. Restart ES-DE, refresh the game list, and launch the custom Genewhip entry. A static XML check cannot prove that a particular ES-DE build resolves the Flatpak path.
 
-## Physical observation checklist
+## Deferred physical Deck outcomes
 
-The project has no lawful game copy to distribute. The selected route is a personally supplied lawful no-SRAM copy of **RECURSION94**; the Phase 8 authored fixture is not a substitute. If that copy is missing, unavailable, not the selected route, or cannot be lawfully used, stop: record the route as unavailable/unknown and resolve the route decision before claiming the physical acceptance requirement. Keep the game bytes, checksums/fingerprints, save data, personal account details, and local paths private.
+`DECK-01` remains future work. The project has no lawful game copy to distribute. The historical selected route was a personally supplied lawful no-SRAM copy of **RECURSION94**; the Phase 8 authored fixture is not a substitute for that physical route. Its availability and all physical outcomes remain unknown. Keep game bytes, checksums/fingerprints, save data, personal account details, and local paths private.
 
-Use the [Deck evidence record template](../evidence/phase9-deck-route.json), already bound to the exact v0.3.0 archive/core and accepted route-map digests. Fill in only the device and app versions, conditions, lawful-copy availability, and observed outcomes. Record direct RetroArch and ES-DE launch outcomes separately. For each path, record controls, visible progress, continuous audio, clean close, and relaunch as `pass`, `fail`, or `unknown`; add concise observations without private paths or content.
+When a separately authorized Deck phase is started, use the [Deck evidence record template](../evidence/phase9-deck-route.json), already bound to the exact v0.3.0 archive/core and accepted route-map digests. Record direct RetroArch and ES-DE outcomes separately. For each path, record controls, visible progress, continuous audio, clean close, and relaunch as `pass`, `fail`, or `unknown`; keep observations free of private paths and content.
 
-For the RECURSION94 route, follow the accepted source input mapping: press Start to enter the run, then use the defined Right action to advance through the route. Look for the bounded source-defined **40-field start-move marker checkpoint** documented in the route map; do not require frame-exact manual presses or infer that a manual observation reproduces the automated route. Observe continuous output, close the core cleanly, and relaunch it once through each launch path. Record unknown when the game or observation cannot establish a result. A schema validator checks the record's shape and identity fields only; it cannot establish that a human observed the device or that an outcome is true.
+For the RECURSION94 route, follow the accepted source input mapping: press Start to enter the run, then use the defined Right action to advance through the route. Look for the bounded source-defined **40-field start-move marker checkpoint** documented in the route map; do not require frame-exact manual presses or infer that a manual observation reproduces the automated route. Observe output, close the core cleanly, and relaunch it once through each launch path. Record unknown when the game or observation cannot establish a result. A schema validator checks record shape and identity only; it cannot establish that an observation occurred or that an outcome is true.
 
-There has been no physical observation of the Deck and no app installation while preparing this guide. Static documentation, XML, and evidence-contract checks do not establish device behavior, the availability of a lawful game copy, or DECK-01 acceptance.
+There has been no physical observation of the Deck. Static documentation, XML, and evidence-contract checks do not establish device behavior, the availability of a lawful game copy, or DECK-01 acceptance.
 
 ## Upstream setup references
 

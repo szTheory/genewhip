@@ -1,0 +1,10 @@
+{
+  "schema": "genewhip-battery-save-oracle-v1",
+  "oracle_id": "authored-save-state-table-v1",
+  "provenance": "authored directly from the committed fixture source; not derived from any run",
+  "states": {
+    "fresh":     {"sram_word": 1, "ram_marker": 0, "cram_entry0": "0x000e"},
+    "continued": {"sram_word": 2, "ram_marker": 1, "cram_entry0": "0x00e0"},
+    "residue":   {"sram_word": 3, "ram_marker": 2, "cram_entry0": "0x0e00"}
+  }
+}

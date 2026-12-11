@@ -1,0 +1,68 @@
+{
+  "schema": "genewhip-battery-save-scenario-v1",
+  "scenario_id": "three-run-save-continuation-v1",
+  "fixture_id": "genewhip-battery-save-v1",
+  "profile": "va3-ntsc-u-sram-8k-16bit-v1",
+  "runs": [
+    {
+      "id": "process-a",
+      "seed": "missing-save",
+      "expect_state": "fresh",
+      "expect_sram_word": 1,
+      "expect_ram_marker": 0,
+      "expect_cram_entry0": "0x000e",
+      "expect_rejection": null,
+      "writes_container": "process-a-container"
+    },
+    {
+      "id": "process-b",
+      "seed": "process-a-container",
+      "expect_state": "continued",
+      "expect_sram_word": 2,
+      "expect_ram_marker": 1,
+      "expect_cram_entry0": "0x00e0",
+      "expect_rejection": null,
+      "writes_container": "process-b-container"
+    },
+    {
+      "id": "process-c",
+      "seed": "process-b-container",
+      "expect_state": "residue",
+      "expect_sram_word": 3,
+      "expect_ram_marker": 2,
+      "expect_cram_entry0": "0x0e00",
+      "expect_rejection": null,
+      "writes_container": "process-c-container"
+    }
+  ],
+  "controls": [
+    {
+      "id": "missing",
+      "seed": "absent-file",
+      "expect_state": "fresh",
+      "expect_sram_word": 1,
+      "expect_rejection": null
+    },
+    {
+      "id": "foreign",
+      "seed": "foreign-rom-digest",
+      "expect_state": "fresh",
+      "expect_sram_word": 1,
+      "expect_rejection": "SAVE: reject identity"
+    },
+    {
+      "id": "truncated",
+      "seed": "truncated-container",
+      "expect_state": "fresh",
+      "expect_sram_word": 1,
+      "expect_rejection": "SAVE: reject payload-size"
+    },
+    {
+      "id": "oversized",
+      "seed": "oversized-container",
+      "expect_state": "fresh",
+      "expect_sram_word": 1,
+      "expect_rejection": "SAVE: reject payload-size"
+    }
+  ]
+}

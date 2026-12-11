@@ -23,6 +23,66 @@ python3 -I tools/evidence/core_benchmark.py \
 
 `--report-only` revalidates the retained report and writes a sanitized descriptive summary to `build/v02/performance/public/performance.json`; it does not launch benchmark children. The raw report and attempt journals stay in the ignored build tree. For the same source and scope, validation fails closed when source, inputs, roster, output equivalence, process identities, resource receipts, or sample counts differ.
 
+## Phase 12 real-time factor and regression gate
+
+The Phase 12 corpus adds a published real-time factor (RTF) and a fail-closed
+regression gate over the three-title playable corpus. RTF is emulated video time
+divided by wall seconds:
+
+```text
+RTF = (measured_fields / 59.94) / elapsed_seconds
+```
+
+One untimed correctness reference plus five timed fresh-process samples are run
+per row. Rows are never pooled across hosts or methods. The 1.0 absolute floor
+and the 10 percent relative-drop threshold are enforced by
+`tools/evidence/performance_gate.py` in CTest and the required CI lane.
+
+| Fixture | Role | Method | Measured fields | Samples | Median RTF | Observed min | Observed max | Spread |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| independent-game-v2 | playable | control window | 600 | 5 | 25.933x | 25.010x | 26.126x | 1.115x |
+| Tank Battle | playable | full route | 4,196 | 5 | 14.291x | 13.113x | 16.293x | 3.181x |
+| RECURSION94 | playable | full route | 3,631 | 5 | 15.435x | 14.674x | 16.171x | 1.497x |
+| Battery Save v1 | supplementary | headless direct | 600 | 5 | 19.078x | 19.025x | 19.359x | 0.334x |
+| Sega Mapper v1 | supplementary | headless direct | 600 | 5 | 18.776x | 18.596x | 18.955x | 0.359x |
+
+The three playable rows form the denominator. The battery-save and mapper rows
+are supplementary capability measurements and are excluded from it. An
+unmeasured, skipped or failed row stays visible in `evidence/phase12-rtf.json`;
+it is never dropped or relabelled, and an unmeasured playable row makes the
+baseline publish fail closed.
+
+`evidence/phase12-rtf-baseline.json` binds the three playable medians to the
+scoped measured core/fixture identity `measurement_identity_sha256`
+(`72c234de71264029de3352a9f9c05c820d946a37610caf4e139bf1565b4cc584`), the
+measured source revisions, the public build identity
+(`590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f`) and the
+host identity (Darwin 25.6.0 arm64). The content check is the scoped measured
+identity plus the host class; `CMakeLists.txt`, test registration and tooling
+edits do not stale it, while a changed measured source or fixture does. The
+libretro adapter under `src/libretro` is outside the measured set because
+`gw_core_benchmark` links the core and session modules only, so its version
+string and other frontend edits cannot stale the baseline. The baseline is
+re-published after the plan's own tracked-source edits so it
+validates its own final tree, with `review_by: 2027-06-30`.
+
+A missing, malformed, stale or review-expired baseline fails closed. The
+1.0 floor cannot be waived. An allowance may relax only the 10 percent
+relative-drop check for its named row, and only when it carries a reason and an
+expiry or review condition; every applied allowance is printed and recorded as
+`allowance_applied`. An allowance can never waive the floor, a missing row, an
+unmeasured row, a host mismatch or a missing/stale baseline. On a host outside
+the named macOS arm64 class the measurement lane records a visible
+`skipped: host-not-measured` rather than a false pass.
+
+The required automated gate is deterministic: `performance_gate --validate-only`
+plus `--check-report` on the committed report. The live `--measure` refresh is
+load-sensitive — a busy host can fail its relative-drop check without any
+measured-source change — so it is labelled `performance-live`, excluded from the
+required CTest run, and run as an advisory lane that logs the result without
+blocking the gate. Re-run it on an idle named host to refresh the committed
+report and baseline; a changed `measurement_identity_sha256` still fails closed.
+
 ## Measured development batch
 
 The completed batch ran 60 timed children: five fresh processes in each combination of diagnostics disabled/enabled and sampled/aggregate observation for each workload. It also ran one untimed correctness reference per workload. All 63 process starts were serial, exited successfully, and had confirmed process-group cleanup. No timed-out, cancelled, or failed child counted toward the roster.

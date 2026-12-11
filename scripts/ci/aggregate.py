@@ -6,11 +6,20 @@ import os
 import re
 import sys
 
+# The legacy v0.2 preview roster. Kept verbatim as a compatibility alias for
+# the historical phase7 continuation contract; the live per-event rosters are
+# the named sets below.
 REQUIRED_LANES = ("safety", "gameplay", "desktop", "package", "performance",
                   "product-smoke", "phase7-fast")
+COMMON_LANES = ("safety", "performance", "product-smoke")
+LEGACY_LANES = ("gameplay", "desktop", "package", "phase7-fast")
 FULL_V02_LANE = "v02-release-qualification"
 LIBRETRO_LANE = "libretro"
-RUN_BOUND_LANES = ("product-smoke", "phase7-fast", FULL_V02_LANE, LIBRETRO_LANE)
+V04_PACKAGE_LANE = "v04-package"
+NORMAL_LANES = COMMON_LANES + (LIBRETRO_LANE, V04_PACKAGE_LANE)
+DISPATCH_LANES = COMMON_LANES + LEGACY_LANES + (FULL_V02_LANE,)
+RUN_BOUND_LANES = ("product-smoke", "phase7-fast", FULL_V02_LANE, LIBRETRO_LANE,
+                   V04_PACKAGE_LANE)
 SUPPORTED_EVENTS = ("pull_request", "merge_group", "push", "workflow_dispatch")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
@@ -21,10 +30,12 @@ def _is_normal_source_check(event_name, event_ref=None):
 
 
 def required_lanes_for(event_name, event_ref=None):
-    """Return the unchanged base roster plus event-specific qualification lanes."""
-    normal_source_check = _is_normal_source_check(event_name, event_ref)
-    return REQUIRED_LANES + ((LIBRETRO_LANE,) if normal_source_check else ()) + \
-        ((FULL_V02_LANE,) if event_name == "workflow_dispatch" else ())
+    """Return the explicit per-event required roster."""
+    if _is_normal_source_check(event_name, event_ref):
+        return NORMAL_LANES
+    if event_name == "workflow_dispatch":
+        return DISPATCH_LANES
+    return COMMON_LANES
 
 
 def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=None,
@@ -49,13 +60,28 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
         if optional is not None and (not isinstance(optional, dict) or optional.get("result") != "skipped"):
             problems.append("full-v02-lane-must-skip-unselected-event")
         actual.discard(FULL_V02_LANE)
-    if not normal_source_check:
+    if full_v02_required:
         optional_libretro = needs.get(LIBRETRO_LANE)
         if optional_libretro is not None and (
                 not isinstance(optional_libretro, dict) or
                 optional_libretro.get("result") != "skipped"):
             problems.append("libretro-lane-must-skip-unselected-event")
         actual.discard(LIBRETRO_LANE)
+        optional_v04 = needs.get(V04_PACKAGE_LANE)
+        if optional_v04 is not None and (
+                not isinstance(optional_v04, dict) or
+                optional_v04.get("result") != "skipped"):
+            problems.append("v04-lane-must-skip-unselected-event")
+        actual.discard(V04_PACKAGE_LANE)
+    else:
+        # The legacy lanes exist for v0.2 dispatch qualification only. On every
+        # normal source event they must be skipped (or absent), never successful.
+        for lane in LEGACY_LANES:
+            record = needs.get(lane)
+            if record is not None and (
+                    not isinstance(record, dict) or record.get("result") != "skipped"):
+                problems.append(f"legacy-lane-must-skip-unselected-event:{lane}")
+            actual.discard(lane)
     for lane in required_lanes:
         if lane not in actual:
             problems.append(f"required-lane-missing:{lane}")
@@ -86,20 +112,10 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
                 problems.append(f"{reason}:{lane}")
         if lane in RUN_BOUND_LANES and expected_run_id is not None:
             for field, expected_value in (("run_id", str(expected_run_id)),
+                                          ("run_attempt", str(expected_run_attempt)),
                                           ("event_name", event_name)):
                 if outputs.get(field) != expected_value:
                     problems.append(f"lane-event-identity-mismatch:{lane}:{field}")
-            # GitHub reuses successful jobs when only failed jobs are rerun.
-            # Their outputs keep the attempt that produced them, while needs.result
-            # remains success for the current attempt. Accept that provenance only
-            # within this exact workflow run; a future or malformed attempt is stale.
-            actual_attempt = outputs.get("run_attempt")
-            expected_attempt = str(expected_run_attempt)
-            if (not isinstance(actual_attempt, str)
-                    or not re.fullmatch(r"[1-9][0-9]*", actual_attempt)
-                    or not re.fullmatch(r"[1-9][0-9]*", expected_attempt)
-                    or int(actual_attempt) > int(expected_attempt)):
-                problems.append(f"lane-event-identity-mismatch:{lane}:run_attempt")
 
     attestation = needs.get("attestation")
     if not isinstance(attestation, dict):

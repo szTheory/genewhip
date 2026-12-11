@@ -1,0 +1,129 @@
+{
+  "schema": "genewhip-v04-package-members-v1",
+  "release_version": "0.4.0",
+  "api_version_source": "include/genewhip/genewhip.h:GW_API_VERSION",
+  "input_log_version_source": "docs/desktop.md:genewhip-input-log",
+  "rights": {
+    "project-mit": {
+      "license": "MIT",
+      "source": "Genewhip repository LICENSE",
+      "notice_member": "share/genewhip/LICENSE",
+      "redistribution": "permitted-with-notice"
+    },
+    "ymfm-bsd": {
+      "license": "BSD-3-Clause",
+      "source": "packaging/notices/THIRD-PARTY-ymfm.txt; pinned ymfm revision 81aec25ccbb98f4873a255f7551ac4dadac59b4a",
+      "notice_member": "share/genewhip/notices/THIRD-PARTY-ymfm.txt",
+      "notice_members": {"sdk": "share/genewhip/notices/THIRD-PARTY-ymfm.txt", "desktop": "share/genewhip/THIRD-PARTY-ymfm.txt"},
+      "redistribution": "permitted-with-notice"
+    },
+    "diagnostic-mit": {
+      "license": "MIT",
+      "source": "Genewhip-authored diagnostic fixture; fixtures/manifest.json exact digest",
+      "notice_member": "share/genewhip/LICENSE",
+      "redistribution": "permitted-with-notice"
+    },
+    "battery-save-admitted": {
+      "license": "MIT",
+      "source": "fixtures/battery-save-v1/NOTICES.md and fixtures/manifest.json genewhip-battery-save-v1 identity",
+      "notice_member": "share/genewhip/fixtures/battery-save-v1/NOTICES.md",
+      "notice_members": {"desktop": "share/genewhip/fixtures/battery-save-v1/NOTICES.md"},
+      "redistribution": "admitted-authored-fixture-with-notice"
+    },
+    "sega-mapper-admitted": {
+      "license": "MIT",
+      "source": "fixtures/sega-mapper-v1/NOTICES.md and fixtures/manifest.json genewhip-sega-mapper-v1 identity",
+      "notice_member": "share/genewhip/fixtures/sega-mapper-v1/NOTICES.md",
+      "notice_members": {"desktop": "share/genewhip/fixtures/sega-mapper-v1/NOTICES.md"},
+      "redistribution": "admitted-authored-fixture-with-notice"
+    },
+    "sdl3-zlib": {
+      "license": "zlib License",
+      "source": "packaging/dependencies/sdl3.json pinned SDL3 release and upstream license",
+      "notice_member": "share/genewhip/SDL3-LICENSE.txt",
+      "redistribution": "permitted-with-notice"
+    },
+    "admitted-corpus": {
+      "license": "Per-fixture admittedMaterials records",
+      "source": "fixtures/manifest.json admitted fixture identities; no corpus ROM bytes are packaged",
+      "notice_member": "share/genewhip/manifest.json",
+      "redistribution": "identity-metadata-only"
+    }
+  },
+  "sdk": {
+    "archive_suffix": "sdk-diagnostic-darwin-arm64",
+    "members": [
+      {"path": "bin/gw_diagnostic_runner", "source": "installed diagnostic runner", "role": "diagnostic", "rights": "project-mit"},
+      {"path": "bin/gw_validate_evidence", "source": "installed evidence validator", "role": "diagnostic", "rights": "project-mit"},
+      {"path": "include/genewhip/genewhip.h", "source": "installed public header", "role": "api", "rights": "project-mit"},
+      {"path": "lib/libgenewhip_core.a", "source": "installed static library", "role": "core", "rights": "project-mit"},
+      {"path": "lib/cmake/Genewhip/GenewhipConfig.cmake", "source": "installed CMake config", "role": "consumer-build", "rights": "project-mit"},
+      {"path": "lib/cmake/Genewhip/GenewhipConfigVersion.cmake", "source": "installed CMake package version", "role": "consumer-build", "rights": "project-mit"},
+      {"path": "lib/cmake/Genewhip/GenewhipTargets.cmake", "source": "installed CMake targets", "role": "consumer-build", "rights": "project-mit"},
+      {"path": "lib/cmake/Genewhip/GenewhipTargets-release.cmake", "source": "installed CMake release targets", "role": "consumer-build", "rights": "project-mit"},
+      {"path": "share/genewhip/LICENSE", "source": "LICENSE", "role": "notice", "rights": "project-mit"},
+      {"path": "share/genewhip/README.md", "source": "generated package support summary", "role": "support", "rights": "project-mit"},
+      {"path": "share/genewhip/core.md", "source": "docs/core.md", "role": "api-documentation", "rights": "project-mit"},
+      {"path": "share/genewhip/input.md", "source": "docs/input.md", "role": "input-documentation", "rights": "project-mit"},
+      {"path": "share/genewhip/schema.json", "source": "evidence/schema.json", "role": "diagnostic-evidence-schema", "rights": "project-mit"},
+      {"path": "share/genewhip/input.json", "source": "evidence/input.json", "role": "diagnostic-input", "rights": "project-mit"},
+      {"path": "share/genewhip/diagnostic.bin", "source": "installed diagnostic fixture", "role": "diagnostic-fixture", "rights": "diagnostic-mit"},
+      {"path": "share/genewhip/diagnostic-evidence.json", "source": "fresh diagnostic runner output", "role": "diagnostic-observation", "rights": "project-mit"},
+      {"path": "share/genewhip/notices/THIRD-PARTY-ymfm.txt", "source": "packaging/notices/THIRD-PARTY-ymfm.txt", "role": "notice", "rights": "ymfm-bsd"},
+      {"path": "share/genewhip/SingleStepTests-LICENSE", "source": "tests/vectors/upstream/LICENSE", "role": "upstream-test-provenance-notice", "rights": "project-mit"},
+      {"path": "share/genewhip/consumer/CMakeLists.txt", "source": "tests/consumer/CMakeLists.txt", "role": "external-consumer-smoke", "rights": "project-mit"},
+      {"path": "share/genewhip/consumer/header.cpp", "source": "tests/consumer/header.cpp", "role": "C++-header-check", "rights": "project-mit"},
+      {"path": "share/genewhip/consumer/install_smoke.cmake", "source": "tests/consumer/install_smoke.cmake", "role": "external-consumer-smoke", "rights": "project-mit"},
+      {"path": "share/genewhip/consumer/main.c", "source": "tests/consumer/main.c", "role": "C-consumer-check", "rights": "project-mit"},
+      {"path": "share/genewhip/consumer/negative_oracle.cmake", "source": "tests/consumer/negative_oracle.cmake", "role": "negative-consumer-check", "rights": "project-mit"},
+      {"path": "share/genewhip/v04-members.json", "source": "packaging/v04-members.json", "role": "reviewed-members-and-rights-roster", "rights": "project-mit"},
+      {"path": "metadata.json", "source": "builder-generated identity manifest", "role": "package-metadata", "rights": "project-mit"},
+      {"path": "checksums.json", "source": "builder-generated exact inventory", "role": "package-inventory", "rights": "project-mit"}
+    ]
+  },
+  "desktop": {
+    "archive_suffix": "playable-preview-macos-arm64",
+    "members": [
+      {"path": "bin/genewhip-desktop", "source": "current native SDL desktop runner", "role": "desktop-runtime", "rights": "project-mit"},
+      {"path": "bin/gw_headless", "source": "current headless route client", "role": "route-runtime", "rights": "project-mit"},
+      {"path": "share/genewhip/README.md", "source": "packaging/desktop/README.md", "role": "play-and-controls-guide", "rights": "project-mit"},
+      {"path": "share/genewhip/LICENSE", "source": "LICENSE", "role": "notice", "rights": "project-mit"},
+      {"path": "share/genewhip/SDL3-LICENSE.txt", "source": "packaging/notices/SDL3-LICENSE.txt", "role": "notice", "rights": "sdl3-zlib"},
+      {"path": "share/genewhip/THIRD-PARTY-ymfm.txt", "source": "packaging/notices/THIRD-PARTY-ymfm.txt", "role": "notice", "rights": "ymfm-bsd"},
+      {"path": "share/genewhip/sdl3.json", "source": "packaging/dependencies/sdl3.json", "role": "dependency-identity", "rights": "project-mit"},
+      {"path": "share/genewhip/manifest.json", "source": "fixtures/manifest.json", "role": "fixture-identities", "rights": "project-mit"},
+      {"path": "share/genewhip/fixtures/battery-save-v1/save.bin", "source": "fixtures/battery-save-v1/save.bin", "role": "admitted-fixture", "rights": "battery-save-admitted"},
+      {"path": "share/genewhip/fixtures/battery-save-v1/save.s", "source": "fixtures/battery-save-v1/src/save.s", "role": "admitted-fixture-source", "rights": "battery-save-admitted"},
+      {"path": "share/genewhip/fixtures/battery-save-v1/build.sh", "source": "fixtures/battery-save-v1/build.sh", "role": "admitted-fixture-build-recipe", "rights": "battery-save-admitted"},
+      {"path": "share/genewhip/fixtures/battery-save-v1/NOTICES.md", "source": "fixtures/battery-save-v1/NOTICES.md", "role": "notice", "rights": "battery-save-admitted"},
+      {"path": "share/genewhip/fixtures/battery-save-v1/scenario.json", "source": "fixtures/battery-save-v1/scenario.json", "role": "admitted-fixture-scenario", "rights": "battery-save-admitted"},
+      {"path": "share/genewhip/fixtures/battery-save-v1/oracle.json", "source": "fixtures/battery-save-v1/oracle.json", "role": "admitted-fixture-oracle", "rights": "battery-save-admitted"},
+      {"path": "share/genewhip/fixtures/battery-save-v1/toolchain.lock", "source": "fixtures/battery-save-v1/toolchain.lock", "role": "admitted-fixture-toolchain", "rights": "battery-save-admitted"},
+      {"path": "share/genewhip/fixtures/sega-mapper-v1/mapper.bin", "source": "fixtures/sega-mapper-v1/mapper.bin", "role": "admitted-fixture", "rights": "sega-mapper-admitted"},
+      {"path": "share/genewhip/fixtures/sega-mapper-v1/mapper.s", "source": "fixtures/sega-mapper-v1/src/mapper.s", "role": "admitted-fixture-source", "rights": "sega-mapper-admitted"},
+      {"path": "share/genewhip/fixtures/sega-mapper-v1/build.sh", "source": "fixtures/sega-mapper-v1/build.sh", "role": "admitted-fixture-build-recipe", "rights": "sega-mapper-admitted"},
+      {"path": "share/genewhip/fixtures/sega-mapper-v1/NOTICES.md", "source": "fixtures/sega-mapper-v1/NOTICES.md", "role": "notice", "rights": "sega-mapper-admitted"},
+      {"path": "share/genewhip/fixtures/sega-mapper-v1/scenario.json", "source": "fixtures/sega-mapper-v1/scenario.json", "role": "admitted-fixture-scenario", "rights": "sega-mapper-admitted"},
+      {"path": "share/genewhip/fixtures/sega-mapper-v1/oracle.json", "source": "fixtures/sega-mapper-v1/oracle.json", "role": "admitted-fixture-oracle", "rights": "sega-mapper-admitted"},
+      {"path": "share/genewhip/fixtures/sega-mapper-v1/toolchain.lock", "source": "fixtures/sega-mapper-v1/toolchain.lock", "role": "admitted-fixture-toolchain", "rights": "sega-mapper-admitted"},
+      {"path": "share/genewhip/evidence/phase10-save-checkpoint.json", "source": "evidence/phase10-save-checkpoint.json", "role": "save-checkpoint-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/sega-mapper-checkpoint.json", "source": "evidence/sega-mapper-checkpoint.json", "role": "mapper-checkpoint-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-rtf.json", "source": "evidence/phase12-rtf.json", "role": "milestone-rtf-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-rtf-baseline.json", "source": "evidence/phase12-rtf-baseline.json", "role": "milestone-rtf-baseline", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-battery-save-rtf.json", "source": "evidence/phase12-battery-save-rtf.json", "role": "milestone-rtf-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-sega-mapper-rtf.json", "source": "evidence/phase12-sega-mapper-rtf.json", "role": "milestone-rtf-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-supplementary-checkpoints.json", "source": "evidence/phase12-supplementary-checkpoints.json", "role": "milestone-checkpoint-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-corpus-checkpoint.json", "source": "evidence/phase12-corpus-checkpoint.json", "role": "milestone-checkpoint-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-tank-battle-checkpoint.json", "source": "evidence/phase12-tank-battle-checkpoint.json", "role": "milestone-checkpoint-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-recursion94-checkpoint.json", "source": "evidence/phase12-recursion94-checkpoint.json", "role": "milestone-checkpoint-record", "rights": "project-mit"},
+      {"path": "share/genewhip/evidence/phase12-independent-game-v2-checkpoint.json", "source": "evidence/phase12-independent-game-v2-checkpoint.json", "role": "milestone-checkpoint-record", "rights": "project-mit"},
+      {"path": "share/genewhip/compatibility.md", "source": "docs/compatibility.md", "role": "support", "rights": "project-mit"},
+      {"path": "share/genewhip/performance.md", "source": "docs/performance.md", "role": "support", "rights": "project-mit"},
+      {"path": "share/genewhip/desktop.md", "source": "docs/desktop.md", "role": "support", "rights": "project-mit"},
+      {"path": "share/genewhip/core.md", "source": "docs/core.md", "role": "support", "rights": "project-mit"},
+      {"path": "share/genewhip/v04-members.json", "source": "packaging/v04-members.json", "role": "reviewed-members-and-rights-roster", "rights": "project-mit"},
+      {"path": "metadata.json", "source": "builder-generated identity manifest", "role": "package-metadata", "rights": "project-mit"},
+      {"path": "checksums.json", "source": "builder-generated exact inventory", "role": "package-inventory", "rights": "project-mit"}
+    ]
+  }
+}

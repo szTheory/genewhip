@@ -1,0 +1,178 @@
+{
+  "acceptance_trial": "original",
+  "action_sound": {
+    "reason": "B input was not tested in the GUI session; no frontend audio output observation was recorded.",
+    "status": "unknown"
+  },
+  "app": {
+    "executable_sha256": "ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65",
+    "name": "RetroArch",
+    "version": "1.22.2"
+  },
+  "build": {
+    "architecture": "arm64",
+    "compiler": "AppleClang",
+    "compiler_version": "21.0.0.21000101",
+    "configuration": "default",
+    "generator": "Unix Makefiles",
+    "source_sha": "a15194ed9c6f49dc3c2432c095117f91a6fe1d54"
+  },
+  "cli_attempts": {
+    "first": {
+      "close": "unknown",
+      "config_sha256": "bf01e991a03a6d42f25c12903e2c5ec881ddd40c0b74675f49d6b0d340ef9e3d",
+      "exit": "fail",
+      "load": "unknown",
+      "module_sha256": "5cb9ed77f0e4a6847027ae840963d547842b7dd9509d98d7485444827869213d",
+      "reason": "Direct executable terminated with SIGABRT before core load or frontend window.",
+      "relaunch": "unknown",
+      "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+      "visible_progress": "unknown"
+    },
+    "second": {
+      "close": "unknown",
+      "config_sha256": "bf01e991a03a6d42f25c12903e2c5ec881ddd40c0b74675f49d6b0d340ef9e3d",
+      "exit": "unknown",
+      "load": "unknown",
+      "module_sha256": "5cb9ed77f0e4a6847027ae840963d547842b7dd9509d98d7485444827869213d",
+      "reason": "Not attempted because the first direct launch aborted before core load or normal exit.",
+      "relaunch": "unknown",
+      "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+      "visible_progress": "unknown"
+    }
+  },
+  "companion": {
+    "audio_batch_callbacks": 144,
+    "input_poll_callbacks": 144,
+    "input_state_callbacks": 2304,
+    "module_sha256": "5cb9ed77f0e4a6847027ae840963d547842b7dd9509d98d7485444827869213d",
+    "provenance": "companion-host-callbacks",
+    "route_status": "pass",
+    "stereo_audio_frames": 114650,
+    "video_callbacks": 144
+  },
+  "evidence_writer_sha": "fee393d9edf1f985554d9fbfae8f415d66d189e7",
+  "fixture": {
+    "fixture_source_sha256": "b74cd12ec371767e8fb338feca808e59e63f569eb93298bb2470d20f8e4e9cfe",
+    "module_sha256": "5cb9ed77f0e4a6847027ae840963d547842b7dd9509d98d7485444827869213d",
+    "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+    "scenario_sha256": "c702dd10287a9363405fd9269e05989954eb447d0973246bb59a10f74920dbb2"
+  },
+  "fixture_id": "genewhip-independent-game-v2",
+  "frontend": {
+    "checkpoint": "fail",
+    "input_observation": "pass",
+    "input_timing": "unknown",
+    "reason": "In the two original sessions and one command-line-launched D-key session, Return showed visible progress but the expected Right-driven green marker was absent. Input timing was not field-accurate.",
+    "video_progress": "pass"
+  },
+  "frontend_recording": {
+    "audio_output": "unknown",
+    "capture": "unknown",
+    "reason": "The bounded --features query aborted; no frontend recording/output observation was obtained.",
+    "support": "unknown"
+  },
+  "gui_trials": {
+    "original": {
+      "launch_method": "menu-selection",
+      "key_mapping": {
+        "b": "x",
+        "right": "right",
+        "start": "enter"
+      },
+      "launches": {
+        "first": {
+          "checkpoint": "fail",
+          "close": "pass",
+          "config_selection": "pass",
+          "config_sha256": "bf01e991a03a6d42f25c12903e2c5ec881ddd40c0b74675f49d6b0d340ef9e3d",
+          "content_selection": "pass",
+          "core_selection": "pass",
+          "exit": "pass",
+          "load": "pass",
+          "module_sha256": "5cb9ed77f0e4a6847027ae840963d547842b7dd9509d98d7485444827869213d",
+          "reason": "The GUI loaded the selected isolated configuration, pinned module, and admitted fixture. Return cleared the title stripe, but the expected Right-driven green marker was absent.",
+          "relaunch": "unknown",
+          "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+          "visible_progress": "pass"
+        },
+        "second": {
+          "checkpoint": "fail",
+          "close": "pass",
+          "config_selection": "pass",
+          "config_sha256": "bf01e991a03a6d42f25c12903e2c5ec881ddd40c0b74675f49d6b0d340ef9e3d",
+          "content_selection": "pass",
+          "core_selection": "pass",
+          "exit": "pass",
+          "load": "pass",
+          "module_sha256": "5cb9ed77f0e4a6847027ae840963d547842b7dd9509d98d7485444827869213d",
+          "reason": "After the first normal exit, RetroArch reopened with the same selected configuration, module, and fixture. Return cleared the title stripe, but the expected Right-driven green marker was absent.",
+          "relaunch": "pass",
+          "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+          "visible_progress": "pass"
+        }
+      },
+      "reason": "Two GUI sessions used the isolated Right Arrow mapping; both showed Start but missed the marker."
+    },
+    "remapped": {
+      "launch_method": "command-line",
+      "key_mapping": {
+        "b": "x",
+        "right": "d",
+        "start": "enter"
+      },
+      "launches": {
+        "first": {
+          "checkpoint": "fail",
+          "close": "pass",
+          "config_selection": "pass",
+          "config_sha256": "727527bb23f58bf5a8a2561d60f76460e277cb8b165ee0a0d235e8c90eac9891",
+          "content_selection": "pass",
+          "core_selection": "pass",
+          "exit": "pass",
+          "load": "pass",
+          "module_sha256": "5cb9ed77f0e4a6847027ae840963d547842b7dd9509d98d7485444827869213d",
+          "reason": "LaunchServices supplied the isolated config, exact core, and fixture on the command line. RetroArch showed the Genewhip fixture; Return changed the title screen, but a one-second D hold did not show the green marker. The app exited normally.",
+          "relaunch": "unknown",
+          "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+          "visible_progress": "pass"
+        }
+      },
+      "reason": "One command-line-launched D-key session loaded the fixture and showed Start progress, but the expected Right marker was absent; the bounded diagnostic stopped without a relaunch."
+    }
+  },
+  "host": {
+    "architecture": "arm64",
+    "os": "macOS",
+    "os_version": "26.6.2"
+  },
+  "key_mapping": {
+    "b": "x",
+    "right": "right",
+    "start": "enter"
+  },
+  "physical_device": {
+    "reason": "Steam Deck observations are deferred beyond v0.3.0.",
+    "status": "unknown"
+  },
+  "private_proofs": {
+    "companion_report_sha256": "a8946828e411595f8f4b1d148151faea522608156425b5c48666f48066f13ddb",
+    "first_launch_sha256": "9a9217ba3bc826505773729b8ceaecd25be54f608eadbe32c8215e3b94da7690",
+    "gui_original_first_sha256": "1e1ac20d23b855c2a3ea9f2850a775c800b742016e58607a663ef52505019a50",
+    "gui_original_relaunch_sha256": "d5fb063eb82fcc6a90e27c68ea8738b025b78e19d46c111eaca615695feddeca",
+    "gui_remapped_first_sha256": "d35bfff10fe82c62d66bb82a76ca04bcf1f4c7b4a9c1cc84ce74b73d07599347",
+    "gui_remapped_relaunch_sha256": null,
+    "relaunch_sha256": "894717fc4e743d31705429040533c23b961638f87addac0e5b53a5d2e0c8e7dc"
+  },
+  "release": {
+    "archive_sha256": "964382c780325d8d9fedcd1fd6bc29c2f2475aa3ec070bc5c1bc98e7874ffc1b",
+    "linux_module_sha256": "234027315e2bc32870b6ca9b336ffa4ec3f531e20d19b88bae6b2dd63d88e0c2",
+    "source_sha": "a15194ed9c6f49dc3c2432c095117f91a6fe1d54",
+    "tag": "v0.3.0"
+  },
+  "release_source_sha": "a15194ed9c6f49dc3c2432c095117f91a6fe1d54",
+  "route_status": "fail",
+  "schema": "genewhip-retroarch-desktop.v3",
+  "status": "unknown",
+  "subject_source_sha": "a15194ed9c6f49dc3c2432c095117f91a6fe1d54"
+}

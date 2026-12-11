@@ -1,0 +1,237 @@
+{
+  "playable_denominator": 3,
+  "rows": [
+    {
+      "checkpoint": {
+        "capture_field": 120,
+        "checkpoint_predicate": "p1_score_one",
+        "control_case": "withhold-early-hit",
+        "control_fields": 120,
+        "evidence_fixture": "tank-battle",
+        "input_mode": "route",
+        "positive_case": "full-route",
+        "positive_fields": 120,
+        "predicate_address": "0x00FF0433",
+        "predicate_field": 336,
+        "predicate_value": 1
+      },
+      "excluded_from_playable_denominator": false,
+      "fixture_id": "genewhip-phase5-a",
+      "license": "See per-material terms; mixed components",
+      "manifest_id": "genewhip-phase5-a",
+      "notices": [
+        "fixtures/phase5-a/NOTICES.md"
+      ],
+      "profile": "VA3-NTSC-U",
+      "retroarch": {
+        "checkpoint_field": 120,
+        "max_frames": 120
+      },
+      "role": "playable",
+      "rom": "fixtures/phase5-a/game.bin",
+      "rom_bytes": 524288,
+      "rom_sha256": "ceb75f72a08565424e88ed0a38d0d682e2c7f7cbb6e98b920f442b108e09f723",
+      "rtf": {
+        "measured_fields": 4196,
+        "method": "route"
+      },
+      "source": "fixtures/phase5-a/source.tar",
+      "source_sha256": "0751013a99631e08b0309bfde06c8ff578abeda0113c3b208aaf81951a1e6753",
+      "title": "Tank Battle"
+    },
+    {
+      "checkpoint": {
+        "capture_attempt_tick": {
+          "attempt": 4,
+          "tick": 690
+        },
+        "capture_field": 3602,
+        "capture_mode": "field",
+        "checkpoint_predicate": "late_program_stable",
+        "control_case": "withhold-final-b",
+        "control_fields": 3631,
+        "evidence_fixture": "recursion94",
+        "input_mode": "route",
+        "positive_case": "full-route",
+        "positive_fields": 3631,
+        "predicate_address": "0x00FF150B",
+        "predicate_field": 3600,
+        "predicate_value": 1
+      },
+      "excluded_from_playable_denominator": false,
+      "fixture_id": "genewhip-phase5-b",
+      "license": "See per-material terms; mixed components",
+      "manifest_id": "genewhip-phase5-b",
+      "notices": [
+        "fixtures/phase5-b/NOTICES.md"
+      ],
+      "profile": "VA3-NTSC-U",
+      "retroarch": {
+        "checkpoint_field": 3602,
+        "max_frames": 3602
+      },
+      "role": "playable",
+      "rom": "fixtures/phase5-b/game.bin",
+      "rom_bytes": 1048576,
+      "rom_sha256": "d334b18a46c4ffa6436b3e0bb95c0947cf6047ac96d5145cbf2d0f0ead5071ff",
+      "rtf": {
+        "measured_fields": 3631,
+        "method": "route"
+      },
+      "source": "fixtures/phase5-b/source.tar",
+      "source_sha256": "d6302d23168fb7e20e643c97eed0c694ef702b23cea0b26897e0bb8152e3ad1b",
+      "title": "RECURSION94"
+    },
+    {
+      "checkpoint": {
+        "capture_field": 20,
+        "control_case": "start-idle",
+        "control_events": [
+          {
+            "asserted": true,
+            "control": "P1 Start",
+            "field": 1
+          },
+          {
+            "asserted": false,
+            "control": "P1 Start",
+            "field": 2
+          }
+        ],
+        "control_fields": 20,
+        "events": [
+          {
+            "asserted": true,
+            "control": "P1 Start",
+            "field": 1
+          },
+          {
+            "asserted": false,
+            "control": "P1 Start",
+            "field": 2
+          },
+          {
+            "asserted": true,
+            "control": "P1 Right",
+            "field": 4
+          },
+          {
+            "asserted": false,
+            "control": "P1 Right",
+            "field": 14
+          }
+        ],
+        "input_mode": "replay",
+        "positive_case": "start-move",
+        "positive_events": [
+          {
+            "asserted": true,
+            "control": "P1 Start",
+            "field": 1
+          },
+          {
+            "asserted": false,
+            "control": "P1 Start",
+            "field": 2
+          },
+          {
+            "asserted": true,
+            "control": "P1 Right",
+            "field": 4
+          },
+          {
+            "asserted": false,
+            "control": "P1 Right",
+            "field": 14
+          }
+        ],
+        "positive_fields": 20
+      },
+      "excluded_from_playable_denominator": false,
+      "fixture_id": "genewhip-independent-game-v2",
+      "license": "MIT",
+      "manifest_id": "genewhip-independent-game-v2",
+      "notices": [
+        "fixtures/independent-game-v2/NOTICES.md"
+      ],
+      "profile": "VA3-NTSC-U",
+      "retroarch": {
+        "checkpoint_field": 20,
+        "max_frames": 20
+      },
+      "role": "playable",
+      "rom": "fixtures/independent-game-v2/game.bin",
+      "rom_bytes": 16384,
+      "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+      "rtf": {
+        "measured_fields": 600,
+        "method": "control",
+        "warmup_fields": 120
+      },
+      "source": "fixtures/independent-game-v2/src/game.s",
+      "source_sha256": "b74cd12ec371767e8fb338feca808e59e63f569eb93298bb2470d20f8e4e9cfe",
+      "title": "independent-game-v2"
+    },
+    {
+      "checkpoint": {
+        "input_mode": "reference",
+        "record": "evidence/phase10-save-checkpoint.json"
+      },
+      "excluded_from_playable_denominator": true,
+      "fixture_id": "genewhip-battery-save-v1",
+      "license": "MIT",
+      "manifest_id": "genewhip-battery-save-v1",
+      "notices": [
+        "fixtures/battery-save-v1/NOTICES.md"
+      ],
+      "profile": "va3-ntsc-u-sram-8k-16bit-v1",
+      "retroarch": {
+        "checkpoint_field": null,
+        "max_frames": null
+      },
+      "role": "supplementary",
+      "rom": "fixtures/battery-save-v1/save.bin",
+      "rom_bytes": 16384,
+      "rom_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+      "rtf": {
+        "measured_fields": 600,
+        "method": "headless-direct"
+      },
+      "source": "fixtures/battery-save-v1/src/save.s",
+      "source_sha256": "2cd0c263a244ec5346bcc7758249cfec1db240fafcbac53486fef58bbc366f76",
+      "title": "Battery Save v1"
+    },
+    {
+      "checkpoint": {
+        "input_mode": "reference",
+        "record": "evidence/sega-mapper-checkpoint.json"
+      },
+      "excluded_from_playable_denominator": true,
+      "fixture_id": "genewhip-sega-mapper-v1",
+      "license": "MIT",
+      "manifest_id": "genewhip-sega-mapper-v1",
+      "notices": [
+        "fixtures/sega-mapper-v1/NOTICES.md"
+      ],
+      "profile": "va3-ntsc-u-sega-512k-8bank-v1",
+      "retroarch": {
+        "checkpoint_field": null,
+        "max_frames": null
+      },
+      "role": "supplementary",
+      "rom": "fixtures/sega-mapper-v1/mapper.bin",
+      "rom_bytes": 1048576,
+      "rom_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+      "rtf": {
+        "mapper": "sega",
+        "measured_fields": 600,
+        "method": "headless-direct"
+      },
+      "source": "fixtures/sega-mapper-v1/src/mapper.s",
+      "source_sha256": "cccdcb46b9a18b86276687d5b900a2451e4c5acf5aed12d87aae943b7ef0d80a",
+      "title": "Sega Mapper v1"
+    }
+  ],
+  "schema": "genewhip-phase12-corpus-v1",
+  "version": 1
+}

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Genewhip VERSION 0.3.0 LANGUAGES C)
+project(Genewhip VERSION 0.4.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -8,6 +8,7 @@ option(GENEWHIP_TEST_HOOKS "Compile private allocation test hook (not public API
 option(GENEWHIP_BUILD_TOOLS "Build original diagnostic and evidence tools" ON)
 option(GENEWHIP_BUILD_DESKTOP "Build the SDL3 desktop runner (fetches a pinned SDL3 source archive)" OFF)
 option(GENEWHIP_BUILD_LIBRETRO "Build the private Libretro shared core" OFF)
+option(GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE "Build the test-only Libretro keyboard input probe" OFF)
 set(GENEWHIP_INSTALL_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING
   "Version advertised by the installed Genewhip CMake package")
 
@@ -78,7 +79,7 @@ if(GENEWHIP_BUILD_TOOLS)
   cmake_file_api(QUERY API_VERSION 1 CODEMODEL 2)
   file(SHA256 "${CMAKE_C_COMPILER}" GW_COMPILER_HASH)
   string(SHA256 GW_CONFIGURATION_SEED
-    "${GW_COMPILER_HASH}|${CMAKE_C_COMPILER_ID}|${CMAKE_C_COMPILER_VERSION}|${CMAKE_C_FLAGS}|${CMAKE_C_FLAGS_DEBUG}|${CMAKE_C_FLAGS_RELEASE}|${CMAKE_C_FLAGS_RELWITHDEBINFO}|${CMAKE_C_FLAGS_MINSIZEREL}|${CMAKE_EXE_LINKER_FLAGS}|${CMAKE_EXE_LINKER_FLAGS_DEBUG}|${CMAKE_EXE_LINKER_FLAGS_RELEASE}|${CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO}|${CMAKE_EXE_LINKER_FLAGS_MINSIZEREL}|${CMAKE_BUILD_TYPE}|${CMAKE_SYSTEM_NAME}|${CMAKE_SYSTEM_PROCESSOR}|${CMAKE_OSX_ARCHITECTURES}|${CMAKE_OSX_DEPLOYMENT_TARGET}|${CMAKE_OSX_SYSROOT}|${CMAKE_SYSROOT}|${GENEWHIP_TEST_HOOKS}|C17|api4")
+    "${GW_COMPILER_HASH}|${CMAKE_C_COMPILER_ID}|${CMAKE_C_COMPILER_VERSION}|${CMAKE_C_FLAGS}|${CMAKE_C_FLAGS_DEBUG}|${CMAKE_C_FLAGS_RELEASE}|${CMAKE_C_FLAGS_RELWITHDEBINFO}|${CMAKE_C_FLAGS_MINSIZEREL}|${CMAKE_EXE_LINKER_FLAGS}|${CMAKE_EXE_LINKER_FLAGS_DEBUG}|${CMAKE_EXE_LINKER_FLAGS_RELEASE}|${CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO}|${CMAKE_EXE_LINKER_FLAGS_MINSIZEREL}|${CMAKE_BUILD_TYPE}|${CMAKE_SYSTEM_NAME}|${CMAKE_SYSTEM_PROCESSOR}|${CMAKE_OSX_ARCHITECTURES}|${CMAKE_OSX_DEPLOYMENT_TARGET}|${CMAKE_OSX_SYSROOT}|${CMAKE_SYSROOT}|${GENEWHIP_TEST_HOOKS}|C17|api6")
   # The codemodel contains resolved flags/defines/includes and link fragments.
   # Driver arguments and toolchain command templates live outside that model.
   set(GW_DRIVER_CONFIGURATION "${CMAKE_VERSION}|${CMAKE_GENERATOR}")
@@ -174,11 +175,57 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ci_baseline_contract.py)
   set_tests_properties(ci_baseline_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  if(TARGET gw_headless)
+    add_test(NAME save_fresh_process_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/save_fresh_process_contract.py
+      --headless $<TARGET_FILE:gw_headless>
+      --fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin
+      --oracle ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/oracle.json)
+    set_tests_properties(save_fresh_process_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME mapper_scenario_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/mapper_scenario_contract.py
+      --headless $<TARGET_FILE:gw_headless>
+      --fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sega-mapper-v1/mapper.bin
+      --oracle ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sega-mapper-v1/oracle.json
+      --scenario ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sega-mapper-v1/scenario.json)
+    set_tests_properties(mapper_scenario_contract PROPERTIES TIMEOUT 120
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
   if(APPLE AND GENEWHIP_BUILD_TOOLS)
     add_test(NAME benchmark_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/benchmark_contract.py
       --build ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(benchmark_contract PROPERTIES TIMEOUT 180)
+    add_test(NAME corpus_rtf_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/corpus_rtf_contract.py --self-test)
+    set_tests_properties(corpus_rtf_contract PROPERTIES TIMEOUT 30
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/phase12)
+    add_test(NAME performance_gate COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tools/evidence/performance_gate.py --validate-only
+      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase12-rtf-baseline.json)
+    set_tests_properties(performance_gate PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME performance_gate_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/performance_gate_contract.py --self-test
+      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase12-rtf-baseline.json
+      --report ${CMAKE_SOURCE_DIR}/evidence/phase12-rtf.json)
+    set_tests_properties(performance_gate_contract PROPERTIES TIMEOUT 120
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME performance_gate_measure COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tools/evidence/performance_gate.py --measure
+      --build ${CMAKE_CURRENT_BINARY_DIR}
+      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase12-rtf-baseline.json
+      --out ${CMAKE_CURRENT_BINARY_DIR}/phase12/rtf-gate.json)
+    set_tests_properties(performance_gate_measure PROPERTIES TIMEOUT 900
+      LABELS "performance;performance-live" SKIP_RETURN_CODE 77
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME corpus_checkpoint_record COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/corpus_checkpoint_record.py --check
+      --out ${CMAKE_SOURCE_DIR}/evidence/phase12-corpus-checkpoint.json)
+    set_tests_properties(corpus_checkpoint_record PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   endif()
   add_subdirectory(tests/vectors)
   add_subdirectory(tests/z80)
@@ -197,6 +244,7 @@ if(BUILD_TESTING)
         -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     endif()
     add_dependencies(libretro_host gw_diagnostic)
+    add_dependencies(libretro_host genewhip_libretro)
     add_test(NAME libretro_host_smoke COMMAND libretro_host
       smoke
       "$<TARGET_FILE:genewhip_libretro>"
@@ -217,6 +265,27 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin")
     set_tests_properties(libretro_pixels_stop PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_save_memory COMMAND libretro_host
+      save-memory
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin")
+    set_tests_properties(libretro_save_memory PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_mapper COMMAND libretro_host
+      mapper
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sega-mapper-v1/mapper.bin")
+    set_tests_properties(libretro_mapper PROPERTIES TIMEOUT 30)
+    if(BUILD_TESTING AND GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE)
+      add_library(libretro_input_probe SHARED tests/libretro/input_probe.c)
+      target_include_directories(libretro_input_probe PRIVATE src/libretro/vendor)
+      set_target_properties(libretro_input_probe PROPERTIES OUTPUT_NAME genewhip_input_probe_libretro PREFIX "" C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+      if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(libretro_input_probe PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+      endif()
+      add_test(NAME libretro_input_probe COMMAND libretro_host input-probe
+        "$<TARGET_FILE:libretro_input_probe>" "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/input-probe.gwprobe")
+      set_tests_properties(libretro_input_probe PROPERTIES TIMEOUT 30)
+    endif()
     add_test(NAME libretro_admission COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/libretro_admission.py)
     set_tests_properties(libretro_admission PROPERTIES TIMEOUT 30
@@ -238,6 +307,19 @@ if(BUILD_TESTING)
     set_tests_properties(libretro_route_contract PROPERTIES TIMEOUT 30
       DEPENDS libretro_fixture_route
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME retroarch_checkpoint_independent_game_v2 COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/retroarch_visible_checkpoint.py --check
+      --fixture-id genewhip-independent-game-v2 --core $<TARGET_FILE:genewhip_libretro>)
+    set_tests_properties(retroarch_checkpoint_independent_game_v2 PROPERTIES TIMEOUT 240
+      SKIP_RETURN_CODE 77
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME retroarch_checkpoint_recursion94 COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/retroarch_visible_checkpoint.py --check
+      --fixture-id genewhip-phase5-b --core $<TARGET_FILE:genewhip_libretro>
+      --record ${CMAKE_SOURCE_DIR}/evidence/phase12-recursion94-retroarch.json)
+    set_tests_properties(retroarch_checkpoint_recursion94 PROPERTIES TIMEOUT 300
+      SKIP_RETURN_CODE 77
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
   if(GENEWHIP_BUILD_TOOLS AND GENEWHIP_TEST_HOOKS)
     add_subdirectory(tools/evidence/fm_compare)
@@ -250,10 +332,14 @@ if(BUILD_TESTING)
   if(GENEWHIP_BUILD_TOOLS)
     file(RELATIVE_PATH PHASE5_DIAGNOSTIC_ROM_RELATIVE
       "${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}/diagnostic.bin")
-    add_test(NAME phase5_public_admission_contract COMMAND ${Python3_EXECUTABLE} -I
-      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/public_admission_contract.py
-      ${PHASE5_DIAGNOSTIC_ROM_RELATIVE})
-    set_tests_properties(phase5_public_admission_contract PROPERTIES TIMEOUT 60)
+    # The sanitized public snapshot omits the phase5 private admission chain;
+    # these tests stay registered for full-history local runs only.
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase5-admission-a.json")
+      add_test(NAME phase5_public_admission_contract COMMAND ${Python3_EXECUTABLE} -I
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/public_admission_contract.py
+        ${PHASE5_DIAGNOSTIC_ROM_RELATIVE})
+      set_tests_properties(phase5_public_admission_contract PROPERTIES TIMEOUT 60)
+    endif()
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.planning/phases/GW-05-candidate-admission-and-baseline/05-02-SUMMARY.md")
       add_test(NAME phase5_admission_contract COMMAND ${Python3_EXECUTABLE} -I
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase5_admission_contract.py --self-test --consumer-self-test)
@@ -315,10 +401,12 @@ if(BUILD_TESTING)
       set_tests_properties(phase5_baseline_collect PROPERTIES TIMEOUT 1800
         LABELS "phase5-capability;local-baseline;opt-in")
     endif()
-    add_test(NAME phase5_tracer COMMAND ${Python3_EXECUTABLE} -I
-      ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/phase5_baseline.py
-      --tracer $<TARGET_FILE:gw_headless> --output ${PROJECT_SOURCE_DIR}/build/phase5/phase5-tracer.json)
-    set_tests_properties(phase5_tracer PROPERTIES TIMEOUT 60)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase5-admission-a.json")
+      add_test(NAME phase5_tracer COMMAND ${Python3_EXECUTABLE} -I
+        ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/phase5_baseline.py
+        --tracer $<TARGET_FILE:gw_headless> --output ${PROJECT_SOURCE_DIR}/build/phase5/phase5-tracer.json)
+      set_tests_properties(phase5_tracer PROPERTIES TIMEOUT 60)
+    endif()
     add_test(NAME evidence_integration COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/integration.py
       $<TARGET_FILE:gw_diagnostic_runner> $<TARGET_FILE:gw_validate_evidence>
@@ -329,10 +417,22 @@ if(BUILD_TESTING)
       ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_COMMAND})
     set_tests_properties(evidence_configuration PROPERTIES TIMEOUT 120)
   endif()
-  add_test(NAME fixture_manifest COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/fixture_manifest.py
-    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin repository)
-  set_tests_properties(fixture_manifest PROPERTIES TIMEOUT 15)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase5-admission-a.json")
+    add_test(NAME fixture_manifest COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/fixture_manifest.py
+      ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin repository)
+    set_tests_properties(fixture_manifest PROPERTIES TIMEOUT 15)
+  endif()
+  add_test(NAME battery_save_admission COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/save_fixture_contract.py
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(battery_save_admission PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME mapper_fixture_admission COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/mapper_fixture_contract.py
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(mapper_fixture_admission PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME independent_game_admission COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/independent_game_admission.py
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
@@ -349,7 +449,7 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME diagnostics_contract COMMAND diagnostics_contract ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
   set_tests_properties(diagnostics_contract PROPERTIES TIMEOUT 15)
-  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety)
+  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract)
     add_executable(${contract} tests/api/${contract}.c)
     target_link_libraries(${contract} PRIVATE Genewhip::core)
     set_target_properties(${contract} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -361,6 +461,14 @@ if(BUILD_TESTING)
     target_compile_definitions(movem_contract PRIVATE GW_TEST_HOOKS)
     target_compile_definitions(phase6_repairs_contract PRIVATE GW_TEST_HOOKS)
     target_compile_definitions(phase6_safety PRIVATE GW_TEST_HOOKS)
+  endif()
+  if(GENEWHIP_TEST_HOOKS)
+    target_include_directories(save_contract PRIVATE src)
+    target_compile_definitions(save_contract PRIVATE GW_TEST_HOOKS)
+  endif()
+  if(GENEWHIP_TEST_HOOKS)
+    target_include_directories(mapper_contract PRIVATE src)
+    target_compile_definitions(mapper_contract PRIVATE GW_TEST_HOOKS)
   endif()
   if(GENEWHIP_TEST_HOOKS)
     target_include_directories(load_contract PRIVATE src)
@@ -383,7 +491,6 @@ if(BUILD_TESTING)
   add_test(NAME installed_consumer COMMAND ${CMAKE_COMMAND}
     -DGW_SOURCE=${CMAKE_CURRENT_SOURCE_DIR} -DGW_BUILD=${CMAKE_CURRENT_BINARY_DIR}
     -DGW_CONFIG=$<CONFIG> -DGW_HOOKS=${GENEWHIP_TEST_HOOKS}
-    -DGW_INSTALL_PACKAGE_VERSION=${GENEWHIP_INSTALL_PACKAGE_VERSION}
     -DGW_C_COMPILER=${CMAKE_C_COMPILER} -DGW_C_FLAGS=${CMAKE_C_FLAGS}
     -DGW_LINK_FLAGS=${CMAKE_EXE_LINKER_FLAGS}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/install_smoke.cmake)
