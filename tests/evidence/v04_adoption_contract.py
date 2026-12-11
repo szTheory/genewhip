@@ -152,10 +152,30 @@ def asset_roster() -> dict:
     return {name: digest(name.encode()) for name in names}
 
 
+def write_linux_qualification(linux: pathlib.Path) -> pathlib.Path:
+    manifest = {
+        "schema": adopt.LINUX_QUALIFICATION_SCHEMA,
+        "archive": adopt.LINUX_ARCHIVE,
+        "archive_sha256": digest(linux.read_bytes()),
+        "members": [{"name": adopt.LINUX_MODULE, "sha256": "c" * 64, "size": 4}],
+        "module_version": "0.4.0",
+        "version": "0.4.0",
+        "outcome": "pass",
+        "source_revision": "a" * 40,
+        "run_id": "1",
+        "run_attempt": "1",
+    }
+    path = linux.parent / adopt.LINUX_QUALIFICATION
+    path.write_text(json.dumps(manifest))
+    return path
+
+
 def release_record(desktop: pathlib.Path, linux: pathlib.Path) -> dict:
     roster = asset_roster()
     roster[adopt.DESKTOP_ARCHIVE] = digest(desktop.read_bytes())
     roster[adopt.LINUX_ARCHIVE] = digest(linux.read_bytes())
+    roster[adopt.LINUX_QUALIFICATION] = digest(
+        write_linux_qualification(linux).read_bytes())
     return {
         "schema": "genewhip-v04-delivery-v1",
         "outcome": "qualified",
@@ -224,6 +244,33 @@ def main() -> int:
             verified = adopt.verify_release(record, scratch)
             assert verified["desktop_archive"] == archive
             assert verified["source_sha"] == "a" * 40
+            assert verified["linux_qualification"]["module_sha256"] == "c" * 64
+            assert verified["linux_qualification"]["archive_sha256"] == \
+                digest(linux.read_bytes())
+
+    @check("linux qualification must bind the archive and source")
+    def _():
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = pathlib.Path(scratch)
+            archive = make_archive(scratch, adopt.DESKTOP_PREFIX)
+            linux = scratch / adopt.LINUX_ARCHIVE
+            linux.write_bytes(b"linux-archive")
+            record = release_record(archive, linux)
+            manifest_path = scratch / adopt.LINUX_QUALIFICATION
+            manifest = json.loads(manifest_path.read_text())
+            manifest["archive_sha256"] = "e" * 64
+            manifest_path.write_text(json.dumps(manifest))
+            record["asset_digests"][adopt.LINUX_QUALIFICATION] = digest(
+                manifest_path.read_bytes())
+            message = raises(adopt.AdoptionError, adopt.verify_release, record, scratch)
+            assert "linux qualification archive" in message
+            manifest["archive_sha256"] = digest(linux.read_bytes())
+            manifest["source_revision"] = "b" * 40
+            manifest_path.write_text(json.dumps(manifest))
+            record["asset_digests"][adopt.LINUX_QUALIFICATION] = digest(
+                manifest_path.read_bytes())
+            message = raises(adopt.AdoptionError, adopt.verify_release, record, scratch)
+            assert "linux qualification source" in message
 
     @check("release rejects a roster that is not eleven assets")
     def _():
