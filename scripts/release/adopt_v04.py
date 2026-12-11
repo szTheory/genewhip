@@ -44,6 +44,8 @@ REPOSITORY = "szTheory/genewhip"
 DESKTOP_ARCHIVE = "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz"
 DESKTOP_PREFIX = "genewhip-0.4.0-playable-preview-macos-arm64"
 LINUX_ARCHIVE = "genewhip-0.4.0-linux-x86_64-libretro.tar.gz"
+LINUX_QUALIFICATION = LINUX_ARCHIVE + ".qualification.json"
+LINUX_QUALIFICATION_SCHEMA = "genewhip-libretro-qualification-v1"
 LINUX_MODULE = "genewhip_libretro.so"
 EXPECTED_ASSET_COUNT = 11
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
@@ -168,9 +170,36 @@ def resolve_asset(record: dict, download_dir: Path, name: str) -> Path:
     return path
 
 
+def verify_linux_qualification(record: dict, path: Path) -> dict:
+    """Bind the Linux module digest to the downloaded qualification manifest."""
+    manifest = read_json(path)
+    require(manifest.get("schema") == LINUX_QUALIFICATION_SCHEMA,
+            "linux qualification schema is unexpected")
+    require_equal("linux qualification archive", manifest.get("archive_sha256"),
+                  record["asset_digests"][LINUX_ARCHIVE])
+    require_equal("linux qualification source", manifest.get("source_revision"),
+                  record["source_sha"])
+    require_equal("linux qualification version", manifest.get("version"), "0.4.0")
+    require_equal("linux qualification outcome", manifest.get("outcome"), "pass")
+    members = {entry.get("name"): entry.get("sha256")
+               for entry in manifest.get("members", []) if isinstance(entry, dict)}
+    module_sha256 = members.get(LINUX_MODULE)
+    require(isinstance(module_sha256, str)
+            and re.fullmatch(r"[0-9a-f]{64}", module_sha256) is not None,
+            "linux qualification lacks the module digest")
+    return {
+        "name": LINUX_QUALIFICATION,
+        "sha256": sha256_file(path),
+        "archive_sha256": manifest["archive_sha256"],
+        "source_revision": manifest["source_revision"],
+        "module_sha256": module_sha256,
+    }
+
+
 def verify_release(record: dict, download_dir: Path) -> dict:
     desktop = resolve_asset(record, download_dir, DESKTOP_ARCHIVE)
     linux = resolve_asset(record, download_dir, LINUX_ARCHIVE)
+    qualification = resolve_asset(record, download_dir, LINUX_QUALIFICATION)
     return {
         "release_tag": record["release_tag"],
         "source_sha": record["source_sha"],
@@ -180,6 +209,7 @@ def verify_release(record: dict, download_dir: Path) -> dict:
         "asset_digests": dict(record["asset_digests"]),
         "desktop_archive": desktop,
         "linux_archive": linux,
+        "linux_qualification": verify_linux_qualification(record, qualification),
     }
 
 
@@ -632,7 +662,7 @@ def adopt_linux(args, release: dict) -> dict:
         require(module.is_file(), "downloaded Linux module is missing")
         module_sha256 = sha256_file(module)
         require_equal("downloaded module sha256", module_sha256,
-                      release["asset_digests"][LINUX_ARCHIVE])
+                      release["linux_qualification"]["module_sha256"])
 
         fixtures_root = scratch / "fixtures"
         safe_extract(release["desktop_archive"], fixtures_root)
@@ -659,6 +689,7 @@ def adopt_linux(args, release: dict) -> dict:
         "module_sha256": module_sha256,
         "module_archive": {"name": LINUX_ARCHIVE,
                            "sha256": release["asset_digests"][LINUX_ARCHIVE]},
+        "module_qualification": release["linux_qualification"],
         "host_build": {"target": "libretro_host",
                        "source_revision": release["source_sha"],
                        "source_state": "exact-checkout"},
