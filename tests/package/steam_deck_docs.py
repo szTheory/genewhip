@@ -42,7 +42,7 @@ def main():
     check("steam-deck.md" in libretro_doc, "libretro documentation must link to Steam Deck setup")
     for phrase in ("macOS RetroArch desktop app", "GUI route loaded the exact local module and fixture",
                    "expected Right-driven green marker was not observed",
-                   "`DECK-01` is deferred beyond v0.3.0", "physical controls", "clean close/relaunch",
+                   "`DECK-01` is deferred beyond v0.4.0", "physical controls", "clean close/relaunch",
                    "not a published release", "do not establish device behavior"):
         check(phrase.lower() in doc.lower(), f"missing current desktop scope/deferred outcome: {phrase}")
     for phrase in ("actual RetroArch route", "frontend audio output remain `unknown`", "stereo audio frame accounting",

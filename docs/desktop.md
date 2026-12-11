@@ -1,13 +1,15 @@
 # Desktop runner
 
 `genewhip-desktop` is an opt-in SDL3 runner. The core never depends on it: a default configure, build
-and install stays offline and SDL-free. The current local playable preview is unsigned and
-unnotarized and was exercised on macOS 26.6.2 arm64; no other OS/architecture or older deployment
-target is qualified. It bundles the corrected independent-game-v2 and the original PSG/FM/DAC
-raster diagnostic. The game result is bounded to six source-derived cases/840 fields plus a
+and install stays offline and SDL-free. The published [v0.4.0 playable preview](https://github.com/szTheory/genewhip/releases/tag/v0.4.0)
+is unsigned and unnotarized and was exercised on macOS 26.6.2 arm64; no other OS/architecture or older deployment
+target is qualified. It bundles the corrected independent-game-v2, the original PSG/FM/DAC
+raster diagnostic, and the admitted battery-save and Sega mapper fixtures with their notices.
+The game result is bounded to six source-derived cases/840 fields plus a
 720-field scenario; it does not establish broad game or game-audio compatibility. Physical scanout,
 actual vsync, acoustic quality, and latency remain unknown. Package identities and checksums are in
-[`packaging/desktop/README.md`](../packaging/desktop/README.md).
+[`packaging/desktop/README.md`](../packaging/desktop/README.md); the published source, run and
+adoption identities are in [delivery](delivery.md).
 
 <a id="phase12-corpus"></a>
 
@@ -43,7 +45,7 @@ grep -q '^REJECT: invalid-rom ' "$ERROR_LOG"
 grep -q '^fields=30 ' "$ERROR_LOG"
 ```
 
-The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.2.0 and API 6; do not change an API version just because the package version changed.
+The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.4.0 and API 6; do not change an API version just because the package version changed.
 
 ## Build
 
@@ -304,9 +306,11 @@ real URL and runs `ctest -R runner_` with the dummy video and audio drivers, plu
 (`GENEWHIP_LIVE_AUDIO=1`). The display case opens a real Cocoa window, replays a
 scripted two-port session with pause, resume and reset, and requires the same per-field hashes as the
 dummy driver within a real-time pacing bound. Without the variable or a window server it reports
-Skipped, not Passed. The job is not part of
-`scripts/ci/required-gate.sh`, which stays SDL-free and offline. The repository has no remote yet, so
-this job has never run on hosted CI; it is written and structure-checked locally only.
+Skipped, not Passed. For v0.4.0 this job is dispatch-only; the normal-event required roster is
+`safety`, `performance`, `product-smoke`, `libretro` and `v04-package`. The job is not part of
+`scripts/ci/required-gate.sh`, which stays SDL-free and offline. The macOS arm64 Desktop archive is
+built and attested by the `v04-package` lane, and its downloaded bytes are exercised by the
+v0.4.0 adoption record.
 
 ## Historical Phase 3 audio desktop archive
 
@@ -346,7 +350,8 @@ listener preference or physical output quality.
   paths are covered by script tests. The display path is also checked on a real Cocoa window
   (`runner_live_display`, local macOS arm64), but no physical keyboard or gamepad is exercised.
 - The pinned SDL3 source archive was downloaded and its digest/notices verified during the local
-  build. No Genewhip release URL exists; the hosted CI desktop job has not run.
+  build. The v0.4.0 Desktop archive is published and its downloaded bytes passed the save and mapper
+  adoption checks; physical scanout, achieved vsync, acoustic quality and latency remain unknown.
 - A rejected file never opens a window, so the error appears only on stderr.
 
 ## Phase 6 SDL host qualification

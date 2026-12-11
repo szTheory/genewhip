@@ -1,5 +1,5 @@
 {
-  "adoption_outcome": "partial",
+  "adoption_outcome": "pass",
   "asset_digests": {
     "SHA256SUMS": "db7c5a580c963f13e1d3142d43286fd25b0c0bb189f04eb6d2efc3c65d0612cb",
     "genewhip-0.4.0-linux-x86_64-libretro.tar.gz": "d8333f483a73935e62c2b6fb7eb19b31f4f30c112b9c502e6f153f6536fe73b8",
@@ -16,21 +16,24 @@
   "lanes": {
     "linux": {
       "adoption_workflow": {
-        "ref": null,
-        "run_attempt": null,
-        "run_id": null
+        "ref": "refs/heads/main",
+        "run_attempt": "1",
+        "run_id": "48824613912",
+        "workflow": ".github/workflows/libretro-adoption.yml"
       },
-      "blocker": "Public main's libretro-adoption.yml does not offer release_tag v0.4.0 and does not include scripts/release/adopt_v04.py; dispatch was rejected HTTP 422 'value not in the list of allowed values'. Deploying the updated workflow requires a merge to public main, which this task is not authorized to perform. No adoption run was created.",
-      "downloaded_digest": null,
+      "blocker": null,
+      "downloaded_digest": "b66fc8c27b375230d346ede21bd87f6a8fc6bd356302fd17b674fa9c3cf27eb6",
       "host": "Linux x86_64",
       "label": "linux",
       "mapper": {
-        "pages_distinct": null
+        "asserted_by": "libretro_host mapper mode (two distinct page colors)",
+        "pages_distinct": true
       },
-      "outcome": "fail",
+      "outcome": "pass",
       "save": {
-        "continuation": "unknown",
-        "save_size": null
+        "asserted_by": "libretro_host save-memory mode (exactly 8192 bytes)",
+        "continuation": "pass",
+        "save_size": 8192
       }
     },
     "macos": {

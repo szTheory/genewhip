@@ -1,7 +1,7 @@
 {
-  "adoption": "partial",
+  "adoption": "pass",
   "adoption_lanes": {
-    "linux": "fail",
+    "linux": "pass",
     "macos": "pass"
   },
   "adoption_record": "evidence/phase13-adoption.json",

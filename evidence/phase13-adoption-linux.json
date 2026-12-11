@@ -1,8 +1,9 @@
 {
   "adoption_workflow": {
-    "ref": null,
-    "run_attempt": null,
-    "run_id": null
+    "ref": "refs/heads/main",
+    "run_attempt": "1",
+    "run_id": "48824613912",
+    "workflow": ".github/workflows/libretro-adoption.yml"
   },
   "asset_digests": {
     "SHA256SUMS": "db7c5a580c963f13e1d3142d43286fd25b0c0bb189f04eb6d2efc3c65d0612cb",
@@ -17,30 +18,92 @@
     "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256": "c7d7263924c0ac7686ead7594009a18d7b65f5843d55202536332f8e8d54f3fb",
     "inventory.json": "7080b0eac22b8dafe1fa6c3091b81552b5d068c56053fe835a9345f88ddad9f9"
   },
-  "blocker": "Public main's libretro-adoption.yml does not offer release_tag v0.4.0 and does not include scripts/release/adopt_v04.py; dispatch was rejected HTTP 422 'value not in the list of allowed values'. Deploying the updated workflow requires a merge to public main, which this task is not authorized to perform. No adoption run was created.",
+  "fixtures": {
+    "battery_save_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+    "sega_mapper_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+    "source": "downloaded-desktop-archive"
+  },
   "host": "Linux x86_64",
-  "host_observed": false,
+  "host_build": {
+    "source_revision": "089ee7caddb5231df26bae07ba3a0513c9785652",
+    "source_state": "exact-checkout",
+    "target": "libretro_host"
+  },
+  "inputs": {
+    "mapper": [
+      "libretro_host",
+      "mapper",
+      "<module>",
+      "<mapper-fixture>"
+    ],
+    "save_memory": [
+      "libretro_host",
+      "save-memory",
+      "<module>",
+      "<battery-save-fixture>"
+    ],
+    "smoke": [
+      "libretro_host",
+      "smoke",
+      "<module>",
+      "<battery-save-fixture>"
+    ]
+  },
   "lanes": {
     "mapper": {
-      "outcome": "unknown"
+      "exit": 0,
+      "mode": "mapper",
+      "outcome": "pass",
+      "pass_line": "PASS: actual Libretro adapter selects the SEGA SSF mapper and renders bank-dependent fields"
     },
     "save_memory": {
-      "outcome": "unknown"
+      "exit": 0,
+      "mode": "save-memory",
+      "outcome": "pass",
+      "pass_line": "PASS: actual Libretro save RAM size, stable mirror and bidirectional synchronization"
     },
     "smoke": {
-      "outcome": "unknown"
+      "exit": 0,
+      "mode": "smoke",
+      "outcome": "pass",
+      "pass_line": "PASS: actual Libretro module loaded memory content and completed a field"
     }
   },
   "mapper": {
-    "pages_distinct": null
+    "asserted_by": "libretro_host mapper mode (two distinct page colors)",
+    "pages_distinct": true
   },
-  "outcome": "fail",
+  "module_archive": {
+    "name": "genewhip-0.4.0-linux-x86_64-libretro.tar.gz",
+    "sha256": "d8333f483a73935e62c2b6fb7eb19b31f4f30c112b9c502e6f153f6536fe73b8"
+  },
+  "module_qualification": {
+    "archive_sha256": "d8333f483a73935e62c2b6fb7eb19b31f4f30c112b9c502e6f153f6536fe73b8",
+    "module_sha256": "b66fc8c27b375230d346ede21bd87f6a8fc6bd356302fd17b674fa9c3cf27eb6",
+    "name": "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.qualification.json",
+    "sha256": "41ee9a423f3787af2a9a7fcedc612bb4cef080f14d37de3ca7c306c18d8125de",
+    "source_revision": "089ee7caddb5231df26bae07ba3a0513c9785652"
+  },
+  "module_sha256": "b66fc8c27b375230d346ede21bd87f6a8fc6bd356302fd17b674fa9c3cf27eb6",
+  "outcome": "pass",
   "privacy": "repository-relative member names and digests only",
+  "publisher": {
+    "correlation_id": "phase13-v040-089ee7caddb5-20261211T130916Z",
+    "run_attempt": 1,
+    "run_id": "48789771689",
+    "workflow": ".github/workflows/release.yml"
+  },
+  "qualification": {
+    "run_attempt": 1,
+    "run_id": "48786522825",
+    "workflow": ".github/workflows/ci.yml"
+  },
   "release_tag": "v0.4.0",
   "repository": "szTheory/genewhip",
   "save": {
-    "continuation": "unknown",
-    "save_size": null
+    "asserted_by": "libretro_host save-memory mode (exactly 8192 bytes)",
+    "continuation": "pass",
+    "save_size": 8192
   },
   "schema": "genewhip-v04-adoption-linux-v1",
   "source_sha": "089ee7caddb5231df26bae07ba3a0513c9785652"
