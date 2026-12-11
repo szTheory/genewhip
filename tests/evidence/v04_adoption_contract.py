@@ -400,6 +400,30 @@ def main() -> int:
                              outside, root, "runner")
             assert "refusing local build" in message
 
+    @check("hosted workflow identity is decomposed and privacy-clean")
+    def _():
+        names = ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_WORKFLOW_REF")
+        saved = {name: os.environ.get(name) for name in names}
+        os.environ.update({
+            "GITHUB_RUN_ID": "123",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_WORKFLOW_REF": adopt.REPOSITORY
+            + "/.github/workflows/libretro-adoption.yml@refs/heads/main",
+        })
+        try:
+            identity = adopt.workflow_identity()
+            assert identity["workflow"] == ".github/workflows/libretro-adoption.yml"
+            assert identity["ref"] == "refs/heads/main"
+            assert identity["run_id"] == "123"
+            assert identity["run_attempt"] == "1"
+            adopt.assert_privacy({"adoption_workflow": identity})
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
     @check("privacy controls reject home paths, temp paths and emails")
     def _():
         adopt.assert_privacy({"note": "digest only"})
