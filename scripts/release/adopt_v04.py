@@ -722,9 +722,10 @@ def adopt_linux(args, release: dict) -> dict:
 def workflow_identity() -> dict:
     run_id = os.environ.get("GITHUB_RUN_ID")
     attempt = os.environ.get("GITHUB_RUN_ATTEMPT")
-    ref = os.environ.get("GITHUB_WORKFLOW_REF")
-    expected_ref = f"{REPOSITORY}/.github/workflows/libretro-adoption.yml@refs/heads/main"
-    return {"ref": ref if ref == expected_ref else None,
+    observed = os.environ.get("GITHUB_WORKFLOW_REF") or ""
+    expected = f"{REPOSITORY}/.github/workflows/libretro-adoption.yml@refs/heads/main"
+    return {"workflow": ".github/workflows/libretro-adoption.yml" if observed == expected else None,
+            "ref": "refs/heads/main" if observed == expected else None,
             "run_id": run_id if run_id and run_id.isdigit() else None,
             "run_attempt": attempt if attempt and attempt.isdigit() else None}
 
@@ -744,7 +745,7 @@ def linux_blocked_record(release: dict, reason: str, run_id, run_attempt) -> dic
                   "mapper": {"outcome": "unknown"}},
         "save": {"save_size": None, "continuation": "unknown"},
         "mapper": {"pages_distinct": None},
-        "adoption_workflow": {"ref": None,
+        "adoption_workflow": {"workflow": None, "ref": None,
                               "run_id": run_id, "run_attempt": run_attempt},
         "privacy": "repository-relative member names and digests only",
     }
