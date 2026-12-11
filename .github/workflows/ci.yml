@@ -584,7 +584,7 @@ jobs:
           retention-days: 30
   attestation:
     name: attestation
-    if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.libretro.result == 'success' && needs.v04-package.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.v02-release-qualification.result == 'success')) && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
+    if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.libretro.result == 'success' && needs.v04-package.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.v02-release-qualification.result == 'success')) && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
     needs: [package, v04-package, v02-package, v02-release-qualification, libretro]
     runs-on: macos-26
     timeout-minutes: 15
