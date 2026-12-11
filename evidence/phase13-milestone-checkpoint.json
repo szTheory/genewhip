@@ -1,0 +1,944 @@
+{
+  "downloaded_release": {
+    "adoption_lanes": {
+      "linux": "pass",
+      "macos": "pass"
+    },
+    "adoption_outcome": "pass",
+    "adoption_record": {
+      "path": "evidence/phase13-adoption.json",
+      "sha256": "b88f1f3818d880adbe305788abe5eb49b720e20dfe23e7076046c6d39a2d7169"
+    },
+    "asset_digests": {
+      "SHA256SUMS": "db7c5a580c963f13e1d3142d43286fd25b0c0bb189f04eb6d2efc3c65d0612cb",
+      "genewhip-0.4.0-linux-x86_64-libretro.tar.gz": "d8333f483a73935e62c2b6fb7eb19b31f4f30c112b9c502e6f153f6536fe73b8",
+      "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.qualification.json": "41ee9a423f3787af2a9a7fcedc612bb4cef080f14d37de3ca7c306c18d8125de",
+      "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.sha256": "c05eff023b3e973b69fae136df4a42ab7505ac6403b0e571f7b0b8affab9d2f1",
+      "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz": "1496f0c36b12c56f0a2c9e0a26530d31e99a1e3ae207df7ad367528bfbf6d32d",
+      "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.qualification.json": "790f6680712e7700e60ef19d94fb65e87ab827a8d5c9b5e924dff6913e68b893",
+      "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.sha256": "164f1a7094aff7e7265081d19176e8925863d8a13216dd2d819fcd026002b30a",
+      "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz": "0c82b6fcff7bf2320913b1d9c0af2586775f841a05efa4d82c2eb8d1a7610b9f",
+      "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json": "312ac6a5f8e2d86ea9b65242a9a923d79278211827a6ded655da07c250bbfde4",
+      "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256": "c7d7263924c0ac7686ead7594009a18d7b65f5843d55202536332f8e8d54f3fb",
+      "inventory.json": "7080b0eac22b8dafe1fa6c3091b81552b5d068c56053fe835a9345f88ddad9f9"
+    },
+    "assets": [
+      {
+        "name": "SHA256SUMS",
+        "sha256": "db7c5a580c963f13e1d3142d43286fd25b0c0bb189f04eb6d2efc3c65d0612cb",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/SHA256SUMS"
+      },
+      {
+        "name": "genewhip-0.4.0-linux-x86_64-libretro.tar.gz",
+        "sha256": "d8333f483a73935e62c2b6fb7eb19b31f4f30c112b9c502e6f153f6536fe73b8",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-linux-x86_64-libretro.tar.gz"
+      },
+      {
+        "name": "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.qualification.json",
+        "sha256": "41ee9a423f3787af2a9a7fcedc612bb4cef080f14d37de3ca7c306c18d8125de",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-linux-x86_64-libretro.tar.gz.qualification.json"
+      },
+      {
+        "name": "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.sha256",
+        "sha256": "c05eff023b3e973b69fae136df4a42ab7505ac6403b0e571f7b0b8affab9d2f1",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-linux-x86_64-libretro.tar.gz.sha256"
+      },
+      {
+        "name": "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz",
+        "sha256": "1496f0c36b12c56f0a2c9e0a26530d31e99a1e3ae207df7ad367528bfbf6d32d",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-playable-preview-macos-arm64.tar.gz"
+      },
+      {
+        "name": "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.qualification.json",
+        "sha256": "790f6680712e7700e60ef19d94fb65e87ab827a8d5c9b5e924dff6913e68b893",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.qualification.json"
+      },
+      {
+        "name": "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.sha256",
+        "sha256": "164f1a7094aff7e7265081d19176e8925863d8a13216dd2d819fcd026002b30a",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.sha256"
+      },
+      {
+        "name": "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz",
+        "sha256": "0c82b6fcff7bf2320913b1d9c0af2586775f841a05efa4d82c2eb8d1a7610b9f",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz"
+      },
+      {
+        "name": "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json",
+        "sha256": "312ac6a5f8e2d86ea9b65242a9a923d79278211827a6ded655da07c250bbfde4",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json"
+      },
+      {
+        "name": "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256",
+        "sha256": "c7d7263924c0ac7686ead7594009a18d7b65f5843d55202536332f8e8d54f3fb",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256"
+      },
+      {
+        "name": "inventory.json",
+        "sha256": "7080b0eac22b8dafe1fa6c3091b81552b5d068c56053fe835a9345f88ddad9f9",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.4.0/inventory.json"
+      }
+    ],
+    "downloaded_bytes": "verified",
+    "downloaded_digests": {
+      "linux_module_archive_sha256": "d8333f483a73935e62c2b6fb7eb19b31f4f30c112b9c502e6f153f6536fe73b8",
+      "linux_module_sha256": "b66fc8c27b375230d346ede21bd87f6a8fc6bd356302fd17b674fa9c3cf27eb6",
+      "macos_desktop_archive_sha256": "1496f0c36b12c56f0a2c9e0a26530d31e99a1e3ae207df7ad367528bfbf6d32d",
+      "macos_desktop_runner_sha256": "87687a4fb5a14a25c50aa925ccfb27999be82f497495de8e1d9a66b3d5b5b384",
+      "macos_headless_runner_sha256": "13062bab55a8cda98f92316591a673daab5573d600f553a9ca259a7f6bae7337"
+    },
+    "fixtures": [
+      {
+        "id": "genewhip-battery-save-v1",
+        "member": "share/genewhip/fixtures/battery-save-v1/save.bin",
+        "sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f"
+      },
+      {
+        "id": "genewhip-sega-mapper-v1",
+        "member": "share/genewhip/fixtures/sega-mapper-v1/mapper.bin",
+        "sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1"
+      }
+    ],
+    "hosts": {
+      "linux": "Linux x86_64",
+      "macos": "Darwin 25.6.0 arm64"
+    },
+    "linux_lane": {
+      "adoption_workflow": {
+        "ref": "refs/heads/main",
+        "run_attempt": "1",
+        "run_id": "48824613912",
+        "workflow": ".github/workflows/libretro-adoption.yml"
+      },
+      "blocker": null,
+      "downloaded_digest": "b66fc8c27b375230d346ede21bd87f6a8fc6bd356302fd17b674fa9c3cf27eb6",
+      "host": "Linux x86_64",
+      "label": "linux",
+      "mapper": {
+        "asserted_by": "libretro_host mapper mode (two distinct page colors)",
+        "pages_distinct": true
+      },
+      "outcome": "pass",
+      "save": {
+        "asserted_by": "libretro_host save-memory mode (exactly 8192 bytes)",
+        "continuation": "pass",
+        "save_size": 8192
+      }
+    },
+    "mapper_checkpoint": {
+      "control": {
+        "exit": 1,
+        "fault_address": 10563827,
+        "id": "mapper-off",
+        "reached_fields": 1,
+        "stop_reason": 3,
+        "unsupported": 1
+      },
+      "desktop": {
+        "field11_hash": "52c9c7610f156325",
+        "field3_hash": "1a63da8d27df2325",
+        "fields": 16
+      },
+      "inputs": {
+        "control": [
+          "--fields",
+          "4",
+          "--mapper",
+          "none",
+          "--peek",
+          "0x00FF0010",
+          "2"
+        ],
+        "desktop": [
+          "--fields",
+          "16",
+          "--mapper",
+          "sega",
+          "--print-field-hashes",
+          "<fixture>"
+        ],
+        "headless": [
+          "--fields",
+          "<4|12>",
+          "--mapper",
+          "sega",
+          "--dump-fields",
+          "<scratch>",
+          "--peek",
+          "0x00FF0010",
+          "2"
+        ]
+      },
+      "outcome": "pass",
+      "page0": {
+        "field": 3,
+        "fnv1a64": "1a63da8d27df2325",
+        "height": 224,
+        "pixel": 13565815,
+        "sha256": "ac2aa7536121f6cf0ebaabb0ee940d1f1101dfa35034dae2bfd61dd72c029e12",
+        "width": 256
+      },
+      "page1": {
+        "field": 11,
+        "fnv1a64": "52c9c7610f156325",
+        "height": 224,
+        "pixel": 5714225,
+        "sha256": "bf431427443dde88b1183e7c4e5f11c338f565f66887f1c4379bfe094505af24",
+        "width": 256
+      },
+      "pages_distinct": true
+    },
+    "publisher": {
+      "correlation_id": "phase13-v040-089ee7caddb5-20261211T130916Z",
+      "run_attempt": 1,
+      "run_id": "48789771689",
+      "workflow": ".github/workflows/release.yml"
+    },
+    "qualification": {
+      "run_attempt": 1,
+      "run_id": "48786522825",
+      "workflow": ".github/workflows/ci.yml"
+    },
+    "release_signature_status": "unsigned_and_unnotarized",
+    "release_tag": "v0.4.0",
+    "release_url": "https://github.com/szTheory/genewhip/releases/tag/v0.4.0",
+    "repository": "szTheory/genewhip",
+    "save_checkpoint": {
+      "container_sha256": {
+        "continued": "2156bbae3a2656ee4879a43044b8a2692d9ca72419cc489917d76131c0568ec5",
+        "fresh": "11d87108913cb9a7ff77550004179ce28860fe32abd60f0a2c8852feb5489e72"
+      },
+      "container_size": 8228,
+      "continued_field_sha256": "6465ec8e3e0cf54da4450e09537ace89fe4ffe39de26dc2362fe63bfcd2064c1",
+      "fresh_field_sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788",
+      "fresh_repeat_field_sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788",
+      "inputs": [
+        "--fields",
+        "8",
+        "--save-profile",
+        "sram-8k",
+        "--dump-fields",
+        "<scratch>/fields",
+        "--peek",
+        "0x00FF0010",
+        "2"
+      ],
+      "outcome": "pass",
+      "save_size": 8192,
+      "sram_word": {
+        "continued": 2,
+        "fresh": 1
+      }
+    },
+    "source_sha": "089ee7caddb5231df26bae07ba3a0513c9785652",
+    "version": "0.4.0"
+  },
+  "generated_from": [
+    {
+      "path": "evidence/phase10-save-checkpoint.json",
+      "sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0"
+    },
+    {
+      "path": "evidence/phase12-corpus-checkpoint.json",
+      "sha256": "92847a2645c9643d4f915441bdc4d12c670729a59ccfeed12ff0880fd421c139"
+    },
+    {
+      "path": "evidence/phase12-corpus.json",
+      "sha256": "3867039abe5fd06eafce1255fc3c1f8a9dc4bd52391ce2ddbdb9d5fdf8f77267"
+    },
+    {
+      "path": "evidence/phase12-independent-game-v2-checkpoint.json",
+      "sha256": "3fa77c4c53d1497005dda8166234cda87ffa33f95262d89357663b346c0be5fa"
+    },
+    {
+      "path": "evidence/phase12-independent-game-v2-retroarch.json",
+      "sha256": "e959539aeab34acbd8fd001576e1190eb3c0b557a607b21f1f176b279541b633"
+    },
+    {
+      "path": "evidence/phase12-recursion94-checkpoint.json",
+      "sha256": "9ce95c0be0acb4725dcf0a8f15a1161c4702bd96fe3e412a188b33f778618527"
+    },
+    {
+      "path": "evidence/phase12-recursion94-retroarch.json",
+      "sha256": "119bb714e77d8c3d259252cf65fb4a937e041fb7fe5d6da3dec23ac82e4e0254"
+    },
+    {
+      "path": "evidence/phase12-supplementary-checkpoints.json",
+      "sha256": "6c9d495338f9b3196dc617daf6e67b16124db059e8f29073235c1fde0c0899a3"
+    },
+    {
+      "path": "evidence/phase12-tank-battle-checkpoint.json",
+      "sha256": "18b53db1c6809a12291dc3247d101475e2708809412a3ae95f8fd4d95b2ee28d"
+    },
+    {
+      "path": "evidence/phase12-tank-battle-retroarch.json",
+      "sha256": "715830533e8a77de084b88bec86dc675c0ed2ab98b1d8e24139b4c800100835f"
+    },
+    {
+      "path": "evidence/phase13-adoption-linux.json",
+      "sha256": "45c9c3573a1ce26fb827f7594a7ab891a1de636591e502e12428393cc19c9019"
+    },
+    {
+      "path": "evidence/phase13-adoption-macos.json",
+      "sha256": "807e612e2e80b3dd3a4a0b3d0535a5b692c68b726419578b338698a1638d8d1d"
+    },
+    {
+      "path": "evidence/phase13-adoption.json",
+      "sha256": "b88f1f3818d880adbe305788abe5eb49b720e20dfe23e7076046c6d39a2d7169"
+    },
+    {
+      "path": "evidence/phase13-release.json",
+      "sha256": "118d704e40233167cba83b96e6ec54d0b4453dc7a72fe854b1b6bf0538df91df"
+    },
+    {
+      "path": "evidence/sega-mapper-checkpoint.json",
+      "sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b"
+    }
+  ],
+  "phases": [
+    {
+      "checkpoint_records": [
+        {
+          "path": "evidence/phase10-save-checkpoint.json",
+          "sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0"
+        }
+      ],
+      "checkpoints": [
+        {
+          "checkpoint_records": [
+            {
+              "path": "evidence/phase10-save-checkpoint.json",
+              "sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0"
+            }
+          ],
+          "core": {
+            "desktop_sha256": "09be1d96e318e77e75f5c4fde2d6dc4b06c67cea5f73a63e7f929f181f1bdb7c",
+            "headless_sha256": "903f66648af9a6b0c28d89878c026d7c4716b8b18c8a23f8236ed9be82d07049",
+            "identity": "6ac965e2611f1f187f4a098cde509433af2d18c31e6e800c10e5bb79f7fd29ac",
+            "identity_file": "evidence-Release/identity.h",
+            "identity_source_revision": "605b56e7f89ff8aa4f6743813edf8ce3f8d7eef2",
+            "identity_source_state": "dirty"
+          },
+          "fixtures": [
+            {
+              "id": "genewhip-battery-save-v1",
+              "path": null,
+              "profile": "sram-8k-16bit",
+              "rom_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+              "rom_size": 16384
+            }
+          ],
+          "host": {
+            "machine": "arm64",
+            "release": "25.6.0",
+            "system": "Darwin"
+          },
+          "input_schedule": {
+            "events": [],
+            "fields": 8,
+            "ports": [
+              "gamepad",
+              "gamepad"
+            ]
+          },
+          "kind": "save-continuation",
+          "name": "Battery Save v1 field 7 fresh-process save continuation",
+          "retroarch_status": "skipped",
+          "source_revision": "0c73ce9065168ddc97bd3bc2f2887f136a5250fc",
+          "source_state": "dirty"
+        }
+      ],
+      "phase": "10",
+      "retroarch": {
+        "reason": "no pre-existing .srm destination was designated (set GENEWHIP_RETROARCH_SRM); the private lane was not launched",
+        "status": "skipped"
+      },
+      "retroarch_status": "skipped",
+      "source_revisions": [
+        "0c73ce9065168ddc97bd3bc2f2887f136a5250fc"
+      ],
+      "title": "Battery-Backed SRAM",
+      "visible_review_status": "confirmed"
+    },
+    {
+      "checkpoint_records": [
+        {
+          "path": "evidence/sega-mapper-checkpoint.json",
+          "sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b"
+        }
+      ],
+      "checkpoints": [
+        {
+          "checkpoint_records": [
+            {
+              "path": "evidence/sega-mapper-checkpoint.json",
+              "sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b"
+            }
+          ],
+          "core": {
+            "desktop_sha256": "8016e57a89c0316be69c439db2fe3314aa9b98fa74e4422240f5cd288fe49d6c",
+            "headless_sha256": "3995f36148bc70de8e95db25b8d6c10b662da320e521b51e688baf0f2e4a6a92",
+            "identity": "a6a74d29eecea456c03d5ecd75c08c25b538c5089a12417d7c24bcbab609930b",
+            "identity_file": "evidence-Release/identity.h",
+            "identity_source_revision": "853fc0b117dfe3d36271edc90b5b5610e7b1b33a",
+            "identity_source_state": "clean"
+          },
+          "fixtures": [
+            {
+              "id": "genewhip-sega-mapper-v1",
+              "path": "fixtures/sega-mapper-v1/mapper.bin",
+              "profile": "GW_MAPPER_PROFILE_SEGA_512K_8BANK",
+              "rom_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+              "rom_size": 1048576
+            }
+          ],
+          "host": {
+            "machine": "arm64",
+            "release": "25.6.0",
+            "system": "Darwin"
+          },
+          "input_schedule": {
+            "events": [],
+            "note": "no scheduled input; the guest selects pages from its own code",
+            "ports": [
+              "gamepad",
+              "gamepad"
+            ],
+            "schedule": [
+              {
+                "field": 3,
+                "hold": "page 0"
+              },
+              {
+                "field": 11,
+                "hold": "page 1"
+              }
+            ]
+          },
+          "kind": "mapper-page-holds",
+          "name": "Sega Mapper v1 page 0 and page 1 field holds",
+          "retroarch_status": "human-only",
+          "source_revision": "d4456d8de0ad5934b6c6189950c5e3c954ae8c3e",
+          "source_state": "dirty"
+        }
+      ],
+      "phase": "11",
+      "retroarch": {
+        "human_check": "load fixtures/sega-mapper-v1/mapper.bin, hold page 0 and page 1, and confirm the backdrop changes",
+        "reason": "private stock RetroArch lane is not automatable in this environment; the human observed both page holds at phase exit",
+        "status": "human-only"
+      },
+      "retroarch_status": "human-only",
+      "source_revisions": [
+        "d4456d8de0ad5934b6c6189950c5e3c954ae8c3e"
+      ],
+      "title": "Named Cartridge Mapper",
+      "visible_review_status": "confirmed"
+    },
+    {
+      "checkpoint_records": [
+        {
+          "path": "evidence/phase10-save-checkpoint.json",
+          "sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0"
+        },
+        {
+          "path": "evidence/phase12-corpus-checkpoint.json",
+          "sha256": "92847a2645c9643d4f915441bdc4d12c670729a59ccfeed12ff0880fd421c139"
+        },
+        {
+          "path": "evidence/phase12-corpus.json",
+          "sha256": "3867039abe5fd06eafce1255fc3c1f8a9dc4bd52391ce2ddbdb9d5fdf8f77267"
+        },
+        {
+          "path": "evidence/phase12-independent-game-v2-checkpoint.json",
+          "sha256": "3fa77c4c53d1497005dda8166234cda87ffa33f95262d89357663b346c0be5fa"
+        },
+        {
+          "path": "evidence/phase12-independent-game-v2-retroarch.json",
+          "sha256": "e959539aeab34acbd8fd001576e1190eb3c0b557a607b21f1f176b279541b633"
+        },
+        {
+          "path": "evidence/phase12-recursion94-checkpoint.json",
+          "sha256": "9ce95c0be0acb4725dcf0a8f15a1161c4702bd96fe3e412a188b33f778618527"
+        },
+        {
+          "path": "evidence/phase12-recursion94-retroarch.json",
+          "sha256": "119bb714e77d8c3d259252cf65fb4a937e041fb7fe5d6da3dec23ac82e4e0254"
+        },
+        {
+          "path": "evidence/phase12-supplementary-checkpoints.json",
+          "sha256": "6c9d495338f9b3196dc617daf6e67b16124db059e8f29073235c1fde0c0899a3"
+        },
+        {
+          "path": "evidence/phase12-tank-battle-checkpoint.json",
+          "sha256": "18b53db1c6809a12291dc3247d101475e2708809412a3ae95f8fd4d95b2ee28d"
+        },
+        {
+          "path": "evidence/phase12-tank-battle-retroarch.json",
+          "sha256": "715830533e8a77de084b88bec86dc675c0ed2ab98b1d8e24139b4c800100835f"
+        },
+        {
+          "path": "evidence/sega-mapper-checkpoint.json",
+          "sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b"
+        }
+      ],
+      "checkpoints": [
+        {
+          "checkpoint_field": 20,
+          "checkpoint_records": [
+            {
+              "path": "evidence/phase12-independent-game-v2-checkpoint.json",
+              "sha256": "3fa77c4c53d1497005dda8166234cda87ffa33f95262d89357663b346c0be5fa"
+            },
+            {
+              "path": "evidence/phase12-independent-game-v2-retroarch.json",
+              "sha256": "e959539aeab34acbd8fd001576e1190eb3c0b557a607b21f1f176b279541b633"
+            }
+          ],
+          "core": {
+            "desktop_sha256": "3834e5470956ef2d2bb84694ee499e1a9ea8b1be42017f29d80c6625b14eccc7",
+            "headless_sha256": "090836e8bcc17f62141d0b800163800176e5b7cf0c7301284eb57770df94dc1f",
+            "identity": "9a80032931f1f22c41279a372e28122a6a00a3c93bdbd1174310955a313d47c4",
+            "identity_file": "evidence-Release/identity.h",
+            "identity_source_revision": "f35971896dc640fc63a14a0a50814c814b6afd1f",
+            "identity_source_state": "clean"
+          },
+          "fixtures": [
+            {
+              "id": "genewhip-independent-game-v2",
+              "path": "fixtures/independent-game-v2/game.bin",
+              "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
+              "rom_size": 16384
+            }
+          ],
+          "host": {
+            "machine": "arm64",
+            "release": "25.6.0",
+            "system": "Darwin"
+          },
+          "input_schedule": {
+            "control_compiled_sha256": null,
+            "control_sha256": "e6bba843d0cb5b23bdf4f7888709eb50ab41cd5532eaef9fc4f5df2047c252ee",
+            "mode": "replay",
+            "positive_compiled_sha256": null,
+            "positive_sha256": "65e9beb3d4a54f4452c4d61ca6e4c78f157efa840cbcaaf56d7c48a13c08de26"
+          },
+          "kind": "playable",
+          "name": "independent-game-v2 field 20",
+          "retroarch_status": "unknown",
+          "source_revision": "6c07b6d16156cc97cdc05027e051574c240f81c2",
+          "source_state": "dirty"
+        },
+        {
+          "checkpoint_field": 120,
+          "checkpoint_records": [
+            {
+              "path": "evidence/phase12-tank-battle-checkpoint.json",
+              "sha256": "18b53db1c6809a12291dc3247d101475e2708809412a3ae95f8fd4d95b2ee28d"
+            },
+            {
+              "path": "evidence/phase12-tank-battle-retroarch.json",
+              "sha256": "715830533e8a77de084b88bec86dc675c0ed2ab98b1d8e24139b4c800100835f"
+            }
+          ],
+          "core": {
+            "desktop_sha256": "3834e5470956ef2d2bb84694ee499e1a9ea8b1be42017f29d80c6625b14eccc7",
+            "headless_sha256": "090836e8bcc17f62141d0b800163800176e5b7cf0c7301284eb57770df94dc1f",
+            "identity": "8e97713d937f25d31013050f6aa4731c69ffa2e051bdb46352b4e67cfeb3eb95",
+            "identity_file": "evidence-Release/identity.h",
+            "identity_source_revision": "761d34f2f786a6ac058b02de308522735f5e361c",
+            "identity_source_state": "dirty"
+          },
+          "fixtures": [
+            {
+              "id": "genewhip-phase5-a",
+              "path": "fixtures/phase5-a/game.bin",
+              "rom_sha256": "ceb75f72a08565424e88ed0a38d0d682e2c7f7cbb6e98b920f442b108e09f723",
+              "rom_size": 524288
+            }
+          ],
+          "host": {
+            "machine": "arm64",
+            "release": "25.6.0",
+            "system": "Darwin"
+          },
+          "input_schedule": {
+            "control_compiled_sha256": "bda7b6a2ebeab8e36bd2d8d39779d7617589c6bb0753b2dafadf0b60846cab5f",
+            "control_sha256": null,
+            "mode": "route",
+            "positive_compiled_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
+            "positive_sha256": null
+          },
+          "kind": "playable",
+          "name": "Tank Battle field 120",
+          "retroarch_status": "unknown",
+          "source_revision": "bb96ccf6b5ccee9c31103bb2377f50697408fa87",
+          "source_state": "dirty"
+        },
+        {
+          "checkpoint_field": 3602,
+          "checkpoint_records": [
+            {
+              "path": "evidence/phase12-recursion94-checkpoint.json",
+              "sha256": "9ce95c0be0acb4725dcf0a8f15a1161c4702bd96fe3e412a188b33f778618527"
+            },
+            {
+              "path": "evidence/phase12-recursion94-retroarch.json",
+              "sha256": "119bb714e77d8c3d259252cf65fb4a937e041fb7fe5d6da3dec23ac82e4e0254"
+            }
+          ],
+          "core": {
+            "desktop_sha256": "3834e5470956ef2d2bb84694ee499e1a9ea8b1be42017f29d80c6625b14eccc7",
+            "headless_sha256": "090836e8bcc17f62141d0b800163800176e5b7cf0c7301284eb57770df94dc1f",
+            "identity": "8e97713d937f25d31013050f6aa4731c69ffa2e051bdb46352b4e67cfeb3eb95",
+            "identity_file": "evidence-Release/identity.h",
+            "identity_source_revision": "761d34f2f786a6ac058b02de308522735f5e361c",
+            "identity_source_state": "dirty"
+          },
+          "fixtures": [
+            {
+              "id": "genewhip-phase5-b",
+              "path": "fixtures/phase5-b/game.bin",
+              "rom_sha256": "d334b18a46c4ffa6436b3e0bb95c0947cf6047ac96d5145cbf2d0f0ead5071ff",
+              "rom_size": 1048576
+            }
+          ],
+          "host": {
+            "machine": "arm64",
+            "release": "25.6.0",
+            "system": "Darwin"
+          },
+          "input_schedule": {
+            "control_compiled_sha256": "5bce783f08b166432d1a450ea55647fd3282a592ee14e560cc26f4c6b22b08dd",
+            "control_sha256": null,
+            "mode": "route",
+            "positive_compiled_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
+            "positive_sha256": null
+          },
+          "kind": "playable",
+          "name": "RECURSION94 attempt 4 terminal field 3602",
+          "retroarch_status": "unknown",
+          "source_revision": "4d9c5da520890a3c476e49749dbf7dd7c27dc140",
+          "source_state": "dirty"
+        },
+        {
+          "checkpoint_records": [
+            {
+              "path": "evidence/phase10-save-checkpoint.json",
+              "sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0"
+            },
+            {
+              "path": "evidence/phase12-supplementary-checkpoints.json",
+              "sha256": "6c9d495338f9b3196dc617daf6e67b16124db059e8f29073235c1fde0c0899a3"
+            }
+          ],
+          "core": {
+            "desktop_sha256": "09be1d96e318e77e75f5c4fde2d6dc4b06c67cea5f73a63e7f929f181f1bdb7c",
+            "headless_sha256": "903f66648af9a6b0c28d89878c026d7c4716b8b18c8a23f8236ed9be82d07049",
+            "identity": "6ac965e2611f1f187f4a098cde509433af2d18c31e6e800c10e5bb79f7fd29ac",
+            "identity_file": "evidence-Release/identity.h",
+            "identity_source_revision": "605b56e7f89ff8aa4f6743813edf8ce3f8d7eef2",
+            "identity_source_state": "dirty"
+          },
+          "excluded_from_playable_denominator": true,
+          "fixtures": [
+            {
+              "id": "genewhip-battery-save-v1",
+              "path": null,
+              "profile": "sram-8k-16bit",
+              "rom_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+              "rom_size": 16384
+            }
+          ],
+          "host": {
+            "machine": "arm64",
+            "release": "25.6.0",
+            "system": "Darwin"
+          },
+          "input_schedule": {
+            "events": [],
+            "fields": 8,
+            "ports": [
+              "gamepad",
+              "gamepad"
+            ]
+          },
+          "kind": "supplementary",
+          "name": "genewhip-battery-save-v1",
+          "retroarch_status": "skipped",
+          "source_revision": "0c73ce9065168ddc97bd3bc2f2887f136a5250fc",
+          "source_state": "dirty"
+        },
+        {
+          "checkpoint_records": [
+            {
+              "path": "evidence/sega-mapper-checkpoint.json",
+              "sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b"
+            },
+            {
+              "path": "evidence/phase12-supplementary-checkpoints.json",
+              "sha256": "6c9d495338f9b3196dc617daf6e67b16124db059e8f29073235c1fde0c0899a3"
+            }
+          ],
+          "core": {
+            "desktop_sha256": "8016e57a89c0316be69c439db2fe3314aa9b98fa74e4422240f5cd288fe49d6c",
+            "headless_sha256": "3995f36148bc70de8e95db25b8d6c10b662da320e521b51e688baf0f2e4a6a92",
+            "identity": "a6a74d29eecea456c03d5ecd75c08c25b538c5089a12417d7c24bcbab609930b",
+            "identity_file": "evidence-Release/identity.h",
+            "identity_source_revision": "853fc0b117dfe3d36271edc90b5b5610e7b1b33a",
+            "identity_source_state": "clean"
+          },
+          "excluded_from_playable_denominator": true,
+          "fixtures": [
+            {
+              "id": "genewhip-sega-mapper-v1",
+              "path": "fixtures/sega-mapper-v1/mapper.bin",
+              "profile": "GW_MAPPER_PROFILE_SEGA_512K_8BANK",
+              "rom_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+              "rom_size": 1048576
+            }
+          ],
+          "host": {
+            "machine": "arm64",
+            "release": "25.6.0",
+            "system": "Darwin"
+          },
+          "input_schedule": {
+            "events": [],
+            "note": "no scheduled input; the guest selects pages from its own code",
+            "ports": [
+              "gamepad",
+              "gamepad"
+            ],
+            "schedule": [
+              {
+                "field": 3,
+                "hold": "page 0"
+              },
+              {
+                "field": 11,
+                "hold": "page 1"
+              }
+            ]
+          },
+          "kind": "supplementary",
+          "name": "genewhip-sega-mapper-v1",
+          "retroarch_status": "human-only",
+          "source_revision": "d4456d8de0ad5934b6c6189950c5e3c954ae8c3e",
+          "source_state": "dirty"
+        }
+      ],
+      "phase": "12",
+      "playable_denominator": 3,
+      "retroarch": {
+        "lanes": [
+          {
+            "checkpoint_field": 20,
+            "checkpoint_verified": false,
+            "fixture_id": "genewhip-independent-game-v2",
+            "human_check": "Load fixtures/independent-game-v2/game.bin with the project libretro core in stock RetroArch, drive the fixture to its named field-20 checkpoint, and record the observed screenshot SHA-256 in the phase-exit human_observation block",
+            "reason": "stock app produced a boot/title/idle screenshot; no input replay matching the named checkpoint",
+            "retroarch_record": "evidence/phase12-independent-game-v2-retroarch.json",
+            "retroarch_sha256": "e959539aeab34acbd8fd001576e1190eb3c0b557a607b21f1f176b279541b633",
+            "screenshot_sha256": "c287534afead43f083610828f59cc5f83945885438fde46178370fd98c21e001",
+            "status": "unknown"
+          },
+          {
+            "checkpoint_field": 120,
+            "checkpoint_verified": false,
+            "fixture_id": "genewhip-phase5-a",
+            "human_check": "Load fixtures/phase5-a/game.bin with the project libretro core in stock RetroArch, drive the fixture to its named field-120 checkpoint, and record the observed screenshot SHA-256 in the phase-exit human_observation block",
+            "reason": "stock app produced a boot/title/idle screenshot; no input replay matching the named checkpoint",
+            "retroarch_record": "evidence/phase12-tank-battle-retroarch.json",
+            "retroarch_sha256": "715830533e8a77de084b88bec86dc675c0ed2ab98b1d8e24139b4c800100835f",
+            "screenshot_sha256": "7b23ae0f721677b9e8046c9ead0b58b275bf36630313c16d4a841e0ae1e23ab4",
+            "status": "unknown"
+          },
+          {
+            "checkpoint_field": 3602,
+            "checkpoint_verified": false,
+            "fixture_id": "genewhip-phase5-b",
+            "human_check": "Load fixtures/phase5-b/game.bin with the project libretro core in stock RetroArch, drive the fixture to its named field-3602 checkpoint, and record the observed screenshot SHA-256 in the phase-exit human_observation block",
+            "reason": "stock app produced a boot/title/idle screenshot; no input replay matching the named checkpoint",
+            "retroarch_record": "evidence/phase12-recursion94-retroarch.json",
+            "retroarch_sha256": "119bb714e77d8c3d259252cf65fb4a937e041fb7fe5d6da3dec23ac82e4e0254",
+            "screenshot_sha256": "4cdbdb68c4266c4a3748a9b497bced5cfc14b540b36577ba7346025cc27c014b",
+            "status": "unknown"
+          }
+        ],
+        "reason": "stock app produced a boot/title/idle screenshot; no input replay matching the named checkpoint",
+        "status": "unknown",
+        "visible_review_status": "pending"
+      },
+      "retroarch_status": "unknown",
+      "source_revisions": [
+        "6c07b6d16156cc97cdc05027e051574c240f81c2",
+        "bb96ccf6b5ccee9c31103bb2377f50697408fa87",
+        "4d9c5da520890a3c476e49749dbf7dd7c27dc140",
+        "0c73ce9065168ddc97bd3bc2f2887f136a5250fc",
+        "d4456d8de0ad5934b6c6189950c5e3c954ae8c3e"
+      ],
+      "supplementary_fixtures": [
+        {
+          "checkpoint_record": "evidence/phase10-save-checkpoint.json",
+          "checkpoint_record_sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0",
+          "excluded_from_playable_denominator": true,
+          "fixture_id": "genewhip-battery-save-v1",
+          "retroarch_status": "skipped"
+        },
+        {
+          "checkpoint_record": "evidence/sega-mapper-checkpoint.json",
+          "checkpoint_record_sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b",
+          "excluded_from_playable_denominator": true,
+          "fixture_id": "genewhip-sega-mapper-v1",
+          "retroarch_status": "human-only"
+        }
+      ],
+      "title": "Broader Playable Corpus and Real-Time Gate",
+      "visible_review_status": "pending"
+    },
+    {
+      "checkpoint_records": [
+        {
+          "path": "evidence/phase13-adoption-linux.json",
+          "sha256": "45c9c3573a1ce26fb827f7594a7ab891a1de636591e502e12428393cc19c9019"
+        },
+        {
+          "path": "evidence/phase13-adoption-macos.json",
+          "sha256": "807e612e2e80b3dd3a4a0b3d0535a5b692c68b726419578b338698a1638d8d1d"
+        },
+        {
+          "path": "evidence/phase13-adoption.json",
+          "sha256": "b88f1f3818d880adbe305788abe5eb49b720e20dfe23e7076046c6d39a2d7169"
+        },
+        {
+          "path": "evidence/phase13-release.json",
+          "sha256": "118d704e40233167cba83b96e6ec54d0b4453dc7a72fe854b1b6bf0538df91df"
+        }
+      ],
+      "checkpoints": [
+        {
+          "checkpoint_records": [
+            {
+              "path": "evidence/phase13-adoption.json",
+              "sha256": "b88f1f3818d880adbe305788abe5eb49b720e20dfe23e7076046c6d39a2d7169"
+            },
+            {
+              "path": "evidence/phase13-release.json",
+              "sha256": "118d704e40233167cba83b96e6ec54d0b4453dc7a72fe854b1b6bf0538df91df"
+            },
+            {
+              "path": "evidence/phase13-adoption-macos.json",
+              "sha256": "807e612e2e80b3dd3a4a0b3d0535a5b692c68b726419578b338698a1638d8d1d"
+            },
+            {
+              "path": "evidence/phase13-adoption-linux.json",
+              "sha256": "45c9c3573a1ce26fb827f7594a7ab891a1de636591e502e12428393cc19c9019"
+            }
+          ],
+          "core": {
+            "linux_module_sha256": "b66fc8c27b375230d346ede21bd87f6a8fc6bd356302fd17b674fa9c3cf27eb6",
+            "macos_desktop_runner_sha256": "87687a4fb5a14a25c50aa925ccfb27999be82f497495de8e1d9a66b3d5b5b384",
+            "macos_headless_runner_sha256": "13062bab55a8cda98f92316591a673daab5573d600f553a9ca259a7f6bae7337"
+          },
+          "fixtures": [
+            {
+              "id": "genewhip-battery-save-v1",
+              "path": "share/genewhip/fixtures/battery-save-v1/save.bin",
+              "rom_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f"
+            },
+            {
+              "id": "genewhip-sega-mapper-v1",
+              "path": "share/genewhip/fixtures/sega-mapper-v1/mapper.bin",
+              "rom_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1"
+            }
+          ],
+          "host": {
+            "linux": "Linux x86_64",
+            "macos": "Darwin 25.6.0 arm64"
+          },
+          "input_schedule": {
+            "linux": {
+              "mapper": [
+                "libretro_host",
+                "mapper",
+                "<module>",
+                "<mapper-fixture>"
+              ],
+              "save_memory": [
+                "libretro_host",
+                "save-memory",
+                "<module>",
+                "<battery-save-fixture>"
+              ],
+              "smoke": [
+                "libretro_host",
+                "smoke",
+                "<module>",
+                "<battery-save-fixture>"
+              ]
+            },
+            "macos_mapper": {
+              "control": [
+                "--fields",
+                "4",
+                "--mapper",
+                "none",
+                "--peek",
+                "0x00FF0010",
+                "2"
+              ],
+              "desktop": [
+                "--fields",
+                "16",
+                "--mapper",
+                "sega",
+                "--print-field-hashes",
+                "<fixture>"
+              ],
+              "headless": [
+                "--fields",
+                "<4|12>",
+                "--mapper",
+                "sega",
+                "--dump-fields",
+                "<scratch>",
+                "--peek",
+                "0x00FF0010",
+                "2"
+              ]
+            },
+            "macos_save": [
+              "--fields",
+              "8",
+              "--save-profile",
+              "sram-8k",
+              "--dump-fields",
+              "<scratch>/fields",
+              "--peek",
+              "0x00FF0010",
+              "2"
+            ]
+          },
+          "kind": "downloaded-release",
+          "name": "v0.4.0 downloaded save continuation and mapper page holds",
+          "retroarch_status": "not_applicable",
+          "source_revision": "089ee7caddb5231df26bae07ba3a0513c9785652",
+          "source_state": "published-release"
+        }
+      ],
+      "phase": "13",
+      "retroarch": {
+        "reason": "the downloaded-release checkpoint uses the macOS Desktop runner and the hosted Linux libretro_host lane; no stock RetroArch lane is claimed",
+        "status": "not_applicable"
+      },
+      "retroarch_status": "not_applicable",
+      "source_revisions": [
+        "089ee7caddb5231df26bae07ba3a0513c9785652"
+      ],
+      "title": "v0.4 Prerelease and Milestone Play Checkpoint"
+    }
+  ],
+  "repository": "szTheory/genewhip",
+  "schema": "genewhip-phase13-milestone-checkpoint-v1"
+}

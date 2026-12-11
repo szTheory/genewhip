@@ -93,6 +93,65 @@ non-zombie process's executable path could not be established. It does not
 prove RetroArch absent and does not alter the earlier consumed claim or
 unknown launch/cleanup history; see the [sanitized result](../.planning/phases/GW-09-steam-deck-prerelease-and-measured-delivery/09-23-RESULT.json).
 
+## v0.4.0 prerelease and downloaded adoption
+
+The [v0.4.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.4.0)
+was published on 2026-12-11 from source
+[`089ee7caddb5231df26bae07ba3a0513c9785652`](https://github.com/szTheory/genewhip/commit/089ee7caddb5231df26bae07ba3a0513c9785652).
+Exact-source qualification passed in
+[CI run 48786522825, attempt 1](https://github.com/szTheory/genewhip/actions/runs/48786522825/attempts/1);
+the protected publisher completed in
+[release run 48789771689, attempt 1](https://github.com/szTheory/genewhip/actions/runs/48789771689/attempts/1).
+The release carries eleven assets in three package kinds: the macOS arm64
+SDL-free SDK/diagnostic archive, the macOS arm64 SDL3 Desktop playable-preview
+archive, and the Linux x86_64 Libretro core archive. Each archive has a
+checksum sidecar and a qualification receipt; `inventory.json` and
+`SHA256SUMS` bind the set. The downloaded-byte verifier reported `verified`
+for all eleven digests.
+
+| Asset | SHA-256 |
+|---|---|
+| `SHA256SUMS` | `db7c5a580c963f13e1d3142d43286fd25b0c0bb189f04eb6d2efc3c65d0612cb` |
+| `genewhip-0.4.0-linux-x86_64-libretro.tar.gz` | `d8333f483a73935e62c2b6fb7eb19b31f4f30c112b9c502e6f153f6536fe73b8` |
+| `genewhip-0.4.0-linux-x86_64-libretro.tar.gz.qualification.json` | `41ee9a423f3787af2a9a7fcedc612bb4cef080f14d37de3ca7c306c18d8125de` |
+| `genewhip-0.4.0-linux-x86_64-libretro.tar.gz.sha256` | `c05eff023b3e973b69fae136df4a42ab7505ac6403b0e571f7b0b8affab9d2f1` |
+| `genewhip-0.4.0-playable-preview-macos-arm64.tar.gz` | `1496f0c36b12c56f0a2c9e0a26530d31e99a1e3ae207df7ad367528bfbf6d32d` |
+| `genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.qualification.json` | `790f6680712e7700e60ef19d94fb65e87ab827a8d5c9b5e924dff6913e68b893` |
+| `genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.sha256` | `164f1a7094aff7e7265081d19176e8925863d8a13216dd2d819fcd026002b30a` |
+| `genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz` | `0c82b6fcff7bf2320913b1d9c0af2586775f841a05efa4d82c2eb8d1a7610b9f` |
+| `genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json` | `312ac6a5f8e2d86ea9b65242a9a923d79278211827a6ded655da07c250bbfde4` |
+| `genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256` | `c7d7263924c0ac7686ead7594009a18d7b65f5843d55202536332f8e8d54f3fb` |
+| `inventory.json` | `7080b0eac22b8dafe1fa6c3091b81552b5d068c56053fe835a9345f88ddad9f9` |
+
+The independent adoption downloaded the published assets and executed only the
+digest-verified release bytes. On macOS arm64, the Desktop archive
+(`1496f0c3...`) reproduced the Phase 10 save continuation: fresh field-7
+`37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788`,
+continued field-7
+`6465ec8e3e0cf54da4450e09537ace89fe4ffe39de26dc2362fe63bfcd2064c1`,
+SRAM word 1 to 2, and an 8,192-byte payload in 8,228-byte containers. The same
+archive reproduced the Phase 11 mapper page holds: page-0 field-3
+`1a63da8d27df2325`, page-1 field-11 `52c9c7610f156325`, with distinct page
+pixels, while the mapper-off control stopped unsupported at `0xA130F3`. The
+hosted Ubuntu 24.04 lane
+([run 48824613912, attempt 1](https://github.com/szTheory/genewhip/actions/runs/48824613912/attempts/1))
+built only `libretro_host` from the exact source checkout and passed smoke,
+save-memory and mapper modes against the downloaded Linux module
+`b66fc8c27b375230d346ede21bd87f6a8fc6bd356302fd17b674fa9c3cf27eb6`.
+The combined adoption record is `pass` for both lanes.
+
+The release is unsigned and unnotarized and should be treated as mutable
+unless GitHub reports otherwise. The sanitized source-bound release record and
+all asset digests are in
+[`evidence/phase13-release.json`](../evidence/phase13-release.json); the
+per-host adoption record is
+[`evidence/phase13-adoption.json`](../evidence/phase13-adoption.json); the
+combined milestone checkpoint is
+[`evidence/phase13-milestone-checkpoint.json`](../evidence/phase13-milestone-checkpoint.json).
+Physical Steam Deck, Sega CD/32X, machine snapshots, whole-game and commercial
+compatibility, and unmeasured host platforms remain unknown; see the
+[compatibility](compatibility.md) and [Steam Deck](steam-deck.md) limits.
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation

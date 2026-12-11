@@ -25,6 +25,13 @@ python3 -I tools/evidence/core_benchmark.py \
 
 ## Phase 12 real-time factor and regression gate
 
+The v0.4.0 prerelease carries this Phase 12 three-title real-time factor baseline
+and its fail-closed regression gate unchanged; the published core is built from
+exact source `089ee7caddb5231df26bae07ba3a0513c9785652`. The downloaded v0.4.0
+adoption lanes exercise the save and mapper checkpoints and do not re-measure
+RTF, so the published table remains the Phase 12 measurement. The required gate
+stays deterministic, and the live `--measure` refresh stays an advisory lane.
+
 The Phase 12 corpus adds a published real-time factor (RTF) and a fail-closed
 regression gate over the three-title playable corpus. RTF is emulated video time
 divided by wall seconds:

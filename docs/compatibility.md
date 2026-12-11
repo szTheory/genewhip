@@ -18,6 +18,23 @@ The battery-save (`genewhip-battery-save-v1`) and Sega mapper (`genewhip-sega-ma
 
 The combined record `evidence/phase12-corpus-checkpoint.json` binds every newly admitted fixture's exact source, core, fixture, input and host identity by SHA-256. The record keeps `visible_review.status: pending`; the automated stock RetroArch lanes are `unknown` with a reason and a human check, and a skip or human-only lane is never promoted to `pass`. The owner deferred the phase-exit human session on 2026-12-10, so the desktop stock RetroArch half remains unverified and is carried as a documented limitation. Named checkpoints remain bounded routes and markers; they do not establish whole-game completion, physical display or audio quality, latency, or unmeasured-platform support.
 
+## v0.4.0 shipped scope
+
+The v0.4.0 prerelease ships three package kinds from exact source `089ee7caddb5231df26bae07ba3a0513c9785652`: the macOS arm64 SDL-free SDK/diagnostic archive, the macOS arm64 SDL3 Desktop playable-preview archive, and the Linux x86_64 Libretro core. The Desktop archive carries the admitted battery-save and Sega mapper fixtures, their sources, notices and Phase 10/11 checkpoint records. The Linux core exposes the same admitted save and mapper profiles through `RETRO_MEMORY_SAVE_RAM` and the exact Sega SSF header, and refuses unsupported content precisely. The eleven published assets, their digests, the qualification and publisher runs, and the macOS and Linux adoption lanes are recorded in `evidence/phase13-release.json` and `evidence/phase13-adoption.json`; the combined milestone checkpoint is `evidence/phase13-milestone-checkpoint.json`.
+
+## v0.4.0 limitations
+
+The following remain unproven or explicitly out of scope; no row above converts them to a pass:
+
+- Physical Steam Deck, SteamOS, Flatpak, ES-DE, controls, display, audible output, latency and clean close/relaunch.
+- Sega CD and 32X, and the associated firmware and integration work.
+- Machine snapshots and complete state serialization; the core reports no serialize size.
+- Whole-game completion and commercial-game compatibility beyond the named bounded routes and fixtures.
+- Host platforms and architectures that were not measured; the named runtime evidence is macOS 26.6.2 arm64 and hosted Ubuntu 24.04 x86_64.
+- The v0.4.0 prerelease is unsigned and unnotarized and should be treated as mutable unless GitHub reports otherwise.
+
+These are explicit scope limits, not unfulfilled v0.4 requirements.
+
 ## Battery-backed save scope
 
 Genewhip supports exactly one battery-backed save profile: a linear 16-bit 8 KiB window at `0x00200000..0x00201fff` enabled by a `0xA130F1` byte of 1. The only admitted fixture is the authored `genewhip-battery-save-v1` ROM with its source-derived three-state oracle. Unproven cases include odd-lane boards, other save sizes, write-protect bit 1, EEPROM or FRAM, mapper banking beyond the one documented Sega profile, commercial saves and snapshots. A successful continuation on the authored fixture is not a retail-board or broad save-compatibility claim.
