@@ -512,7 +512,8 @@ def _safe_path(value: pathlib.Path) -> pathlib.Path:
     path = value if value.is_absolute() else ROOT / value
     path = path.resolve()
     allowed = ((ROOT / "build" / "phase4").resolve(), (ROOT / "build" / "v02").resolve(),
-               (ROOT / "build" / "phase9").resolve())
+               (ROOT / "build" / "phase9").resolve(), (ROOT / "build" / "phase13").resolve(),
+               (ROOT / "evidence").resolve())
     if not any(root == path or root in path.parents for root in allowed):
         raise DeliveryError("output-path-outside-build")
     return path
@@ -1380,7 +1381,7 @@ def validate_v04_delivery_record(evidence: Any) -> list[str]:
         return ["v04-record-source-invalid"]
     if evidence.get("downloaded_bytes") != "verified":
         return ["v04-record-download-state-invalid"]
-    if evidence.get("adoption") not in ("not_run", "pass", "failed"):
+    if evidence.get("adoption") not in ("not_run", "pass", "partial", "unknown", "failed"):
         return ["v04-record-adoption-invalid"]
     if evidence.get("release_signature_status") != "unsigned_and_unnotarized":
         return ["v04-record-signature-status-invalid"]

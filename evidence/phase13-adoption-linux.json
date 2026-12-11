@@ -1,0 +1,47 @@
+{
+  "adoption_workflow": {
+    "ref": null,
+    "run_attempt": null,
+    "run_id": null
+  },
+  "asset_digests": {
+    "SHA256SUMS": "db7c5a580c963f13e1d3142d43286fd25b0c0bb189f04eb6d2efc3c65d0612cb",
+    "genewhip-0.4.0-linux-x86_64-libretro.tar.gz": "d8333f483a73935e62c2b6fb7eb19b31f4f30c112b9c502e6f153f6536fe73b8",
+    "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.qualification.json": "41ee9a423f3787af2a9a7fcedc612bb4cef080f14d37de3ca7c306c18d8125de",
+    "genewhip-0.4.0-linux-x86_64-libretro.tar.gz.sha256": "c05eff023b3e973b69fae136df4a42ab7505ac6403b0e571f7b0b8affab9d2f1",
+    "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz": "1496f0c36b12c56f0a2c9e0a26530d31e99a1e3ae207df7ad367528bfbf6d32d",
+    "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.qualification.json": "790f6680712e7700e60ef19d94fb65e87ab827a8d5c9b5e924dff6913e68b893",
+    "genewhip-0.4.0-playable-preview-macos-arm64.tar.gz.sha256": "164f1a7094aff7e7265081d19176e8925863d8a13216dd2d819fcd026002b30a",
+    "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz": "0c82b6fcff7bf2320913b1d9c0af2586775f841a05efa4d82c2eb8d1a7610b9f",
+    "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json": "312ac6a5f8e2d86ea9b65242a9a923d79278211827a6ded655da07c250bbfde4",
+    "genewhip-0.4.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256": "c7d7263924c0ac7686ead7594009a18d7b65f5843d55202536332f8e8d54f3fb",
+    "inventory.json": "7080b0eac22b8dafe1fa6c3091b81552b5d068c56053fe835a9345f88ddad9f9"
+  },
+  "blocker": "Public main's libretro-adoption.yml does not offer release_tag v0.4.0 and does not include scripts/release/adopt_v04.py; dispatch was rejected HTTP 422 'value not in the list of allowed values'. Deploying the updated workflow requires a merge to public main, which this task is not authorized to perform. No adoption run was created.",
+  "host": "Linux x86_64",
+  "host_observed": false,
+  "lanes": {
+    "mapper": {
+      "outcome": "unknown"
+    },
+    "save_memory": {
+      "outcome": "unknown"
+    },
+    "smoke": {
+      "outcome": "unknown"
+    }
+  },
+  "mapper": {
+    "pages_distinct": null
+  },
+  "outcome": "fail",
+  "privacy": "repository-relative member names and digests only",
+  "release_tag": "v0.4.0",
+  "repository": "szTheory/genewhip",
+  "save": {
+    "continuation": "unknown",
+    "save_size": null
+  },
+  "schema": "genewhip-v04-adoption-linux-v1",
+  "source_sha": "089ee7caddb5231df26bae07ba3a0513c9785652"
+}
