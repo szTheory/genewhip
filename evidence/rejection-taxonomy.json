@@ -1,0 +1,105 @@
+{
+  "schema": "genewhip-rejection-taxonomy-v1",
+  "source": "include/genewhip/genewhip.h",
+  "stages": [
+    "none",
+    "config",
+    "cartridge"
+  ],
+  "classes": [
+    "size",
+    "header",
+    "region",
+    "mapper",
+    "config",
+    "infrastructure"
+  ],
+  "required_classes": [
+    "size",
+    "header",
+    "region",
+    "mapper"
+  ],
+  "precedence": [
+    "input-too-small",
+    "input-too-large",
+    "odd-size",
+    "invalid-stack-vector",
+    "invalid-reset-vector",
+    "mapper-size-unsupported",
+    "region-profile-unsupported",
+    "memory"
+  ],
+  "reasons": {
+    "none": {
+      "class": null,
+      "stage": "none"
+    },
+    "input-too-small": {
+      "class": "size",
+      "stage": "cartridge"
+    },
+    "input-too-large": {
+      "class": "size",
+      "stage": "cartridge"
+    },
+    "odd-size": {
+      "class": "size",
+      "stage": "cartridge"
+    },
+    "invalid-reset-vector": {
+      "class": "header",
+      "stage": "cartridge"
+    },
+    "invalid-stack-vector": {
+      "class": "header",
+      "stage": "cartridge"
+    },
+    "mapper-size-unsupported": {
+      "class": "mapper",
+      "stage": "cartridge"
+    },
+    "mapper-policy-unsupported": {
+      "class": "mapper",
+      "stage": "config"
+    },
+    "region-profile-unsupported": {
+      "class": "region",
+      "stage": "config",
+      "additional_stages": ["cartridge"]
+    },
+    "reset-policy-unsupported": {
+      "class": "config",
+      "stage": "config"
+    },
+    "memory": {
+      "class": "infrastructure",
+      "stage": "cartridge"
+    }
+  },
+  "dispositions": {
+    "input-too-small": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "input-too-large": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "odd-size": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "invalid-reset-vector": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "invalid-stack-vector": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "mapper-size-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "mapper-policy-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "region-profile-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "reset-policy-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "memory": "typed-rejection-recorded-no-shared-defect-demonstrated"
+  },
+  "agreement": {
+    "classifier": "scripts/evidence/header_classify.py",
+    "classifier_labels": {
+      "header-missing": "header-shape-advisory",
+      "mapper-declared-sega-ssf": "mapper-declaration-advisory",
+      "region-japan-ntsc": "region-advisory",
+      "region-americas-ntsc": "region-advisory",
+      "region-europe-ambiguous": "region-advisory",
+      "region-advisory-unknown": "region-advisory"
+    },
+    "cited_table_required": true,
+    "note": "The advisory classifier emits no rejection label without a cited table; the core's typed reason remains authoritative and agreement is one-directional."
+  }
+}

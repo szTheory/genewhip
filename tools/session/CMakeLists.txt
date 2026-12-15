@@ -29,7 +29,7 @@ if(BUILD_TESTING)
     target_compile_options(session_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
   endif()
   add_test(NAME session_contract COMMAND session_contract)
-  set_tests_properties(session_contract PROPERTIES TIMEOUT 15)
+  set_tests_properties(session_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
 
   foreach(contract session_cadence input_log_contract save_file_contract)
     add_executable(${contract} ${PROJECT_SOURCE_DIR}/tests/session/${contract}.c)

@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -26,10 +27,12 @@ from scripts.release.v02_qualification import (  # noqa: E402
 )
 
 REPO = "szTheory/genewhip"
-SNAPSHOT_MESSAGE = "chore(v0.4): sanitized public source snapshot"
+SNAPSHOT_MESSAGE = "chore(v0.5): sanitized public source snapshot"
 SCHEMA = "genewhip-phase13-snapshot-manifest-v1"
 TRACER_SCHEMA = "genewhip-phase13-snapshot-tracer-v1"
 DEFAULT_MANIFEST = ROOT / "build/phase13/snapshot.json"
+PUBLIC_PHASE5_PATH = "evidence/phase5-public-admissions.json"
+PHASE5_PROJECTION_SCHEMA = "genewhip-phase5-public-admission-set-v1"
 
 
 def _run(args, cwd=ROOT, check=True):
@@ -64,6 +67,87 @@ def _assert_single_parent(cwd: pathlib.Path, base: str) -> list[str]:
     return parents
 
 
+def _phase5_public_projection(root: pathlib.Path) -> tuple[bytes, str]:
+    """Recompute the two Phase 5 public admissions from the private chain."""
+    import importlib.util
+
+    def load(name: str, path: pathlib.Path):
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise ValueError("snapshot-phase5-projection-unavailable")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    validator = load("gw_snapshot_fixture_manifest",
+                     root / "tools/evidence/fixture_manifest.py")
+    provenance = load("gw_snapshot_source_provenance",
+                      root / "scripts/fixtures/source_provenance.py")
+    public_admission = load("gw_snapshot_public_admission",
+                            root / "scripts/fixtures/public_admission.py")
+    manifest = json.loads((root / "fixtures/manifest.json").read_text(encoding="utf-8"))
+    rows = [row for row in manifest["fixtures"]
+            if row.get("kind") == "phase5-independent-game-v1"]
+    admissions = []
+    for row in rows:
+        private_record = provenance._phase5_candidate_record(validator, row, root)
+        projection = public_admission.project_private_record(private_record)
+        if public_admission.validate_projection(projection, root, row["id"]) != "ok":
+            raise ValueError("snapshot-phase5-projection-invalid")
+        admissions.append(projection)
+    if {item["fixture_id"] for item in admissions} != {
+            "genewhip-phase5-a", "genewhip-phase5-b"}:
+        raise ValueError("snapshot-phase5-projection-incomplete")
+    document = {"schema": PHASE5_PROJECTION_SCHEMA, "admissions": admissions}
+    data = (json.dumps(document, sort_keys=True, indent=2) + "\n").encode()
+    return data, hashlib.sha256(data).hexdigest()
+
+
+FIXTURE_REVISIONS = {
+    "genewhip-independent-game-v1": "fixtures/independent-game/src/game.s",
+    "genewhip-independent-game-v2": "fixtures/independent-game-v2/src/game.s",
+}
+
+
+def _rewrite_manifest(worktree: pathlib.Path, projection_digest: str) -> None:
+    """Re-pin public fixture revisions and rebind the Phase 5 admissions.
+
+    A single-parent snapshot cannot carry the local commits the private rows
+    name, so the public history's commit that introduced the identical source
+    bytes becomes the recorded revision. The byte digest is rechecked before
+    the revision is accepted, so this is a public re-binding, not a weaker
+    admission.
+    """
+    manifest_path = worktree / "fixtures/manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    rows = {row.get("id"): row for row in manifest["fixtures"]}
+    for fixture_id, source in FIXTURE_REVISIONS.items():
+        row = rows.get(fixture_id)
+        if not isinstance(row, dict):
+            raise ValueError("snapshot-fixture-row-missing:" + fixture_id)
+        revision = _git("log", "--follow", "--format=%H", "-1", "--", source,
+                        cwd=worktree).stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", revision or ""):
+            raise ValueError("snapshot-fixture-revision-unavailable:" + fixture_id)
+        blob = _git("show", f"{revision}:{source}", cwd=worktree).stdout
+        if hashlib.sha256(blob.encode("utf-8")).hexdigest() != row.get("source_sha256"):
+            raise ValueError("snapshot-fixture-revision-bytes-mismatch:" + fixture_id)
+        row["revision"] = revision
+        if fixture_id == "genewhip-independent-game-v2":
+            evidence_path = worktree / "evidence/independent-game-v2.json"
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["identities"]["source_revision"] = revision
+            data = (json.dumps(evidence, sort_keys=True, indent=2) + "\n").encode()
+            evidence_path.write_bytes(data)
+            row["evidence_sha256"] = hashlib.sha256(data).hexdigest()
+    for row in manifest["fixtures"]:
+        if row.get("kind") == "phase5-independent-game-v1":
+            row["admission"] = {"path": PUBLIC_PHASE5_PATH,
+                                "sha256": projection_digest}
+    manifest_path.write_text(
+        json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+
+
 def prepare(root: pathlib.Path = ROOT, out_dir: pathlib.Path | None = None,
             manifest_path: pathlib.Path | None = None) -> dict:
     root = pathlib.Path(root).resolve()
@@ -74,6 +158,8 @@ def prepare(root: pathlib.Path = ROOT, out_dir: pathlib.Path | None = None,
     if not base:
         raise ValueError("snapshot-public-base-missing")
     included = _publication_paths(root)
+    projection_bytes, projection_digest = _phase5_public_projection(root)
+    included = sorted(set(included) | {PUBLIC_PHASE5_PATH})
     if any(path.startswith((".planning/", "build/", "artifacts/")) for path in included):
         raise ValueError("snapshot-roster-private-path")
     diff = _git("diff", "--quiet", "HEAD", "--", *included, cwd=root, check=False)
@@ -93,9 +179,15 @@ def prepare(root: pathlib.Path = ROOT, out_dir: pathlib.Path | None = None,
     _git("worktree", "add", "--detach", str(worktree), base, cwd=root)
     try:
         for name in included:
+            if name == PUBLIC_PHASE5_PATH:
+                continue
             destination = worktree / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / name, destination)
+        projection_path = worktree / PUBLIC_PHASE5_PATH
+        projection_path.parent.mkdir(parents=True, exist_ok=True)
+        projection_path.write_bytes(projection_bytes)
+        _rewrite_manifest(worktree, projection_digest)
         _git("add", "-A", cwd=worktree)
         staged = _git("diff", "--cached", "--quiet", cwd=worktree, check=False)
         if staged.returncode == 0:
@@ -138,8 +230,8 @@ def _pr_number(branch: str) -> int:
     if rows:
         return int(rows[0]["number"])
     created = _gh("pr", "create", "--repo", REPO, "--base", "main", "--head", branch,
-                  "--title", "v0.4 sanitized source snapshot",
-                  "--body", "Sanitized product-source snapshot for the v0.4 prerelease. "
+                  "--title", "v0.5 sanitized source snapshot",
+                  "--body", "Sanitized product-source snapshot for the v0.5 prerelease. "
                             "No local history, planning, generated output or private evidence.").stdout
     return int(created.strip().rstrip("/").split("/")[-1])
 
@@ -200,28 +292,28 @@ def verify_merged(number: int, merge_commit: str, run_id: str, run_attempt: str,
         raise ValueError("snapshot-merged-run-identity-mismatch")
     if str(run.get("attempt")) != str(run_attempt) or run.get("conclusion") != "success":
         raise ValueError("snapshot-merged-run-not-successful")
-    required = {"required-ci", "v04-package", "libretro", "attestation"}
+    required = {"required-ci", "v05-package", "libretro", "attestation"}
     jobs = {job.get("name"): job.get("conclusion") for job in run.get("jobs") or []}
     missing = sorted(name for name in required if jobs.get(name) != "success")
     if missing:
         raise ValueError("snapshot-merged-job-not-successful:" + ",".join(missing))
-    artifact_name = f"v04-release-input-{run_id}-{run_attempt}"
+    artifact_name = f"v05-release-input-{run_id}-{run_attempt}"
     artifact_listing = json.loads(_gh("api", f"repos/{REPO}/actions/runs/{run_id}/artifacts").stdout)
     artifact = next((row for row in artifact_listing.get("artifacts") or []
                      if row.get("name") == artifact_name), None)
     if artifact is None:
-        raise ValueError("snapshot-merged-v04-artifact-missing")
+        raise ValueError("snapshot-merged-v05-artifact-missing")
     qualification = {"run_id": run["databaseId"], "run_attempt": run["attempt"],
                      "source_sha": merge_commit, "event": run["event"],
                      "ref": "refs/heads/main", "required_ci": jobs["required-ci"],
                      "jobs": jobs,
-                     "v04_artifact": {"name": artifact.get("name"),
+                     "v05_artifact": {"name": artifact.get("name"),
                                       "id": artifact.get("id"),
                                       "size_in_bytes": artifact.get("size_in_bytes"),
                                       "expired": artifact.get("expired")}}
     result = {"run_id": run["databaseId"], "run_attempt": run["attempt"],
               "merge_commit": merge_commit, "jobs": jobs,
-              "v04_artifact": qualification["v04_artifact"]}
+              "v05_artifact": qualification["v05_artifact"]}
     if tracer_path is not None:
         tracer_path = pathlib.Path(tracer_path)
         tracer = json.loads(tracer_path.read_text(encoding="utf-8"))

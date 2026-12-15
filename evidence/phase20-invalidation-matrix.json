@@ -1,0 +1,42 @@
+{
+  "schema": "genewhip-v05-invalidation-matrix-v1",
+  "description": "One row per IM change class from docs/policy/invalidation-matrix.md. Each row names the callable in tests/evidence/invalidation_contract.py that mutates a record and proves the class invalidates it.",
+  "classes": [
+    {
+      "im": "IM-1",
+      "capability": "core source, public header or API version change",
+      "demonstrating_test": "im1_core_api_change",
+      "evidence_ref": "tests/evidence/invalidation_contract.py"
+    },
+    {
+      "im": "IM-2",
+      "capability": "fixture source, cartridge or digest change",
+      "demonstrating_test": "im2_fixture_digest_change",
+      "evidence_ref": "tests/evidence/invalidation_contract.py"
+    },
+    {
+      "im": "IM-3",
+      "capability": "profile, input program, setting or host change",
+      "demonstrating_test": "im3_profile_input_host_change",
+      "evidence_ref": "tests/evidence/invalidation_contract.py"
+    },
+    {
+      "im": "IM-4",
+      "capability": "build identity or source revision change",
+      "demonstrating_test": "im4_build_revision_change",
+      "evidence_ref": "tests/evidence/invalidation_contract.py"
+    },
+    {
+      "im": "IM-5",
+      "capability": "boot-check schema or validator change",
+      "demonstrating_test": "im5_schema_version_change",
+      "evidence_ref": "tests/evidence/invalidation_contract.py"
+    },
+    {
+      "im": "IM-6",
+      "capability": "policy clause change forcing re-review",
+      "demonstrating_test": "im6_policy_clause_change",
+      "evidence_ref": "tests/evidence/invalidation_contract.py"
+    }
+  ]
+}

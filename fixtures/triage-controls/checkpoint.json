@@ -1,0 +1,36 @@
+{
+  "schema": "genewhip-triage-checkpoint-v1",
+  "fixture_id": "genewhip-triage-control-v1",
+  "manifest_expect": {
+    "outcome": "pass",
+    "reason": "visible-progression",
+    "stage": "boot"
+  },
+  "input_program": "none",
+  "field_bound": 32,
+  "named_visible_transition": {
+    "type": "cram-entry",
+    "index": 1,
+    "from": "0x000e",
+    "to": "0x0e00"
+  },
+  "required_signals": [
+    "display-enabled-lines-224",
+    "cram-entry-1-0x0e00",
+    "field-hash-change-within-bound"
+  ],
+  "checkpoint_expected": {
+    "outcome": "pass",
+    "reason": "visible-progression",
+    "reached_stage": "interaction"
+  },
+  "non_pass_cases": [
+    "boot",
+    "logo",
+    "title-screen",
+    "120-frames",
+    "non-crash"
+  ],
+  "reset_policy": "deterministic-zero",
+  "reconciliation": "The manifest expect is admission semantics for the admitted fixture at stage boot. The checkpoint record is the named first-visible-gameplay record at stage interaction. Both carry outcome pass and reason visible-progression; they differ only in the declared stage. The manifest expect is deliberately unchanged."
+}

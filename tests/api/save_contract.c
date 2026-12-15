@@ -85,8 +85,8 @@ static void api_version_and_config(void)
 {
     gw_machine *m = NULL;
     gw_config c = {0};
-    CHECK(GW_API_VERSION == 6, "API version 6");
-    CHECK(gw_api_version() == 6, "reported API version 6");
+    CHECK(GW_API_VERSION == 7, "API version 7");
+    CHECK(gw_api_version() == 7, "reported API version 7");
     c.struct_size = sizeof(c);
     c.version = GW_API_VERSION;
     c.profile = GW_PROFILE_VA3_NTSC_U;

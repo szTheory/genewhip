@@ -1,0 +1,919 @@
+{
+  "schema": "genewhip-v05-disposition-matrix-v1",
+  "disposition_vocabulary": [
+    "fixed",
+    "recorded-root-cause",
+    "typed-unsupported",
+    "out-of-scope"
+  ],
+  "row_class_vocabulary": [
+    "named-case",
+    "authored-control"
+  ],
+  "scope_vocabulary": [
+    "defect-fix",
+    "regression-control",
+    "typed-rejection",
+    "recorded-observation",
+    "non-admitted"
+  ],
+  "denominators": {
+    "named_cases": 43,
+    "authored_fixture_rows": 42,
+    "total": 85
+  },
+  "rows": [
+    {
+      "id": "case-001",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-002",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-003",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-004",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-005",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-006",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-007",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-008",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-009",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-010",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-011",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-012",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-013",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-014",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-015",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-016",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-017",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-018",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-019",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-020",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-021",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-022",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-023",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-024",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-025",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-026",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-027",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-028",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-029",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-030",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-031",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-032",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-033",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-034",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-035",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-036",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-037",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-038",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-039",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-040",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-041",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-042",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "case-043",
+      "row_class": "named-case",
+      "disposition": "recorded-root-cause",
+      "reason": "private-rom-not-available",
+      "scope": "recorded-observation",
+      "evidence": [
+        "evidence/phase15-rebaseline-summary.json"
+      ]
+    },
+    {
+      "id": "genewhip-diagnostic-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/diagnostic/diagnostic.S"
+      ]
+    },
+    {
+      "id": "genewhip-independent-game-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/independent-game/src/game.s"
+      ]
+    },
+    {
+      "id": "free-retro-games-pong",
+      "row_class": "authored-control",
+      "disposition": "out-of-scope",
+      "reason": "unknown",
+      "scope": "non-admitted",
+      "evidence": [
+        "fixtures/manifest.json",
+        "genesis/pong/src/main.c"
+      ]
+    },
+    {
+      "id": "kleleatoms-md-alternative",
+      "row_class": "authored-control",
+      "disposition": "out-of-scope",
+      "reason": "unknown",
+      "scope": "non-admitted",
+      "evidence": [
+        "fixtures/manifest.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "genewhip-seam-ports-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/ports.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-pad-echo-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/pad_echo.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-th-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/th.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-dma-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/dma.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-fifo-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/fifo.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-irq-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/irq.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-bus-arb-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/bus_arb.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-bus-arb-midinstr-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/bus_arb_midinstr.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-z80-bank-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/z80_bank.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-z80-guest-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/z80_guest.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-psg-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/psg.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-sprites-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/sprites.s"
+      ]
+    },
+    {
+      "id": "genewhip-raster-toy-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/raster-toy/src/toy.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-fm-script-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/fm_script.s"
+      ]
+    },
+    {
+      "id": "genewhip-seam-dac-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "tests/devices/roms/dac.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-control-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "visible-progression",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/control.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-display-disabled-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "display-disabled",
+      "scope": "defect-fix",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/display-disabled.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-cram-black-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "cram-black",
+      "scope": "defect-fix",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/cram-black.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-unsupported-mode-v1",
+      "row_class": "authored-control",
+      "disposition": "typed-unsupported",
+      "reason": "vdp-mode-unsupported",
+      "scope": "typed-rejection",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/unsupported-mode.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-sprite-visible-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "no-sprite-defect-observed",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/sprite-visible.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-sprite-offscreen-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "sprite-clipped",
+      "scope": "defect-fix",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/sprite-offscreen.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-sprite-overflow-line-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "sprite-overflow",
+      "scope": "defect-fix",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/sprite-overflow-line.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-sprite-overflow-line-control-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "no-sprite-defect-observed",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/sprite-overflow-line-control.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-sprite-palette-transparent-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "sprite-palette-transparent",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/sprite-palette-transparent.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-sprite-palette-visible-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "no-sprite-defect-observed",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/sprite-palette-visible.s"
+      ]
+    },
+    {
+      "id": "genewhip-independent-game-v2",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/independent-game-v2/src/game.s"
+      ]
+    },
+    {
+      "id": "genewhip-phase5-a",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/phase5-a/source.tar"
+      ]
+    },
+    {
+      "id": "genewhip-phase5-b",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/phase5-b/source.tar"
+      ]
+    },
+    {
+      "id": "genewhip-battery-save-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/battery-save-v1/src/save.s"
+      ]
+    },
+    {
+      "id": "genewhip-sega-mapper-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/sega-mapper-v1/src/mapper.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-display-enable-before-vblank-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "no-black-frame-hypothesis",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/display-enable-before-vblank.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-display-enable-before-vblank-missing-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "display-disabled",
+      "scope": "defect-fix",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/display-enable-before-vblank-missing.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-progression-static-frame-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "static-frame",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/progression-static-frame.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-progression-advance-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "no-stall-observed",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/progression-advance.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-progression-striped-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "striped-frame",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/progression-striped.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-progression-cpu-stopped-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "cpu-stopped",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/progression-cpu-stopped.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-region-pal-v1",
+      "row_class": "authored-control",
+      "disposition": "typed-unsupported",
+      "reason": "region-profile-unsupported",
+      "scope": "typed-rejection",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/region-pal.s"
+      ]
+    },
+    {
+      "id": "genewhip-triage-region-secam-v1",
+      "row_class": "authored-control",
+      "disposition": "typed-unsupported",
+      "reason": "region-profile-unsupported",
+      "scope": "typed-rejection",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/triage-controls/src/region-secam.s"
+      ]
+    }
+  ]
+}

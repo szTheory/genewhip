@@ -1,0 +1,54 @@
+{
+  "schema": "genewhip-black-frame-protocol-v1",
+  "source": "scripts/evidence/black_frame_classify.py",
+  "bound": 300,
+  "stages": [
+    "load-rejected",
+    "unsupported-execution",
+    "unsupported-vdp-mode",
+    "no-field-delivered",
+    "insufficient-observation",
+    "display-disabled",
+    "cram-black",
+    "uniform-backdrop",
+    "planes-unconfigured",
+    "sprites-absent",
+    "dma-fifo-active",
+    "interrupt-state-observed",
+    "no-black-frame-hypothesis"
+  ],
+  "reasons": {
+    "load-rejected": "typed load status is nonzero or the reason is not none; the typed reason is carried verbatim",
+    "unsupported-execution": "stop reason is an unsupported instruction or address, or an unsupported state with fault bit 31 clear",
+    "unsupported-vdp-mode": "unsupported state with fault address bit 31 set",
+    "no-field-delivered": "the observation reports has_field zero after a successful load",
+    "display-disabled": "the newest completed field latched zero display-enabled lines",
+    "cram-black": "the newest field is uniformly black with zero layer pixels and all-zero CRAM",
+    "uniform-backdrop": "the newest field has zero layer pixels and a non-black uniform hash",
+    "planes-unconfigured": "a black newest field with populated CRAM and both plane bases zero",
+    "sprites-absent": "a black or uniform newest field with plane pixels but zero visited and drawn sprites",
+    "dma-fifo-active": "a black or uniform newest field with a non-empty FIFO or an active DMA mode",
+    "interrupt-state-observed": "display, CRAM and planes are populated but the newest field is still black or uniform",
+    "no-black-frame-hypothesis": "the newest field is non-black with layer pixels and no earlier stage held",
+    "insufficient-observation": "the run is unshaped: no observation, a machine-NULL observation, no final peek record or fewer than the bound of fields"
+  },
+  "outcome_map": {
+    "load-rejected": {"outcome": "fail", "reached_stage": "load"},
+    "unsupported-execution": {"outcome": "unsupported", "reached_stage": "boot"},
+    "unsupported-vdp-mode": {"outcome": "unsupported", "reached_stage": "boot"},
+    "no-field-delivered": {"outcome": "fail", "reached_stage": "boot"},
+    "display-disabled": {"outcome": "fail", "reached_stage": "boot"},
+    "cram-black": {"outcome": "fail", "reached_stage": "boot"},
+    "uniform-backdrop": {"outcome": "fail", "reached_stage": "boot"},
+    "planes-unconfigured": {"outcome": "fail", "reached_stage": "boot"},
+    "sprites-absent": {"outcome": "unknown", "reached_stage": "boot"},
+    "dma-fifo-active": {"outcome": "fail", "reached_stage": "boot"},
+    "interrupt-state-observed": {"outcome": "unknown", "reached_stage": "boot"},
+    "no-black-frame-hypothesis": {"outcome": "unknown", "reached_stage": "boot"},
+    "insufficient-observation": {"outcome": "unknown", "reached_stage": "boot"}
+  },
+  "manifest_reason_map": {
+    "vdp-mode-unsupported": "unsupported-vdp-mode"
+  },
+  "disposition": "first-failing-stage-hypothesis-recorded-no-shared-defect-demonstrated"
+}

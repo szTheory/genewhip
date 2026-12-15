@@ -1,4 +1,4 @@
-# Video contract (API 6)
+# Video contract (API 7)
 
 This page is the contract for the field query, VDP timing, write FIFO, DMA,
 unsupported-mode stops, background planes A and B, the window plane, scrolling, priority,
@@ -72,6 +72,54 @@ or `gw_destroy` on that machine.
 - `dropped` is a host observation. Machine state (CPU, RAM, ticks, published pixels
   for a given sequence) never depends on the request type or on how a run is split.
 - Unknown flag bits return `GW_ERROR_ARGUMENT` before any mutation.
+
+## Observation contract (API 7)
+
+`gw_get_observation(const gw_machine *machine, gw_vdp_observation *observation)`
+copies a bounded, versioned VDP snapshot that `gw_peek_memory` cannot reach. It is
+const, copy-out, allocation-free and observation-only: it never advances time,
+never mutates machine state and never changes the execution digest. It is valid
+before a load, reporting `has_field` 0. `struct_size` must equal
+`sizeof(gw_vdp_observation)` (440 bytes) and `version` must equal
+`GW_API_VERSION`; a mismatch returns `GW_ERROR_VERSION` before any field is
+written, NULL arguments return `GW_ERROR_ARGUMENT`, and both leave the caller's
+output byte-unchanged.
+
+| Field | Meaning |
+|---|---|
+| `has_field` | 1 after the first completed field since cold init/load, else 0 |
+| `display_enabled` | Register 1 bit 6 (display enable) |
+| `mode` | `GW_OBSERVATION_MODE_H32` (1) or `GW_OBSERVATION_MODE_H40` (2) from register 12 bit 0 |
+| `plane_a_base`, `plane_b_base`, `window_base`, `sat_base`, `hscroll_base` | The exact renderer base masks: `(reg2 & 0x38) << 10`, `(reg4 & 0x07) << 13`, `(reg3 & (H40 ? 0x3c : 0x3e)) << 10`, `(reg5 & (H40 ? 0x7e : 0x7f)) << 9`, `(reg13 & 0x3f) << 10` |
+| `status_flags` | `GW_OBSERVATION_STATUS_*`: sprite overflow, sprite collision, VINT pending, HINT pending; PAL is always clear on the NTSC profile |
+| `field_sequence` | Sequence of the newest completed field; 0 before the first |
+| `registers` | Full 24-register file as `uint32_t` |
+| `cram`, `vsram` | Full 64-word CRAM and 40-word VSRAM copies |
+| `fifo_count`, `dma_mode` | Diagnostic extras: current FIFO occupancy and `GW_VDP_DMA_IDLE`/`68K`/`FILL`/`COPY` |
+| `sprite_visited` | Sprite entries examined by the traversal loop (bounded to 64 H32 / 80 H40 per line) |
+| `sprite_drawn` | Sprites that wrote at least one opaque pixel |
+| `sprite_clipped` | Sprites affected by the per-line entry limit, the pixel budget, or horizontal off-screen clipping; counted once per sprite even when several causes apply |
+| `sprite_overflow_lines` | Lines on which the entry limit or pixel budget was exceeded (once per line) |
+| `sprite_collision_pixels` | Opaque sprite pixels that landed on an already-owned pixel |
+| `plane_a_pixels`, `plane_b_pixels` | Pixels whose plane A or plane B layer index is nonzero (the window replaces plane A where it covers) |
+| `sprite_pixels` | Pixels whose sprite layer index is nonzero (operator colours included) |
+| `display_enabled_lines`, `display_disabled_lines` | Active lines rendered with register 1 bit 6 set or clear |
+
+The ten counters are per field. They are reset to zero when line 0 renders and
+latched at `gw_render_publish`, so a query always describes the newest completed
+field, never a partial one. Cold init/load clears the counters; console reset
+preserves them, matching the diagnostics policy. The idle-field fast-forward
+skips fields without rendering them, but every skipped field would render
+identically to the fully simulated field that follows, so the latched counters
+stay chunk-invariant. Each count is a bounded integer: visited, drawn and clipped
+are at most 224 * 80, and every pixel counter is at most 224 * 320, so no
+`uint32_t` can wrap in one field.
+
+The observation block is excluded from the private execution digest
+(`src/state_digest.c`), which continues to hash `sprite_flags` because that bit
+state already affects execution. The public single-thread-per-instance rule is
+unchanged: callers serialize access to one instance; independent instances may be
+queried concurrently.
 
 ## Timing model
 

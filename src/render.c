@@ -61,7 +61,7 @@ static unsigned hscroll_for_line(const gw_vdp *v, unsigned line, unsigned plane)
 {
     unsigned mode = v->reg[11] & 3u;
     unsigned entry = mode == 3u ? line * 4u : mode == 2u ? (line & ~7u) * 4u : 0u;
-    return vram_word(v, (((unsigned)v->reg[13] & 0x3fu) << 10) + entry + plane * 2u) & 0x3ffu;
+    return vram_word(v, gw_vdp_hscroll_base(v) + entry + plane * 2u) & 0x3ffu;
 }
 
 /* Vertical scroll of a plane for the 16-pixel column holding pixel x (register 11 bit 2:
@@ -85,7 +85,7 @@ static unsigned tile_pixel(const gw_vdp *v, unsigned entry, unsigned px, unsigne
 static void render_plane(gw_machine *m, unsigned line, unsigned plane, uint8_t *priority, uint8_t *index)
 {
     const gw_vdp *v = &m->vdp;
-    unsigned base = plane == PLANE_B ? ((unsigned)v->reg[4] & 7u) << 13 : ((unsigned)v->reg[2] & 0x38u) << 10;
+    unsigned base = plane == PLANE_B ? gw_vdp_plane_b_base(v) : gw_vdp_plane_a_base(v);
     unsigned w = plane_cells(v->reg[16] & 3u), h = plane_cells((v->reg[16] >> 4) & 3u);
     unsigned hs = hscroll_for_line(v, line, plane), x;
     for (x = 0; x < m->video.back_width; ++x) {
@@ -115,7 +115,7 @@ static void render_window(gw_machine *m, unsigned line, uint8_t *priority, uint8
 {
     const gw_vdp *v = &m->vdp;
     int h40 = (v->reg[12] & 1u) != 0;
-    unsigned base = ((unsigned)v->reg[3] & (h40 ? 0x3cu : 0x3eu)) << 10, w = h40 ? 64u : 32u, x;
+    unsigned base = gw_vdp_window_base(v), w = h40 ? 64u : 32u, x;
     for (x = 0; x < m->video.back_width; ++x) {
         unsigned entry, colour;
         if (!window_covers(v, x, line)) continue;
@@ -143,11 +143,13 @@ enum { SPRITE_OVERFLOW = 0x40, SPRITE_COLLISION = 0x20 };
 static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint8_t *index)
 {
     gw_vdp *v = &m->vdp;
+    gw_vdp_field_counters *c = &m->observation.partial;
     int h40 = (v->reg[12] & 1u) != 0;
     unsigned frame_limit = h40 ? 80u : 64u, line_limit = h40 ? 20u : 16u;
     unsigned pixel_budget = h40 ? 320u : 256u;
-    unsigned base = ((unsigned)v->reg[5] & (h40 ? 0x7eu : 0x7fu)) << 9;
+    unsigned base = gw_vdp_sat_base(v);
     unsigned visible[20], count = 0, entry = 0, visits, n, x;
+    int overflow = 0;
     for (x = 0; x < m->video.back_width; ++x) {
         index[x] = 0;
         priority[x] = 0;
@@ -157,9 +159,12 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
         int top = (int)(vram_word(v, at) & 0x3ffu) - 128;
         unsigned size = v->vram[(at + 2u) & 0xffffu], link = v->vram[(at + 3u) & 0xffffu] & 0x7fu;
         int rows = (int)((size & 3u) + 1u) * 8, row = (int)line - top;
+        ++c->sprite_visited;
         if (row >= 0 && row < rows) {
             if (count == line_limit) {
                 v->sprite_flags |= SPRITE_OVERFLOW; /* sprite_overflow: line limit exceeded */
+                ++c->sprite_clipped; /* This sprite is dropped by the per-line limit. */
+                overflow = 1;
                 break;
             }
             visible[count++] = at;
@@ -174,8 +179,11 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
         int left = (int)(vram_word(v, at + 6u) & 0x1ffu) - 128;
         unsigned py = (unsigned)((int)line - ((int)(vram_word(v, at) & 0x3ffu) - 128));
         unsigned columns = w_cells * 8u;
+        int drew = 0, clipped = 0;
         if (pixel_budget < columns) { /* Dot limit: draw the leftmost columns left in the budget. */
             v->sprite_flags |= SPRITE_OVERFLOW;
+            overflow = 1;
+            clipped = 1;
             columns = pixel_budget;
         }
         pixel_budget -= columns;
@@ -185,17 +193,22 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
             unsigned px = (pattern & 0x0800u) ? w_cells * 8u - 1u - i : i;
             unsigned tile = ((pattern & 0x7ffu) + (px >> 3) * h_cells + (py >> 3)) & 0x7ffu;
             unsigned colour;
-            if (sx < 0 || sx >= (int)m->video.back_width) continue;
+            if (sx < 0 || sx >= (int)m->video.back_width) { clipped = 1; continue; }
             colour = tile_pixel(v, tile, px, py);
             if (!colour) continue;
             if (index[sx]) {
                 v->sprite_flags |= SPRITE_COLLISION; /* sprite_collision: opaque pixels overlap */
+                ++c->sprite_collision_pixels;
                 continue;
             }
             index[sx] = (uint8_t)(((pattern >> 9) & 0x30u) + colour);
             priority[sx] = (uint8_t)(pattern >> 15);
+            drew = 1;
         }
+        if (drew) ++c->sprite_drawn;
+        if (clipped) ++c->sprite_clipped;
     }
+    if (overflow) ++c->sprite_overflow_lines;
 }
 
 /* Layer order, front to back: sprite high, A high, B high, sprite low, A low, B low, backdrop.
@@ -211,10 +224,16 @@ static void compose_line(gw_machine *m, uint32_t *row, uint16_t backdrop_word,
     const uint8_t *s_pri, const uint8_t *s_idx)
 {
     const gw_vdp *v = &m->vdp;
+    gw_vdp_field_counters *c = &m->observation.partial;
     int sh = (v->reg[12] & 8u) != 0;
     unsigned x;
     for (x = 0; x < m->video.back_width; ++x) {
         unsigned pick = 0, high = 0, op = 0, spr = s_idx[x], intensity = GW_INTENSITY_NORMAL;
+        /* Layer coverage counts every nonzero layer index, independent of the
+         * final priority and shadow/highlight resolution. */
+        if (a_idx[x]) ++c->plane_a_pixels;
+        if (b_idx[x]) ++c->plane_b_pixels;
+        if (s_idx[x]) ++c->sprite_pixels;
         if (sh && (spr == OP_HIGHLIGHT || spr == OP_SHADOW)) { op = spr; spr = 0; }
         if (spr && s_pri[x]) { pick = spr; high = 1; }
         else if (a_idx[x] && a_pri[x]) { pick = a_idx[x]; high = 1; }
@@ -241,13 +260,18 @@ void gw_render_line(gw_machine *m, uint32_t line)
     uint8_t a_pri[GW_VDP_MAX_WIDTH], a_idx[GW_VDP_MAX_WIDTH];
     uint8_t b_pri[GW_VDP_MAX_WIDTH], b_idx[GW_VDP_MAX_WIDTH];
     uint8_t s_pri[GW_VDP_MAX_WIDTH], s_idx[GW_VDP_MAX_WIDTH];
-    if (line == 0) o->back_width = (v->reg[12] & 1u) ? 320u : 256u; /* Latched per field. */
+    if (line == 0) {
+        o->back_width = (v->reg[12] & 1u) ? 320u : 256u; /* Latched per field. */
+        memset(&m->observation.partial, 0, sizeof(m->observation.partial));
+    }
     backdrop_word = v->cram[v->reg[7] & 0x3fu];
     backdrop = gw_cram_to_xrgb(backdrop_word);
     if (!(v->reg[1] & 0x40u)) { /* Display disabled: backdrop only. */
+        ++m->observation.partial.display_disabled_lines;
         for (x = 0; x < o->back_width; ++x) row[x] = backdrop;
         return;
     }
+    ++m->observation.partial.display_enabled_lines;
     render_plane(m, line, PLANE_A, a_pri, a_idx);
     render_plane(m, line, PLANE_B, b_pri, b_idx);
     render_window(m, line, a_pri, a_idx);
@@ -258,6 +282,9 @@ void gw_render_line(gw_machine *m, uint32_t line)
 void gw_render_publish(gw_machine *m, uint64_t sequence)
 {
     gw_video_out *o = &m->video;
+    /* Latch the per-field counters before the buffers swap. Observation-only. */
+    m->observation.last = m->observation.partial;
+    m->observation.last_field_sequence = sequence;
     o->front_width = o->back_width;
     o->front_sequence = sequence;
     o->has_field = 1;

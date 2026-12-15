@@ -152,6 +152,23 @@ Physical Steam Deck, Sega CD/32X, machine snapshots, whole-game and commercial
 compatibility, and unmeasured host platforms remain unknown; see the
 [compatibility](compatibility.md) and [Steam Deck](steam-deck.md) limits.
 
+## v0.5.0 prerelease documentation
+
+The v0.5.0 prerelease is documented before publication as a limited preview.
+It ships the same three package kinds as v0.4.0: the macOS arm64 SDL-free
+SDK/diagnostic archive, the macOS arm64 SDL3 Desktop archive and the Linux
+x86_64 Libretro core archive, each with a checksum sidecar and a qualification
+receipt, bound by `inventory.json` and `SHA256SUMS`.
+
+The release is unsigned and unnotarized unless a later, separately qualified
+step states otherwise. Whole-game compatibility, physical display and audio
+quality, input latency, and host platforms without measured evidence remain
+unproven. The private commercial rows stay separate from the public
+denominator: all 43 named cases remain `unknown` with reason
+`private-rom-not-available` and are recorded as root causes, never as a pass.
+The public fixture denominator is separate and does not inherit the private
+one. No commercial title, capture or save data is included in the release.
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation

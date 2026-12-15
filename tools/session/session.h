@@ -34,6 +34,7 @@ enum { GW_SESSION_RECORD = 1, GW_SESSION_REPLAY = 2 };
 typedef struct gw_session {
     gw_config config;       /* Retained so a replacement cartridge gets the same ports. */
     gw_machine *machine;
+    gw_load_result load_result; /* Typed config/load outcome from the last open/replace. */
     uint32_t held[2];       /* Latest host masks per port (sampled once per field). */
     uint32_t scheduled[2];  /* Masks already stamped into the machine. */
     gw_input_log *log;
@@ -104,6 +105,16 @@ typedef int (*gw_session_route_field_callback)(void *context, const gw_session *
 /* Creates the machine from the caller's configuration and loads the ROM bytes
  * (copied by the core). On failure the session holds no machine. */
 int gw_session_open(gw_session *session, const gw_config *config, const uint8_t *rom, size_t size);
+/* Copies the typed outcome of the latest open/replace into *result. Returns 0,
+ * or GW_ERROR_ARGUMENT for NULL arguments. A failed open still stores the
+ * config- or cartridge-stage result that explains the rejection. */
+int gw_session_load_result(const gw_session *session, gw_load_result *result);
+/* Lowercase hyphenated names for a GW_LOAD_STAGE_* value: "none", "config" or
+ * "cartridge"; unknown values map to "unknown". */
+const char *gw_session_load_stage_name(uint32_t stage);
+/* Lowercase hyphenated names for a GW_LOAD_REASON_* value (for example
+ * "input-too-small" or "mapper-policy-unsupported"); unknown maps to "unknown". */
+const char *gw_session_load_reason_name(uint32_t reason);
 /* Records the latest logical button state (GW_BUTTON_* union) for a port. The
  * session stamps it at the next field-start tick; no clock is read. Ports
  * configured GW_DEVICE_NONE, ports above 1 and bits above 0xFF are ignored.
@@ -139,6 +150,12 @@ int gw_session_field(const gw_session *session, gw_video_field *field, const uin
  * end_tick,fnv1a64} (FNV-1a 64 over height rows of width*4 bytes). Returns 0
  * or nonzero when no field exists or the write fails. */
 int gw_session_print_field(const gw_session *session, FILE *out);
+/* Prints one genewhip-observation-v1 JSON line: tick, fields, the typed load
+ * result and, when a machine exists, the full VDP observation (registers, bases,
+ * status, per-field counters, CRAM and VSRAM plus their FNV-1a 64 digests). A
+ * machine-NULL session (a rejected open) prints the load object alone. Returns 0
+ * or nonzero on any write failure; it never allocates. */
+int gw_session_print_observation(const gw_session *session, FILE *out);
 /* Prints {fields, ram_fnv1a64} (hash of the 64 KiB work RAM). */
 int gw_session_print_final(const gw_session *session, FILE *out);
 /* Like gw_session_print_final plus "peek" (hex of length <= 64 bytes read through

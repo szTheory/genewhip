@@ -70,6 +70,56 @@ typedef struct gw_vdp {
     uint64_t advanced_tick;
 } gw_vdp;
 
+/* Per-field render/sprite counters, produced by src/render.c and latched at
+ * publish. Nothing here affects execution; the block is excluded from the digest.
+ * Every count is bounded well below 2^32 for one 224-line field. */
+typedef struct gw_vdp_field_counters {
+    uint32_t sprite_visited;
+    uint32_t sprite_drawn;
+    uint32_t sprite_clipped;
+    uint32_t sprite_overflow_lines;
+    uint32_t sprite_collision_pixels;
+    uint32_t plane_a_pixels;
+    uint32_t plane_b_pixels;
+    uint32_t sprite_pixels;
+    uint32_t display_enabled_lines;
+    uint32_t display_disabled_lines;
+} gw_vdp_field_counters;
+
+/* Observation-only state: partial is being accumulated for the field in progress
+ * (reset at line 0); last is the newest completed field, latched at
+ * gw_render_publish. Cleared by cold init/load, preserved by console reset. */
+typedef struct gw_vdp_observation_state {
+    gw_vdp_field_counters partial;
+    gw_vdp_field_counters last;
+    uint64_t last_field_sequence;
+} gw_vdp_observation_state;
+
+/* Shared base-address helpers. These are the single source of truth for the masks
+ * the renderer uses and the observation query reports, so the two cannot
+ * disagree. */
+static inline uint32_t gw_vdp_h40(const gw_vdp *v) { return (uint32_t)v->reg[12] & 1u; }
+static inline uint32_t gw_vdp_hscroll_base(const gw_vdp *v)
+{
+    return ((uint32_t)v->reg[13] & 0x3fu) << 10;
+}
+static inline uint32_t gw_vdp_plane_a_base(const gw_vdp *v)
+{
+    return ((uint32_t)v->reg[2] & 0x38u) << 10;
+}
+static inline uint32_t gw_vdp_plane_b_base(const gw_vdp *v)
+{
+    return ((uint32_t)v->reg[4] & 0x07u) << 13;
+}
+static inline uint32_t gw_vdp_window_base(const gw_vdp *v)
+{
+    return ((uint32_t)v->reg[3] & (gw_vdp_h40(v) ? 0x3cu : 0x3eu)) << 10;
+}
+static inline uint32_t gw_vdp_sat_base(const gw_vdp *v)
+{
+    return ((uint32_t)v->reg[5] & (gw_vdp_h40(v) ? 0x7eu : 0x7fu)) << 9;
+}
+
 typedef struct gw_video_out {
     uint32_t buffers[2][GW_ACTIVE_LINES][GW_VDP_MAX_WIDTH]; /* XRGB8888 */
     uint8_t back;          /* Index being rendered; the other is the front. */

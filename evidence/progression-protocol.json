@@ -1,0 +1,65 @@
+{
+  "schema": "genewhip-progression-protocol-v1",
+  "source": "scripts/evidence/progression_classify.py",
+  "bound": 300,
+  "stages": [
+    "load-rejected",
+    "unsupported-execution",
+    "unsupported-vdp-mode",
+    "no-field-delivered",
+    "insufficient-observation",
+    "display-disabled",
+    "render-failure-suspected",
+    "cpu-stopped",
+    "static-frame",
+    "striped-frame",
+    "input-not-consumed",
+    "no-stall-observed"
+  ],
+  "reasons": {
+    "load-rejected": "typed load status is nonzero or the reason is not none; the typed reason is carried verbatim",
+    "unsupported-execution": "stop reason is an unsupported instruction or address, or an unsupported state with fault bit 31 clear",
+    "unsupported-vdp-mode": "unsupported state with fault address bit 31 set",
+    "no-field-delivered": "the observation reports has_field zero after a successful load",
+    "insufficient-observation": "the run is unshaped: no observation, a load-unshaped or machine-NULL observation, no final peek record, a partial counters/bases/status/registers/cram/mode object or fewer than the bound of fields",
+    "display-disabled": "the newest completed field latched zero display-enabled lines",
+    "render-failure-suspected": "the newest field is uniformly black or its plane A, plane B and sprite pixel counts sum to zero; re-classify with black_frame_classify.py, never report a static or striped frame",
+    "cpu-stopped": "the final stop reason is GW_STOP_CPU_STOPPED and the trailing identical-hash run reaches STATIC_RUN",
+    "static-frame": "the trailing identical-hash run reaches STATIC_RUN with no stopped CPU; the composed field did not change, not why",
+    "striped-frame": "a STRIPE_WINDOW-field trailing window holds at most STRIPE_SET_MAX distinct hashes with at least STRIPE_MIN_CHANGES adjacent changes below STATIC_RUN",
+    "input-not-consumed": "a supplied input program has an in-window entry with a full INPUT_RESPONSE_FIELDS window inside the bound and no frame change within it; a grouped hypothesis",
+    "no-stall-observed": "no earlier progression signature held; this is no stall signature, never a pass or a progress claim"
+  },
+  "outcome_map": {
+    "load-rejected": {"outcome": "fail", "reached_stage": "load"},
+    "unsupported-execution": {"outcome": "unsupported", "reached_stage": "boot"},
+    "unsupported-vdp-mode": {"outcome": "unsupported", "reached_stage": "boot"},
+    "no-field-delivered": {"outcome": "fail", "reached_stage": "boot"},
+    "insufficient-observation": {"outcome": "unknown", "reached_stage": "boot"},
+    "display-disabled": {"outcome": "fail", "reached_stage": "boot"},
+    "render-failure-suspected": {"outcome": "unknown", "reached_stage": "boot"},
+    "cpu-stopped": {"outcome": "unknown", "reached_stage": "boot"},
+    "static-frame": {"outcome": "unknown", "reached_stage": "boot"},
+    "striped-frame": {"outcome": "unknown", "reached_stage": "boot"},
+    "input-not-consumed": {"outcome": "unknown", "reached_stage": "boot"},
+    "no-stall-observed": {"outcome": "unknown", "reached_stage": "boot"}
+  },
+  "detector": {
+    "static_run": 120,
+    "stripe_window": 60,
+    "stripe_set_max": 4,
+    "stripe_min_changes": 8,
+    "input_response_fields": 60,
+    "field_ticks": 896040
+  },
+  "evidence_limits": {
+    "frame-change-is-not-progress": "a changing hash does not prove the guest advanced; a looping animation changes forever",
+    "stall-unobservable": "there is no instruction counter, PC history or per-field RAM hash, so a running-but-stalled guest is not separable from a running healthy guest",
+    "input-consumption-unobservable": "the snapshot has no pad-read or input-effect counter; only that an input program was supplied and the frame did not change after it",
+    "port-config-unobservable": "the observation does not record the port device; a run made with pads disabled delivers no input at all",
+    "static-shape-not-cause": "an identical-hash run proves the composed field did not change, not why",
+    "trailing-window-only": "only the observed bound of fields is analysed; a stall before or after the window is invisible"
+  },
+  "disposition": "first-failing-stage-hypothesis-recorded-no-shared-defect-demonstrated",
+  "manifest_reason_map": {}
+}

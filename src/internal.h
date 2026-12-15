@@ -45,6 +45,9 @@ struct gw_machine {
     gw_io io;
     gw_vdp vdp;
     gw_video_out video;
+    /* Observation-only per-field counters. Never read by execution and excluded
+     * from gw_test_state_digest; see src/vdp.h and docs/video.md. */
+    gw_vdp_observation_state observation;
     gw_psg psg;
     gw_ym2612 ym;
     gw_z80 z80;

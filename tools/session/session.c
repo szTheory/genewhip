@@ -10,6 +10,26 @@ static uint16_t read_le16(const uint8_t *p);
 static uint32_t read_le32(const uint8_t *p);
 static uint64_t read_le64(const uint8_t *p);
 
+/* gw_classify_config fills the typed result for every configuration rejection
+ * except VERSION: a config struct_size/version mismatch leaves a non-NULL result
+ * unchanged by contract. gw_session_open/replace_rom rely on the result for the
+ * failure diagnostic, so record that case explicitly (and never report GW_OK
+ * for a rejected open). The classified status is authoritative. */
+static void record_config_failure(gw_status classified, gw_load_result *result)
+{
+    if (classified == GW_OK) {
+        /* The configuration is valid but machine allocation failed. */
+        result->status = GW_ERROR_MEMORY;
+        result->stage = GW_LOAD_STAGE_CONFIG;
+        result->reason = GW_LOAD_REASON_MEMORY;
+    } else if (result->status == GW_OK) {
+        /* VERSION leaves the result unchanged; record it explicitly. */
+        result->status = classified;
+        result->stage = GW_LOAD_STAGE_CONFIG;
+        result->reason = GW_LOAD_REASON_NONE;
+    }
+}
+
 static void retire_route_events(gw_session *session)
 {
     uint32_t keep = 0;
@@ -26,9 +46,15 @@ int gw_session_open(gw_session *session, const gw_config *config, const uint8_t 
     if (!session || !config || !rom) return (int)GW_ERROR_ARGUMENT;
     memset(session, 0, sizeof(*session));
     session->config = *config;
+    session->load_result.struct_size = sizeof(session->load_result);
+    session->load_result.version = GW_API_VERSION;
     status = gw_create(config, &session->machine);
-    if (status != GW_OK) return (int)status;
-    status = gw_load_rom(session->machine, rom, size);
+    if (status != GW_OK) {
+        gw_status classified = gw_classify_config(config, &session->load_result);
+        record_config_failure(classified, &session->load_result);
+        return (int)status;
+    }
+    status = gw_load_rom_ex(session->machine, rom, size, &session->load_result);
     if (status != GW_OK) {
         gw_destroy(session->machine);
         session->machine = NULL;
@@ -205,9 +231,16 @@ int gw_session_replace_rom(gw_session *session, const uint8_t *rom, size_t size)
     gw_machine *fresh = NULL;
     gw_status status;
     if (!session || !session->machine || !rom) return (int)GW_ERROR_ARGUMENT;
+    memset(&session->load_result, 0, sizeof(session->load_result));
+    session->load_result.struct_size = sizeof(session->load_result);
+    session->load_result.version = GW_API_VERSION;
     status = gw_create(&session->config, &fresh);
-    if (status != GW_OK) return (int)status;
-    status = gw_load_rom(fresh, rom, size);
+    if (status != GW_OK) {
+        gw_status classified = gw_classify_config(&session->config, &session->load_result);
+        record_config_failure(classified, &session->load_result);
+        return (int)status;
+    }
+    status = gw_load_rom_ex(fresh, rom, size, &session->load_result);
     if (status != GW_OK) {
         gw_destroy(fresh);
         return (int)status;
@@ -622,6 +655,92 @@ int gw_session_print_field(const gw_session *session, FILE *out)
         field.sequence, field.width, field.height, field.pitch_bytes, field.end_tick, hash) < 0;
 }
 
+/* FNV-1a 64 over one word as two big-endian bytes, so the digest is independent
+ * of the host byte order. */
+static uint64_t fnv_u16_be(uint64_t hash, uint16_t value)
+{
+    hash ^= (uint8_t)(value >> 8);
+    hash *= UINT64_C(1099511628211);
+    hash ^= (uint8_t)value;
+    return hash * UINT64_C(1099511628211);
+}
+
+static int print_u32_array(FILE *out, const uint32_t *values, uint32_t count)
+{
+    if (fputs("[", out) == EOF) return 1;
+    for (uint32_t i = 0; i < count; ++i)
+        if (fprintf(out, "%s%u", i ? "," : "", (unsigned)values[i]) < 0) return 1;
+    return fputs("]", out) == EOF;
+}
+
+static int print_u16_array(FILE *out, const uint16_t *values, uint32_t count)
+{
+    if (fputs("[", out) == EOF) return 1;
+    for (uint32_t i = 0; i < count; ++i)
+        if (fprintf(out, "%s%u", i ? "," : "", (unsigned)values[i]) < 0) return 1;
+    return fputs("]", out) == EOF;
+}
+
+int gw_session_print_observation(const gw_session *session, FILE *out)
+{
+    gw_vdp_observation vdp;
+    uint64_t cram_hash, vsram_hash;
+    if (!session || !out) return 1;
+    if (fprintf(out, "{\"schema\":\"genewhip-observation-v1\",\"tick\":%" PRIu64
+            ",\"fields\":%" PRIu64 ",\"load\":{\"status\":%u,\"stage\":\"%s\","
+            "\"reason\":\"%s\",\"observed_size\":%" PRIu64 ",\"observed_stack_vector\":%u,"
+            "\"observed_reset_vector\":%u}",
+            session->tick, session->fields, (unsigned)session->load_result.status,
+            gw_session_load_stage_name(session->load_result.stage),
+            gw_session_load_reason_name(session->load_result.reason),
+            session->load_result.observed_size,
+            (unsigned)session->load_result.observed_stack_vector,
+            (unsigned)session->load_result.observed_reset_vector) < 0) return 1;
+    if (!session->machine) return fputs("}\n", out) == EOF;
+    memset(&vdp, 0, sizeof(vdp));
+    vdp.struct_size = sizeof(vdp);
+    vdp.version = GW_API_VERSION;
+    if (gw_get_observation(session->machine, &vdp) != GW_OK) return 1;
+    cram_hash = vsram_hash = UINT64_C(14695981039346656037);
+    for (uint32_t i = 0; i < GW_OBSERVATION_CRAM_WORDS; ++i) cram_hash = fnv_u16_be(cram_hash, vdp.cram[i]);
+    for (uint32_t i = 0; i < GW_OBSERVATION_VSRAM_WORDS; ++i) vsram_hash = fnv_u16_be(vsram_hash, vdp.vsram[i]);
+    if (fprintf(out, ",\"vdp\":{\"has_field\":%u,\"display_enabled\":%u,\"mode\":\"%s\","
+            "\"field_sequence\":%" PRIu64 ","
+            "\"bases\":{\"plane_a\":%u,\"plane_b\":%u,\"window\":%u,\"sat\":%u,\"hscroll\":%u},"
+            "\"status\":{\"flags\":%u,\"sprite_overflow\":%s,\"sprite_collision\":%s,"
+            "\"vint_pending\":%s,\"hint_pending\":%s,\"pal\":%s},"
+            "\"counters\":{\"sprite_visited\":%u,\"sprite_drawn\":%u,\"sprite_clipped\":%u,"
+            "\"sprite_overflow_lines\":%u,\"sprite_collision_pixels\":%u,"
+            "\"plane_a_pixels\":%u,\"plane_b_pixels\":%u,\"sprite_pixels\":%u,"
+            "\"display_enabled_lines\":%u,\"display_disabled_lines\":%u,"
+            "\"fifo_count\":%u,\"dma_mode\":%u}",
+            (unsigned)vdp.has_field, (unsigned)vdp.display_enabled,
+            vdp.mode == GW_OBSERVATION_MODE_H40 ? "h40" : "h32", vdp.field_sequence,
+            (unsigned)vdp.plane_a_base, (unsigned)vdp.plane_b_base,
+            (unsigned)vdp.window_base, (unsigned)vdp.sat_base, (unsigned)vdp.hscroll_base,
+            (unsigned)vdp.status_flags,
+            (vdp.status_flags & GW_OBSERVATION_STATUS_SPRITE_OVERFLOW) ? "true" : "false",
+            (vdp.status_flags & GW_OBSERVATION_STATUS_SPRITE_COLLISION) ? "true" : "false",
+            (vdp.status_flags & GW_OBSERVATION_STATUS_VINT_PENDING) ? "true" : "false",
+            (vdp.status_flags & GW_OBSERVATION_STATUS_HINT_PENDING) ? "true" : "false",
+            (vdp.status_flags & GW_OBSERVATION_STATUS_PAL) ? "true" : "false",
+            (unsigned)vdp.sprite_visited, (unsigned)vdp.sprite_drawn,
+            (unsigned)vdp.sprite_clipped, (unsigned)vdp.sprite_overflow_lines,
+            (unsigned)vdp.sprite_collision_pixels, (unsigned)vdp.plane_a_pixels,
+            (unsigned)vdp.plane_b_pixels, (unsigned)vdp.sprite_pixels,
+            (unsigned)vdp.display_enabled_lines, (unsigned)vdp.display_disabled_lines,
+            (unsigned)vdp.fifo_count, (unsigned)vdp.dma_mode) < 0) return 1;
+    if (fputs(",\"registers\":", out) == EOF) return 1;
+    if (print_u32_array(out, vdp.registers, GW_OBSERVATION_VDP_REGISTERS) != 0) return 1;
+    if (fputs(",\"cram\":", out) == EOF) return 1;
+    if (print_u16_array(out, vdp.cram, GW_OBSERVATION_CRAM_WORDS) != 0) return 1;
+    if (fprintf(out, ",\"cram_fnv1a64\":\"%016" PRIx64 "\"", cram_hash) < 0) return 1;
+    if (fputs(",\"vsram\":", out) == EOF) return 1;
+    if (print_u16_array(out, vdp.vsram, GW_OBSERVATION_VSRAM_WORDS) != 0) return 1;
+    if (fprintf(out, ",\"vsram_fnv1a64\":\"%016" PRIx64 "\"}}", vsram_hash) < 0) return 1;
+    return fputs("\n", out) == EOF;
+}
+
 int gw_session_print_final(const gw_session *session, FILE *out)
 {
     static uint8_t ram[GW_RAM_SIZE];
@@ -645,6 +764,41 @@ int gw_session_print_final_peek(const gw_session *session, FILE *out, uint32_t a
         session->fields, fnv_bytes(UINT64_C(14695981039346656037), ram, sizeof(ram)), hex,
         gw_session_unsupported_stop(session) ? 1 : 0, (unsigned)session->stop_reason,
         (unsigned)session->instruction_address, (unsigned)session->opcode, (unsigned)session->fault_address) < 0;
+}
+
+int gw_session_load_result(const gw_session *session, gw_load_result *result)
+{
+    if (!session || !result) return (int)GW_ERROR_ARGUMENT;
+    *result = session->load_result;
+    return 0;
+}
+
+const char *gw_session_load_stage_name(uint32_t stage)
+{
+    switch (stage) {
+    case GW_LOAD_STAGE_NONE: return "none";
+    case GW_LOAD_STAGE_CONFIG: return "config";
+    case GW_LOAD_STAGE_CARTRIDGE: return "cartridge";
+    default: return "unknown";
+    }
+}
+
+const char *gw_session_load_reason_name(uint32_t reason)
+{
+    switch (reason) {
+    case GW_LOAD_REASON_NONE: return "none";
+    case GW_LOAD_REASON_INPUT_TOO_SMALL: return "input-too-small";
+    case GW_LOAD_REASON_INPUT_TOO_LARGE: return "input-too-large";
+    case GW_LOAD_REASON_ODD_SIZE: return "odd-size";
+    case GW_LOAD_REASON_INVALID_RESET_VECTOR: return "invalid-reset-vector";
+    case GW_LOAD_REASON_INVALID_STACK_VECTOR: return "invalid-stack-vector";
+    case GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED: return "mapper-size-unsupported";
+    case GW_LOAD_REASON_MAPPER_POLICY_UNSUPPORTED: return "mapper-policy-unsupported";
+    case GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED: return "region-profile-unsupported";
+    case GW_LOAD_REASON_RESET_POLICY_UNSUPPORTED: return "reset-policy-unsupported";
+    case GW_LOAD_REASON_MEMORY: return "memory";
+    default: return "unknown";
+    }
 }
 
 void gw_session_close(gw_session *session)

@@ -5,7 +5,7 @@
 ## v0.4.0 package scope
 
 Package version 0.4.0 is a distinct release label, not an API version: this source
-header reports API 6, and input logs keep the independent `genewhip-input-log 1`
+header reports API 7, and input logs keep the independent `genewhip-input-log 1`
 format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
 the installed C API, static core, CMake package files, diagnostic runner/validator,
 consumer example, notices and metadata; it contains no admitted game corpus. The
@@ -36,9 +36,9 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 6, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 7, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
-The C17 API 6 core executes original diagnostic and independent-game guests through
+The C17 API 7 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
 connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, and deterministic
 PCM. See [video](video.md), [input](input.md), and [audio](audio.md) for component
@@ -52,11 +52,11 @@ master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
 registers are deterministic Genewhip policies, not power-on hardware claims.
 No firmware, TMSS bypass, environment configuration or runtime dependency is used.
 
-## Integrator contract (API 6)
+## Integrator contract (API 7)
 
-`GW_API_VERSION` is 6 and is independent of the published 0.1.0 package and local
+`GW_API_VERSION` is 7 and is independent of the published 0.1.0 package and local
 v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
-API 4 and remains historical; this source tree is API 6. Input logs use the separate
+API 4 and remains historical; this source tree is API 7. Input logs use the separate
 format string
 `genewhip-input-log 1`; neither contract changed for package version 0.2.0.
 Configuration/event/result structures must be
@@ -147,7 +147,9 @@ The address-register width and MC68000 24-bit bus distinction follow the
 [NXP-hosted M68000 User's Manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf),
 sections 2.1 and 2.3.2.
 The two bytes at the reset PC must exist. A 512-byte header alone is therefore
-not executable input. Unsupported profile/region returns `GW_ERROR_PROFILE`;
+not executable input. An unsupported configuration profile or save profile
+returns `GW_ERROR_PROFILE`; an unsupported cartridge region declaration returns
+`GW_ERROR_ROM` with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage; an
 unsupported initialization policy returns `GW_ERROR_UNSUPPORTED`. No profile is
 selected implicitly. A successful replacement copies bytes and cold-initializes;
 a failed replacement retains ROM, RAM, CPU, time, counters and queued events.
@@ -193,7 +195,8 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 6 (API 6 adds the
+The structure contract is exact-size at source API version 7 (API 7 adds the
+typed load result; API 6 adds the
 cartridge mapper profile; API 5 added the save
 profile and exchange functions; API 4 added audio
 configuration and PCM output; API 3 introduced the video field query and version 2
@@ -380,6 +383,82 @@ window through the same table and rejects a span that crosses a 512 KiB slot
 boundary. SSF2, 32X, lock-on, other mappers, TMSS, region variants and
 commercial compatibility remain unproven.
 
+## API 7 triage additions
+
+API 7 adds a typed load result without changing any existing structure layout or
+status value. `gw_load_rom_ex(gw_machine *, const void *, size_t, gw_load_result *)`
+performs exactly the same load as `gw_load_rom` and fills the caller's copy-out
+result; `gw_load_rom` remains a thin wrapper passing a NULL result. A non-NULL
+result must be zero-initialized with `struct_size = sizeof(gw_load_result)` and
+`version = GW_API_VERSION`; a wrong size or version returns `GW_ERROR_VERSION` and
+leaves the result bytes unchanged, exactly as `GW_ERROR_ARGUMENT` (NULL machine or
+bytes) does. No result field points into machine state.
+
+`gw_load_result` is exactly 48 bytes: `struct_size`, `version`, `status` (the
+returned `gw_status`), `stage`, `reason`, a zero `flags`, the `observed_size`
+(caller-provided length when known, zero otherwise), the input's
+`observed_stack_vector` and `observed_reset_vector` (when the size allowed reading
+them, zero otherwise), and a zero two-word reserved tail. `stage` is
+`GW_LOAD_STAGE_NONE`, `GW_LOAD_STAGE_CONFIG` or `GW_LOAD_STAGE_CARTRIDGE`. On a
+successful load the stage is `CARTRIDGE` and the reason is `GW_LOAD_REASON_NONE`.
+
+The cartridge-stage reasons are reported in this fixed precedence: size below
+`GW_MIN_ROM_SIZE` is `INPUT_TOO_SMALL`; size above `GW_MAX_ROM_SIZE` is
+`INPUT_TOO_LARGE`; an odd size is `ODD_SIZE`; then the reset stack vector is
+checked (`INVALID_STACK_VECTOR`), then the reset PC (`INVALID_RESET_VECTOR`), then
+the Sega mapper size gate (`MAPPER_SIZE_UNSUPPORTED`), then the documented region
+declaration (`REGION_PROFILE_UNSUPPORTED`, cartridge stage), and finally an
+allocation failure is `MEMORY` with `GW_ERROR_MEMORY`. A blank or all-zero region field is unspecified and accepted; only a positive declaration that names neither
+Japan nor the Americas rejects. The check reads `[0x1F0,0x1F3)` and selects no profile. Length and oddness are checked before
+the vectors are read and before any allocation, so every rejection leaves the
+machine (CPU, time, RAM, ROM, video and PCM) unchanged. `gw_load_rom` keeps its
+exact prior status codes.
+
+`gw_classify_config(const gw_config *, gw_load_result *)` is the single source of
+truth for configuration validation: `gw_create` calls it and returns its status.
+It applies the same order and status values as `gw_create` and fills stage
+`CONFIG`: a wrong profile or save profile is `GW_ERROR_PROFILE` with
+`REGION_PROFILE_UNSUPPORTED`, an unknown mapper profile is `GW_ERROR_PROFILE` with
+`MAPPER_POLICY_UNSUPPORTED`, an unsupported reset policy is `GW_ERROR_UNSUPPORTED`
+with `RESET_POLICY_UNSUPPORTED`, and the diagnostics/audio-rate/port checks keep
+`GW_ERROR_ARGUMENT` and `GW_ERROR_UNSUPPORTED` with reason `NONE`. Success fills
+`GW_OK`, stage `CONFIG` and reason `NONE`. It allocates and mutates nothing. A
+config-structure version mismatch returns `GW_ERROR_VERSION` and leaves a
+non-NULL result unchanged, matching the result-structure mismatch rule.
+
+The shared `tools/session` seam stores the latest `gw_load_result`, exposes
+`gw_session_load_result` plus stage/reason name mapping, and prints one
+`genewhip-observation-v1` line carrying the typed load result and, when a machine
+exists, the full VDP observation. Headless prints that same line after the field
+loop and, on the open-failure path, prefixes the machine-NULL load-only form with
+`REJECT: ` so a caller sees the typed stage and reason instead of one opaque ROM
+error. Header metadata never selects a profile or mapper; the one documented
+region declaration is consulted by a bounded support gate that rejects only and
+selects nothing.
+
+## API 7 observation additions
+
+API 7 adds `gw_get_observation(const gw_machine *, gw_vdp_observation *)`, a
+bounded copy-out VDP snapshot of exactly 440 bytes. The caller zero-initializes
+the output with `struct_size = sizeof(gw_vdp_observation)` and
+`version = GW_API_VERSION`; the query validates both before writing any field, so
+a wrong size/version returns `GW_ERROR_VERSION` and NULL arguments return
+`GW_ERROR_ARGUMENT` with the output byte-unchanged (threat T-14-03). The snapshot
+reports display enable, H32/H40 mode, the plane/window/SAT/hscroll bases (derived
+from the same helpers the renderer uses), the full 24-register file, full CRAM and
+VSRAM copies, status flags, diagnostic extras (`fifo_count`, `dma_mode`) and the
+ten per-field render/sprite counters; `docs/video.md` defines each field and
+counter.
+
+The query is const, allocation-free, observation-only and valid before a load
+(`has_field` 0). It never advances time, mutates the machine or changes
+`gw_test_state_digest`: the observation counters and snapshot are excluded from
+the digest (threat T-14-04), while `sprite_flags` remains hashed because it
+affects execution. Counters describe the newest completed field (reset at line 0,
+latched at `gw_render_publish`), are cleared by cold init/load and preserved by
+console reset, and stay chunk-invariant across the idle-field fast-forward. The
+public single-thread-per-instance rule is unchanged.
+
 ### Phase 1 contract amendments (API 3, historical)
 
 Statements from the Phase 1 contract that API 3 changed, with the plan that changed each:
@@ -411,7 +490,7 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current source and desktop metadata record API 6, while the already-published v0.2.0
+  current source and desktop metadata record API 7, while the already-published v0.2.0
   SDK artifact remains API 4 and their package smokes reject other values.
 
 STOP behavior (02-18; STOP wake per D-22 and research Open Question 5). Each entry names

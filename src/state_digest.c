@@ -8,7 +8,10 @@
  * and every PSG register/counter/phase field. Exclude the ROM (a fixed test
  * input), all PCM output state (queue, resampler integrator/deltas, frame
  * indices, loss/clipping and trace), rendered pixel buffers, diagnostics,
- * per-run video scratch and test-hook state. Every scalar is serialized
+ * the VDP observation counters and copy-out snapshot (observation-only and
+ * never read by execution; see docs/video.md), per-run video scratch and
+ * test-hook state. sprite_flags stays hashed because it is execution-affecting.
+ * Every scalar is serialized
  * explicitly as little-endian bytes; no struct padding enters the hash. */
 static uint64_t digest_byte(uint64_t hash, uint8_t value)
 {

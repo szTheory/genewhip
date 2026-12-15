@@ -20,6 +20,19 @@ file(RENAME "${scratch}/original" "${scratch}/relocated")
 file(COPY "${GW_SOURCE}/tests/consumer/CMakeLists.txt" "${GW_SOURCE}/tests/consumer/main.c"
   "${GW_SOURCE}/tests/consumer/header.cpp" "${GW_SOURCE}/tests/consumer/negative_oracle.cmake"
   DESTINATION "${scratch}/project")
+# The copied consumer is a version-neutral template: the packagers rewrite its
+# exact-version request to the archive version. Do the same here so this test
+# tracks the installed package version instead of a stale literal that only
+# matches until the next version bump.
+if(NOT GW_PACKAGE_VERSION)
+  message(FATAL_ERROR "GW_PACKAGE_VERSION is required by the installed-consumer test")
+endif()
+file(READ "${scratch}/project/CMakeLists.txt" consumer_cmake)
+string(REGEX REPLACE
+  "find_package\\(Genewhip +[0-9]+\\.[0-9]+\\.[0-9]+ +EXACT"
+  "find_package(Genewhip ${GW_PACKAGE_VERSION} EXACT"
+  consumer_cmake "${consumer_cmake}")
+file(WRITE "${scratch}/project/CMakeLists.txt" "${consumer_cmake}")
 file(COPY "${GW_BUILD}/diagnostic.bin" DESTINATION "${scratch}")
 checked("${CMAKE_COMMAND}" -S "${scratch}/project" -B "${scratch}/build"
   "-DCMAKE_PREFIX_PATH=${scratch}/relocated" "-DGW_ROM=${scratch}/diagnostic.bin"

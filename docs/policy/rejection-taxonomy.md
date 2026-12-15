@@ -1,0 +1,102 @@
+# Rejection taxonomy
+
+This document defines how a typed content-load rejection is classified,
+dispositioned and kept free of any per-title behaviour. It is a static
+contract over the core's closed `GW_LOAD_REASON_*` enum, not runtime behaviour.
+The machine-readable table is
+[evidence/rejection-taxonomy.json](../../evidence/rejection-taxonomy.json); the
+[advisory header classifier](../compatibility.md) is not a second source of
+truth.
+
+### RT-1 — Six-class map
+
+Every typed rejection maps to exactly one class from `size`, `header`, `region`,
+`mapper`, `config` and `infrastructure`. The four required classes are `size`
+(the input length gates), `header` (the reset and stack vectors), `region` (the
+region profile) and `mapper` (the mapper policy and mapper size). `config`
+carries the reset-policy reason and `infrastructure` carries the allocation
+failure. A reason with zero classes or with two classes is invalid.
+
+| Reason | Class | Stage |
+|---|---|---|
+| `none` | (no class) | `none` |
+| `input-too-small` | `size` | `cartridge` |
+| `input-too-large` | `size` | `cartridge` |
+| `odd-size` | `size` | `cartridge` |
+| `invalid-reset-vector` | `header` | `cartridge` |
+| `invalid-stack-vector` | `header` | `cartridge` |
+| `mapper-size-unsupported` | `mapper` | `cartridge` |
+| `mapper-policy-unsupported` | `mapper` | `config` |
+| `region-profile-unsupported` | `region` | `config` |
+| `reset-policy-unsupported` | `config` | `config` |
+| `memory` | `infrastructure` | `cartridge` |
+
+### RT-2 — Complete coverage
+
+The taxonomy covers every value of the core enum, including `none` and
+`memory`; no reason is omitted and no second reason enum or taxonomy exists.
+`none` accompanies success and validation failures that carry no content
+reason. The host-only adapter literal for absent content is not a core reason
+and is never part of this taxonomy. The recorded precedence is the core's
+documented order: `input-too-small`, `input-too-large`, `odd-size`,
+`invalid-stack-vector`, `invalid-reset-vector`, `mapper-size-unsupported`,
+`memory`. The taxonomy records the class and stage without reordering that
+precedence.
+
+### RT-3 — Recorded disposition
+
+A demonstrated general loader-policy defect lands one shared fix behind an
+authored fixture and a negative control, as [NP-4](no-title-patch.md) requires.
+Where no such general defect has been demonstrated, every rejection carries a
+recorded disposition instead of an invented fix. The current disposition for
+every non-`none` reason is
+`typed-rejection-recorded-no-shared-defect-demonstrated`. A shared fix is never
+claimed without an authored fixture that fails before it and passes after it.
+
+### RT-4 — No title-conditional patch
+
+The rules in [no-title-patch.md](no-title-patch.md) apply unchanged: NP-1
+forbids per-title code paths and lookup tables, NP-2 forbids digest and
+title-string conditionals, NP-3 forbids header-based profile or mapper
+selection inside the core, and NP-4 requires an authored fixture for every
+behaviour fix. No class mapping, disposition or taxonomy entry branches on a
+cartridge digest, a title string, a serial or a header-derived identity. Content
+identity may appear in private evidence for reproducibility, never as an input
+to a compatibility decision here.
+
+### RT-5 — Advisory classifier status
+
+The classifier in [scripts/evidence/header_classify.py](../../scripts/evidence/header_classify.py)
+is advisory host tooling. It reads only documented header spans, emits a closed
+label vocabulary and never asserts a load outcome. It is not a second source of
+truth and cannot emit a rejection label without a cited table that maps a
+documented field to that rejection. Its class map agrees with this taxonomy for
+every shared reason, and its labels never contradict the core's authoritative
+typed reason.
+
+### RT-6 — BASE-03 interpretation
+
+The named content-load rejection requirement is satisfied by authored negatives
+that exercise every cartridge-stage reason through the shared headless path and
+the Libretro adapter log, together with the C API coverage for the config-stage
+reasons. The config-stage reasons `region-profile-unsupported`,
+`reset-policy-unsupported` and the config-stage `mapper-policy-unsupported` are
+`gw_classify_config` and `gw_create` outcomes, not load outcomes; they are
+covered at the C API boundary because the headless runner and the adapter
+cannot reach them by construction. This is a reasoned scope decision, not a
+silent drop, and the adapter does not pretend to emit those reasons. The named
+commercial row remains unknown with reason `private-rom-not-available` pending
+the private human re-run; the phase does not claim a captured commercial
+rejection.
+
+### RT-7 — Region reason reachable at two stages
+
+`region-profile-unsupported` is reachable at `config` (an unsupported profile or
+save profile) and at `cartridge` (a declaration at `0x1f0`–`0x1f2` naming neither
+Japan nor the Americas). The class is unchanged (`region`). RT-1's single-stage
+cell, RT-2's precedence list and RT-6's "not load outcomes" interpretation are
+superseded for this reason only. The adapter and headless presentations already
+map the enum value to `region-profile-unsupported`; no enum value, result layout
+or API version changes. A blank or all-zero field is unspecified and accepted.
+The named region case stays `unknown` with reason `private-rom-not-available`;
+this clause records a general behaviour, never a per-title disposition.

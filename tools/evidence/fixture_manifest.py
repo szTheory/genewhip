@@ -21,7 +21,28 @@ ORIGINAL_ROM_KIND = "original-rom"
 ORIGINAL_ROM_BUILD_SCRIPT = "scripts/fixtures/build-original-roms.sh"
 ORIGINAL_ROM_TOOLCHAIN = "fixtures/independent-game/toolchain.lock"
 ORIGINAL_ROM_ORACLES = {"documented-hardware-behaviour", "guest-source-derived-arithmetic",
-                        "documented-sn76489-formulas"}
+                        "documented-sn76489-formulas", "authored-triage-control-v1"}
+# Original ROMs must carry the standard Genesis header marker and must not
+# declare a mapper-selecting SSF marker or the extra-memory save field; the
+# triage fixtures are admitted under this constraint (threat T-14-09).
+ORIGINAL_ROM_HEADER_OFFSET = 0x0100
+# The Sega ROM header window: 0x0100..0x01FF. The standard marker occupies
+# 0x0100..0x010F, so an SSF check limited to 0x0100..0x0107 is dead logic; this
+# window keeps the "no mapper marker in the header" constraint meaningful
+# without rejecting the byte sequence when it merely appears in game data.
+ORIGINAL_ROM_HEADER_LENGTH = 0x0100
+ORIGINAL_ROM_HEADER = b"SEGA MEGA DRIVE "
+ORIGINAL_ROM_SSF_MARKER = b"SEGA SSF"
+ORIGINAL_ROM_EXTRA_MEMORY_OFFSET = 0x01B0
+ORIGINAL_ROM_EXTRA_MEMORY_LENGTH = 12
+ORIGINAL_ROM_EXTRA_MEMORY_ABSENT = (b"\x00" * ORIGINAL_ROM_EXTRA_MEMORY_LENGTH,
+                                    b" " * ORIGINAL_ROM_EXTRA_MEMORY_LENGTH)
+# The triage expect object names the ROM's intended runtime result, separate from
+# the row's admission outcome. Closed vocabulary per docs/policy/boot-check-rule.md.
+TRIAGE_EXPECT_OUTCOMES = {"pass", "fail", "unsupported", "skipped", "unknown",
+                          "infrastructure-error"}
+TRIAGE_EXPECT_STAGES = {"load", "boot", "interaction", "sustained", "completion"}
+TRIAGE_EXPECT_REASON = re.compile(r"^[a-z0-9-]{1,64}$")
 BATTERY_SAVE_KIND = "battery-save"
 BATTERY_SAVE_ID = "genewhip-battery-save-v1"
 BATTERY_SAVE_SOURCE = "fixtures/battery-save-v1/src/save.s"
@@ -833,8 +854,10 @@ def _validate_cartridge_mapper(row: dict, root: Path) -> str:
 def _validate_original_rom(row: dict, root: Path) -> str:
     """Admit an original assembled ROM only with complete, offline-checkable provenance.
 
-    Reasons: path, content, source, build, notice, oracle. Rebuilding from source is
-    a separate reproducibility command (scripts/fixtures/build-original-roms.sh).
+    Reasons: path, content, header, source, build, notice, oracle, rightsholder,
+    expect.
+    Rebuilding from source is a separate reproducibility command
+    (scripts/fixtures/build-original-roms.sh).
     """
     root = Path(root)
     build = row.get("build")
@@ -856,6 +879,16 @@ def _validate_original_rom(row: dict, root: Path) -> str:
     if (not isinstance(size, int) or isinstance(size, bool) or size <= 0
             or len(rom) != size or digest_bytes(rom) != row.get("sha256")):
         return "content"
+    if (len(rom) < ORIGINAL_ROM_HEADER_OFFSET + len(ORIGINAL_ROM_HEADER)
+            or rom[ORIGINAL_ROM_HEADER_OFFSET:
+                   ORIGINAL_ROM_HEADER_OFFSET + len(ORIGINAL_ROM_HEADER)] != ORIGINAL_ROM_HEADER
+            or ORIGINAL_ROM_SSF_MARKER in rom[ORIGINAL_ROM_HEADER_OFFSET:
+                                               ORIGINAL_ROM_HEADER_OFFSET + ORIGINAL_ROM_HEADER_LENGTH]
+            or len(rom) < ORIGINAL_ROM_EXTRA_MEMORY_OFFSET + ORIGINAL_ROM_EXTRA_MEMORY_LENGTH
+            or rom[ORIGINAL_ROM_EXTRA_MEMORY_OFFSET:
+                   ORIGINAL_ROM_EXTRA_MEMORY_OFFSET + ORIGINAL_ROM_EXTRA_MEMORY_LENGTH]
+               not in ORIGINAL_ROM_EXTRA_MEMORY_ABSENT):
+        return "header"
     if _hash_row(root / row["source"], row.get("source_sha256"), "source"):
         return "source"
     if (build.get("source") != ORIGINAL_ROM_BUILD_SCRIPT
@@ -868,6 +901,22 @@ def _validate_original_rom(row: dict, root: Path) -> str:
         return "notice"
     if row.get("oracle") not in ORIGINAL_ROM_ORACLES:
         return "oracle"
+    # Every admitted row names the rights holder, whether or not it declares a
+    # runtime expectation. REL-02 requires source, revision, rightsholder,
+    # license and digest on every admitted row.
+    rightsholder = row.get("rightsholder")
+    if not isinstance(rightsholder, str) or not rightsholder:
+        return "rightsholder"
+    expect = row.get("expect")
+    if expect is not None:
+        # A row that declares its runtime expectation must use the exact closed
+        # six-outcome/five-stage vocabulary.
+        if (not isinstance(expect, dict) or set(expect) != {"outcome", "reason", "stage"}
+                or expect.get("outcome") not in TRIAGE_EXPECT_OUTCOMES
+                or expect.get("stage") not in TRIAGE_EXPECT_STAGES
+                or not isinstance(expect.get("reason"), str)
+                or not TRIAGE_EXPECT_REASON.fullmatch(expect["reason"])):
+            return "expect"
     return "ok"
 
 
@@ -878,7 +927,13 @@ def validate(document, root, rom, *, candidate_evidence=None):
     if not isinstance(document, dict) or document.get("schema_version") != 1:
         return "manifest"
     rows = document.get("fixtures")
-    if not isinstance(rows, list) or not 1 <= len(rows) <= 32:
+    # Bounded corpus guard. This bounds a malformed or runaway corpus, not the
+    # evidence denominator. Raised from 32 to 64 in GW-17-02 (the added sprite
+    # fixtures take the manifest to 36 rows) with the historical 2x headroom
+    # preserved, matching the earlier 16 -> 32 raise in GW-03-16; the boundary
+    # test in tests/evidence/fixture_manifest.py moves with it so an above-bound
+    # corpus is still rejected as a denominator.
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 64:
         return "denominator"
     seen = set()
     fields = {"id", "status", "outcome", "project", "revision", "source", "source_sha256",
@@ -891,6 +946,13 @@ def validate(document, root, rom, *, candidate_evidence=None):
         if not isinstance(row["id"], str) or row["id"] in seen:
             return "duplicate"
         seen.add(row["id"])
+        # Every admitted row must name its rights holder, independent of the kind
+        # dispatch below and independent of whether an expect object is present.
+        # Non-admitted (rejected/unadmitted) rows intentionally carry no holder.
+        if row.get("status") == "admitted":
+            rightsholder = row.get("rightsholder")
+            if not isinstance(rightsholder, str) or not rightsholder:
+                return "rightsholder"
         if row["id"] == DIAGNOSTIC_ID:
             diagnostic_seen = True
             if row["status"] != "admitted" or row["outcome"] != "pass":

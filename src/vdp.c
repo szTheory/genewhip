@@ -22,6 +22,9 @@ void gw_vdp_cold_init(gw_machine *m)
 {
     memset(&m->vdp, 0, sizeof(m->vdp));
     memset(&m->video, 0, sizeof(m->video));
+    /* Observation counters are observation-only; cold init/load clears them and
+     * console reset preserves them (see docs/video.md). */
+    memset(&m->observation, 0, sizeof(m->observation));
 }
 
 void gw_vdp_console_reset(gw_machine *m)

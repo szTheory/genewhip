@@ -19,6 +19,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "955798e93d7ce3d9ca6f4935a34678746f68d2b8",
+      "rightsholder": "Genewhip Contributors",
       "sha256": "411191ba90be4a31898f90401c159022df724419129ab10da3c8c6478e045e9a",
       "source": "tests/diagnostic/diagnostic.S",
       "source_sha256": "50b7a91d751c5dc0528442a3c54372ab02ae36c34eddc5534b2ebba459a64250",
@@ -43,7 +44,8 @@
       "outcome": "pass",
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
-      "revision": "9c27f9ad0369ffa8cb8ca935dab887a3ccccc9e2",
+      "revision": "e561e04afd9e9f600c418b51c58ad15f1644ef10",
+      "rightsholder": "Genewhip Contributors",
       "rom": "fixtures/independent-game/game.bin",
       "sha256": "c17ad98e22d3237feac4f2dfe9d96295f32398a9ce8e4cf0b0542b1035bb0fc1",
       "source": "fixtures/independent-game/src/game.s",
@@ -128,6 +130,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/ports.bin",
       "rom_bytes": 1024,
       "sha256": "f56949025ca1d9b7a23a43c05073cd18e60c99d5ea38432d7529f6dc112d4a00",
@@ -156,6 +159,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/pad_echo.bin",
       "rom_bytes": 1024,
       "sha256": "a8fd15900804c76b0a658ef93043f888a287fe2b35eb2fe66413d69e9232ed5a",
@@ -184,6 +188,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/th.bin",
       "rom_bytes": 1024,
       "sha256": "e0e483779a940b49267a9e2e338f96d555eba7aaa4011caf9132896fdc20646b",
@@ -212,6 +217,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/dma.bin",
       "rom_bytes": 2048,
       "sha256": "5667d62ee8c9fff8c06c215310fe9b4edb22d80f8bdecdbd7ea563fbb27f2a03",
@@ -240,6 +246,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/fifo.bin",
       "rom_bytes": 1024,
       "sha256": "1aafc0d9b5775875d5703e552c9edc43eed2e54945a2bd9601336b0c55d193fb",
@@ -268,6 +275,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/irq.bin",
       "rom_bytes": 2048,
       "sha256": "67cb160c5a021937420eeddd8bdbbd4c736f0bd0656b0d74729532028be9b3c1",
@@ -298,6 +306,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/bus_arb.bin",
       "rom_bytes": 2048,
       "sha256": "837a71ec9abb79dbf499c1bd768b44766cf8936ee24b22d823b8585b14cee5ba",
@@ -328,6 +337,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/bus_arb_midinstr.bin",
       "rom_bytes": 2048,
       "sha256": "1636ae177adc465c27215ba49fe41025dae48bd6865438301f4e42cc472ca0b0",
@@ -358,6 +368,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/z80_bank.bin",
       "rom_bytes": 65536,
       "sha256": "85e6a25051bcfc90cd1f289ec663e77070a20dbb7e34d832d5232e4b001fa1b0",
@@ -388,6 +399,7 @@
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/z80_guest.bin",
       "rom_bytes": 65536,
       "sha256": "ccb9c4ec8ec43c9c3a4ad96ec6c88a013688bd46cbb14e335f4b46ac1b111422",
@@ -416,6 +428,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/psg.bin",
       "rom_bytes": 2048,
       "sha256": "cec34883592b68f67c62741dbc3cef1c6fc4ec41c06828c87bd54edeadd503f0",
@@ -444,6 +457,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/sprites.bin",
       "rom_bytes": 8192,
       "sha256": "9a2b6ce4064666a4de54f2d00c6bad2bd4598812880ebee8d344dd74a899ae57",
@@ -476,6 +490,7 @@
       "profile": "va3-ntsc-u-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "fixtures/raster-toy/toy.bin",
       "rom_bytes": 32768,
       "sha256": "fded06ae78eb1177f5e65ac43a849092bf1b6458fd39d59d78c6a191889865ab",
@@ -506,6 +521,7 @@
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/fm_script.bin",
       "rom_bytes": 65536,
       "sha256": "00eacbeb21af2c2b2da77c2e5dc6d0c8e24a8bb023c5bc807ac02a8a6318a67b",
@@ -538,6 +554,7 @@
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "tests/devices/roms/dac.bin",
       "rom_bytes": 65536,
       "sha256": "b4c48042328c7946c5677fcf10177e7820d0bbb751aaf425eb7d58440aca4816",
@@ -548,12 +565,352 @@
     {
       "assets": [],
       "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible control",
+        "name": "control",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "pass",
+        "reason": "visible-progression",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-control-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/control.bin",
+      "rom_bytes": 1024,
+      "sha256": "d0208c13831dc16ebe88ee0702a860b52d594673f7cff6d16e94cfbe03fe7622",
+      "source": "fixtures/triage-controls/src/control.s",
+      "source_sha256": "8986975d4da8b523f2f9cb17ade461a9cba5340a0749d189d05732084139ec29",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible display-disabled",
+        "name": "display-disabled",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "fail",
+        "reason": "display-disabled",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-display-disabled-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/display-disabled.bin",
+      "rom_bytes": 1024,
+      "sha256": "232937067ff345f8e312279c4674970e06f5c3e08dd05a7aabc30d1e277b5f9d",
+      "source": "fixtures/triage-controls/src/display-disabled.s",
+      "source_sha256": "0c0b6d66e2bf53fcc73f69d063d905d90dc5651f402e0785aa596c0433349dd7",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible cram-black",
+        "name": "cram-black",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "fail",
+        "reason": "cram-black",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-cram-black-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/cram-black.bin",
+      "rom_bytes": 1024,
+      "sha256": "201e8087da475ad20b41f46bd342c5960c8c6943efdf4e9061753a3cf7f47558",
+      "source": "fixtures/triage-controls/src/cram-black.s",
+      "source_sha256": "6fdef393aa7b8e5f21671d2a3343f0bb704721ca85d769e1e2fecc0eca08e086",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible unsupported-mode",
+        "name": "unsupported-mode",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unsupported",
+        "reason": "vdp-mode-unsupported",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-unsupported-mode-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/unsupported-mode.bin",
+      "rom_bytes": 1024,
+      "sha256": "278e9e95c39f24f51109f47da001ea4af696567a8142a6df4d9b3709a84bfefb",
+      "source": "fixtures/triage-controls/src/unsupported-mode.s",
+      "source_sha256": "c2f1470e78176ef779001cb61ef9a3c02d0789074acfb4e99673cd0fa239567b",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible sprite-visible",
+        "name": "sprite-visible",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "no-sprite-defect-observed",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-sprite-visible-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/sprite-visible.bin",
+      "rom_bytes": 1024,
+      "sha256": "5d5897b29986a4544e49bedf61c451e1c3ab8424e7efc31121a4d8f8e8d5b2e2",
+      "source": "fixtures/triage-controls/src/sprite-visible.s",
+      "source_sha256": "eff939339790244d1deeac653a615e628b129ded148c86415927743ca3846d57",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible sprite-offscreen",
+        "name": "sprite-offscreen",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "fail",
+        "reason": "sprite-clipped",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-sprite-offscreen-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/sprite-offscreen.bin",
+      "rom_bytes": 1024,
+      "sha256": "5854ceb018e154b47c6ff624fb80ca9882b7a73ed0cee646ae3bee9880d181a8",
+      "source": "fixtures/triage-controls/src/sprite-offscreen.s",
+      "source_sha256": "c0212d163d3b4c3acd24f2b283b2e22628cb4f1d60e9e7bf8c2d41b43c2684db",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible sprite-overflow-line",
+        "name": "sprite-overflow-line",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "fail",
+        "reason": "sprite-overflow",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-sprite-overflow-line-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/sprite-overflow-line.bin",
+      "rom_bytes": 1024,
+      "sha256": "d6cf3748d236b5f4e9c46b117cc8632cf06f668afb215c7c0db6aed7ccd2d729",
+      "source": "fixtures/triage-controls/src/sprite-overflow-line.s",
+      "source_sha256": "756a757c096ccb6cb5ef565325b21d521f86b9ec51da181c7bdbc74de0f59541",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible sprite-overflow-line-control",
+        "name": "sprite-overflow-line-control",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "no-sprite-defect-observed",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-sprite-overflow-line-control-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/sprite-overflow-line-control.bin",
+      "rom_bytes": 1024,
+      "sha256": "441a00b971ab67412beeb6a65b4d9097a8cd18b060b97b9f25f4d580a00c11c2",
+      "source": "fixtures/triage-controls/src/sprite-overflow-line-control.s",
+      "source_sha256": "132758e12871a5457aa7e473d162d037c86584e066e8cc27208cd23c6646a112",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible sprite-palette-transparent",
+        "name": "sprite-palette-transparent",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "sprite-palette-transparent",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-sprite-palette-transparent-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/sprite-palette-transparent.bin",
+      "rom_bytes": 1024,
+      "sha256": "5a7adc4ec97605afc520f6bfc6b03286821c1b9b778dbd507f9eadc7cdfefcaa",
+      "source": "fixtures/triage-controls/src/sprite-palette-transparent.s",
+      "source_sha256": "50f7225767a06d1a3b2a6cc1f6e6fd54197cbc3a451c87e1cc0ef18d409e6445",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible sprite-palette-visible",
+        "name": "sprite-palette-visible",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "no-sprite-defect-observed",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-sprite-palette-visible-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/sprite-palette-visible.bin",
+      "rom_bytes": 1024,
+      "sha256": "fbf5b833d42a30480e8e78d221fd13b6136ac7f03b996b34997218393061b16b",
+      "source": "fixtures/triage-controls/src/sprite-palette-visible.s",
+      "source_sha256": "8bfd37f50acd30dba9d5d00282d7f300dc8f017908a3d28677b0f8205cd53da0",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
         "command": "fixtures/independent-game-v2/build.sh --verify-reproducible",
         "sha256": "700094df411c2a1d4952ea04c13316bc39620085528ec70bb896a5e5ffcf487f",
         "source": "fixtures/independent-game-v2/build.sh",
         "toolchain": "GNU Binutils 2.47 source-built m68k-elf-as"
       },
-      "evidence_sha256": "50365004d85f95cf15e2dc10bb7887d2f77231c23996b3c996986687e0c08d95",
+      "evidence_sha256": "7650626c27636bfd978785ac2d9c54fa2a44725bbab4cfdf4755b33a7e482910",
       "id": "genewhip-independent-game-v2",
       "input": "genewhip-independent-game-v2",
       "license": "MIT",
@@ -564,7 +921,8 @@
       "outcome": "pass",
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
-      "revision": "802eebb590cd553e7fb83679a9bf22d985f9f076",
+      "revision": "a0182bc5691a89683f745a1a8545204aec157567",
+      "rightsholder": "Genewhip Contributors",
       "rom": "fixtures/independent-game-v2/game.bin",
       "sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
       "source": "fixtures/independent-game-v2/src/game.s",
@@ -573,8 +931,8 @@
     },
     {
       "admission": {
-        "path": "evidence/phase5-admission-a.json",
-        "sha256": "558ac11e5aeeab2d209bfb41e1a3a6c2e23fdb749afcc294ffa167fb683766dd"
+        "path": "evidence/phase5-public-admissions.json",
+        "sha256": "daebbe9458c62e0616d8cd5c3fdc37f8a33ebd8c0ec5550380d61a6a4ca15000"
       },
       "assets": [],
       "build": {
@@ -595,6 +953,7 @@
       "profile": "VA3-NTSC-U",
       "project": "monteslu/retro-homebrew-games",
       "revision": "eb7dc3044f9d2f76047f3b3573971bf86575ca52",
+      "rightsholder": "Luis Montes",
       "rom": "fixtures/phase5-a/game.bin",
       "sha256": "ceb75f72a08565424e88ed0a38d0d682e2c7f7cbb6e98b920f442b108e09f723",
       "source": "fixtures/phase5-a/source.tar",
@@ -603,8 +962,8 @@
     },
     {
       "admission": {
-        "path": "evidence/phase5-admission-b.json",
-        "sha256": "6bc39c7b8c0a2fd43b9bef758db39ece99a7e72aadafcb82af5d5027c3c2cd8d"
+        "path": "evidence/phase5-public-admissions.json",
+        "sha256": "daebbe9458c62e0616d8cd5c3fdc37f8a33ebd8c0ec5550380d61a6a4ca15000"
       },
       "assets": [],
       "build": {
@@ -625,6 +984,7 @@
       "profile": "VA3-NTSC-U",
       "project": "baba20o/RECURSION94",
       "revision": "ab73bc9c7d2bbc4fcd94b3e0e2b89756cb1dc0cd",
+      "rightsholder": "RECURSION 94 contributors",
       "rom": "fixtures/phase5-b/game.bin",
       "sha256": "d334b18a46c4ffa6436b3e0bb95c0947cf6047ac96d5145cbf2d0f0ead5071ff",
       "source": "fixtures/phase5-b/source.tar",
@@ -653,6 +1013,7 @@
       "profile": "va3-ntsc-u-sram-8k-16bit-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "fixtures/battery-save-v1/save.bin",
       "rom_bytes": 16384,
       "sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
@@ -682,11 +1043,284 @@
       "profile": "va3-ntsc-u-sega-512k-8bank-v1",
       "project": "Genewhip",
       "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
       "rom": "fixtures/sega-mapper-v1/mapper.bin",
       "rom_bytes": 1048576,
       "sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
       "source": "fixtures/sega-mapper-v1/src/mapper.s",
       "source_sha256": "cccdcb46b9a18b86276687d5b900a2451e4c5acf5aed12d87aae943b7ef0d80a",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible display-enable-before-vblank",
+        "name": "display-enable-before-vblank",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "no-black-frame-hypothesis",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-display-enable-before-vblank-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/display-enable-before-vblank.bin",
+      "rom_bytes": 1024,
+      "sha256": "c9e048e53ea1aef3cc659a37b2cc8adcd82b55b4d8e848802395f3f30558f9b6",
+      "source": "fixtures/triage-controls/src/display-enable-before-vblank.s",
+      "source_sha256": "fbffc40753e4dcb58362850224594cc4e7c00b5f264c4f0708334dd908a531b4",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible display-enable-before-vblank-missing",
+        "name": "display-enable-before-vblank-missing",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "fail",
+        "reason": "display-disabled",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-display-enable-before-vblank-missing-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/display-enable-before-vblank-missing.bin",
+      "rom_bytes": 1024,
+      "sha256": "7da93905791f8c1c36a8cef13af9baa6dd446a859beed0f53b8ca1bd675fcfa8",
+      "source": "fixtures/triage-controls/src/display-enable-before-vblank-missing.s",
+      "source_sha256": "8982745d6548e1e08e7c98f5ca6b1cafac94cb9beb82666dff18034cd13c1253",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible progression-static-frame",
+        "name": "progression-static-frame",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "static-frame",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-progression-static-frame-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/progression-static-frame.bin",
+      "rom_bytes": 1024,
+      "sha256": "5e1ca2419ef1e473cfb01437476f7103f08bfeb52eaf2c1c542071d08015a27b",
+      "source": "fixtures/triage-controls/src/progression-static-frame.s",
+      "source_sha256": "f084e563e5c3b4dd15add50dc354942a6d1ced6bde0478c2a7e446017c3de5bc",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible progression-advance",
+        "name": "progression-advance",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "no-stall-observed",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-progression-advance-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/progression-advance.bin",
+      "rom_bytes": 1024,
+      "sha256": "05d4d9b7c9c8bda36e8625adfabad7c6f49ac62a69ea6372c89f62a403dcd9d0",
+      "source": "fixtures/triage-controls/src/progression-advance.s",
+      "source_sha256": "2553482c43585871fba1ebd2190448067c7f58701850ad1d3223893b03b18909",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible progression-striped",
+        "name": "progression-striped",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "striped-frame",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-progression-striped-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/progression-striped.bin",
+      "rom_bytes": 1024,
+      "sha256": "e30cac9911a1f64a7a3732eed6862ec1fbe08abbcfcf8799e624a7790566d1ac",
+      "source": "fixtures/triage-controls/src/progression-striped.s",
+      "source_sha256": "abc377178fb043607c267ca4141668738ab198d955691e8e33cbcc0abb6a255e",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible progression-cpu-stopped",
+        "name": "progression-cpu-stopped",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unknown",
+        "reason": "cpu-stopped",
+        "stage": "boot"
+      },
+      "id": "genewhip-triage-progression-cpu-stopped-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/progression-cpu-stopped.bin",
+      "rom_bytes": 1024,
+      "sha256": "a43ddbe007a9c5344797c964e3a11f4ef9082267d99b3a9ba1f80e99b959635d",
+      "source": "fixtures/triage-controls/src/progression-cpu-stopped.s",
+      "source_sha256": "4297b5988c8e1ba324ef3448a190fad2240f20d1ec88930cf5fbb91e798f5c88",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible region-pal",
+        "name": "region-pal",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unsupported",
+        "reason": "region-profile-unsupported",
+        "stage": "load"
+      },
+      "id": "genewhip-triage-region-pal-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/region-pal.bin",
+      "rom_bytes": 1024,
+      "sha256": "411c4047a90246bcfd46681b9425b776b5de6d26cd630d472c10d55b97a4c1a0",
+      "source": "fixtures/triage-controls/src/region-pal.s",
+      "source_sha256": "7d850a3dc106daf5b4cc623abc9912a36895d39d8791471f4365a3de8bf15c3f",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible region-secam",
+        "name": "region-secam",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "expect": {
+        "outcome": "unsupported",
+        "reason": "region-profile-unsupported",
+        "stage": "load"
+      },
+      "id": "genewhip-triage-region-secam-v1",
+      "input": "none",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/triage-controls/NOTICES.md"
+      ],
+      "oracle": "authored-triage-control-v1",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/triage-controls/region-secam.bin",
+      "rom_bytes": 1024,
+      "sha256": "eb47dbc7ac786990ed7d4f7b9117aa397fa8ca773c18c0d3e629089d69d997fd",
+      "source": "fixtures/triage-controls/src/region-secam.s",
+      "source_sha256": "823da57323205b1e60f6ff772a36dafd5eace459a3fe1013c82d19b0de636aa2",
       "status": "admitted"
     }
   ],

@@ -13,7 +13,28 @@ PATTERNS = {
     "personal-path": re.compile(rb"/(?:Users|home)/[A-Za-z0-9_.-]+/|[A-Za-z]:\\Users\\"),
     "secret": re.compile(rb"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16}|-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----|(?i:api[_-]?key|password|secret|token)\s*[=:]\s*[\"'][A-Za-z0-9/+_=.-]{16,}[\"']"),
 }
-PRIVATE = {".bin", ".rom", ".mdrom", ".gen", ".smd", ".sav", ".srm", ".state"}
+PRIVATE = {".bin", ".rom", ".mdrom", ".gen", ".smd", ".sav", ".srm", ".state",
+           ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"}
+# Raster suffixes are separately named so archive/file scans reject a renamed
+# pixel capture without also rejecting an admitted `.bin` member by suffix.
+RASTER_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"})
+RASTER_MAGIC = (
+    b"\x89PNG\r\n\x1a\n",  # PNG
+    b"\xff\xd8\xff",       # JPEG
+    b"GIF8",               # GIF87a / GIF89a
+    b"BM",                 # BMP
+    b"II*\x00",            # little-endian TIFF
+    b"MM\x00*",            # big-endian TIFF
+)
+
+
+def _has_raster_magic(data):
+    """True when the bytes start with a known raster signature, whatever the suffix."""
+    if data.startswith(RASTER_MAGIC):
+        return True
+    # WebP is a RIFF container with a four-byte length then the WEBP tag.
+    return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+
 PUBLIC_GAME_CANDIDATES = {
     "fixtures/independent-game/game.bin",
     "fixtures/independent-game-v2/game.bin",
@@ -215,6 +236,9 @@ def inspect(root, paths):
             failures.append((name, "symlink")); continue
         if not path.is_file():
             continue
+        data = path.read_bytes()
+        if _has_raster_magic(data):
+            failures.append((name, "raster-image-bytes")); continue
         if path.suffix.lower() in PRIVATE:
             if not _verified_public_candidate(root, name, path):
                 reason = ("unverified-public-binary" if name in PUBLIC_GAME_CANDIDATES
@@ -222,7 +246,6 @@ def inspect(root, paths):
                 failures.append((name, reason)); continue
         if path.name.startswith(".env"):
             failures.append((name, "private-fixture-or-config")); continue
-        data = path.read_bytes()
         for reason, pattern in PATTERNS.items():
             if pattern.search(data):
                 failures.append((name, reason))
@@ -369,6 +392,10 @@ def scan_archive(path):
                     continue
                 data = stream.read(64 * 1024 * 1024 + 1)
                 reasons = [reason for reason, pattern in PATTERNS.items() if pattern.search(data)]
+                if _has_raster_magic(data):
+                    reasons.append("raster-image-bytes")
+                if member_path.suffix.lower() in RASTER_SUFFIXES:
+                    reasons.append("private-fixture-or-config")
                 if reasons:
                     safe_name = (member.name if not member.name.startswith("/")
                                  and ".." not in member_path.parts
@@ -382,12 +409,51 @@ def scan_archive(path):
 def scan_file(path):
     """Return only finding categories for one local file."""
     try:
-        data = pathlib.Path(path).read_bytes()
+        path = pathlib.Path(path)
+        data = path.read_bytes()
     except OSError:
         return ["file-unreadable"]
-    return [reason for reason, pattern in PATTERNS.items() if pattern.search(data)]
+    reasons = [reason for reason, pattern in PATTERNS.items() if pattern.search(data)]
+    if _has_raster_magic(data):
+        reasons.append("raster-image-bytes")
+    if path.suffix.lower() in RASTER_SUFFIXES:
+        reasons.append("private-fixture-or-config")
+    return reasons
+
+PNG_CONTROL = b"\x89PNG\r\n\x1a\n" + bytes(24)
+
+
+def _run_controls():
+    """Run the decidable intended-rejection controls in a clean temporary root."""
+    import shutil
+    with tempfile.TemporaryDirectory(prefix="gw-hygiene-") as tmp:
+        root = pathlib.Path(tmp)
+        shutil.copy(ROOT / "LICENSE", root)
+        shutil.copytree(ROOT / "tests/vectors", root / "tests/vectors")
+        controls = [("path.txt", b"/" + b"Users" + b"/fixture/private", "personal-path"),
+                    ("secret.txt", b"ghp_" + b"a" * 36, "secret"),
+                    ("private.bin", bytes(32), "private-fixture-or-config"),
+                    # Raster magic under a non-image extension must fail closed.
+                    ("capture.dat", PNG_CONTROL, "raster-image-bytes"),
+                    # A raster suffix must fail closed even without known magic.
+                    ("renamed.png", b"plain public text\n", "private-fixture-or-config")]
+        for name, data, reason in controls:
+            (root / name).write_bytes(data)
+            assert inspect(root, [name]) == [(name, reason)], reason
+            (root / name).unlink()
+        # Plain text with neither raster magic nor a raster suffix is accepted.
+        (root / "clean.txt").write_text("plain public text\n")
+        assert inspect(root, ["clean.txt"]) == []
+        (root / "tests/vectors/upstream/LICENSE").write_text("removed")
+        assert inspect(root, []) == [("tests/vectors/upstream/LICENSE", "upstream-notice-or-source")]
+    print("hygiene controls: 5/5 intended rejections; plain-text accepted; "
+          "original upstream notices preserved")
+    return 0
+
 
 def main():
+    if "--controls-only" in sys.argv:
+        return _run_controls()
     names = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT).decode().split("\0")
     # Local orchestrator lock is neither public source nor an artifact input.
     names = [p for p in names if p and p != ".planning/milestone.lock"]
@@ -397,21 +463,7 @@ def main():
             print("REJECT:", reason, name)
         return 1
     if "--self-test" in sys.argv:
-        import shutil
-        with tempfile.TemporaryDirectory(prefix="gw-hygiene-") as tmp:
-            root = pathlib.Path(tmp)
-            shutil.copy(ROOT / "LICENSE", root)
-            shutil.copytree(ROOT / "tests/vectors", root / "tests/vectors")
-            controls = [("path.txt", b"/" + b"Users" + b"/fixture/private", "personal-path"),
-                        ("secret.txt", b"ghp_" + b"a" * 36, "secret"),
-                        ("private.bin", bytes(32), "private-fixture-or-config")]
-            for name, data, reason in controls:
-                (root / name).write_bytes(data)
-                assert inspect(root, [name]) == [(name, reason)], reason
-                (root / name).unlink()
-            (root / "tests/vectors/upstream/LICENSE").write_text("removed")
-            assert inspect(root, []) == [("tests/vectors/upstream/LICENSE", "upstream-notice-or-source")]
-        print("hygiene controls: 4/4 intended rejections; original upstream notices preserved")
+        _run_controls()
     print("public hygiene: PASS")
     return 0
 

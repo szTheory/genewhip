@@ -1,0 +1,69 @@
+{
+  "schema": "genewhip-sprite-protocol-v1",
+  "source": "scripts/evidence/sprite_visibility_classify.py",
+  "bound": 300,
+  "stages": [
+    "load-rejected",
+    "unsupported-execution",
+    "unsupported-vdp-mode",
+    "no-field-delivered",
+    "insufficient-observation",
+    "display-disabled",
+    "sat-base-unconfigured-suspected",
+    "sprite-chain-single",
+    "sprite-not-drawn",
+    "sprite-clipped",
+    "sprite-overflow",
+    "sprite-frame-limit",
+    "sprite-palette-transparent",
+    "sprite-priority-unobservable",
+    "no-sprite-defect-observed"
+  ],
+  "reasons": {
+    "load-rejected": "typed load status is nonzero or the reason is not none; the typed reason is carried verbatim",
+    "unsupported-execution": "stop reason is an unsupported instruction or address, or an unsupported state with fault bit 31 clear",
+    "unsupported-vdp-mode": "unsupported state with fault address bit 31 set",
+    "no-field-delivered": "the observation reports has_field zero after a successful load",
+    "insufficient-observation": "the run is unshaped: no observation, a load-unshaped or machine-NULL observation, no final peek record, a partial counters/bases/status/registers/cram/mode object or fewer than the bound of fields",
+    "display-disabled": "the newest completed field latched zero display-enabled lines",
+    "sat-base-unconfigured-suspected": "the SAT base is zero, so a relocated table cannot be proven but a table at VRAM zero remains legal",
+    "sprite-chain-single": "the traversal visits at most one entry per enabled line with nothing drawn or clipped; an empty SAT, a single entry and a broken link are collapsed",
+    "sprite-not-drawn": "a longer traversal draws and clips nothing; SAT-absent, Y-off-screen and all-transparent sprites are collapsed",
+    "sprite-clipped": "entries are clipped horizontally with no overflow line; the sprite lies outside the visible X range",
+    "sprite-overflow": "at least one line latched the entry limit or the pixel budget; the two causes are collapsed",
+    "sprite-frame-limit": "the traversal depth equals the mode frame limit with no overflow; a legitimate full chain and a frame-limit truncation are collapsed",
+    "sprite-palette-transparent": "sprites are drawn but every upper sprite CRAM word is zero; the pattern palette bits are unobservable",
+    "sprite-priority-unobservable": "sprites are drawn with populated upper CRAM on a black newest field; priority occlusion is not observable from aggregate counters",
+    "no-sprite-defect-observed": "sprites are drawn and composed on a non-black field and no earlier stage held; this is never a pass"
+  },
+  "outcome_map": {
+    "load-rejected": {"outcome": "fail", "reached_stage": "load"},
+    "unsupported-execution": {"outcome": "unsupported", "reached_stage": "boot"},
+    "unsupported-vdp-mode": {"outcome": "unsupported", "reached_stage": "boot"},
+    "no-field-delivered": {"outcome": "fail", "reached_stage": "boot"},
+    "insufficient-observation": {"outcome": "unknown", "reached_stage": "boot"},
+    "display-disabled": {"outcome": "fail", "reached_stage": "boot"},
+    "sat-base-unconfigured-suspected": {"outcome": "unknown", "reached_stage": "boot"},
+    "sprite-chain-single": {"outcome": "unknown", "reached_stage": "boot"},
+    "sprite-not-drawn": {"outcome": "unknown", "reached_stage": "boot"},
+    "sprite-clipped": {"outcome": "fail", "reached_stage": "boot"},
+    "sprite-overflow": {"outcome": "fail", "reached_stage": "boot"},
+    "sprite-frame-limit": {"outcome": "unknown", "reached_stage": "boot"},
+    "sprite-palette-transparent": {"outcome": "unknown", "reached_stage": "boot"},
+    "sprite-priority-unobservable": {"outcome": "unknown", "reached_stage": "boot"},
+    "no-sprite-defect-observed": {"outcome": "unknown", "reached_stage": "boot"}
+  },
+  "evidence_limits": {
+    "sat-entries-unobservable": "the snapshot carries no VRAM or SAT contents, so an empty table, a single entry and a broken link share the one-entry traversal signature",
+    "not-drawn-causes-collapsed": "a zero drawn and zero clipped signature collapses SAT-absent, Y-off-screen and all-transparent sprites",
+    "entry-limit-vs-pixel-budget": "a nonzero overflow-line count does not separate the per-line entry limit from the pixel budget",
+    "frame-limit-vs-full-chain": "a traversal depth equal to the mode frame limit does not separate a legitimate full chain from a frame-limit truncation",
+    "priority-occlusion-unobservable": "sprite pixels are counted before priority and shadow/highlight composition, so occlusion by a higher layer is not observable",
+    "sprite-pattern-palette-unobservable": "the sprite pattern palette bits are not in the snapshot, so an all-zero upper CRAM line is a suspicion, not proof",
+    "window-and-ste-evidence-only": "window bases, registers 11/17/18 and register 12 bit 3 are recorded as evidence and never assert a window or shadow/highlight stage"
+  },
+  "disposition": "first-failing-stage-hypothesis-recorded-no-shared-defect-demonstrated",
+  "manifest_reason_map": {
+    "vdp-mode-unsupported": "unsupported-vdp-mode"
+  }
+}

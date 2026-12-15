@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define GW_LIBRETRO_AUDIO_RATE UINT32_C(48000)
@@ -12,6 +13,7 @@
 #define GW_LIBRETRO_MAX_PIXELS ((size_t)GW_LIBRETRO_MAX_WIDTH * GW_ACTIVE_LINES)
 
 static retro_environment_t environment_callback;
+static retro_log_printf_t log_printf;
 static retro_video_refresh_t video_callback;
 static retro_audio_sample_t audio_sample_callback;
 static retro_audio_sample_batch_t audio_batch_callback;
@@ -29,6 +31,9 @@ static bool have_last_frame;
 static uint8_t save_mirror[GW_SAVE_SIZE_8K];
 static gw_save_info save_identity;
 static bool save_available;
+/* Host-side typed outcome of the latest load. Phase 14 stores it without adding
+ * a second validation copy; a later phase surfaces it through the log. */
+static gw_load_result typed_load_result;
 static unsigned last_width = GW_LIBRETRO_MAX_WIDTH;
 static unsigned last_height = GW_ACTIVE_LINES;
 static uint64_t next_audio_index;
@@ -118,6 +123,64 @@ static void clear_frame_state(void)
     last_width = GW_LIBRETRO_MAX_WIDTH;
     last_height = GW_ACTIVE_LINES;
     memset(last_pixels, 0, sizeof(last_pixels));
+}
+
+/* Presentation-only names for the typed core outcome. The adapter never
+ * validates content itself; these strings mirror the public session names
+ * without calling the session module or adding a second reason enum. */
+static const char *load_stage_name(uint32_t stage)
+{
+    switch (stage) {
+    case GW_LOAD_STAGE_NONE: return "none";
+    case GW_LOAD_STAGE_CONFIG: return "config";
+    case GW_LOAD_STAGE_CARTRIDGE: return "cartridge";
+    default: return "unknown";
+    }
+}
+
+static const char *load_reason_name(uint32_t reason)
+{
+    switch (reason) {
+    case GW_LOAD_REASON_NONE: return "none";
+    case GW_LOAD_REASON_INPUT_TOO_SMALL: return "input-too-small";
+    case GW_LOAD_REASON_INPUT_TOO_LARGE: return "input-too-large";
+    case GW_LOAD_REASON_ODD_SIZE: return "odd-size";
+    case GW_LOAD_REASON_INVALID_RESET_VECTOR: return "invalid-reset-vector";
+    case GW_LOAD_REASON_INVALID_STACK_VECTOR: return "invalid-stack-vector";
+    case GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED: return "mapper-size-unsupported";
+    case GW_LOAD_REASON_MAPPER_POLICY_UNSUPPORTED: return "mapper-policy-unsupported";
+    case GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED: return "region-profile-unsupported";
+    case GW_LOAD_REASON_RESET_POLICY_UNSUPPORTED: return "reset-policy-unsupported";
+    case GW_LOAD_REASON_MEMORY: return "memory";
+    default: return "unknown";
+    }
+}
+
+/* One bounded, closed-field line per failed load. It carries only typed names
+ * and numbers, never ROM bytes, titles, paths or free-form input. Truncated
+ * output is dropped rather than emitted partially. */
+static void log_load_rejection(const char *stage, const char *reason,
+    uint64_t size, uint32_t stack_vector, uint32_t reset_vector)
+{
+    char line[160];
+    int written;
+
+    written = snprintf(line, sizeof(line),
+        "genewhip load-rejected stage=%s reason=%s size=%llu ssp=%08x pc=%08x",
+        stage, reason, (unsigned long long)size, (unsigned int)stack_vector,
+        (unsigned int)reset_vector);
+    if (written < 0 || (size_t)written >= sizeof(line))
+        return;
+    fprintf(stderr, "%s\n", line);
+    if (log_printf != NULL)
+        log_printf(RETRO_LOG_ERROR, "%s\n", line);
+}
+
+static void log_typed_rejection(const gw_load_result *result)
+{
+    log_load_rejection(load_stage_name(result->stage),
+        load_reason_name(result->reason), result->observed_size,
+        result->observed_stack_vector, result->observed_reset_vector);
 }
 
 static bool reject_game_load(gw_machine *candidate)
@@ -301,7 +364,13 @@ static void fail_run(void)
 
 RETRO_API void retro_set_environment(retro_environment_t callback)
 {
+    struct retro_log_callback log = {0};
+
     environment_callback = callback;
+    log_printf = NULL;
+    if (callback != NULL &&
+        callback(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
+        log_printf = log.log;
 }
 
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t callback)
@@ -353,7 +422,7 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
     if (info == NULL)
         return;
     info->library_name = "Genewhip";
-    info->library_version = "0.4.0";
+    info->library_version = "0.5.0";
     info->valid_extensions = "bin|gen";
     info->need_fullpath = false;
     info->block_extract = false;
@@ -498,11 +567,15 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     gw_machine *previous;
 
     clear_save_state();
-    if (game == NULL || game->data == NULL ||
-        game->size < GW_MIN_ROM_SIZE || game->size > GW_MAX_ROM_SIZE ||
-        (game->size & 1u) != 0u) {
+    if (game == NULL || game->data == NULL) {
+        /* Host-only literal for the absent-content branch: the core never sees
+         * a null content pointer, so this is not a typed GW_LOAD_REASON value. */
+        log_load_rejection("none", "no-content", 0u, 0u, 0u);
         return reject_game_load(NULL);
     }
+    memset(&typed_load_result, 0, sizeof(typed_load_result));
+    typed_load_result.struct_size = sizeof(typed_load_result);
+    typed_load_result.version = GW_API_VERSION;
     config.struct_size = sizeof(config);
     config.version = GW_API_VERSION;
     config.profile = GW_PROFILE_VA3_NTSC_U;
@@ -514,15 +587,49 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         ? GW_SAVE_PROFILE_SRAM_8K_16BIT : GW_SAVE_PROFILE_NONE;
     config.mapper_profile = header_declares_sega_mapper(game->data, game->size)
         ? GW_MAPPER_PROFILE_SEGA_512K_8BANK : GW_MAPPER_PROFILE_NONE;
-    if (gw_create(&config, &candidate) != GW_OK)
+    if (gw_classify_config(&config, &typed_load_result) != GW_OK) {
+        log_typed_rejection(&typed_load_result);
         return reject_game_load(NULL);
-    if (gw_load_rom(candidate, game->data, game->size) != GW_OK)
+    }
+    if (gw_create(&config, &candidate) != GW_OK) {
+        /* gw_classify_config already accepted the config, so a gw_create
+         * failure here is an allocation failure. That is a host-side outcome,
+         * not a core taxonomy pair, so log the host-only create-failed literal
+         * rather than claiming a config-stage typed reason the closed taxonomy
+         * does not permit. */
+        log_load_rejection("host", "create-failed", game->size,
+            typed_load_result.observed_stack_vector,
+            typed_load_result.observed_reset_vector);
+        return reject_game_load(NULL);
+    }
+    if (gw_load_rom_ex(candidate, game->data, game->size, &typed_load_result) != GW_OK) {
+        if (typed_load_result.reason == GW_LOAD_REASON_NONE) {
+            /* gw_load_rom_ex populates a typed reason on every validation
+             * failure. A failure that leaves reason=none (cold init, or an
+             * argument/version rejection) resolves after the bytes were
+             * accepted, so report a distinct host-side reason instead of the
+             * stale successful classify result. */
+            log_load_rejection("host", "init-failed", game->size,
+                typed_load_result.observed_stack_vector,
+                typed_load_result.observed_reset_vector);
+        } else {
+            log_typed_rejection(&typed_load_result);
+        }
         return reject_game_load(candidate);
+    }
     if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT) {
         save_identity.struct_size = sizeof(save_identity);
         save_identity.version = GW_API_VERSION;
-        if (gw_get_save_info(candidate, &save_identity) != GW_OK)
+        if (gw_get_save_info(candidate, &save_identity) != GW_OK) {
+            /* Not a content-load rejection: the bytes loaded but the save
+             * identity could not be established. Report a distinct host-side
+             * reason instead of a typed reason=none content outcome. */
+            log_load_rejection("host", "save-identity-unavailable",
+                typed_load_result.observed_size,
+                typed_load_result.observed_stack_vector,
+                typed_load_result.observed_reset_vector);
             return reject_game_load(candidate);
+        }
         memset(save_mirror, 0, sizeof(save_mirror));
         save_available = true;
     }

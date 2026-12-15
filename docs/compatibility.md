@@ -4,6 +4,30 @@ Genewhip publishes scoped evidence for three named titles: the independently aut
 
 The generated v0.2 matrix separates the `core`, `software-sdl`, and `native-sdl` clients and reports `load`, `boot`, `interaction`, `sustained`, and `completion` stages. Every cell has one of six outcomes: `pass`, `fail`, `unsupported`, `skipped`, `unknown`, or `infrastructure-error`, together with a reason, whether the stage was reached, and its evidence dependencies. A pass requires source-derived progress observations and bound evidence identities. A status string alone cannot qualify a row.
 
+## Boot-check record contract
+
+Every machine-checkable outcome is a `genewhip-bootcheck-v1` record validated by the standard-library `-I` validator at [scripts/evidence/bootcheck.py](../scripts/evidence/bootcheck.py) against the closed schema [evidence/genewhip-bootcheck-v1.schema.json](../evidence/genewhip-bootcheck-v1.schema.json). The outcome vocabulary is exactly `pass`, `fail`, `unsupported`, `skipped`, `unknown`, and `infrastructure-error`. The reached-stage vocabulary is exactly `load`, `boot`, `interaction`, `sustained`, and `completion`. An explicit `visibility` field distinguishes `public` from `private` records, and the validator's `--require-public` mode rejects any private record. A status string alone never qualifies a record: every record binds its fixture identity and digest, source revision and state, build identity, profile, input program and digest, settings, host identity, and the source/candidate digests. Records carry repository-relative identifiers and digests only, and private observations never enter the public denominator.
+
+## Phase 15 re-baseline scope
+
+Phase 15 re-baselines the private 2026-12-10 smoke observations against the exact v0.5 candidate. The private commercial ROMs are absent from this workspace by an explicit decision, so every named row is recorded as `unknown` with reason `private-rom-not-available`; no row is fabricated as `reproduced`, `resolved`, `changed-cause` or `not-reproduced`. The per-title ledger stays private under `.planning/playtest/`; the public artifact [evidence/phase15-rebaseline-summary.json](../evidence/phase15-rebaseline-summary.json) carries only aggregate counts and sanitized case IDs.
+
+43 of 43 named cases are unknown (reason: private-rom-not-available); the authored-fixture denominator is 42 and is separate and public.
+
+The private re-run is a named human-only handoff: an operator supplies a private ROM directory, runs the bounded harness, observes the named visible checkpoint, and assigns a disposition privately. A successful load is not a boot-check pass. No per-title compatibility claim exists, and no commercial ROM bytes, saves, screenshots or digests are committed. These limits follow the visibility and separation rules in [docs/policy/evidence-separation.md](policy/evidence-separation.md) ES-1 through ES-5.
+
+## Advisory header classifier
+
+The header classifier [scripts/evidence/header_classify.py](../scripts/evidence/header_classify.py) is advisory host tooling, not part of the SDK or the core. It reads at most the first 512 (`0x200`) bytes of a regular file and parses only the documented header spans: the system-name span at `0x100`, the extra-memory span at `0x1b0` and the region span at `0x1f0`. It emits one closed `genewhip-header-labels-v1` object with a stable label list, one primary label and `advisory: true`, and it never asserts a load outcome.
+
+The label set is closed: `header-missing`, `mapper-declared-sega-ssf`, `region-japan-ntsc`, `region-americas-ntsc`, `region-europe-ambiguous` and `region-advisory-unknown`. Only the first legacy region byte at `0x1f0` is read, so an authored `JUE` header is labelled `region-japan-ntsc`; Europe is recorded as ambiguous rather than silently labelled PAL. The classifier emits no `region-not-supported` or `mapper-policy-unsupported` label, because its vocabulary stays closed and advisory while the core's bounded region gate is the authoritative rejection. The classifier reads only the first legacy byte at `0x1f0` while the core decodes all three bytes, and that asymmetry is why agreement is one-directional. That narrowing is a deliberate, research-backed scope decision.
+
+Agreement with the core is one-directional: the core's typed load reason is authoritative, the classifier may add advisory labels, and it must never contradict an accepted or rejected load. It never selects a profile or mapper, never re-checks size, oddness or vectors, and is proven against the core by the agreement test with deliberate mutant classifiers that must fail.
+
+## Phase 15 rejection taxonomy
+
+The rejection taxonomy in [docs/policy/rejection-taxonomy.md](policy/rejection-taxonomy.md) is a static contract over the core's closed `GW_LOAD_REASON_*` enum, with the machine-readable table in [evidence/rejection-taxonomy.json](../evidence/rejection-taxonomy.json). Every typed reason maps to exactly one class and stage and every non-`none` reason has a recorded disposition. The public artifact carries aggregate classes and dispositions only; per-title observations stay private. The advisory classifier is not a second source of truth, and no per-title compatibility claim or commercial digest is published. A successful load, a typed refusal or a recorded disposition is not a boot-check pass.
+
 ## Phase 12 playable corpus and visible checkpoints
 
 Phase 12 publishes a three-title playable corpus with named visible checkpoints in the SDL3 desktop runner. The desktop stock RetroArch lane is recorded separately: all three automated lanes are `unknown` boot/title screenshots with a reason and a human check, and none is counted as a pass.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Genewhip VERSION 0.4.0 LANGUAGES C)
+project(Genewhip VERSION 0.5.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -191,6 +191,11 @@ if(BUILD_TESTING)
       --scenario ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sega-mapper-v1/scenario.json)
     set_tests_properties(mapper_scenario_contract PROPERTIES TIMEOUT 120
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME load_result_headless_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/load_result_headless_contract.py
+      --headless $<TARGET_FILE:gw_headless>)
+    set_tests_properties(load_result_headless_contract PROPERTIES TIMEOUT 30
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
   if(APPLE AND GENEWHIP_BUILD_TOOLS)
     add_test(NAME benchmark_contract COMMAND ${Python3_EXECUTABLE} -I
@@ -275,6 +280,12 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sega-mapper-v1/mapper.bin")
     set_tests_properties(libretro_mapper PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_host_rejection_log COMMAND libretro_host
+      log-rejection
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/control.bin")
+    set_tests_properties(libretro_host_rejection_log PROPERTIES TIMEOUT 30
+      LABELS triage-contract)
     if(BUILD_TESTING AND GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE)
       add_library(libretro_input_probe SHARED tests/libretro/input_probe.c)
       target_include_directories(libretro_input_probe PRIVATE src/libretro/vendor)
@@ -417,7 +428,8 @@ if(BUILD_TESTING)
       ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_COMMAND})
     set_tests_properties(evidence_configuration PROPERTIES TIMEOUT 120)
   endif()
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase5-admission-a.json")
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase5-admission-a.json"
+     OR EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase5-public-admissions.json")
     add_test(NAME fixture_manifest COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/fixture_manifest.py
       ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin repository)
@@ -433,6 +445,129 @@ if(BUILD_TESTING)
     --root ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(mapper_fixture_admission PROPERTIES TIMEOUT 120
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME bootcheck_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/bootcheck_contract.py)
+  set_tests_properties(bootcheck_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME rebaseline_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/rebaseline_contract.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR}
+    --bootcheck ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/bootcheck.py)
+  set_tests_properties(rebaseline_contract PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME observation_emission_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/observation_emission_contract.py
+    --headless $<TARGET_FILE:gw_headless>
+    --bootcheck ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/bootcheck.py)
+  set_tests_properties(observation_emission_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME policy_docs_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/policy_docs_contract.py
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(policy_docs_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME triage_fixture_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/triage_fixture_contract.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(triage_fixture_contract PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME triage_boot_checkpoint_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/triage_boot_checkpoint_contract.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR}
+    --bootcheck ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/bootcheck.py
+    --policy ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/boot_policy.py)
+  set_tests_properties(triage_boot_checkpoint_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME header_classifier_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/header_classifier_contract.py
+    --classifier ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/header_classify.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(header_classifier_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME black_frame_classifier_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/black_frame_classifier_contract.py
+    --classifier ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/black_frame_classify.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(black_frame_classifier_contract PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME sprite_visibility_classifier_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/sprite_visibility_classifier_contract.py
+    --classifier ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/sprite_visibility_classify.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(sprite_visibility_classifier_contract PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME progression_classifier_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/progression_classifier_contract.py
+    --classifier ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/progression_classify.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(progression_classifier_contract PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME rejection_taxonomy_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/rejection_taxonomy_contract.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(rejection_taxonomy_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME region_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/region_contract.py
+    --headless $<TARGET_FILE:gw_headless>
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(region_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME disposition_matrix_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/disposition_matrix_contract.py
+    --root ${CMAKE_CURRENT_SOURCE_DIR} --require-named-set --require-public-summary)
+  set_tests_properties(disposition_matrix_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME invalidation_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/invalidation_contract.py
+    --root ${CMAKE_CURRENT_SOURCE_DIR} --require-record)
+  set_tests_properties(invalidation_contract PROPERTIES TIMEOUT 90
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME release_source_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/release_source_contract.py
+    --root ${CMAKE_CURRENT_SOURCE_DIR}
+    --headless $<TARGET_FILE:gw_headless>
+    --bootcheck ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/bootcheck.py
+    --policy ${CMAKE_CURRENT_SOURCE_DIR}/scripts/evidence/boot_policy.py)
+  set_tests_properties(release_source_contract PROPERTIES TIMEOUT 240
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME release_staging_hygiene_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/release_staging_hygiene_contract.py
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(release_staging_hygiene_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v05_package_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_package_contract.py)
+  set_tests_properties(v05_package_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v05_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_inventory_contract.py)
+  set_tests_properties(v05_inventory_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v05_required_lane_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_required_lane_contract.py)
+  set_tests_properties(v05_required_lane_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v05_delivery_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_delivery_contract.py)
+  set_tests_properties(v05_delivery_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v05_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_adoption_contract.py)
+  set_tests_properties(v05_adoption_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME libretro_package_v04_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_package_v04_contract.py)
+  set_tests_properties(libretro_package_v04_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME independent_game_admission COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/independent_game_admission.py
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
@@ -449,7 +584,7 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME diagnostics_contract COMMAND diagnostics_contract ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
   set_tests_properties(diagnostics_contract PROPERTIES TIMEOUT 15)
-  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract)
+  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract)
     add_executable(${contract} tests/api/${contract}.c)
     target_link_libraries(${contract} PRIVATE Genewhip::core)
     set_target_properties(${contract} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -475,6 +610,25 @@ if(BUILD_TESTING)
     target_compile_definitions(load_contract PRIVATE GW_TEST_HOOKS)
   endif()
   target_compile_definitions(load_contract PRIVATE GW_FIXTURE_TANK=\"${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-a/game.bin\")
+  set_tests_properties(load_result_contract PROPERTIES LABELS triage-contract)
+  if(GENEWHIP_TEST_HOOKS)
+    target_include_directories(load_result_contract PRIVATE src)
+    target_compile_definitions(load_result_contract PRIVATE GW_TEST_HOOKS)
+  endif()
+  # The observation contract programs private VDP registers directly and then
+  # asserts the display it enabled, so it only has a meaningful hooks build.
+  # Registering it unconditionally made the hooks-off production lane compile the
+  # fallback path, which loads a zeroed-register ROM and fails at
+  # "display enabled reported".
+  if(GENEWHIP_TEST_HOOKS)
+    add_executable(observation_contract tests/api/observation_contract.c)
+    target_link_libraries(observation_contract PRIVATE Genewhip::core)
+    set_target_properties(observation_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(observation_contract PRIVATE src)
+    target_compile_definitions(observation_contract PRIVATE GW_TEST_HOOKS)
+    add_test(NAME observation_contract COMMAND observation_contract)
+    set_tests_properties(observation_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
+  endif()
   if(GENEWHIP_TEST_HOOKS)
     add_executable(memory_accounting tests/api/memory_accounting.c)
     target_link_libraries(memory_accounting PRIVATE Genewhip::core)
@@ -491,6 +645,7 @@ if(BUILD_TESTING)
   add_test(NAME installed_consumer COMMAND ${CMAKE_COMMAND}
     -DGW_SOURCE=${CMAKE_CURRENT_SOURCE_DIR} -DGW_BUILD=${CMAKE_CURRENT_BINARY_DIR}
     -DGW_CONFIG=$<CONFIG> -DGW_HOOKS=${GENEWHIP_TEST_HOOKS}
+    -DGW_PACKAGE_VERSION=${GENEWHIP_INSTALL_PACKAGE_VERSION}
     -DGW_C_COMPILER=${CMAKE_C_COMPILER} -DGW_C_FLAGS=${CMAKE_C_FLAGS}
     -DGW_LINK_FLAGS=${CMAKE_EXE_LINKER_FLAGS}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/install_smoke.cmake)
