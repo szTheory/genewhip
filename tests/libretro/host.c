@@ -7,11 +7,13 @@
 #include <errno.h>
 #include <limits.h>
 #include <dlfcn.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #define CHECK(condition, name) do { \
     if (!(condition)) { \
@@ -80,6 +82,10 @@ static uint8_t callback_video[320u * 224u * sizeof(uint32_t)];
 static int16_t callback_audio[GW_AUDIO_QUEUE_FRAMES * 2u];
 static bool fixture_route_input;
 static unsigned fixture_route_mask;
+static bool environment_accept_log = true;
+static unsigned log_calls;
+static enum retro_log_level last_log_level;
+static char last_log[1024];
 
 typedef struct route_input_event {
     unsigned field;
@@ -91,6 +97,21 @@ static void install_callbacks(libretro_api *api);
 static struct retro_game_info memory_game(const uint8_t *bytes, size_t size);
 static void begin_run_observation(void);
 
+static void RETRO_CALLCONV log_callback(enum retro_log_level level,
+    const char *fmt, ...)
+{
+    va_list arguments;
+
+    ++log_calls;
+    last_log_level = level;
+    last_log[0] = '\0';
+    if (fmt == NULL)
+        return;
+    va_start(arguments, fmt);
+    (void)vsnprintf(last_log, sizeof(last_log), fmt, arguments);
+    va_end(arguments);
+}
+
 static bool RETRO_CALLCONV environment_callback(unsigned command, void *data)
 {
     if (command == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT && data != NULL) {
@@ -98,6 +119,12 @@ static bool RETRO_CALLCONV environment_callback(unsigned command, void *data)
         pixel_format_accepted = (format == RETRO_PIXEL_FORMAT_XRGB8888) &&
             environment_accept_xrgb8888;
         return pixel_format_accepted;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_LOG_INTERFACE) {
+        if (!environment_accept_log || data == NULL)
+            return false;
+        ((struct retro_log_callback *)data)->log = log_callback;
+        return true;
     }
     return false;
 }
@@ -444,6 +471,9 @@ static void install_callbacks(libretro_api *api)
     memset(callback_video, 0, sizeof(callback_video));
     memset(callback_audio, 0, sizeof(callback_audio));
     environment_accept_xrgb8888 = true;
+    log_calls = 0u;
+    last_log_level = RETRO_LOG_DEBUG;
+    last_log[0] = '\0';
     api->set_environment(environment_callback);
     api->set_video_refresh(video_callback);
     api->set_audio_sample(audio_callback);
@@ -1734,6 +1764,214 @@ static void run_mapper(libretro_api *api, const char *rom_path)
     puts("PASS: actual Libretro adapter selects the SEGA SSF mapper and renders bank-dependent fields");
 }
 
+static void reset_log_capture(void)
+{
+    log_calls = 0u;
+    last_log_level = RETRO_LOG_DEBUG;
+    last_log[0] = '\0';
+}
+
+static unsigned long long log_size_field(const char *text)
+{
+    const char *field = strstr(text, "size=");
+    char *end = NULL;
+    unsigned long long value;
+
+    CHECK(field != NULL, "rejection line reports the observed size");
+    value = strtoull(field + 5, &end, 10);
+    CHECK(end != field + 5, "rejection line size is decimal");
+    return value;
+}
+
+static void check_rejection_line_is_safe(const char *text)
+{
+    size_t i;
+
+    for (i = 0u; text[i] != '\0'; ++i) {
+        CHECK((text[i] >= 0x20 && text[i] <= 0x7e) || text[i] == '\n',
+            "rejection line is printable ASCII without embedded content");
+        CHECK(text[i] != '/' && text[i] != '\\',
+            "rejection line carries no path separator");
+    }
+    CHECK(strstr(text, "SEGA") == NULL,
+        "rejection line carries no commercial header identifier");
+    CHECK(strstr(text, "GENEWHIP") == NULL,
+        "rejection line carries no content marker");
+}
+
+static void expect_rejection(libretro_api *api,
+    const struct retro_game_info *game, const char *stage, const char *reason,
+    uint64_t size, const char *label)
+{
+    char expected_fields[128];
+    int written;
+
+    written = snprintf(expected_fields, sizeof(expected_fields),
+        "stage=%s reason=%s", stage, reason);
+    CHECK(written > 0 && (size_t)written < sizeof(expected_fields),
+        "bounded expected rejection fields");
+    reset_log_capture();
+    CHECK(!api->load_game(game), label);
+    CHECK(log_calls == 1u, "exactly one log line per failed load");
+    CHECK(last_log_level == RETRO_LOG_ERROR, "rejection uses RETRO_LOG_ERROR");
+    CHECK(strncmp(last_log, "genewhip load-rejected ", 23u) == 0,
+        "structured rejection prefix");
+    CHECK(strstr(last_log, expected_fields) != NULL,
+        "typed stage and reason appear in the rejection line");
+    CHECK(log_size_field(last_log) == (unsigned long long)size,
+        "rejection line reports the exact observed size");
+    check_rejection_line_is_safe(last_log);
+}
+
+static void check_no_interface_fallback(libretro_api *api, const uint8_t *rom)
+{
+    FILE *captured;
+    int saved_stderr;
+    int capture_fd;
+    char fallback_line[2048];
+    size_t count;
+    size_t newlines = 0u;
+    size_t i;
+    struct retro_game_info game;
+
+    environment_accept_log = false;
+    reset_log_capture();
+    install_callbacks(api);
+    fflush(stderr);
+    saved_stderr = dup(STDERR_FILENO);
+    CHECK(saved_stderr >= 0, "duplicate stderr for fallback capture");
+    captured = tmpfile();
+    CHECK(captured != NULL, "open bounded stderr capture file");
+    capture_fd = fileno(captured);
+    CHECK(capture_fd >= 0 && dup2(capture_fd, STDERR_FILENO) >= 0,
+        "redirect stderr for fallback capture");
+    game = memory_game(rom, (size_t)GW_MIN_ROM_SIZE - 2u);
+    CHECK(!api->load_game(&game), "no-interface failed load returns false");
+    fflush(stderr);
+    CHECK(dup2(saved_stderr, STDERR_FILENO) >= 0, "restore stderr");
+    CHECK(close(saved_stderr) == 0, "close saved stderr descriptor");
+    CHECK(fseek(captured, 0, SEEK_SET) == 0, "rewind stderr capture");
+    count = fread(fallback_line, 1u, sizeof(fallback_line) - 1u, captured);
+    fallback_line[count] = '\0';
+    CHECK(fclose(captured) == 0, "close stderr capture file");
+    CHECK(log_calls == 0u, "no-interface fallback never calls the log callback");
+    for (i = 0u; fallback_line[i] != '\0'; ++i) {
+        if (fallback_line[i] == '\n')
+            ++newlines;
+    }
+    CHECK(newlines == 1u, "no-interface fallback writes exactly one line");
+    CHECK(strncmp(fallback_line, "genewhip load-rejected ", 23u) == 0,
+        "no-interface fallback keeps the structured prefix");
+    CHECK(strstr(fallback_line,
+        "stage=cartridge reason=input-too-small") != NULL,
+        "no-interface fallback keeps the typed stage and reason");
+    CHECK(log_size_field(fallback_line) ==
+        (unsigned long long)((uint64_t)GW_MIN_ROM_SIZE - 2u),
+        "no-interface fallback reports the exact size");
+    check_rejection_line_is_safe(fallback_line);
+
+    /* The same failed load through the restored callback must produce an
+     * identical line, field for field. */
+    environment_accept_log = true;
+    install_callbacks(api);
+    game = memory_game(rom, (size_t)GW_MIN_ROM_SIZE - 2u);
+    expect_rejection(api, &game, "cartridge", "input-too-small",
+        (uint64_t)GW_MIN_ROM_SIZE - 2u, "callback path restored after fallback");
+    CHECK(strcmp(fallback_line, last_log) == 0,
+        "fallback line matches the callback line in every field");
+}
+
+static void run_log_rejection(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    uint8_t *copy;
+    struct retro_game_info game;
+
+    CHECK(rom_size >= (size_t)GW_MIN_ROM_SIZE &&
+        rom_size <= (size_t)GW_MAX_ROM_SIZE, "bounded control fixture");
+    install_callbacks(api);
+    api->init();
+
+    /* Absent content is a host-only branch: the core never sees it. */
+    expect_rejection(api, NULL, "none", "no-content", 0u, "reject null game");
+    game = memory_game(rom, rom_size);
+    game.data = NULL;
+    expect_rejection(api, &game, "none", "no-content", 0u,
+        "reject null content pointer");
+
+    /* Zero length with a non-null pointer reaches the core size gate. */
+    game = memory_game(rom, 0u);
+    expect_rejection(api, &game, "cartridge", "input-too-small", 0u,
+        "reject zero-length content");
+
+    /* One even step below the minimum size. */
+    game = memory_game(rom, (size_t)GW_MIN_ROM_SIZE - 2u);
+    expect_rejection(api, &game, "cartridge", "input-too-small",
+        (uint64_t)GW_MIN_ROM_SIZE - 2u, "reject short even content");
+
+    /* Report an oversized length without allocating or reading it. */
+    game = memory_game(rom, (size_t)GW_MAX_ROM_SIZE + 2u);
+    expect_rejection(api, &game, "cartridge", "input-too-large",
+        (uint64_t)GW_MAX_ROM_SIZE + 2u,
+        "reject out-of-range content before reading it");
+
+    /* Odd length after the size gates. */
+    game = memory_game(rom, rom_size - 1u);
+    expect_rejection(api, &game, "cartridge", "odd-size",
+        (uint64_t)(rom_size - 1u), "reject odd content length");
+
+    /* All-zero vectors: the stack vector is checked before the reset vector. */
+    copy = (uint8_t *)calloc(rom_size, 1u);
+    CHECK(copy != NULL, "allocate zero-vector input");
+    game = memory_game(copy, rom_size);
+    expect_rejection(api, &game, "cartridge", "invalid-stack-vector",
+        (uint64_t)rom_size, "reject an all-zero stack vector");
+    free(copy);
+
+    /* Corrupt only the reset vector, leaving the stack vector valid. */
+    copy = (uint8_t *)malloc(rom_size);
+    CHECK(copy != NULL, "allocate invalid-reset-vector input");
+    memcpy(copy, rom, rom_size);
+    copy[4] = 0x00u;
+    copy[5] = 0x00u;
+    copy[6] = 0x02u;
+    copy[7] = 0x01u;
+    game = memory_game(copy, rom_size);
+    expect_rejection(api, &game, "cartridge", "invalid-reset-vector",
+        (uint64_t)rom_size, "reject an odd reset vector");
+    free(copy);
+
+    /* SEGA SSF at 0x100 selects the mapper profile; 1024 bytes is unsupported. */
+    CHECK(rom_size >= 0x108u, "control fixture spans the mapper header");
+    copy = (uint8_t *)malloc(rom_size);
+    CHECK(copy != NULL, "allocate mapper-size input");
+    memcpy(copy, rom, rom_size);
+    memcpy(copy + 0x100u, "SEGA SSF", 8u);
+    game = memory_game(copy, rom_size);
+    expect_rejection(api, &game, "cartridge", "mapper-size-unsupported",
+        (uint64_t)rom_size, "reject unsupported mapper size");
+    free(copy);
+
+    /* A positive Europe declaration is rejected at the cartridge stage. */
+    CHECK(rom_size >= 0x1F3u, "control fixture spans the region field");
+    copy = (uint8_t *)malloc(rom_size);
+    CHECK(copy != NULL, "allocate region input");
+    memcpy(copy, rom, rom_size);
+    memcpy(copy + 0x1F0u, "E  ", 3u);
+    game = memory_game(copy, rom_size);
+    expect_rejection(api, &game, "cartridge", "region-profile-unsupported",
+        (uint64_t)rom_size, "reject a Europe-only region declaration");
+    free(copy);
+
+    check_no_interface_fallback(api, rom);
+
+    api->unload_game();
+    api->deinit();
+    free(rom);
+    puts("PASS: adapter-reachable rejection matrix emits one typed safe line per case");
+}
+
 static void run_input_probe(libretro_api *api, const char *payload_path)
 {
     uint8_t *bytes = NULL;
@@ -1831,8 +2069,10 @@ int main(int argc, char **argv)
         run_save_memory(&api, argv[3]);
     else if (strcmp(argv[1], "mapper") == 0)
         run_mapper(&api, argv[3]);
+    else if (strcmp(argv[1], "log-rejection") == 0)
+        run_log_rejection(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory or mapper");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, mapper or log-rejection");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;

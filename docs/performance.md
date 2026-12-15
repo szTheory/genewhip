@@ -25,12 +25,19 @@ python3 -I tools/evidence/core_benchmark.py \
 
 ## Phase 12 real-time factor and regression gate
 
-The v0.4.0 prerelease carries this Phase 12 three-title real-time factor baseline
-and its fail-closed regression gate unchanged; the published core is built from
-exact source `089ee7caddb5231df26bae07ba3a0513c9785652`. The downloaded v0.4.0
-adoption lanes exercise the save and mapper checkpoints and do not re-measure
-RTF, so the published table remains the Phase 12 measurement. The required gate
+The v0.5.0 prerelease re-measures this Phase 12 three-title real-time factor
+baseline, because the scoped measured-input set changed after the v0.4.0
+measurement. The published v0.4.0 core was built from exact source
+`089ee7caddb5231df26bae07ba3a0513c9785652`; the v0.4.0 adoption lanes exercise
+the save and mapper checkpoints and did not re-measure RTF. The required gate
 stays deterministic, and the live `--measure` refresh stays an advisory lane.
+
+The re-measurement was taken on a GitHub-hosted macOS arm64 runner of the named
+host class, from the sanitized release snapshot. That runner has fewer, shared
+vCPUs than a developer Mac, so the medians below are lower than a local
+measurement of the same tree; the gate compares only against these recorded
+values and the absolute 1.0 floor, so the recorded floor is conservative rather
+than optimistic.
 
 The Phase 12 corpus adds a published real-time factor (RTF) and a fail-closed
 regression gate over the three-title playable corpus. RTF is emulated video time
@@ -47,11 +54,11 @@ and the 10 percent relative-drop threshold are enforced by
 
 | Fixture | Role | Method | Measured fields | Samples | Median RTF | Observed min | Observed max | Spread |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| independent-game-v2 | playable | control window | 600 | 5 | 25.933x | 25.010x | 26.126x | 1.115x |
-| Tank Battle | playable | full route | 4,196 | 5 | 14.291x | 13.113x | 16.293x | 3.181x |
-| RECURSION94 | playable | full route | 3,631 | 5 | 15.435x | 14.674x | 16.171x | 1.497x |
-| Battery Save v1 | supplementary | headless direct | 600 | 5 | 19.078x | 19.025x | 19.359x | 0.334x |
-| Sega Mapper v1 | supplementary | headless direct | 600 | 5 | 18.776x | 18.596x | 18.955x | 0.359x |
+| independent-game-v2 | playable | control window | 600 | 5 | 6.089x | 5.593x | 6.713x | 1.120x |
+| Tank Battle | playable | full route | 4,196 | 5 | 4.754x | 4.386x | 4.914x | 0.528x |
+| RECURSION94 | playable | full route | 3,631 | 5 | 4.375x | 3.675x | 5.459x | 1.783x |
+| Battery Save v1 | supplementary | headless direct | 600 | 5 | 6.364x | 5.622x | 7.325x | 1.703x |
+| Sega Mapper v1 | supplementary | headless direct | 600 | 5 | 6.182x | 4.338x | 7.985x | 3.647x |
 
 The three playable rows form the denominator. The battery-save and mapper rows
 are supplementary capability measurements and are excluded from it. An
@@ -61,12 +68,16 @@ baseline publish fail closed.
 
 `evidence/phase12-rtf-baseline.json` binds the three playable medians to the
 scoped measured core/fixture identity `measurement_identity_sha256`
-(`72c234de71264029de3352a9f9c05c820d946a37610caf4e139bf1565b4cc584`), the
+(`7fc65152ea895e37daae40068e48c3159c7ea77914d8ce0b4fcaff96a3ac7da6`), the
 measured source revisions, the public build identity
-(`590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f`) and the
+(`d7329a33599062d94ec7e5dd4a082a3485f08839bc9486e0b5e0c4b918baa2a3`) and the
 host identity (Darwin 25.6.0 arm64). The content check is the scoped measured
 identity plus the host class; `CMakeLists.txt`, test registration and tooling
-edits do not stale it, while a changed measured source or fixture does. The
+edits do not stale it, while a changed measured source or fixture does.
+`fixtures/manifest.json` is excluded from the measured set: it is the fixture
+index, and the fixture bytes it describes are measured directly, so editing
+provenance metadata (a rightsholder backfill, or the release exporter re-pinning
+public revisions) does not stale a performance baseline it cannot affect. The
 libretro adapter under `src/libretro` is outside the measured set because
 `gw_core_benchmark` links the core and session modules only, so its version
 string and other frontend edits cannot stale the baseline. The baseline is

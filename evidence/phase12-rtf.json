@@ -3,12 +3,12 @@
   "rows": [
     {
       "build_identity": {
-        "build_configuration_sha256": "590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f",
+        "build_configuration_sha256": "d7329a33599062d94ec7e5dd4a082a3485f08839bc9486e0b5e0c4b918baa2a3",
         "cmake": {
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_C_COMPILER": "/usr/bin/cc",
-          "CMAKE_GENERATOR": "Ninja",
-          "GENEWHIP_BUILD_DESKTOP": "ON",
+          "CMAKE_GENERATOR": "Unix Makefiles",
+          "GENEWHIP_BUILD_DESKTOP": "OFF",
           "GENEWHIP_TEST_HOOKS": "OFF"
         }
       },
@@ -23,29 +23,29 @@
         "kind": "headless-direct",
         "note": "no scheduled input"
       },
-      "max_rtf": 19.359167427307792,
+      "max_rtf": 7.324934207272587,
       "measured_fields": 600,
-      "measurement_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "median_rtf": 19.077808386351105,
+      "measurement_identity_sha256": "7fc65152ea895e37daae40068e48c3159c7ea77914d8ce0b4fcaff96a3ac7da6",
+      "median_rtf": 6.363798654505882,
       "method": "headless-direct",
-      "min_rtf": 19.025023938692353,
+      "min_rtf": 5.6216732837467225,
       "role": "supplementary",
       "sample_count": 5,
       "samples": [
         {
-          "elapsed_ns": 525676458
+          "elapsed_ns": 1780610417
         },
         {
-          "elapsed_ns": 517068208
+          "elapsed_ns": 1586962459
         },
         {
-          "elapsed_ns": 521595167
+          "elapsed_ns": 1572961458
         },
         {
-          "elapsed_ns": 524693917
+          "elapsed_ns": 1366566542
         },
         {
-          "elapsed_ns": 526149667
+          "elapsed_ns": 1401127500
         }
       ],
       "schema": "genewhip-phase12-rtf-row-v1",
@@ -53,21 +53,21 @@
         "save": null,
         "save_profile": "sram-8k"
       },
-      "source_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "source_revision": "b0a029f4afc4e48a0f45c3643f0c7a13b9097b01",
-      "source_state": "dirty",
-      "spread_rtf": 0.33414348861543886,
+      "source_identity_sha256": "2f03b54ac1863efe05ba3451c3854fbc150463daf1b58f445605668940353b9a",
+      "source_revision": "267fe5c44512ceab08e9096936142cbde608d310",
+      "source_state": "clean",
+      "spread_rtf": 1.703260923525865,
       "status": "measured",
       "title": "Battery Save v1"
     },
     {
       "build_identity": {
-        "build_configuration_sha256": "590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f",
+        "build_configuration_sha256": "d7329a33599062d94ec7e5dd4a082a3485f08839bc9486e0b5e0c4b918baa2a3",
         "cmake": {
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_C_COMPILER": "/usr/bin/cc",
-          "CMAKE_GENERATOR": "Ninja",
-          "GENEWHIP_BUILD_DESKTOP": "ON",
+          "CMAKE_GENERATOR": "Unix Makefiles",
+          "GENEWHIP_BUILD_DESKTOP": "OFF",
           "GENEWHIP_TEST_HOOKS": "OFF"
         }
       },
@@ -109,29 +109,29 @@
         "measured_fields": 600,
         "warmup_fields": 120
       },
-      "max_rtf": 26.12563261292607,
+      "max_rtf": 6.712874361412485,
       "measured_fields": 600,
-      "measurement_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "median_rtf": 25.93253405425363,
+      "measurement_identity_sha256": "7fc65152ea895e37daae40068e48c3159c7ea77914d8ce0b4fcaff96a3ac7da6",
+      "median_rtf": 6.088558333020092,
       "method": "control",
-      "min_rtf": 25.010268966334888,
+      "min_rtf": 5.593303023738832,
       "role": "playable",
       "sample_count": 5,
       "samples": [
         {
-          "elapsed_ns": 386002000
+          "elapsed_ns": 1789642000
         },
         {
-          "elapsed_ns": 385763000
+          "elapsed_ns": 1673551000
         },
         {
-          "elapsed_ns": 383149000
+          "elapsed_ns": 1491166000
         },
         {
-          "elapsed_ns": 388316000
+          "elapsed_ns": 1644069000
         },
         {
-          "elapsed_ns": 400236000
+          "elapsed_ns": 1566666000
         }
       ],
       "schema": "genewhip-phase12-rtf-row-v1",
@@ -140,21 +140,21 @@
         "measured_fields": 600,
         "method": "control"
       },
-      "source_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "source_revision": "761d34f2f786a6ac058b02de308522735f5e361c",
-      "source_state": "dirty",
-      "spread_rtf": 1.115363646591181,
+      "source_identity_sha256": "2f03b54ac1863efe05ba3451c3854fbc150463daf1b58f445605668940353b9a",
+      "source_revision": "267fe5c44512ceab08e9096936142cbde608d310",
+      "source_state": "clean",
+      "spread_rtf": 1.1195713376736531,
       "status": "measured",
       "title": "independent-game-v2"
     },
     {
       "build_identity": {
-        "build_configuration_sha256": "590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f",
+        "build_configuration_sha256": "d7329a33599062d94ec7e5dd4a082a3485f08839bc9486e0b5e0c4b918baa2a3",
         "cmake": {
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_C_COMPILER": "/usr/bin/cc",
-          "CMAKE_GENERATOR": "Ninja",
-          "GENEWHIP_BUILD_DESKTOP": "ON",
+          "CMAKE_GENERATOR": "Unix Makefiles",
+          "GENEWHIP_BUILD_DESKTOP": "OFF",
           "GENEWHIP_TEST_HOOKS": "OFF"
         }
       },
@@ -171,29 +171,29 @@
         "kind": "route-full-route",
         "measured_fields": 4196
       },
-      "max_rtf": 16.293467834155145,
+      "max_rtf": 4.913777608674127,
       "measured_fields": 4196,
-      "measurement_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "median_rtf": 14.291283441030716,
+      "measurement_identity_sha256": "7fc65152ea895e37daae40068e48c3159c7ea77914d8ce0b4fcaff96a3ac7da6",
+      "median_rtf": 4.754425372561314,
       "method": "route",
-      "min_rtf": 13.112728437661657,
+      "min_rtf": 4.386034096406533,
       "role": "playable",
       "sample_count": 5,
       "samples": [
         {
-          "elapsed_ns": 5338579000
+          "elapsed_ns": 14723827000
         },
         {
-          "elapsed_ns": 5322682000
+          "elapsed_ns": 15359807000
         },
         {
-          "elapsed_ns": 4739666000
+          "elapsed_ns": 14246338000
         },
         {
-          "elapsed_ns": 4296405000
+          "elapsed_ns": 14278739000
         },
         {
-          "elapsed_ns": 4898324000
+          "elapsed_ns": 15960509000
         }
       ],
       "schema": "genewhip-phase12-rtf-row-v1",
@@ -202,21 +202,21 @@
         "measured_fields": 4196,
         "method": "route"
       },
-      "source_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "source_revision": "bb96ccf6b5ccee9c31103bb2377f50697408fa87",
-      "source_state": "dirty",
-      "spread_rtf": 3.180739396493488,
+      "source_identity_sha256": "2f03b54ac1863efe05ba3451c3854fbc150463daf1b58f445605668940353b9a",
+      "source_revision": "267fe5c44512ceab08e9096936142cbde608d310",
+      "source_state": "clean",
+      "spread_rtf": 0.5277435122675938,
       "status": "measured",
       "title": "Tank Battle"
     },
     {
       "build_identity": {
-        "build_configuration_sha256": "590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f",
+        "build_configuration_sha256": "d7329a33599062d94ec7e5dd4a082a3485f08839bc9486e0b5e0c4b918baa2a3",
         "cmake": {
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_C_COMPILER": "/usr/bin/cc",
-          "CMAKE_GENERATOR": "Ninja",
-          "GENEWHIP_BUILD_DESKTOP": "ON",
+          "CMAKE_GENERATOR": "Unix Makefiles",
+          "GENEWHIP_BUILD_DESKTOP": "OFF",
           "GENEWHIP_TEST_HOOKS": "OFF"
         }
       },
@@ -233,29 +233,29 @@
         "kind": "route-full-route",
         "measured_fields": 3631
       },
-      "max_rtf": 16.170762238825436,
+      "max_rtf": 5.458582710713965,
       "measured_fields": 3631,
-      "measurement_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "median_rtf": 15.434593231191641,
+      "measurement_identity_sha256": "7fc65152ea895e37daae40068e48c3159c7ea77914d8ce0b4fcaff96a3ac7da6",
+      "median_rtf": 4.37472644334643,
       "method": "route",
-      "min_rtf": 14.674250704816911,
+      "min_rtf": 3.67518121843426,
       "role": "playable",
       "sample_count": 5,
       "samples": [
         {
-          "elapsed_ns": 3765561000
+          "elapsed_ns": 11097614000
         },
         {
-          "elapsed_ns": 3746097000
+          "elapsed_ns": 12756032000
         },
         {
-          "elapsed_ns": 3989639000
+          "elapsed_ns": 13847093000
         },
         {
-          "elapsed_ns": 4128132000
+          "elapsed_ns": 16482791000
         },
         {
-          "elapsed_ns": 3924771000
+          "elapsed_ns": 15065859000
         }
       ],
       "schema": "genewhip-phase12-rtf-row-v1",
@@ -264,21 +264,21 @@
         "measured_fields": 3631,
         "method": "route"
       },
-      "source_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "source_revision": "4d9c5da520890a3c476e49749dbf7dd7c27dc140",
-      "source_state": "dirty",
-      "spread_rtf": 1.4965115340085244,
+      "source_identity_sha256": "2f03b54ac1863efe05ba3451c3854fbc150463daf1b58f445605668940353b9a",
+      "source_revision": "267fe5c44512ceab08e9096936142cbde608d310",
+      "source_state": "clean",
+      "spread_rtf": 1.783401492279705,
       "status": "measured",
       "title": "RECURSION94"
     },
     {
       "build_identity": {
-        "build_configuration_sha256": "590d7086c0bea8d366fb1f4d1e17fc7d80b53f652470fadfbb8c6c2e53a4356f",
+        "build_configuration_sha256": "d7329a33599062d94ec7e5dd4a082a3485f08839bc9486e0b5e0c4b918baa2a3",
         "cmake": {
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_C_COMPILER": "/usr/bin/cc",
-          "CMAKE_GENERATOR": "Ninja",
-          "GENEWHIP_BUILD_DESKTOP": "ON",
+          "CMAKE_GENERATOR": "Unix Makefiles",
+          "GENEWHIP_BUILD_DESKTOP": "OFF",
           "GENEWHIP_TEST_HOOKS": "OFF"
         }
       },
@@ -293,39 +293,39 @@
         "kind": "headless-direct",
         "note": "no scheduled input"
       },
-      "max_rtf": 18.954895500317026,
+      "max_rtf": 7.985095046072497,
       "measured_fields": 600,
-      "measurement_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "median_rtf": 18.776110509619688,
+      "measurement_identity_sha256": "7fc65152ea895e37daae40068e48c3159c7ea77914d8ce0b4fcaff96a3ac7da6",
+      "median_rtf": 6.182263258855464,
       "method": "headless-direct",
-      "min_rtf": 18.595742635881518,
+      "min_rtf": 4.33804598083881,
       "role": "supplementary",
       "sample_count": 5,
       "samples": [
         {
-          "elapsed_ns": 528096291
+          "elapsed_ns": 1253586833
         },
         {
-          "elapsed_ns": 538295792
+          "elapsed_ns": 2307492833
         },
         {
-          "elapsed_ns": 535869458
+          "elapsed_ns": 1759708375
         },
         {
-          "elapsed_ns": 533124792
+          "elapsed_ns": 1619149750
         },
         {
-          "elapsed_ns": 528559583
+          "elapsed_ns": 1562915833
         }
       ],
       "schema": "genewhip-phase12-rtf-row-v1",
       "settings_identity": {
         "mapper": "sega"
       },
-      "source_identity_sha256": "34fb04aa3ab16a253b7a9d751ca367c7c94773c81eb4777177f35b1e972e2970",
-      "source_revision": "b0a029f4afc4e48a0f45c3643f0c7a13b9097b01",
-      "source_state": "dirty",
-      "spread_rtf": 0.359152864435508,
+      "source_identity_sha256": "2f03b54ac1863efe05ba3451c3854fbc150463daf1b58f445605668940353b9a",
+      "source_revision": "267fe5c44512ceab08e9096936142cbde608d310",
+      "source_state": "clean",
+      "spread_rtf": 3.647049065233687,
       "status": "measured",
       "title": "Sega Mapper v1"
     }

@@ -55,10 +55,18 @@ class V04DeliveryContract(unittest.TestCase):
                                     "required-qualification-check-not-success"):
             self.promote.GitHub.verify_required_check(FakeGitHub(duplicate), "123", 2, "0.4.0")
 
-    def test_release_workflow_offers_only_the_guarded_v04_path(self):
+    def test_release_workflow_offers_only_the_guarded_v05_path(self):
+        """Historical v0.4 record: the live workflow now routes dispatch to v0.5.0.
+
+        The v04 promote/qualify controls above remain; the live v0.4.0 dispatch
+        path is retired and must not be reintroduced even though this contract
+        still pins the v04 publisher job set for the historical release.
+        """
         text = RELEASE_WORKFLOW.read_text()
-        self.assertIn("0.4.0", text)
-        self.assertIn("v04-release-input-${{ inputs.run_id }}-${{ inputs.run_attempt }}", text)
+        self.assertIn("          - 0.5.0\n", text)
+        self.assertNotIn("          - 0.4.0\n", text)
+        self.assertIn("v05-release-input-${{ inputs.run_id }}-${{ inputs.run_attempt }}", text)
+        self.assertNotIn("v04-release-input-", text)
         self.assertIn("refs/heads/main", text)
         self.assertIn("release_version", text)
         for forbidden in ("cmake", "package_sdk", "package_desktop"):

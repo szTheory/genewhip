@@ -15,11 +15,11 @@ COMMON_LANES = ("safety", "performance", "product-smoke")
 LEGACY_LANES = ("gameplay", "desktop", "package", "phase7-fast")
 FULL_V02_LANE = "v02-release-qualification"
 LIBRETRO_LANE = "libretro"
-V04_PACKAGE_LANE = "v04-package"
-NORMAL_LANES = COMMON_LANES + (LIBRETRO_LANE, V04_PACKAGE_LANE)
+V05_PACKAGE_LANE = "v05-package"
+NORMAL_LANES = COMMON_LANES + (LIBRETRO_LANE, V05_PACKAGE_LANE)
 DISPATCH_LANES = COMMON_LANES + LEGACY_LANES + (FULL_V02_LANE,)
 RUN_BOUND_LANES = ("product-smoke", "phase7-fast", FULL_V02_LANE, LIBRETRO_LANE,
-                   V04_PACKAGE_LANE)
+                   V05_PACKAGE_LANE)
 SUPPORTED_EVENTS = ("pull_request", "merge_group", "push", "workflow_dispatch")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
@@ -67,12 +67,12 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
                 optional_libretro.get("result") != "skipped"):
             problems.append("libretro-lane-must-skip-unselected-event")
         actual.discard(LIBRETRO_LANE)
-        optional_v04 = needs.get(V04_PACKAGE_LANE)
-        if optional_v04 is not None and (
-                not isinstance(optional_v04, dict) or
-                optional_v04.get("result") != "skipped"):
-            problems.append("v04-lane-must-skip-unselected-event")
-        actual.discard(V04_PACKAGE_LANE)
+        optional_v05 = needs.get(V05_PACKAGE_LANE)
+        if optional_v05 is not None and (
+                not isinstance(optional_v05, dict) or
+                optional_v05.get("result") != "skipped"):
+            problems.append("v05-lane-must-skip-unselected-event")
+        actual.discard(V05_PACKAGE_LANE)
     else:
         # The legacy lanes exist for v0.2 dispatch qualification only. On every
         # normal source event they must be skipped (or absent), never successful.

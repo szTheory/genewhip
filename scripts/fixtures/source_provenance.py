@@ -80,11 +80,15 @@ def _sanitized_export_revision(row, root, revision):
 
     A sanitized public export sits on a foreign base and omits the original
     revision object, so neither the object nor a prior-tree manifest can bind
-    it. The only available binding is the admitted row's own digest fields
-    against the current source, ROM and evidence bytes. A tree that can prove
-    the object never reaches this fallback.
+    it. The remaining binding is the admitted evidence file: its own digest is
+    checked against the row, and the revision it records for the source must
+    equal the row's revision. Without that equality any well-formed revision
+    would pass while the digests still matched. A tree that can prove the
+    object never reaches this fallback.
     """
     try:
+        evidence_path = root / (row.get("evidence") or "evidence/independent-game-v2.json")
+        evidence_bytes = evidence_path.read_bytes()
         if (row.get("status") != "admitted" or row.get("outcome") != "pass"
                 or row.get("project") != "Genewhip" or row.get("license") != "MIT"
                 or row.get("assets") != [] or not row.get("notices")
@@ -92,12 +96,18 @@ def _sanitized_export_revision(row, root, revision):
                 != row.get("source_sha256")
                 or hashlib.sha256((root / row["rom"]).read_bytes()).hexdigest()
                 != row.get("sha256")
-                or hashlib.sha256(
-                    (root / (row.get("evidence") or "evidence/independent-game-v2.json"))
-                    .read_bytes()).hexdigest() != row.get("evidence_sha256")):
+                or hashlib.sha256(evidence_bytes).hexdigest()
+                != row.get("evidence_sha256")):
+            return None
+        identities = json.loads(evidence_bytes).get("identities")
+        if not isinstance(identities, dict):
+            return None
+        if (identities.get("source_revision") != revision
+                or identities.get("source_sha256") != row.get("source_sha256")
+                or identities.get("rom_sha256") != row.get("sha256")):
             return None
         return revision
-    except (OSError, KeyError, TypeError):
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
         return None
 
 
@@ -148,7 +158,7 @@ def _phase5_candidate_record(validator, row, root):
     """Verify a new-kind record without changing the byte-pinned v2 validator."""
     expected_fields = {"id", "kind", "status", "outcome", "project", "revision", "source",
                        "source_sha256", "license", "notices", "assets", "build", "sha256",
-                       "oracle", "profile", "input", "rom", "admission"}
+                       "oracle", "profile", "input", "rom", "admission", "rightsholder"}
     if set(row) != expected_fields:
         raise ValueError("phase5 manifest row contains unreviewed fields")
     if (row.get("kind") != PHASE5_GAME_KIND or row.get("id") not in PHASE5_GAME_IDS

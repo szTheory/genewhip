@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
 DELIVERY = ROOT / "docs/delivery.md"
-NORMAL = ("safety", "performance", "product-smoke", "libretro", "v04-package")
+NORMAL = ("safety", "performance", "product-smoke", "libretro", "v05-package")
 DISPATCH = ("safety", "performance", "product-smoke", "gameplay", "desktop", "package",
             "phase7-fast", "v02-release-qualification")
 LEGACY = ("gameplay", "desktop", "package", "phase7-fast")
@@ -38,7 +38,7 @@ class V04RequiredLaneContract(unittest.TestCase):
             self.assertEqual(module.required_lanes_for(event, ref), NORMAL, event)
         self.assertEqual(module.required_lanes_for("workflow_dispatch", "refs/heads/main"),
                          DISPATCH)
-        self.assertIn("v04-package", module.RUN_BOUND_LANES)
+        self.assertIn("v05-package", module.RUN_BOUND_LANES)
 
     def test_workflow_gates_legacy_lanes_to_dispatch(self):
         text = WORKFLOW.read_text()
@@ -48,24 +48,25 @@ class V04RequiredLaneContract(unittest.TestCase):
             first = body.strip().splitlines()[0]
             self.assertIn("github.event_name == 'workflow_dispatch'", first,
                           f"legacy-lane-not-dispatch-only:{name}")
-        v04 = job_body(text, "v04-package")
-        self.assertIn("github.event_name == 'pull_request'", v04)
-        self.assertIn("github.event_name == 'merge_group'", v04)
-        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", v04)
+        v05 = job_body(text, "v05-package")
+        self.assertIsNotNone(v05, "v05-package-job-missing")
+        self.assertIn("github.event_name == 'pull_request'", v05)
+        self.assertIn("github.event_name == 'merge_group'", v05)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", v05)
         for output in ("run_id: ${{ github.run_id }}",
                        "run_attempt: ${{ github.run_attempt }}",
                        "event_name: ${{ github.event_name }}"):
-            self.assertIn(output, v04, f"v04-run-output-missing:{output}")
+            self.assertIn(output, v05, f"v05-run-output-missing:{output}")
 
-    def test_attestation_and_aggregate_reference_v04(self):
+    def test_attestation_and_aggregate_reference_v05(self):
         text = WORKFLOW.read_text()
         attest = job_body(text, "attestation")
-        self.assertIn("needs.v04-package.result == 'success'", attest)
-        self.assertIn("needs: [package, v04-package, v02-package, "
+        self.assertIn("needs.v05-package.result == 'success'", attest)
+        self.assertIn("needs: [package, v05-package, v02-package, "
                       "v02-release-qualification, libretro]", attest)
         aggregate = job_body(text, "required-aggregate")
-        self.assertIn("v04-package", aggregate)
-        self.assertNotIn("prepare_evidence_dependencies.sh", job_body(text, "v04-package"))
+        self.assertIn("v05-package", aggregate)
+        self.assertNotIn("prepare_evidence_dependencies.sh", job_body(text, "v05-package"))
 
     def test_legacy_release_input_steps_are_dispatch_gated(self):
         attest = job_body(WORKFLOW.read_text(), "attestation")
@@ -85,7 +86,10 @@ class V04RequiredLaneContract(unittest.TestCase):
         for name, text in (("sdk", sdk), ("desktop", desktop)):
             self.assertIn("0.4.0", text, f"packager-lacks-0.4.0:{name}")
         self.assertIn("genewhip-0.4.0-sdk-diagnostic-darwin-arm64", sdk)
-        self.assertIn("genewhip-0.4.0-playable-preview-macos-arm64", desktop)
+        # 20-06 moved the historical desktop archive name into the shared V04_SPEC
+        # so both packagers drive one reviewed body; the literal remains committed.
+        self.assertIn("genewhip-0.4.0-playable-preview-macos-arm64", sdk)
+        self.assertIn("package_sdk.V04_SPEC", desktop)
         members = json.loads((ROOT / "packaging/v04-members.json").read_text())
         self.assertEqual(members.get("release_version"), "0.4.0")
         self.assertTrue((ROOT / "tests/evidence/v04_package_contract.py").is_file())

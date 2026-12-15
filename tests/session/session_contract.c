@@ -104,6 +104,48 @@ static void invalid_open(void)
     CHECK(s.machine == NULL, "failed open holds no machine");
 }
 
+/* A config-stage VERSION is the one classify failure that leaves the result
+ * unchanged. The session must still store a typed failure (stage config, status
+ * VERSION, reason none) so a rejected open never reports GW_OK. */
+static void config_version_open(void)
+{
+    uint8_t rom[1024];
+    gw_session s;
+    gw_load_result r;
+    gw_config bad;
+    counter_rom(rom);
+
+    bad = CONFIG;
+    bad.version = GW_API_VERSION + 1;
+    CHECK(gw_session_open(&s, &bad, rom, sizeof(rom)) == (int)GW_ERROR_VERSION,
+          "wrong config version rejected");
+    CHECK(s.machine == NULL, "config-version open holds no machine");
+    CHECK(gw_session_load_result(&s, &r) == 0, "load result copy");
+    CHECK(r.status == GW_ERROR_VERSION && r.stage == GW_LOAD_STAGE_CONFIG &&
+          r.reason == GW_LOAD_REASON_NONE, "config VERSION stored as typed failure");
+    CHECK(r.status != GW_OK, "config-version open never reports GW_OK");
+
+    bad = CONFIG;
+    bad.struct_size = sizeof(bad) + 1;
+    CHECK(gw_session_open(&s, &bad, rom, sizeof(rom)) == (int)GW_ERROR_VERSION,
+          "wrong config size rejected");
+    CHECK(gw_session_load_result(&s, &r) == 0, "load result copy after size mismatch");
+    CHECK(r.status == GW_ERROR_VERSION && r.stage == GW_LOAD_STAGE_CONFIG &&
+          r.reason == GW_LOAD_REASON_NONE, "config size VERSION stored as typed failure");
+
+    /* The replacement path shares the same classify seam. */
+    CHECK(gw_session_open(&s, &CONFIG, rom, sizeof(rom)) == 0, "open valid baseline");
+    s.config.version = GW_API_VERSION + 1;
+    CHECK(gw_session_replace_rom(&s, rom, sizeof(rom)) == (int)GW_ERROR_VERSION,
+          "replacement with a wrong config version rejected");
+    CHECK(gw_session_load_result(&s, &r) == 0, "load result copy after replacement failure");
+    CHECK(r.status == GW_ERROR_VERSION && r.stage == GW_LOAD_STAGE_CONFIG &&
+          r.reason == GW_LOAD_REASON_NONE && r.status != GW_OK,
+          "replacement config VERSION stored as typed failure");
+    CHECK(s.machine != NULL, "failed replacement keeps the current machine");
+    gw_session_close(&s);
+}
+
 static void write_file(const char *path, size_t size)
 {
     FILE *f = fopen(path, "wb");
@@ -211,6 +253,7 @@ int main(void)
     stepping_and_pause();
     reset_behavior();
     invalid_open();
+    config_version_open();
     rom_files();
     puts("PASS: session_contract");
     return 0;

@@ -25,7 +25,8 @@ document = {
         "build": {"source": "tests/diagnostic/build_rom.c", "sha256": sha(root / "tests/diagnostic/build_rom.c"),
                   "toolchain": "C17 data-directive emitter", "command": "gw_build_rom tests/diagnostic/diagnostic.S diagnostic.bin"},
         "sha256": sha(rom), "oracle": "original-authored-constants-v1",
-        "profile": "va3-ntsc-u-v1", "input": "no-events-target-10000-v1"
+        "profile": "va3-ntsc-u-v1", "input": "no-events-target-10000-v1",
+        "rightsholder": "Genewhip Contributors"
     }]
 }
 
@@ -165,7 +166,7 @@ check(document, "ok", "accept original authored diagnostic with verified bytes")
 check(None, "manifest", "reject null manifest")
 bad = copy.deepcopy(document); bad["fixtures"] = []
 check(bad, "denominator", "reject empty corpus")
-bad = copy.deepcopy(document); bad["fixtures"] *= 33
+bad = copy.deepcopy(document); bad["fixtures"] *= 65
 check(bad, "denominator", "reject corpus above bounded manifest maximum")
 bad = copy.deepcopy(document); bad["fixtures"] *= 2
 check(bad, "duplicate", "reject duplicate fixture")
@@ -195,7 +196,10 @@ def _original_rom_cases():
         (copied / "tests/devices/roms").mkdir(parents=True)
         (copied / "tests/devices/roms/synthetic.s").write_text(
             "/* SPDX-License-Identifier: MIT */\n        .cpu 68000\n")
-        rom_bytes = bytes(range(64)) * 16
+        rom_bytes = bytearray(bytes(range(64)) * 16)
+        rom_bytes[0x100:0x110] = b"SEGA MEGA DRIVE "
+        rom_bytes[0x1b0:0x1bc] = b"\x00" * 12
+        rom_bytes = bytes(rom_bytes)
         (copied / "tests/devices/roms/synthetic.bin").write_bytes(rom_bytes)
         (copied / "tests/devices/roms/NOTICES.md").write_text("Original MIT-licensed test ROMs.\n")
         base = copy.deepcopy(document)
@@ -213,7 +217,9 @@ def _original_rom_cases():
             "rom": "tests/devices/roms/synthetic.bin", "rom_bytes": len(rom_bytes),
             "sha256": hashlib.sha256(rom_bytes).hexdigest(),
             "oracle": "documented-hardware-behaviour",
-            "profile": "va3-ntsc-u-v1", "input": "no-events-target-10000-v1"})
+            "profile": "va3-ntsc-u-v1", "input": "no-events-target-10000-v1",
+            "rightsholder": "Genewhip Contributors",
+            "expect": {"outcome": "pass", "reason": "visible-progression", "stage": "boot"}})
 
         def verdict(mutate):
             value = copy.deepcopy(base)
@@ -225,7 +231,34 @@ def _original_rom_cases():
             if actual != expected:
                 raise AssertionError(f"original-rom {name}: expected {expected!r}, got {actual!r}")
 
+        def without_expect(mutate):
+            def apply(row):
+                row.pop("expect", None)
+                mutate(row)
+            return apply
+
         expect(lambda r: None, "ok", "accept provenance-complete row")
+
+        def header_expect(mutate_bytes, name):
+            data = bytearray(rom_bytes)
+            mutate_bytes(data)
+            mutated = bytes(data)
+            (copied / "tests/devices/roms/synthetic.bin").write_bytes(mutated)
+            try:
+                actual = verdict(lambda r: r.update(sha256=hashlib.sha256(mutated).hexdigest()))
+            finally:
+                (copied / "tests/devices/roms/synthetic.bin").write_bytes(rom_bytes)
+            if actual != "header":
+                raise AssertionError(
+                    f"original-rom {name}: expected 'header', got {actual!r}")
+
+        header_expect(lambda d: d.__setitem__(slice(0x100, 0x110), b"SEGA GENESIS    "),
+                      "reject a missing standard header marker")
+        header_expect(lambda d: d.__setitem__(slice(0x110, 0x118), b"SEGA SSF"),
+                      "reject an SSF marker in the ROM header")
+        header_expect(lambda d: d.__setitem__(slice(0x1b0, 0x1bc),
+                                               b"RA\xe0\x20\x00\x20\x00\x00\x00\x20\x1f\xff"),
+                      "reject extra-memory header bytes")
 
         def flip_rom_byte(_row):
             data = bytearray(rom_bytes)
@@ -255,6 +288,59 @@ def _original_rom_cases():
         expect(lambda r: r.update(rom="../outside.bin"), "path", "reject parent ROM path")
         expect(lambda r: r.update(notices=["../NOTICES.md"]), "path", "reject parent notice path")
         expect(lambda r: r.update(status="candidate"), "admission", "reject unadmitted original-rom")
+
+        # An explicit expect object names the ROM's intended runtime result; the
+        # row's outcome stays the admission verdict. rightsholder is required
+        # whenever expect is present.
+        expect(lambda r: None, "ok", "accept rightsholder with a valid expect object")
+        expect(lambda r: r.update(expect={"outcome": "fail", "reason": "cram-black", "stage": "boot"}),
+               "ok", "accept a failing expect outcome")
+        expect(lambda r: r.update(expect={"outcome": "unsupported",
+                                          "reason": "vdp-mode-unsupported", "stage": "boot"}),
+               "ok", "accept an unsupported expect outcome")
+        expect(lambda r: r.pop("rightsholder"), "rightsholder", "require rightsholder with expect")
+        expect(lambda r: r.update(rightsholder=""), "rightsholder", "reject empty rightsholder")
+        expect(lambda r: r.update(rightsholder=None), "rightsholder", "reject non-string rightsholder")
+        expect(lambda r: r.update(expect=["pass", "visible-progression", "boot"]), "expect",
+               "reject non-dict expect")
+        expect(lambda r: r["expect"].pop("stage"), "expect", "require every expect key")
+        expect(lambda r: r["expect"].pop("outcome"), "expect", "require expect outcome")
+        expect(lambda r: r["expect"].pop("reason"), "expect", "require expect reason")
+        expect(lambda r: r["expect"].update(outcome="success"), "expect", "reject unknown expect outcome")
+        expect(lambda r: r["expect"].update(stage="title"), "expect", "reject unknown expect stage")
+        expect(lambda r: r["expect"].update(reason="Visible Progression"), "expect",
+               "reject malformed expect reason")
+        expect(lambda r: r["expect"].update(reason=""), "expect", "reject empty expect reason")
+        expect(lambda r: r["expect"].update(reason="a" * 65), "expect", "reject overlong expect reason")
+        expect(lambda r: r["expect"].update(extra="x"), "expect", "reject extra expect keys")
+        expect(lambda r: r.update(expect={"outcome": "fail", "reason": "sprite-overflow",
+                                          "stage": "boot"}),
+               "ok", "accept the sprite-overflow expect reason")
+        expect(lambda r: r["expect"].update(reason="Sprite Overflow"), "expect",
+               "reject a mixed-case sprite expect reason")
+        expect(lambda r: r["expect"].update(reason="a" * 65), "expect",
+               "reject a 65-character sprite expect reason")
+        expect(lambda r: r.update(expect={"outcome": "unknown", "reason": "static-frame",
+                                          "stage": "boot"}),
+               "ok", "accept the static-frame expect reason")
+        expect(lambda r: r["expect"].update(reason="Static Frame"), "expect",
+               "reject a mixed-case progression expect reason")
+        expect(lambda r: r["expect"].update(reason="a" * 65), "expect",
+               "reject a 65-character progression expect reason")
+        expect(lambda r: r.pop("rightsholder"), "rightsholder",
+               "require rightsholder with the sprite expect")
+        expect(lambda r: r.pop("expect"), "ok", "keep rows without expect accepted")
+
+        # The admitted-row rightsholder rule is independent of expect. A row
+        # with no expect object still must name its rights holder.
+        expect(without_expect(lambda r: None), "ok",
+               "accept an admitted row with rightsholder and no expect")
+        expect(without_expect(lambda r: r.pop("rightsholder")), "rightsholder",
+               "require rightsholder without expect")
+        expect(without_expect(lambda r: r.update(rightsholder="")), "rightsholder",
+               "reject empty rightsholder without expect")
+        expect(without_expect(lambda r: r.update(rightsholder=42)), "rightsholder",
+               "reject non-string rightsholder without expect")
 
         # The admitted raster toy row, copied with its source, ROM and notice (plan GW-02-11).
         real_rows = json.loads((root / "fixtures/manifest.json").read_text())["fixtures"]
@@ -312,11 +398,62 @@ if len(sys.argv) == 4:
     actual = provenance.validate(admission, real, root, rom)
     if actual != "ok":
         raise AssertionError(f"repository fixture manifest: expected 'ok', got {actual!r}")
+    triage_ids = {"genewhip-triage-control-v1", "genewhip-triage-display-disabled-v1",
+                  "genewhip-triage-cram-black-v1", "genewhip-triage-unsupported-mode-v1",
+                  "genewhip-triage-display-enable-before-vblank-v1",
+                  "genewhip-triage-display-enable-before-vblank-missing-v1",
+                  "genewhip-triage-sprite-visible-v1",
+                  "genewhip-triage-sprite-offscreen-v1",
+                  "genewhip-triage-sprite-overflow-line-v1",
+                  "genewhip-triage-sprite-overflow-line-control-v1",
+                  "genewhip-triage-sprite-palette-transparent-v1",
+                  "genewhip-triage-sprite-palette-visible-v1",
+                  "genewhip-triage-progression-static-frame-v1",
+                  "genewhip-triage-progression-advance-v1",
+                  "genewhip-triage-progression-striped-v1",
+                  "genewhip-triage-progression-cpu-stopped-v1"}
+    assert triage_ids <= {row.get("id") for row in real["fixtures"]}, "triage rows missing"
+    for row in real["fixtures"]:
+        # REL-02 requires a rightsholder on every admitted row, not only the
+        # triage subset. Non-admitted rows intentionally carry no holder.
+        if row.get("status") == "admitted":
+            assert isinstance(row.get("rightsholder"), str) and row["rightsholder"], (
+                f"admitted row {row['id']} rightsholder")
+    for row in real["fixtures"]:
+        if row.get("id") in triage_ids:
+            assert set(row.get("expect", {})) == {"outcome", "reason", "stage"}, (
+                f"triage row {row['id']} expect")
+    # The rule is enforced through the generic admission dispatch, including on
+    # an admitted row with no expect object and a non-original-rom row kind.
+    admitted_index = {row.get("id"): index for index, row in enumerate(real["fixtures"])}
+    for fixture_id in ("genewhip-seam-ports-v1", "genewhip-independent-game-v1"):
+        index = admitted_index[fixture_id]
+        for mutate, expected, label in (
+                (lambda r: r.pop("rightsholder"), "rightsholder", "deleted"),
+                (lambda r: r.update(rightsholder=""), "rightsholder", "empty"),
+                (lambda r: r.update(rightsholder=None), "rightsholder", "non-string")):
+            bad = copy.deepcopy(real)
+            mutate(bad["fixtures"][index])
+            check(bad, expected, f"reject {label} rightsholder on {fixture_id}")
+    # The two non-admitted rows keep honest status and no invented identity.
+    for fixture_id in ("free-retro-games-pong", "kleleatoms-md-alternative"):
+        index = admitted_index[fixture_id]
+        row = real["fixtures"][index]
+        assert "rightsholder" not in row, f"{fixture_id} must not carry a rightsholder"
+        assert row.get("sha256") is None, f"{fixture_id} must not carry a digest"
+        fabricated = copy.deepcopy(real)
+        fabricated["fixtures"][index].update(
+            status="admitted", rightsholder="Fabricated Holder", sha256="0" * 64)
+        check(fabricated, "admission",
+              f"reject fabricated identity that would promote {fixture_id}")
     pong_index = next(index for index, row in enumerate(real["fixtures"])
                       if row.get("id") == "free-retro-games-pong")
     for gate in ("rights", "reproducible_build", "runtime_sram"):
         bad = copy.deepcopy(real)
         bad["fixtures"][pong_index]["status"] = "admitted"
+        # Supply a holder so the promotion attempt reaches the evidence gate
+        # rather than stopping at the new admitted-row rightsholder rule.
+        bad["fixtures"][pong_index]["rightsholder"] = "Fabricated Holder"
         check(bad, "admission", "reject unevidenced " + gate)
     clean_notice = _clean_game_notice()
     temporary, result, _evidence = _game_fixture_case(

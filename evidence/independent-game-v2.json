@@ -249,7 +249,7 @@
     "profile": "VA3-NTSC-U",
     "rom_sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
     "scenario_sha256": "c702dd10287a9363405fd9269e05989954eb447d0973246bb59a10f74920dbb2",
-    "source_revision": "802eebb590cd553e7fb83679a9bf22d985f9f076",
+    "source_revision": "a0182bc5691a89683f745a1a8545204aec157567",
     "source_sha256": "b74cd12ec371767e8fb338feca808e59e63f569eb93298bb2470d20f8e4e9cfe"
   },
   "outcome": "pass",

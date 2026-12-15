@@ -1,0 +1,37 @@
+{
+  "schema": "genewhip-triage-checkpoint-v1",
+  "fixture_id": "genewhip-triage-display-enable-before-vblank-v1",
+  "manifest_expect": {
+    "outcome": "unknown",
+    "reason": "no-black-frame-hypothesis",
+    "stage": "boot"
+  },
+  "input_program": "none",
+  "field_bound": 300,
+  "named_visible_transition": {
+    "type": "display-enable-from-vint",
+    "from": "display-disabled-after-field-0",
+    "to": "display-enabled"
+  },
+  "required_signals": [
+    "field-0-black-hash",
+    "field-0-224-disabled-lines",
+    "newest-224-enabled-lines",
+    "newest-2560-plane-a-pixels",
+    "newest-non-black-hash"
+  ],
+  "checkpoint_expected": {
+    "outcome": "pass",
+    "reason": "visible-progression",
+    "reached_stage": "boot"
+  },
+  "non_pass_cases": [
+    "boot",
+    "logo",
+    "title-screen",
+    "120-frames",
+    "non-crash"
+  ],
+  "reset_policy": "deterministic-zero",
+  "reconciliation": "The manifest expect declares no-black-frame-hypothesis as admission semantics for the admitted fixture at stage boot: the newest field is non-black but no named progression transition is demonstrated. The checkpoint record is the named display-enable-from-vint record; the newest field at the 300-field bound has 224 display-enabled lines, 2560 plane-A pixels and a non-black hash while field 0 is legitimately black with 224 display-disabled lines."
+}

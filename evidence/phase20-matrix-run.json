@@ -1,0 +1,164 @@
+{
+  "assertions": {
+    "no_failed_tests": true,
+    "no_missing_tests": true,
+    "no_skipped_tests": true,
+    "skipped_checks_promoted_to_pass": false,
+    "skipped_private_checks_visible": true
+  },
+  "commands": {
+    "build": [
+      "cmake",
+      "--build",
+      "<build>",
+      "--parallel"
+    ],
+    "configure": [
+      "cmake",
+      "-S",
+      "<tree>",
+      "-B",
+      "<build>",
+      "-G",
+      "Ninja",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DGENEWHIP_TEST_HOOKS=ON",
+      "-DGENEWHIP_BUILD_TOOLS=ON",
+      "-DGENEWHIP_BUILD_DESKTOP=OFF",
+      "-DGENEWHIP_BUILD_LIBRETRO=OFF"
+    ],
+    "fixture_manifest": [
+      "ctest",
+      "--test-dir",
+      "<build>",
+      "-R",
+      "^fixture_manifest$",
+      "--output-on-failure",
+      "--no-tests=error"
+    ],
+    "triage_contract": [
+      "ctest",
+      "--test-dir",
+      "<build>",
+      "-L",
+      "triage-contract",
+      "--output-on-failure",
+      "--no-tests=error"
+    ]
+  },
+  "configuration": {
+    "args": [
+      "-G",
+      "Ninja",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DGENEWHIP_TEST_HOOKS=ON",
+      "-DGENEWHIP_BUILD_TOOLS=ON",
+      "-DGENEWHIP_BUILD_DESKTOP=OFF",
+      "-DGENEWHIP_BUILD_LIBRETRO=OFF"
+    ],
+    "generator": "Ninja"
+  },
+  "lanes": {
+    "fixture_manifest": {
+      "failed": [],
+      "passed": 1,
+      "skipped": [],
+      "tests": [
+        "fixture_manifest"
+      ],
+      "total": 1
+    },
+    "triage-contract": {
+      "failed": [],
+      "passed": 26,
+      "skipped": [],
+      "tests": [
+        "load_result_headless_contract",
+        "bootcheck_contract",
+        "rebaseline_contract",
+        "observation_emission_contract",
+        "policy_docs_contract",
+        "triage_fixture_contract",
+        "triage_boot_checkpoint_contract",
+        "header_classifier_contract",
+        "black_frame_classifier_contract",
+        "sprite_visibility_classifier_contract",
+        "progression_classifier_contract",
+        "rejection_taxonomy_contract",
+        "region_contract",
+        "disposition_matrix_contract",
+        "invalidation_contract",
+        "release_source_contract",
+        "release_staging_hygiene_contract",
+        "v05_package_contract",
+        "v05_inventory_contract",
+        "v05_required_lane_contract",
+        "v05_delivery_contract",
+        "v05_adoption_contract",
+        "libretro_package_v04_contract",
+        "load_result_contract",
+        "observation_contract",
+        "session_contract"
+      ],
+      "total": 26
+    }
+  },
+  "outcome": "green",
+  "process_context_marker": "host-cleanup-v1",
+  "publication": {
+    "projection_path": "evidence/phase5-public-admissions.json",
+    "projection_sha256": "daebbe9458c62e0616d8cd5c3fdc37f8a33ebd8c0ec5550380d61a6a4ca15000",
+    "roster_count": 839,
+    "roster_sha256": "44a894e6c09f9d8a2c491ef153281f113a7899c3bbb11a7f0a40f6ffc8959519"
+  },
+  "sanitized_tree": {
+    "git_object_database_retained": true,
+    "planning_absent": true,
+    "tracked_paths": 839
+  },
+  "schema": "genewhip-phase20-matrix-run-v1",
+  "skip_sources": [
+    {
+      "contract": "rebaseline_contract.py",
+      "returncode": 0,
+      "skips": [
+        "SKIP: .planning/playtest/2026-12-10-rebaseline-index.json is absent; private index and committed-record checks skipped",
+        "SKIP: private index is absent; exact-id cross-check skipped"
+      ]
+    },
+    {
+      "contract": "rejection_taxonomy_contract.py",
+      "returncode": 0,
+      "skips": [
+        "SKIP: .planning/playtest/2026-12-12-sprite-visibility.md is absent; private sprite-ledger checks skipped",
+        "SKIP: .planning/playtest/2026-12-12-progression-stall.md is absent; private progression-ledger checks skipped",
+        "SKIP: .planning/playtest/2026-12-14-region-timing.md is absent; private region-ledger checks skipped",
+        "SKIP: .planning/playtest/2026-12-10-rebaseline-index.json is absent; private-title checks skipped",
+        "SKIP: .planning/phases/GW-15-re-baseline-boot-policy-and-content-load-triage/15-BASE-03-INTERPRETATION.md is absent; BASE-03 record checks skipped"
+      ]
+    },
+    {
+      "contract": "policy_docs_contract.py",
+      "returncode": 0,
+      "skips": []
+    },
+    {
+      "contract": "release_source_contract.py",
+      "returncode": 0,
+      "skips": []
+    }
+  ],
+  "skips": [
+    "SKIP: .planning/playtest/2026-12-10-rebaseline-index.json is absent; private index and committed-record checks skipped",
+    "SKIP: private index is absent; exact-id cross-check skipped",
+    "SKIP: .planning/playtest/2026-12-12-sprite-visibility.md is absent; private sprite-ledger checks skipped",
+    "SKIP: .planning/playtest/2026-12-12-progression-stall.md is absent; private progression-ledger checks skipped",
+    "SKIP: .planning/playtest/2026-12-14-region-timing.md is absent; private region-ledger checks skipped",
+    "SKIP: .planning/playtest/2026-12-10-rebaseline-index.json is absent; private-title checks skipped",
+    "SKIP: .planning/phases/GW-15-re-baseline-boot-policy-and-content-load-triage/15-BASE-03-INTERPRETATION.md is absent; BASE-03 record checks skipped"
+  ],
+  "source_revision": "7bc521b5293c1eb133f18427db1ac84884acd640",
+  "working_tree_overlays": [
+    "CMakeLists.txt"
+  ]
+}

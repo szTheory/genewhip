@@ -65,24 +65,79 @@ static int reset_stack_frame_in_work_ram(uint32_t sp)
     return frame >= UINT32_C(0xe00000) && frame <= UINT32_C(0xfffffa);
 }
 
+/* Writes a typed load/config outcome. Callers validate result->struct_size and
+ * result->version before reaching here, so a size/version mismatch never
+ * touches the caller's bytes. */
+static void finish_load_result(gw_load_result *result, gw_status status, uint32_t stage,
+    uint32_t reason, uint64_t size, uint32_t sp, uint32_t pc)
+{
+    if (!result) return;
+    result->status = status;
+    result->stage = stage;
+    result->reason = reason;
+    result->flags = 0;
+    result->observed_size = size;
+    result->observed_stack_vector = sp;
+    result->observed_reset_vector = pc;
+    result->reserved[0] = 0;
+    result->reserved[1] = 0;
+}
+
+gw_status gw_classify_config(const gw_config *config, gw_load_result *result)
+{
+    if (!config) return GW_ERROR_ARGUMENT;
+    if (result && (result->struct_size != sizeof(*result) ||
+        result->version != GW_API_VERSION)) return GW_ERROR_VERSION;
+    if (config->struct_size != sizeof(*config) || config->version != GW_API_VERSION)
+        return GW_ERROR_VERSION; /* VERSION leaves a non-NULL result unchanged. */
+    if (config->profile != GW_PROFILE_VA3_NTSC_U ||
+        (config->save_profile != GW_SAVE_PROFILE_NONE &&
+         config->save_profile != GW_SAVE_PROFILE_SRAM_8K_16BIT)) {
+        finish_load_result(result, GW_ERROR_PROFILE, GW_LOAD_STAGE_CONFIG,
+            GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED, 0, 0, 0);
+        return GW_ERROR_PROFILE;
+    }
+    if (config->mapper_profile != GW_MAPPER_PROFILE_NONE &&
+        config->mapper_profile != GW_MAPPER_PROFILE_SEGA_512K_8BANK) {
+        finish_load_result(result, GW_ERROR_PROFILE, GW_LOAD_STAGE_CONFIG,
+            GW_LOAD_REASON_MAPPER_POLICY_UNSUPPORTED, 0, 0, 0);
+        return GW_ERROR_PROFILE;
+    }
+    if (config->reset_policy != GW_RESET_DETERMINISTIC_ZERO) {
+        finish_load_result(result, GW_ERROR_UNSUPPORTED, GW_LOAD_STAGE_CONFIG,
+            GW_LOAD_REASON_RESET_POLICY_UNSUPPORTED, 0, 0, 0);
+        return GW_ERROR_UNSUPPORTED;
+    }
+    if (config->diagnostics > 1) {
+        finish_load_result(result, GW_ERROR_ARGUMENT, GW_LOAD_STAGE_CONFIG,
+            GW_LOAD_REASON_NONE, 0, 0, 0);
+        return GW_ERROR_ARGUMENT;
+    }
+    if (config->audio_rate_hz != 0 && (config->audio_rate_hz < GW_AUDIO_MIN_RATE_HZ ||
+        config->audio_rate_hz > GW_AUDIO_MAX_RATE_HZ)) {
+        finish_load_result(result, GW_ERROR_ARGUMENT, GW_LOAD_STAGE_CONFIG,
+            GW_LOAD_REASON_NONE, 0, 0, 0);
+        return GW_ERROR_ARGUMENT;
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        if (config->port_device[i] != GW_DEVICE_NONE &&
+            config->port_device[i] != GW_DEVICE_PAD3) {
+            finish_load_result(result, GW_ERROR_UNSUPPORTED, GW_LOAD_STAGE_CONFIG,
+                GW_LOAD_REASON_NONE, 0, 0, 0);
+            return GW_ERROR_UNSUPPORTED;
+        }
+    }
+    finish_load_result(result, GW_OK, GW_LOAD_STAGE_CONFIG, GW_LOAD_REASON_NONE, 0, 0, 0);
+    return GW_OK;
+}
+
 gw_status gw_create(const gw_config *config, gw_machine **out)
 {
+    gw_status status;
     gw_machine *m;
     if (!config || !out) return GW_ERROR_ARGUMENT;
-    if (config->struct_size != sizeof(*config) || config->version != GW_API_VERSION)
-        return GW_ERROR_VERSION;
-    if (config->profile != GW_PROFILE_VA3_NTSC_U) return GW_ERROR_PROFILE;
-    if (config->save_profile != GW_SAVE_PROFILE_NONE &&
-        config->save_profile != GW_SAVE_PROFILE_SRAM_8K_16BIT) return GW_ERROR_PROFILE;
-    if (config->mapper_profile != GW_MAPPER_PROFILE_NONE &&
-        config->mapper_profile != GW_MAPPER_PROFILE_SEGA_512K_8BANK) return GW_ERROR_PROFILE;
-    if (config->reset_policy != GW_RESET_DETERMINISTIC_ZERO) return GW_ERROR_UNSUPPORTED;
-    if (config->diagnostics > 1) return GW_ERROR_ARGUMENT;
-    if (config->audio_rate_hz != 0 && (config->audio_rate_hz < GW_AUDIO_MIN_RATE_HZ ||
-        config->audio_rate_hz > GW_AUDIO_MAX_RATE_HZ)) return GW_ERROR_ARGUMENT;
-    for (unsigned i = 0; i < 2; ++i)
-        if (config->port_device[i] != GW_DEVICE_NONE && config->port_device[i] != GW_DEVICE_PAD3)
-            return GW_ERROR_UNSUPPORTED;
+    status = gw_classify_config(config, NULL);
+    if (status != GW_OK) return status;
     m = core_allocate(NULL, sizeof(*m));
     if (!m) return GW_ERROR_MEMORY;
     memset(m, 0, sizeof(*m));
@@ -110,25 +165,106 @@ void gw_destroy(gw_machine *m)
     core_free(m, m, sizeof(*m));
 }
 
-gw_status gw_load_rom(gw_machine *m, const void *bytes, size_t size)
+/* Bounded region support gate: reject only, select nothing. Reads the
+ * documented region field [0x1F0,0x1F3). Legacy J/U may appear in any of the
+ * three bytes; new-style uses 0x1F0 as a space-padded ASCII hex nibble where
+ * bit 0 = 60 Hz Japan and bit 2 = 60 Hz Americas. 'E'/'e' is documented
+ * ambiguous and is treated as Europe. A blank/all-zero field is unspecified and
+ * accepted (user decision 2026-12-14). The gate rejects only and selects no
+ * profile. GW_MIN_ROM_SIZE (514) exceeds the field's exclusive end (499), and
+ * the size and vector gates return first, so this read is always in bounds. No
+ * allocation and no machine write precedes it. */
+static int ascii_hex_nibble(uint8_t byte)
+{
+    if (byte >= '0' && byte <= '9') return (int)(byte - '0');
+    if (byte >= 'A' && byte <= 'F') return (int)(byte - 'A') + 10;
+    if (byte >= 'a' && byte <= 'f') return (int)(byte - 'a') + 10;
+    return -1;
+}
+
+static int region_declaration_supported(const uint8_t *input)
+{
+    const uint8_t *field = input + 0x1F0;
+    int blank = 1;
+    unsigned i;
+    for (i = 0; i < 3; ++i) {
+        if (field[i] != 0x00 && field[i] != ' ') blank = 0;
+        if (field[i] == 'J' || field[i] == 'U') return 1;
+    }
+    if (blank) return 1; /* Unspecified, not a positive PAL declaration. */
+    if (field[1] != 0x00 && field[1] != ' ') return 0;
+    if (field[2] != 0x00 && field[2] != ' ') return 0;
+    {
+        int nibble = ascii_hex_nibble(field[0]);
+        if (nibble < 0 || nibble == 0xE) return 0; /* 'E'/'e' Europe-ambiguous */
+        return (nibble & 0x5) != 0; /* bit 0 Japan-60 or bit 2 Americas-60 */
+    }
+}
+
+gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
+    gw_load_result *result)
 {
     const uint8_t *input = bytes;
     uint8_t *copy;
-    uint32_t sp, pc;
+    uint32_t sp = 0, pc = 0;
+    gw_status status;
     if (!m || !input) return GW_ERROR_ARGUMENT;
-    if (size < GW_MIN_ROM_SIZE || size > GW_MAX_ROM_SIZE || (size & 1u)) return GW_ERROR_ROM;
+    if (result && (result->struct_size != sizeof(*result) ||
+        result->version != GW_API_VERSION)) return GW_ERROR_VERSION;
+    if (size < GW_MIN_ROM_SIZE) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INPUT_TOO_SMALL, size, 0, 0);
+        return GW_ERROR_ROM;
+    }
+    if (size > GW_MAX_ROM_SIZE) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INPUT_TOO_LARGE, size, 0, 0);
+        return GW_ERROR_ROM;
+    }
+    if (size & 1u) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_ODD_SIZE, size, 0, 0);
+        return GW_ERROR_ROM;
+    }
+    /* size is now 514..4 MiB and even, so the two reset vectors are readable. */
     sp = gw_be32(input);
     pc = gw_be32(input + 4);
-    if ((sp & 1u) || sp < UINT32_C(0xe00006) || !reset_stack_frame_in_work_ram(sp) ||
-        (pc & 1u) || pc < 512 || pc > size - 2) return GW_ERROR_ROM;
+    if ((sp & 1u) || sp < UINT32_C(0xe00006) || !reset_stack_frame_in_work_ram(sp)) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INVALID_STACK_VECTOR, size, sp, pc);
+        return GW_ERROR_ROM;
+    }
+    if ((pc & 1u) || pc < 512 || (uint64_t)pc > (uint64_t)size - 2) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INVALID_RESET_VECTOR, size, sp, pc);
+        return GW_ERROR_ROM;
+    }
     /* The Sega mapper profile accepts exactly 1, 2 or 4 MiB power-of-two
      * images (2, 4 or 8 pages). Every other size is rejected before allocation,
      * so a failed replacement leaves the machine unchanged. */
     if (m->mapper_profile == GW_MAPPER_PROFILE_SEGA_512K_8BANK &&
         size != UINT32_C(0x100000) && size != UINT32_C(0x200000) &&
-        size != UINT32_C(0x400000)) return GW_ERROR_ROM;
+        size != UINT32_C(0x400000)) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
+        return GW_ERROR_ROM;
+    }
+    /* A positive region declaration that names neither Japan nor the Americas
+     * is unsupported on the only profile. The check sits after the size and
+     * vector gates and before allocation, so a rejected load leaves the machine
+     * unchanged and every earlier negative keeps its typed reason. A blank or
+     * all-zero field is unspecified and accepted. */
+    if (!region_declaration_supported(input)) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED, size, sp, pc);
+        return GW_ERROR_ROM;
+    }
     copy = core_allocate(m, size);
-    if (!copy) return GW_ERROR_MEMORY;
+    if (!copy) {
+        finish_load_result(result, GW_ERROR_MEMORY, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_MEMORY, size, sp, pc);
+        return GW_ERROR_MEMORY;
+    }
     memcpy(copy, input, size);
     core_free(m, m->rom, m->rom_size);
     m->rom = copy;
@@ -136,7 +272,16 @@ gw_status gw_load_rom(gw_machine *m, const void *bytes, size_t size)
     m->rom_digest = rom_digest(copy, size);
     memset(m->save, 0, sizeof(m->save));
     m->save_enabled = 0;
-    return gw_cold_init(m);
+    status = gw_cold_init(m);
+    if (status == GW_OK)
+        finish_load_result(result, GW_OK, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_NONE, size, sp, pc);
+    return status;
+}
+
+gw_status gw_load_rom(gw_machine *m, const void *bytes, size_t size)
+{
+    return gw_load_rom_ex(m, bytes, size, NULL);
 }
 
 gw_status gw_cold_init(gw_machine *m)
@@ -335,8 +480,50 @@ gw_status gw_get_video_field(const gw_machine *m, gw_video_field *field, const u
     return GW_OK;
 }
 
-gw_status gw_get_save_info(const gw_machine *m, gw_save_info *info)
+gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
 {
+    const gw_vdp *v;
+    unsigned i;
+    /* Size/version are validated before any field write, so a rejected output is
+     * completely unchanged. The query is valid before a load. */
+    if (!m || !o) return GW_ERROR_ARGUMENT;
+    if (o->struct_size != sizeof(*o) || o->version != GW_API_VERSION)
+        return GW_ERROR_VERSION;
+    v = &m->vdp;
+    o->has_field = m->video.has_field ? 1u : 0u;
+    o->display_enabled = (v->reg[1] & 0x40u) ? 1u : 0u;
+    o->mode = gw_vdp_h40(v) ? GW_OBSERVATION_MODE_H40 : GW_OBSERVATION_MODE_H32;
+    o->plane_a_base = gw_vdp_plane_a_base(v);
+    o->plane_b_base = gw_vdp_plane_b_base(v);
+    o->window_base = gw_vdp_window_base(v);
+    o->sat_base = gw_vdp_sat_base(v);
+    o->hscroll_base = gw_vdp_hscroll_base(v);
+    o->status_flags =
+        (v->sprite_flags & 0x40u ? GW_OBSERVATION_STATUS_SPRITE_OVERFLOW : 0u) |
+        (v->sprite_flags & 0x20u ? GW_OBSERVATION_STATUS_SPRITE_COLLISION : 0u) |
+        (v->vint_pending ? GW_OBSERVATION_STATUS_VINT_PENDING : 0u) |
+        (v->hint_pending ? GW_OBSERVATION_STATUS_HINT_PENDING : 0u);
+    o->field_sequence = m->video.front_sequence;
+    for (i = 0; i < GW_OBSERVATION_VDP_REGISTERS; ++i) o->registers[i] = v->reg[i];
+    o->sprite_visited = m->observation.last.sprite_visited;
+    o->sprite_drawn = m->observation.last.sprite_drawn;
+    o->sprite_clipped = m->observation.last.sprite_clipped;
+    o->sprite_overflow_lines = m->observation.last.sprite_overflow_lines;
+    o->sprite_collision_pixels = m->observation.last.sprite_collision_pixels;
+    o->plane_a_pixels = m->observation.last.plane_a_pixels;
+    o->plane_b_pixels = m->observation.last.plane_b_pixels;
+    o->sprite_pixels = m->observation.last.sprite_pixels;
+    o->display_enabled_lines = m->observation.last.display_enabled_lines;
+    o->display_disabled_lines = m->observation.last.display_disabled_lines;
+    o->fifo_count = v->fifo_count;
+    o->dma_mode = v->dma.mode;
+    for (i = 0; i < GW_OBSERVATION_CRAM_WORDS; ++i) o->cram[i] = v->cram[i];
+    for (i = 0; i < GW_OBSERVATION_VSRAM_WORDS; ++i) o->vsram[i] = v->vsram[i];
+    memset(o->reserved, 0, sizeof(o->reserved));
+    return GW_OK;
+}
+
+gw_status gw_get_save_info(const gw_machine *m, gw_save_info *info){
     if (!m || !info) return GW_ERROR_ARGUMENT;
     if (info->struct_size != sizeof(*info) || info->version != GW_API_VERSION)
         return GW_ERROR_VERSION;

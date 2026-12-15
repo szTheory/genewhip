@@ -29,6 +29,16 @@ from typing import Any
 API = "https://api.github.com"
 API_VERSION = "2026-03-10"
 RELEASE_BODY = "Qualified Genewhip preview artifacts; see the attached package inventory and checksums."
+V05_RELEASE_BODY = (
+    "Qualified Genewhip v0.5.0 preview artifacts; see the attached package inventory and checksums.\n"
+    "\n"
+    "Documented limitations:\n"
+    "- This release is unsigned and unnotarized.\n"
+    "- Whole-game compatibility, physical display and audio quality, latency and unmeasured "
+    "platforms remain unproven.\n"
+    "- All 43 private commercial named rows remain unknown (reason: private-rom-not-available) "
+    "and are not a compatibility pass.\n"
+)
 MAX_RELEASE_ASSET_BYTES = 2 * 1024 * 1024 * 1024
 MAX_LIBRETRO_ARCHIVE_BYTES = 128 * 1024 * 1024
 MAX_LIBRETRO_RECEIPT_BYTES = 1024 * 1024
@@ -41,8 +51,10 @@ RELEASE_TAG_PREFIX = "v"
 V02_RELEASE_VERSION = "0.2.0"
 V03_RELEASE_VERSIONS = ("0.3.0", "0.3.1")
 V04_RELEASE_VERSION = "0.4.0"
+V05_RELEASE_VERSION = "0.5.0"
 V02_INVENTORY_SCHEMA = "genewhip.release-inventory.v2"
 V04_INVENTORY_SCHEMA = "genewhip.release-inventory.v4"
+V05_INVENTORY_SCHEMA = "genewhip.release-inventory.v5"
 V04_KIND_SDK = "SDL-free SDK/diagnostic archive"
 V04_KIND_DESKTOP = "curated SDL3 desktop archive"
 V04_KIND_LINUX = "linux libretro core archive"
@@ -55,6 +67,11 @@ RUN_ID_RE = re.compile(r"^[0-9]+$")
 
 class PromotionError(Exception):
     """Stable, non-secret-bearing blocker reported to the workflow log."""
+
+
+def release_body_for(version: str) -> str:
+    """Select the release body that matches the version being published."""
+    return V05_RELEASE_BODY if version == V05_RELEASE_VERSION else RELEASE_BODY
 
 
 def execution_window_active() -> bool:
@@ -162,7 +179,7 @@ def validate_release_inventory(
         if inventory.get("version") in V03_RELEASE_VERSIONS:
             max_asset = (MAX_LIBRETRO_ARCHIVE_BYTES if name.endswith(".tar.gz") else
                          MAX_LIBRETRO_RECEIPT_BYTES if name.endswith(".qualification.json") else 4096)
-        elif inventory.get("version") == V04_RELEASE_VERSION:
+        elif inventory.get("version") in (V04_RELEASE_VERSION, V05_RELEASE_VERSION):
             max_asset = (MAX_RELEASE_ASSET_BYTES if name.endswith(".tar.gz") else
                          MAX_LIBRETRO_RECEIPT_BYTES if name.endswith(".qualification.json") else 4096)
         if not stat.S_ISREG(info.st_mode) or info.st_size > max_asset:
@@ -218,6 +235,8 @@ def validate_qualified_inventory(directory: pathlib.Path, inventory: dict[str, A
         return validate_v03_libretro_inventory(directory, inventory, source_sha)
     if inventory.get("version") == V04_RELEASE_VERSION:
         return validate_v04_inventory(directory, inventory, source_sha)
+    if inventory.get("version") == V05_RELEASE_VERSION:
+        return validate_v05_inventory(directory, inventory, source_sha)
     if inventory.get("source_revision") != source_sha or inventory.get("version") != "0.1.0":
         return ["inventory-source-mismatch"]
     prefix = f"genewhip-0.1.0-"
@@ -284,14 +303,16 @@ def validate_v03_libretro_inventory(directory: pathlib.Path, inventory: dict[str
                                     source_sha: str) -> list[str]:
     """Validate the exact bounded Linux core bundle and its separate run receipt.
 
-    The standalone Linux core keeps the v3 inventory schema at 0.4.0; only the
-    combined three-kind release bundle uses the v4 schema.
+    The standalone Linux core keeps the v3 inventory schema at each release
+    version; only the combined three-kind release bundle uses the v4 schema.
     """
     version = inventory.get("version")
     if version in V03_RELEASE_VERSIONS:
         expected_module_version = "0.3.0"
     elif version == V04_RELEASE_VERSION:
         expected_module_version = V04_RELEASE_VERSION
+    elif version == V05_RELEASE_VERSION:
+        expected_module_version = V05_RELEASE_VERSION
     else:
         return ["inventory-source-mismatch"]
     if (inventory.get("schema") != "genewhip.release-inventory.v3"
@@ -524,6 +545,162 @@ def validate_v04_inventory(directory: pathlib.Path, inventory: dict[str, Any],
     return []
 
 
+V05_ARCHIVES = {
+    V04_KIND_SDK: "genewhip-0.5.0-sdk-diagnostic-darwin-arm64.tar.gz",
+    V04_KIND_DESKTOP: "genewhip-0.5.0-playable-preview-macos-arm64.tar.gz",
+    V04_KIND_LINUX: "genewhip-0.5.0-linux-x86_64-libretro.tar.gz",
+}
+V05_PACKAGE_KINDS = V04_PACKAGE_KINDS
+
+
+def _v05_roster():
+    path = pathlib.Path(__file__).resolve().parents[2] / "packaging/v05-members.json"
+    roster = json.loads(path.read_text(encoding="utf-8"))
+    if roster.get("schema") != "genewhip-v05-package-members-v1" or roster.get("release_version") != V05_RELEASE_VERSION:
+        raise ValueError("inventory-member-roster-version-invalid")
+    return roster
+
+
+def _v05_mac_archive_ok(archive_data, kind, archive_name, source_sha) -> bool:
+    """Require the exact v0.5 roster archive with 0.5.0 metadata from the same source."""
+    roster = _v05_roster()
+    expected = {row["path"] for row in roster["sdk" if kind == V04_KIND_SDK else "desktop"]["members"]}
+    root = archive_name.removesuffix(".tar.gz")
+    try:
+        _ARCHIVE_LIMITS.preflight_tar_gz(archive_data, max_members=4096,
+                                         max_expanded_bytes=MAX_RELEASE_ASSET_BYTES)
+        with tarfile.open(fileobj=io.BytesIO(archive_data), mode="r:*") as package:
+            files = [row for row in package.getmembers() if row.isfile()]
+            if any(pathlib.PurePosixPath(row.name).is_absolute()
+                   or ".." in pathlib.PurePosixPath(row.name).parts
+                   or "\\" in row.name for row in files):
+                return False
+            if {pathlib.PurePosixPath(row.name).parts[0] for row in files} != {root}:
+                return False
+            relative = {"/".join(pathlib.PurePosixPath(row.name).parts[1:]): row for row in files}
+            if set(relative) != expected:
+                return False
+            metadata_row = relative.get("metadata.json")
+            if metadata_row is None:
+                return False
+            metadata = json.loads(package.extractfile(metadata_row).read())
+    except (OSError, ValueError, tarfile.TarError, json.JSONDecodeError):
+        return False
+    return (metadata.get("version") == V05_RELEASE_VERSION
+            and metadata.get("release_version") == V05_RELEASE_VERSION
+            and metadata.get("source_revision") == source_sha)
+
+
+def validate_v05_inventory(directory: pathlib.Path, inventory: dict[str, Any],
+                           source_sha: str) -> list[str]:
+    """Require exactly three v0.5 package kinds, eleven files and exact run/source identity."""
+    if inventory.get("schema") != V05_INVENTORY_SCHEMA:
+        return ["inventory-version-invalid"]
+    if inventory.get("version") != V05_RELEASE_VERSION or inventory.get("source_revision") != source_sha:
+        return ["inventory-source-mismatch"]
+    if (not RUN_ID_RE.fullmatch(str(inventory.get("run_id", "")))
+            or not re.fullmatch(r"[1-9][0-9]*", str(inventory.get("run_attempt", "")))):
+        return ["inventory-run-identity-invalid"]
+    assets = inventory.get("assets")
+    expected_names = {name for archive in V05_ARCHIVES.values()
+                      for name in (archive, archive + ".sha256", archive + ".qualification.json")}
+    if not isinstance(assets, dict) or set(assets) != expected_names:
+        return ["inventory-package-roster-incomplete"]
+    packages = inventory.get("packages")
+    if not isinstance(packages, list) or len(packages) != len(V05_PACKAGE_KINDS):
+        return ["inventory-package-roster-incomplete"]
+    rows = {}
+    for row in packages:
+        if not isinstance(row, dict) or row.get("kind") not in V05_PACKAGE_KINDS:
+            return ["inventory-package-roster-incomplete"]
+        if row.get("kind") in rows:
+            return ["inventory-package-roster-incomplete"]
+        rows[row["kind"]] = row
+    if set(rows) != set(V05_PACKAGE_KINDS):
+        return ["inventory-package-roster-incomplete"]
+    try:
+        roster = _v05_roster()
+    except (OSError, ValueError, json.JSONDecodeError):
+        return ["inventory-member-roster-unavailable"]
+    del roster
+    for kind, archive_name in V05_ARCHIVES.items():
+        package_row = rows[kind]
+        archive_row = assets.get(archive_name)
+        receipt_row = assets.get(archive_name + ".qualification.json")
+        checksum_row = assets.get(archive_name + ".sha256")
+        if not all(isinstance(row, dict) for row in (archive_row, receipt_row, checksum_row)):
+            return ["inventory-package-roster-incomplete"]
+        try:
+            archive_path = directory / archive_name
+            archive_data = archive_path.read_bytes()
+            receipt_path = directory / (archive_name + ".qualification.json")
+            receipt_data = receipt_path.read_bytes()
+            checksum = (directory / (archive_name + ".sha256")).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return ["inventory-package-receipt-invalid"]
+        digest = sha256_bytes(archive_data)
+        if (archive_row.get("sha256") != digest or archive_row.get("size") != len(archive_data)
+                or receipt_row.get("sha256") != sha256_bytes(receipt_data)
+                or checksum != f"{digest}  {archive_name}\n"
+                or package_row.get("archive") != archive_name
+                or package_row.get("version") != V05_RELEASE_VERSION):
+            return ["inventory-package-receipt-invalid"]
+        receipt = json.loads(receipt_data)
+        if kind in (V04_KIND_SDK, V04_KIND_DESKTOP):
+            if (receipt.get("schema") != "genewhip-local-package-qualification"
+                    or receipt.get("version") != 2 or receipt.get("kind") != kind
+                    or receipt.get("release_version") != V05_RELEASE_VERSION
+                    or receipt.get("outcome") != "pass"
+                    or receipt.get("source_revision") != source_sha
+                    or receipt.get("source_state") != "clean"
+                    or receipt.get("archive") != archive_name
+                    or receipt.get("archive_sha256") != digest
+                    or not isinstance(receipt.get("smoke"), dict)
+                    or receipt["smoke"].get("outcome") != "pass"):
+                return ["inventory-package-receipt-invalid"]
+            if (receipt.get("run_id") is not None
+                    and (receipt.get("run_id") != inventory.get("run_id")
+                         or receipt.get("run_attempt") != inventory.get("run_attempt"))):
+                return ["inventory-run-identity-mismatch"]
+            if not _v05_mac_archive_ok(archive_data, kind, archive_name, source_sha):
+                return ["inventory-package-archive-invalid"]
+        else:
+            if (package_row.get("module_version") != V05_RELEASE_VERSION
+                    or receipt.get("schema") != "genewhip-libretro-qualification-v1"
+                    or receipt.get("outcome") != "pass"
+                    or receipt.get("source_revision") != source_sha
+                    or receipt.get("run_id") != inventory.get("run_id")
+                    or receipt.get("run_attempt") != inventory.get("run_attempt")
+                    or receipt.get("version") != V05_RELEASE_VERSION
+                    or receipt.get("module_version") != V05_RELEASE_VERSION
+                    or receipt.get("archive") != archive_name
+                    or receipt.get("archive_sha256") != digest):
+                return ["inventory-package-receipt-invalid"]
+            try:
+                _ARCHIVE_LIMITS.preflight_tar_gz(archive_data, max_members=16,
+                                                 max_expanded_bytes=64 * 1024 * 1024)
+                with tarfile.open(fileobj=io.BytesIO(archive_data), mode="r:gz") as package:
+                    members = package.getmembers()
+                    names = [row.name for row in members]
+                    if (names != ["LIBRETRO-HEADER-LICENSE.txt", "LICENSE", "genewhip_libretro.info",
+                                  "genewhip_libretro.so"]
+                            or any(not row.isfile() or row.size > 64 * 1024 * 1024 for row in members)):
+                        return ["inventory-package-archive-invalid"]
+                    data = {row.name: package.extractfile(row).read(row.size + 1) for row in members}
+                    info = data["genewhip_libretro.info"].decode("utf-8")
+                    module = data["genewhip_libretro.so"]
+            except (OSError, ValueError, tarfile.TarError, UnicodeDecodeError):
+                return ["inventory-package-archive-invalid"]
+            if (len(module) < 20 or module[:6] != b"\x7fELF\x02\x01"
+                    or int.from_bytes(module[18:20], "little") != 62
+                    or 'version = "0.5.0"' not in info
+                    or receipt.get("members") != [
+                        {"name": name, "size": len(value), "sha256": sha256_bytes(value)}
+                        for name, value in sorted(data.items())]):
+                return ["inventory-package-archive-invalid"]
+    return []
+
+
 def validate_recovery_version(version: str, authorized_recovery_release_id: int) -> list[str]:
     """Keep the one-time v0.1 draft recovery authority out of v0.2 publication."""
     if type(authorized_recovery_release_id) is not int:
@@ -532,9 +709,12 @@ def validate_recovery_version(version: str, authorized_recovery_release_id: int)
         return ["release-draft-recovery-version-forbidden"]
     if version == V04_RELEASE_VERSION and authorized_recovery_release_id != 0:
         return ["release-draft-recovery-version-forbidden"]
+    if version == V05_RELEASE_VERSION and authorized_recovery_release_id != 0:
+        return ["release-draft-recovery-version-forbidden"]
     if version == "0.1.0" and authorized_recovery_release_id < 1:
         return ["release-draft-recovery-id-invalid"]
-    if version not in ("0.1.0", V02_RELEASE_VERSION, V04_RELEASE_VERSION, *V03_RELEASE_VERSIONS):
+    if version not in ("0.1.0", V02_RELEASE_VERSION, V04_RELEASE_VERSION,
+                       V05_RELEASE_VERSION, *V03_RELEASE_VERSIONS):
         return ["release-version-not-allowed"]
     return []
 
@@ -934,6 +1114,103 @@ def _prepare_v04_assets(input_dir: pathlib.Path, output_dir: pathlib.Path,
     return inventory
 
 
+def _prepare_v05_assets(input_dir: pathlib.Path, output_dir: pathlib.Path,
+                        source_sha: str) -> dict[str, Any]:
+    """Assemble the three exact 0.5.0 package kinds into one eleven-file v5 inventory."""
+    if not SHA_RE.fullmatch(source_sha):
+        raise PromotionError("source-sha-invalid")
+    selected: dict[str, tuple[pathlib.Path, pathlib.Path, pathlib.Path, dict[str, Any]]] = {}
+    run_identity: tuple[str, str] | None = None
+    for receipt_path in sorted(input_dir.glob("*.tar.gz.qualification.json")):
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        if receipt.get("schema") == "genewhip-libretro-qualification-v1":
+            if (receipt.get("version") != V05_RELEASE_VERSION
+                    or receipt.get("module_version") != V05_RELEASE_VERSION):
+                continue
+            kind = V04_KIND_LINUX
+        else:
+            kind = receipt.get("kind")
+            if (receipt.get("schema") != "genewhip-local-package-qualification"
+                    or receipt.get("release_version") != V05_RELEASE_VERSION
+                    or kind not in (V04_KIND_SDK, V04_KIND_DESKTOP)):
+                continue
+        if receipt.get("source_revision") != source_sha:
+            continue
+        if receipt.get("source_state", "clean") != "clean":
+            raise PromotionError("package-source-not-public")
+        if kind in selected:
+            raise PromotionError("duplicate-qualified-package-kind")
+        archive_name = receipt.get("archive")
+        if (not isinstance(archive_name, str) or not _safe_name(archive_name)
+                or archive_name != V05_ARCHIVES[kind]):
+            raise PromotionError("package-archive-name-invalid")
+        archive = input_dir / archive_name
+        checksum = input_dir / (archive_name + ".sha256")
+        if not archive.is_file() or not checksum.is_file():
+            raise PromotionError("qualified-package-files-missing")
+        data = archive.read_bytes()
+        digest = sha256_bytes(data)
+        if receipt.get("archive_sha256") != digest:
+            raise PromotionError("package-receipt-digest-mismatch")
+        if checksum.read_text(encoding="utf-8") != f"{digest}  {archive_name}\n":
+            raise PromotionError("package-checksum-mismatch")
+        if receipt.get("run_id") is not None:
+            identity = (str(receipt.get("run_id")), str(receipt.get("run_attempt")))
+            if (not RUN_ID_RE.fullmatch(identity[0])
+                    or not re.fullmatch(r"[1-9][0-9]*", identity[1])):
+                raise PromotionError("package-run-identity-invalid")
+            if run_identity is None:
+                run_identity = identity
+            elif run_identity != identity:
+                raise PromotionError("package-run-identity-mismatch")
+        selected[kind] = (archive, checksum, receipt_path, receipt)
+    if set(selected) != set(V05_PACKAGE_KINDS):
+        raise PromotionError("required-qualified-packages-missing")
+    if run_identity is None:
+        raise PromotionError("package-run-identity-missing")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    file_rows: dict[str, dict[str, Any]] = {}
+    staged: dict[str, bytes] = {}
+    packages = []
+    for kind in V05_PACKAGE_KINDS:
+        archive, checksum, receipt_path, receipt = selected[kind]
+        for path in (archive, checksum, receipt_path):
+            data = path.read_bytes()
+            staged[path.name] = data
+            file_rows[path.name] = {"sha256": sha256_bytes(data), "size": len(data)}
+        packages.append({"kind": kind, "archive": V05_ARCHIVES[kind],
+                         "version": V05_RELEASE_VERSION, "module_version": V05_RELEASE_VERSION})
+    inventory = {"schema": V05_INVENTORY_SCHEMA, "version": V05_RELEASE_VERSION,
+                 "source_revision": source_sha, "run_id": run_identity[0],
+                 "run_attempt": run_identity[1], "packages": packages,
+                 "assets": dict(sorted(file_rows.items()))}
+    inventory_data = _json_bytes(inventory)
+    staged["inventory.json"] = inventory_data
+    sums = {**{name: row["sha256"] for name, row in file_rows.items()},
+            "inventory.json": sha256_bytes(inventory_data)}
+    staged["SHA256SUMS"] = "".join(
+        f"{digest}  {name}\n" for name, digest in sorted(sums.items())).encode()
+    for existing in output_dir.iterdir():
+        if not existing.is_file():
+            raise PromotionError("release-assets-output-not-flat")
+        if existing.name not in staged:
+            raise PromotionError("release-assets-output-extra")
+        if existing.read_bytes() != staged[existing.name]:
+            raise PromotionError("release-assets-output-conflict")
+    for name, data in staged.items():
+        target = output_dir / name
+        if not target.exists():
+            target.write_bytes(data)
+    _, blockers = validate_release_inventory(output_dir, inventory)
+    if blockers:
+        raise PromotionError(blockers[0])
+    blockers = validate_v05_inventory(output_dir, inventory, source_sha)
+    if blockers:
+        raise PromotionError(blockers[0])
+    return inventory
+
+
 def prepare_assets(input_dir: pathlib.Path, output_dir: pathlib.Path, source_sha: str,
                    release_version: str = "0.1.0") -> dict[str, Any]:
     """Collect exactly the two already-smoked archives and create a deterministic inventory."""
@@ -941,6 +1218,8 @@ def prepare_assets(input_dir: pathlib.Path, output_dir: pathlib.Path, source_sha
         raise PromotionError("source-sha-invalid")
     if release_version == V04_RELEASE_VERSION:
         return _prepare_v04_assets(input_dir, output_dir, source_sha)
+    if release_version == V05_RELEASE_VERSION:
+        return _prepare_v05_assets(input_dir, output_dir, source_sha)
     if release_version not in ("0.1.0", V02_RELEASE_VERSION, *V03_RELEASE_VERSIONS):
         raise PromotionError("release-version-not-allowed")
     receipts = sorted(input_dir.glob("*.tar.gz.qualification.json"))
@@ -1266,16 +1545,26 @@ class GitHub:
             if (len(libretro) != 1 or libretro[0].get("status") != "completed"
                     or libretro[0].get("conclusion") != "success"):
                 raise PromotionError("libretro-qualification-job-not-success")
+        if release_version == V05_RELEASE_VERSION:
+            v05 = [row for row in rows or [] if isinstance(row, dict) and row.get("name") == "v05-package"]
+            if (len(v05) != 1 or v05[0].get("status") != "completed"
+                    or v05[0].get("conclusion") != "success"):
+                raise PromotionError("v05-package-job-not-success")
+            libretro = [row for row in rows or [] if isinstance(row, dict) and row.get("name") == "libretro"]
+            if (len(libretro) != 1 or libretro[0].get("status") != "completed"
+                    or libretro[0].get("conclusion") != "success"):
+                raise PromotionError("libretro-qualification-job-not-success")
         attestation = [row for row in rows or [] if isinstance(row, dict) and row.get("name") == "attestation"]
         if (len(attestation) != 1 or attestation[0].get("status") != "completed"
                 or attestation[0].get("conclusion") != "success"):
             raise PromotionError("trusted-attestation-job-not-success")
 
     def verify_draft_write_access(self, release: dict[str, Any], tag: str,
-                                  source_sha: str, desired: dict[str, str]) -> None:
+                                  source_sha: str, desired: dict[str, str],
+                                  body: str = RELEASE_BODY) -> None:
         """Prove write access and bind a recovered draft to its immutable qualified tag."""
         release_id = release.get("id")
-        name, body = release.get("name"), release.get("body")
+        name, release_body = release.get("name"), release.get("body")
         release_tag = release.get("tag_name")
         if (not isinstance(release_id, int) or isinstance(release_id, bool)
                 or (release_tag != tag and not (isinstance(release_tag, str)
@@ -1283,7 +1572,7 @@ class GitHub:
                 or release.get("target_commitish") != source_sha
                 or release.get("draft") is not True or release.get("prerelease") is not True
                 or not isinstance(name, str) or name != tag.removeprefix("v")
-                or body != RELEASE_BODY
+                or release_body != body
                 or self.tag_commit(tag) != source_sha):
             raise PromotionError("publication-write-probe-input-invalid")
         def snapshot_assets(value: dict[str, Any]) -> tuple[tuple[str, int, str], ...]:
@@ -1329,7 +1618,8 @@ class GitHub:
             raise PromotionError("publication-write-probe-state-changed")
 
     def verify_live_publication_policy(self, release: dict[str, Any], tag: str,
-                                       source_sha: str, desired: dict[str, str]) -> None:
+                                       source_sha: str, desired: dict[str, str],
+                                       body: str = RELEASE_BODY) -> None:
         """Re-read destination policy immediately before making the release public."""
         root = f"/repos/{self.repository}"
         repo = self.get(root)
@@ -1377,13 +1667,13 @@ class GitHub:
                 publisher_write_probe_passed=True)
             if probe_blockers:
                 raise PromotionError(probe_blockers[0])
-            self.verify_draft_write_access(release, tag, source_sha, desired)
+            self.verify_draft_write_access(release, tag, source_sha, desired, body)
             probe_verified = True
             blockers = []
         if blockers:
             raise PromotionError(blockers[0])
         if release.get("tag_name") != tag and not probe_verified:
-            self.verify_draft_write_access(release, tag, source_sha, desired)
+            self.verify_draft_write_access(release, tag, source_sha, desired, body)
 
     def ensure_tag(self, tag: str, source_sha: str) -> str:
         current = self.tag_commit(tag)
@@ -1408,11 +1698,12 @@ class GitHub:
             raise PromotionError("tag-create-result-mismatch")
         return source_sha
 
-    def create_draft(self, tag: str, version: str, source_sha: str) -> dict[str, Any]:
+    def create_draft(self, tag: str, version: str, source_sha: str,
+                     body: str = RELEASE_BODY) -> dict[str, Any]:
         try:
             value = self.post(f"/repos/{self.repository}/releases", {
                 "tag_name": tag, "target_commitish": source_sha, "name": version,
-                "body": RELEASE_BODY,
+                "body": body,
                 "draft": True, "prerelease": True,
             })
         except PromotionError:
@@ -1479,6 +1770,7 @@ def publish(repository: str, source_sha: str, run_id: str, attempt: int,
     expected_schema = (V02_INVENTORY_SCHEMA if release_version == V02_RELEASE_VERSION else
         "genewhip.release-inventory.v3" if release_version in V03_RELEASE_VERSIONS else
         V04_INVENTORY_SCHEMA if release_version == V04_RELEASE_VERSION else
+        V05_INVENTORY_SCHEMA if release_version == V05_RELEASE_VERSION else
         "genewhip.release-inventory.v1")
     if (inventory.get("schema") != expected_schema or inventory.get("version") != release_version
             or inventory.get("source_revision") != source_sha):
@@ -1526,6 +1818,7 @@ def publish(repository: str, source_sha: str, run_id: str, attempt: int,
     if version != release_version:
         raise PromotionError("release-version-not-allowed")
     tag = RELEASE_TAG_PREFIX + version
+    body = release_body_for(release_version)
     api.ensure_tag(tag, source_sha)
     release = api.release_by_tag(tag)
     if release is None:
@@ -1541,7 +1834,7 @@ def publish(repository: str, source_sha: str, run_id: str, attempt: int,
             if matches:
                 raise PromotionError("release-draft-recovery-version-forbidden")
         if release is None:
-            release = api.create_draft(tag, version, source_sha)
+            release = api.create_draft(tag, version, source_sha, body)
             # Re-read after creation so later decisions use server state, not POST response order.
             release = api.release_by_tag(tag)
             if release is None:
@@ -1586,7 +1879,7 @@ def publish(repository: str, source_sha: str, run_id: str, attempt: int,
         raise PromotionError("tag-source-conflict-before-publish")
     if release.get("draft") is not True:
         raise PromotionError("release-public-state-unexpected")
-    api.verify_live_publication_policy(release, tag, source_sha, _asset_digest_map(digests))
+    api.verify_live_publication_policy(release, tag, source_sha, _asset_digest_map(digests), body)
     if api.tag_commit(tag) != source_sha:
         raise PromotionError("tag-source-conflict-before-publish")
     try:
@@ -1625,7 +1918,7 @@ def main(argv: list[str] | None = None) -> int:
     prepare.add_argument("--input-dir", type=pathlib.Path, required=True)
     prepare.add_argument("--output-dir", type=pathlib.Path, required=True)
     prepare.add_argument("--source-sha", required=True)
-    prepare.add_argument("--release-version", choices=("0.1.0", V02_RELEASE_VERSION, V04_RELEASE_VERSION, *V03_RELEASE_VERSIONS), default="0.1.0")
+    prepare.add_argument("--release-version", choices=("0.1.0", V02_RELEASE_VERSION, V04_RELEASE_VERSION, V05_RELEASE_VERSION, *V03_RELEASE_VERSIONS), default="0.1.0")
     publish_parser = sub.add_parser("publish", help="publish a trusted workflow-dispatch artifact")
     publish_parser.add_argument("--repository", required=True)
     publish_parser.add_argument("--source-sha", required=True)
@@ -1634,7 +1927,7 @@ def main(argv: list[str] | None = None) -> int:
     publish_parser.add_argument("--event", type=pathlib.Path, required=True)
     publish_parser.add_argument("--asset-dir", type=pathlib.Path, required=True)
     publish_parser.add_argument("--authorized-recovery-release-id", type=int, required=True)
-    publish_parser.add_argument("--release-version", choices=("0.1.0", V02_RELEASE_VERSION, V04_RELEASE_VERSION, *V03_RELEASE_VERSIONS), default="0.1.0")
+    publish_parser.add_argument("--release-version", choices=("0.1.0", V02_RELEASE_VERSION, V04_RELEASE_VERSION, V05_RELEASE_VERSION, *V03_RELEASE_VERSIONS), default="0.1.0")
     args = parser.parse_args(argv)
     try:
         if args.mode == "prepare":

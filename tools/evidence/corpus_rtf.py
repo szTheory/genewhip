@@ -42,12 +42,18 @@ SOURCE_PATHS = (
     "fixtures/phase6/recursion94-consumed-map-v1.json",
 )
 # The measured-input set bound by measurement_identity_sha256. Build rules and
-# tooling/test registration are deliberately excluded.
+# tooling/test registration are deliberately excluded. `fixtures/manifest.json`
+# is also excluded: it is the fixture *index*, and the fixture bytes it
+# describes are measured directly below. Editing provenance metadata (a
+# rightsholder backfill, or the release exporter re-pinning public revisions)
+# cannot change measured runtime behaviour, and including the index made the
+# identity differ between the development tree and the sanitized release
+# snapshot, so no single baseline could validate in both.
 MEASURED_PATHS = (
     "src", "include/genewhip", "tools/session",
     "tools/evidence/core_benchmark.c", "scripts/evidence/phase6_routes.py",
     "scripts/evidence/v02_scope.py", "scripts/evidence/phase4_report.py",
-    "tests/fixtures/phase4_game.py", "fixtures/manifest.json",
+    "tests/fixtures/phase4_game.py",
     "fixtures/phase5-a", "fixtures/phase5-b", "fixtures/independent-game-v2",
     "fixtures/phase6/recursion94-consumed-map-v1.json",
 )

@@ -223,11 +223,11 @@ def _field_hash(stdout):
     return value
 
 
-def _smoke_v04_desktop(pending, digest, revision, roster_path):
+def _smoke_release_desktop(pending, digest, revision, roster_path, spec):
     """Extract, verify and exercise the packaged headless and desktop clients."""
     package_sdk = _load_package_sdk()
-    roster = package_sdk._load_v04_roster(roster_path)
-    with tempfile.TemporaryDirectory(prefix="gw-desktop-v04-smoke-") as directory:
+    roster = package_sdk._load_release_roster(spec, roster_path)
+    with tempfile.TemporaryDirectory(prefix="gw-desktop-" + spec["version"] + "-smoke-") as directory:
         scratch = pathlib.Path(directory)
         with tarfile.open(pending, "r:*") as tar:
             rows = [row for row in tar.getmembers() if row.isfile()]
@@ -304,26 +304,27 @@ def _load_package_sdk():
     return module
 
 
-def _v04_package(args):
-    """Build the exact-source 0.4.0 macOS arm64 playable preview."""
+def _build_release_desktop(args, spec):
+    """Build the exact-source macOS arm64 playable preview for a release roster."""
+    version = spec["version"]
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise ValueError("unsupported-build-host: native macOS arm64 required")
     package_sdk = _load_package_sdk()
-    roster = package_sdk._load_v04_roster()
+    roster = package_sdk._load_release_roster(spec)
     if identity() != args.source_sha:
         raise ValueError("source-sha-not-clean-head")
     revision = args.source_sha
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    name = "genewhip-0.4.0-playable-preview-macos-arm64"
-    with tempfile.TemporaryDirectory(prefix="gw-desktop-v04-") as tmp:
+    name = spec["desktop_name"]
+    with tempfile.TemporaryDirectory(prefix="gw-desktop-" + version + "-") as tmp:
         scratch = pathlib.Path(tmp)
         source, build, stage = ROOT, scratch / "build", scratch / name
         env = dict(os.environ, ZERO_AR_DATE="1")
         sdl_args, route = _v02_sdl_route()
         maps = " ".join("-ffile-prefix-map=%s=." % p for p in (build, source))
         configure_build(source, build, ["-DBUILD_TESTING=OFF", "-DGENEWHIP_TEST_HOOKS=OFF",
-            "-DGENEWHIP_BUILD_DESKTOP=ON", "-DGENEWHIP_INSTALL_PACKAGE_VERSION=0.4.0",
+            "-DGENEWHIP_BUILD_DESKTOP=ON", "-DGENEWHIP_INSTALL_PACKAGE_VERSION=" + version,
             "-DCMAKE_C_FLAGS=" + maps, *sdl_args], env)
         (stage / "bin").mkdir(parents=True)
         shutil.copy2(build / "tools/desktop/genewhip-desktop", stage / "bin/genewhip-desktop")
@@ -336,8 +337,8 @@ def _v04_package(args):
                 continue
             if path == "share/genewhip/README.md":
                 readme = (source / "packaging/desktop/README.md").read_text()
-                readme = readme.replace("0.2.0", "0.4.0").replace("0.1.0", "0.4.0")
-                readme += ("\nThis exact 0.4.0 local package includes the admitted battery-save "
+                readme = readme.replace("0.2.0", version).replace("0.1.0", version)
+                readme += ("\nThis exact " + version + " local package includes the admitted battery-save "
                            "and Sega mapper fixtures with notices and checkpoint records. It is "
                            "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, snapshots, "
                            "whole-game and commercial compatibility, and unmeasured platforms remain "
@@ -369,7 +370,7 @@ def _v04_package(args):
         runtime_identity = hashlib.sha256("\n".join(
             f"{p}:{hashlib.sha256((stage/p).read_bytes()).hexdigest()}"
             for p in ("bin/genewhip-desktop", "bin/gw_headless")).encode()).hexdigest()
-        metadata = {"schema_version": 4, "version": "0.4.0", "release_version": "0.4.0",
+        metadata = {"schema_version": spec["schema_version"], "version": version, "release_version": version,
             "api_version": api_version, "input_log_version": input_version,
             "kind": "curated SDL3 desktop archive", "source_revision": revision,
             "source_state": "clean", "signing": "unsigned, unnotarized",
@@ -401,17 +402,17 @@ def _v04_package(args):
                     info.size, info.mtime, info.mode = len(data), epoch, 0o755 if os.access(path, os.X_OK) else 0o644
                     tar.addfile(info, io.BytesIO(data))
         digest = hashlib.sha256(pending.read_bytes()).hexdigest()
-        smoke_result = _smoke_v04_desktop(pending, digest, revision, ROOT / "packaging/v04-members.json")
+        smoke_result = _smoke_release_desktop(pending, digest, revision, ROOT / spec["roster"], spec)
         archive = output / (name + ".tar.gz")
         shutil.copyfile(pending, archive)
         archive.with_suffix(archive.suffix + ".sha256").write_text(digest + "  " + archive.name + "\n")
         receipt = {"schema": "genewhip-local-package-qualification", "version": 2,
-            "release_version": "0.4.0", "kind": "curated SDL3 desktop archive", "outcome": "pass",
+            "release_version": version, "kind": "curated SDL3 desktop archive", "outcome": "pass",
             "source_revision": revision, "source_state": "clean", "archive": archive.name,
             "archive_sha256": digest, "runtime_content_identity": runtime_identity,
             "api_version": api_version, "input_log_version": input_version,
             "field_hashes": smoke_result["field_hashes"], "smoke": smoke_result,
-            "publication": "not published; local exact-byte 0.4.0 qualification"}
+            "publication": "not published; local exact-byte " + version + " qualification"}
         receipt_path = output / (archive.name + ".qualification.json")
         receipt_path.write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
         print(json.dumps({"archive": str(archive), "sha256": digest, "receipt": str(receipt_path),
@@ -694,19 +695,25 @@ def repeatability(revision, name):
     raise ValueError("not-repeatable: " + ", ".join(differing))
 
 
+def _v04_package(args):
+    """Historical v0.4.0 desktop build. Not reachable from `--release-version`."""
+    package_sdk = _load_package_sdk()
+    return _build_release_desktop(args, package_sdk.V04_SPEC)
+
+
 def main():
     legacy_output = None
     legacy_source_sha = None
     if "--release-version" in sys.argv[1:]:
         parser = argparse.ArgumentParser(description="Build explicitly versioned Genewhip desktop archives")
-        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.4.0"))
+        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.5.0"))
         parser.add_argument("--source-sha", required=True)
         parser.add_argument("--public-evidence", type=pathlib.Path)
         parser.add_argument("--output-dir", required=True, type=pathlib.Path)
         parser.add_argument("--development-only", action="store_true")
         args = parser.parse_args()
-        if args.release_version == "0.4.0":
-            _v04_package(args)
+        if args.release_version == "0.5.0":
+            _build_release_desktop(args, _load_package_sdk().V05_SPEC)
             return
         if args.release_version == "0.2.0":
             if args.public_evidence is None:

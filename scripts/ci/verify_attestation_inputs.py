@@ -87,6 +87,16 @@ def validate_inputs(directory, expected, identity_directory=None):
             return ["attestation-input-inventory-invalid"]
         blockers = promote.validate_v04_inventory(directory, inventory, expected["source_sha"])
         return ["attestation-input-v04-" + blockers[0]] if blockers else []
+    if inventory.get("version") == promote.V05_RELEASE_VERSION:
+        if (inventory.get("schema") != promote.V05_INVENTORY_SCHEMA
+                or inventory.get("run_id") != expected.get("run_id")
+                or inventory.get("run_attempt") != expected.get("run_attempt")):
+            return ["attestation-input-run-identity-mismatch"]
+        _, blockers = promote.validate_release_inventory(directory, inventory)
+        if blockers:
+            return ["attestation-input-inventory-invalid"]
+        blockers = promote.validate_v05_inventory(directory, inventory, expected["source_sha"])
+        return ["attestation-input-v05-" + blockers[0]] if blockers else []
     if (inventory.get("schema") != "genewhip.release-inventory.v1"
             or inventory.get("version") != "0.1.0"):
         return ["attestation-input-inventory-source-mismatch"]
@@ -130,7 +140,7 @@ def main(argv=None):
     check = modes.add_parser("verify")
     check.add_argument("--directory", type=Path, required=True)
     check.add_argument("--identity-directory", type=Path, required=True)
-    check.add_argument("--version", choices=("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0"))
+    check.add_argument("--version", choices=("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0"))
     args = parser.parse_args(argv)
     if args.mode == "write-identity":
         value = identity(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"],

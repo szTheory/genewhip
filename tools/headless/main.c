@@ -9,6 +9,7 @@
 #include "session.h"
 #include "route_controller.h"
 #include <dirent.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -422,7 +423,10 @@ int main(int argc, char **argv)
     }
     status = gw_session_open(&session, &config, rom_buffer, rom_size);
     if (status != 0) {
-        fprintf(stderr, "REJECT: %s\n", status == (int)GW_ERROR_ROM ? "invalid-rom" : "load-failed");
+        /* Machine-NULL session: the observation line carries the load object
+         * alone, so a rejected open stays a single structured record. */
+        fputs("REJECT: ", stderr);
+        (void)gw_session_print_observation(&session, stderr);
         gw_input_log_free(&log);
         return 1;
     }
@@ -540,6 +544,9 @@ int main(int argc, char **argv)
             }
         }
     }
+    /* One observation line whenever a machine exists, including a run that
+     * stopped unsupported (the nonzero exit must not suppress the record). */
+    if (session.machine && gw_session_print_observation(&session, stdout) != 0) exit_code = 1;
     if ((have_peek ? gw_session_print_final_peek(&session, stdout, (uint32_t)peek_address, (size_t)peek_length)
                    : gw_session_print_final(&session, stdout)) != 0) exit_code = 1;
     if (dump_audio_path && gw_session_print_audio_summary(&session, stdout) != 0) exit_code = 1;

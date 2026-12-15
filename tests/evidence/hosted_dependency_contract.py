@@ -52,7 +52,7 @@ class HostedDependencyContract(unittest.TestCase):
 
     def test_v04_lanes_do_not_invoke_the_hosted_dependency_setup(self):
         text = WORKFLOW.read_text()
-        for name in ("libretro", "v04-package"):
+        for name in ("libretro", "v05-package"):
             body = job_body(text, name)
             self.assertIsNotNone(body, f"job-missing:{name}")
             self.assertNotIn("prepare_evidence_dependencies.sh", body,

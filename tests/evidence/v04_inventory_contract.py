@@ -132,31 +132,21 @@ def expect_reject(callable_, reason: str) -> None:
 
 
 def check_ci_wiring() -> None:
-    """Require the v04 job, artifact names and attestation subjects to be paired."""
+    """Require the live v0.4.0 packaging lane to be retired, keeping its record."""
     text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    job = re.search(r"(?ms)^  v04-package:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
-    check(job is not None, "v04-package job missing")
-    body = job["body"]
-    check("python3 -I tests/evidence/v04_package_contract.py" in body,
-          "v04-package job does not run the package contract")
-    check("python3 -I tests/evidence/v04_inventory_contract.py" in body,
-          "v04-package job does not run the inventory contract")
-    check("--release-version 0.4.0" in body, "v04-package job does not build 0.4.0")
-    check("promote.py prepare --release-version 0.4.0" in body,
-          "v04-package job does not assemble the combined inventory")
-    check("name: v04-release-input-${{ github.run_id }}-${{ github.run_attempt }}" in body,
-          "v04 release input artifact name missing")
-    check("name: v04-release-identity-${{ github.run_id }}-${{ github.run_attempt }}" in body,
-          "v04 release identity artifact name missing")
-    attest = re.search(r"(?ms)^  attestation:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
-    check(attest is not None, "attestation job missing")
-    attest_body = attest["body"]
-    check("verify --version 0.4.0" in attest_body, "attestation does not verify v0.4.0")
-    check("build/v04-release-assets/*.tar.gz,build/v04-release-assets/inventory.json" in attest_body,
-          "attestation does not cover the v04 archives and inventory")
-    aggregate = re.search(r"(?ms)^  required-aggregate:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
-    check(aggregate is not None and "v04-package" in aggregate["body"],
-          "required aggregate does not wait for v04-package")
+    check(re.search(r"(?m)^  v04-package:\s*$", text) is None,
+          "the retired v04-package job is still present")
+    check("--release-version 0.4.0" not in text,
+          "a live 0.4.0 package build remains in the workflow")
+    check("verify --version 0.4.0" not in text,
+          "the retired v04 attestation verify remains in the workflow")
+    check("v04-release-input-" not in text and "v04-release-identity-" not in text,
+          "retired v04 release artifacts still have a producer or consumer")
+    record = json.loads((ROOT / "evidence/phase13-release.json").read_text(encoding="utf-8"))
+    check(record.get("schema") == "genewhip-v04-delivery-v1",
+          "the published v0.4.0 release record is missing or changed")
+    check(record.get("release_signature_status") == "unsigned_and_unnotarized",
+          "the published v0.4.0 limitation record changed")
 
 
 def main() -> int:

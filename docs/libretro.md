@@ -201,6 +201,40 @@ does not spin or change emulated time. If no batch callback is registered, the
 per-sample callback receives the same ordered pairs. If neither audio callback
 exists, the bounded queue is drained and discarded.
 
+## Content-load rejection log
+
+A failed `retro_load_game` still returns `false` and adds no second validation
+pass: the adapter reports the typed stage and reason the core already produced.
+On each failed load it emits exactly one line through `RETRO_LOG_ERROR` and
+writes the same line to stderr:
+
+```
+genewhip load-rejected stage=<stage> reason=<reason> size=<n> ssp=<hex8> pc=<hex8>
+```
+
+`stage` is a core stage (`none`, `config` or `cartridge`) or the host-only
+literal `host`; `reason` is one of the typed
+`GW_LOAD_REASON_*` names such as `input-too-small`, `input-too-large`,
+`odd-size`, `invalid-reset-vector`, `invalid-stack-vector` or
+`mapper-size-unsupported`. `size` is the observed input length in decimal and
+`ssp`/`pc` are eight lowercase hex digits. A null game or null content pointer
+is reported as `stage=none reason=no-content`; that is a host-only literal for
+the absent-content branch, not a core reason and not a taxonomy entry. A
+`gw_get_save_info` failure after the content loaded is not a content rejection
+and is reported separately as `stage=host reason=save-identity-unavailable`. A
+content load that fails after the bytes were accepted but before the machine is
+ready (for example a cold-init failure) is reported as
+`stage=host reason=init-failed`, and a `gw_create` allocation failure is
+reported as `stage=host reason=create-failed`. These `stage=host` pairs are
+host-only presentation outcomes: they are not core rejection reasons and are
+not entries in the published rejection taxonomy.
+
+The line contains only closed enum names and numeric fields; it never contains
+ROM bytes, cartridge titles, file paths or free-form input. The core remains
+the only validation source. A frontend that refuses
+`RETRO_ENVIRONMENT_GET_LOG_INTERFACE`, or provides no environment callback,
+still receives the identical line on stderr, and its log callback is not called.
+
 ## Reported capabilities and limits
 
 The current profile is VA3 NTSC-U only. `retro_get_region` reports NTSC. Save

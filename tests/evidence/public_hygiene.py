@@ -244,4 +244,26 @@ with tempfile.TemporaryDirectory(prefix="gw-public-hygiene-") as temporary:
     )
     print("PASS: personal-path privacy control remains active")
 
-print("public hygiene regressions: 11/11 passed")
+    raster_bin = "raster-magic.bin"
+    (root / raster_bin).write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(24))
+    assert hygiene.inspect(root, [raster_bin]) == [(raster_bin, "raster-image-bytes")], (
+        "PNG magic bytes under a .bin extension must be rejected as a pixel capture"
+    )
+    (root / raster_bin).unlink()
+    print("PASS: PNG magic under a non-image extension is rejected")
+
+    raster_suffix = "plain-text.png"
+    (root / raster_suffix).write_text("plain public text\n")
+    assert hygiene.inspect(root, [raster_suffix]) == [(raster_suffix, "private-fixture-or-config")], (
+        "a raster suffix must be rejected even when the bytes carry no known signature"
+    )
+    (root / raster_suffix).unlink()
+    print("PASS: raster suffix is rejected regardless of magic bytes")
+
+    clean_text = "clean.txt"
+    (root / clean_text).write_text("plain public text\n")
+    assert hygiene.inspect(root, [clean_text]) == [], "plain text with no raster rule must be accepted"
+    (root / clean_text).unlink()
+    print("PASS: plain text is accepted")
+
+print("public hygiene regressions: 14/14 passed")

@@ -23,7 +23,8 @@ extern "C" {
  * The sole borrowed pointer is the pixel pointer from gw_get_video_field: it is
  * core-owned, read-only, and valid until the next gw_run_until, gw_load_rom,
  * gw_cold_init, gw_console_reset or gw_destroy on that machine. All other
- * outputs are copies that remain valid independently.
+ * outputs, including gw_load_result and any future observation snapshot, are
+ * copies that remain valid independently.
  * One host thread may access an instance at a time; callers serialize access.
  * Independent instances can run concurrently. No callbacks or reentrancy.
  * The core uses no clocks, files, environment, network or host device services.
@@ -31,7 +32,7 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(6)
+#define GW_API_VERSION UINT32_C(7)
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
@@ -98,6 +99,32 @@ enum {
     GW_ERROR_EMPTY = 10, /* No completed video field exists yet. */
     GW_ERROR_SAVE = 11   /* Save identity/size mismatch; nothing was copied. */
 };
+/* Load-result stage: which validation layer produced the status. NONE is the
+ * initial/unknown value; CONFIG is a gw_config rejection; CARTRIDGE is a
+ * gw_load_rom_ex input rejection or a successful load. */
+enum {
+    GW_LOAD_STAGE_NONE = 0,
+    GW_LOAD_STAGE_CONFIG = 1,
+    GW_LOAD_STAGE_CARTRIDGE = 2
+};
+/* Typed load failure reason. NONE accompanies success and validation failures
+ * that carry no content reason (ARGUMENT, VERSION). The cartridge reasons are
+ * reported in the documented precedence order. REGION_PROFILE_UNSUPPORTED is
+ * reachable at CONFIG (a profile or save profile) and at CARTRIDGE (a region
+ * declaration that names neither Japan nor the Americas). */
+enum {
+    GW_LOAD_REASON_NONE = 0,
+    GW_LOAD_REASON_INPUT_TOO_SMALL = 1,
+    GW_LOAD_REASON_INPUT_TOO_LARGE = 2,
+    GW_LOAD_REASON_ODD_SIZE = 3,
+    GW_LOAD_REASON_INVALID_RESET_VECTOR = 4,
+    GW_LOAD_REASON_INVALID_STACK_VECTOR = 5,
+    GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED = 6,
+    GW_LOAD_REASON_MAPPER_POLICY_UNSUPPORTED = 7,
+    GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED = 8, /* config: profile/save; cartridge: region declaration */
+    GW_LOAD_REASON_RESET_POLICY_UNSUPPORTED = 9,
+    GW_LOAD_REASON_MEMORY = 10
+};
 enum {
     GW_STOP_TARGET = 0,
     GW_STOP_CPU_STOPPED = 1,
@@ -163,6 +190,87 @@ typedef struct gw_save_info {
     uint32_t reserved;   /* Must be zero. */
     uint64_t rom_digest; /* FNV-1a 64 of the copied ROM bytes. */
 } gw_save_info;
+
+/* Typed result of gw_load_rom_ex or gw_classify_config. Exactly 48 bytes.
+ * Zero-initialize, set struct_size = sizeof(struct) and version = GW_API_VERSION
+ * before passing it; a wrong size/version returns GW_ERROR_VERSION and leaves
+ * the result unchanged. `status` repeats the function's gw_status return.
+ * `stage` is GW_LOAD_STAGE_*: CONFIG for gw_classify_config and cartridge
+ * failures, CARTRIDGE for a successful or failed load. `reason` is
+ * GW_LOAD_REASON_NONE on success and for ARGUMENT/VERSION, otherwise the typed
+ * content reason. `observed_size` is the caller-provided size when it is known
+ * (zero for config validation); the two observed vectors are the input's reset
+ * stack pointer and reset PC when the size was large enough to read them and
+ * zero otherwise. flags and reserved must be zero. The result is a copy: no
+ * pointer into machine state is retained. */
+typedef struct gw_load_result {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t status;
+    uint32_t stage;                 /* GW_LOAD_STAGE_* */
+    uint32_t reason;                /* GW_LOAD_REASON_* */
+    uint32_t flags;                 /* Must be zero. */
+    uint64_t observed_size;         /* Caller-provided length when known, else zero. */
+    uint32_t observed_stack_vector; /* Input words 0..3 (reset SSP), else zero. */
+    uint32_t observed_reset_vector; /* Input words 4..7 (reset PC), else zero. */
+    uint32_t reserved[2];           /* Must be zero. */
+} gw_load_result;
+
+/* VDP observation capacities and identifiers (API 7). */
+#define GW_OBSERVATION_VDP_REGISTERS UINT32_C(24)
+#define GW_OBSERVATION_CRAM_WORDS UINT32_C(64)
+#define GW_OBSERVATION_VSRAM_WORDS UINT32_C(40)
+enum { GW_OBSERVATION_MODE_H32 = 1, GW_OBSERVATION_MODE_H40 = 2 };
+/* Bits in gw_vdp_observation.status_flags. PAL is always clear on the NTSC
+ * profile in v0.5. */
+#define GW_OBSERVATION_STATUS_SPRITE_OVERFLOW UINT32_C(0x01)
+#define GW_OBSERVATION_STATUS_SPRITE_COLLISION UINT32_C(0x02)
+#define GW_OBSERVATION_STATUS_VINT_PENDING UINT32_C(0x04)
+#define GW_OBSERVATION_STATUS_HINT_PENDING UINT32_C(0x08)
+#define GW_OBSERVATION_STATUS_PAL UINT32_C(0x10)
+
+/* Bounded, copy-out VDP observation snapshot. Exactly 440 bytes. Zero-initialize,
+ * set struct_size = sizeof(struct) and version = GW_API_VERSION before passing to
+ * gw_get_observation. A wrong size or version returns GW_ERROR_VERSION and NULL
+ * arguments return GW_ERROR_ARGUMENT; on either failure the output bytes are
+ * unchanged. The query is const, copy-out and allocation-free: it never mutates
+ * machine state, returns no borrowed pointer, and its state is excluded from the
+ * execution digest. It is valid before a load, reporting has_field 0.
+ * registers, cram and vsram are complete copies of the current VDP memories. The
+ * ten per-field counters describe the newest completed field (reset at line 0,
+ * latched at publish); cold init/load clears them and console reset preserves
+ * them. fifo_count and dma_mode are diagnostic extras frozen here. reserved must
+ * be zero. */
+typedef struct gw_vdp_observation {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t has_field;
+    uint32_t display_enabled;
+    uint32_t mode;                 /* GW_OBSERVATION_MODE_H32 or H40. */
+    uint32_t plane_a_base;
+    uint32_t plane_b_base;
+    uint32_t window_base;
+    uint32_t sat_base;
+    uint32_t hscroll_base;
+    uint32_t status_flags;         /* GW_OBSERVATION_STATUS_* bits. */
+    uint64_t field_sequence;       /* Newest completed field, zero before the first. */
+    uint32_t registers[GW_OBSERVATION_VDP_REGISTERS];
+    uint32_t sprite_visited;
+    uint32_t sprite_drawn;
+    uint32_t sprite_clipped;
+    uint32_t sprite_overflow_lines;
+    uint32_t sprite_collision_pixels;
+    uint32_t plane_a_pixels;
+    uint32_t plane_b_pixels;
+    uint32_t sprite_pixels;
+    uint32_t display_enabled_lines;
+    uint32_t display_disabled_lines;
+    uint32_t fifo_count;
+    uint32_t dma_mode;
+    uint16_t cram[GW_OBSERVATION_CRAM_WORDS];
+    uint16_t vsram[GW_OBSERVATION_VSRAM_WORDS];
+    uint32_t reserved[8];          /* Must be zero. */
+} gw_vdp_observation;
 
 typedef struct gw_audio_read_result {
     uint32_t struct_size;
@@ -306,9 +414,12 @@ void gw_destroy(gw_machine *machine); /* NULL is permitted; otherwise exactly on
  * machine/bytes; ROM for invalid length or reset vectors; MEMORY if allocation
  * fails. Length is checked before inspecting bytes, allocating or copying.
  * Reset PC must be even, >= 512, and <= size-2; initial SSP must be even and
- * within 0xe00006..0xfffffe. All other bytes are copied unchanged; headers,
- * checksums and instruction support are not validated as cartridge identity.
- * Caller can release bytes after
+ * within 0xe00006..0xfffffe. All other bytes are copied unchanged; checksums
+ * and instruction support are not validated as cartridge identity, while the
+ * documented region declaration is the one header field consulted, and only to
+ * reject unsupported content (a positive declaration naming neither Japan nor
+ * the Americas, or a blank or all-zero field which is unspecified and
+ * accepted). Caller can release bytes after
  * return. Validate size/vectors before replacing ROM. Failure leaves machine
  * unchanged. Header metadata is advisory, never a profile override. Successful
  * load performs cold init. One documented battery-backed save profile and one
@@ -316,8 +427,38 @@ void gw_destroy(gw_machine *machine); /* NULL is permitted; otherwise exactly on
  * GW_MAPPER_PROFILE_*). With GW_MAPPER_PROFILE_SEGA_512K_8BANK only exactly 1,
  * 2 or 4 MiB power-of-two images are accepted; every other size returns
  * GW_ERROR_ROM before allocation. SSF2, 32X, other mappers, TMSS and commercial
- * compatibility remain unproven. Header metadata never selects a profile. */
+ * compatibility remain unproven. Header metadata never selects a profile; the
+ * region support gate rejects only and selects nothing.
+ * This is a thin wrapper for gw_load_rom_ex(machine, bytes, size, NULL). */
 gw_status gw_load_rom(gw_machine *machine, const void *bytes, size_t size);
+/* Typed load. Same validation, status values, precedence and no-mutation
+ * guarantee as gw_load_rom, and fills *result when result is non-NULL. The
+ * result's struct_size/version are validated before any machine or result
+ * write; a mismatch returns GW_ERROR_VERSION with the result unchanged.
+ * NULL machine or bytes returns GW_ERROR_ARGUMENT with the result unchanged.
+ * One non-NULL result then records one of: INPUT_TOO_SMALL, INPUT_TOO_LARGE,
+ * ODD_SIZE, INVALID_STACK_VECTOR, INVALID_RESET_VECTOR,
+ * MAPPER_SIZE_UNSUPPORTED, REGION_PROFILE_UNSUPPORTED, MEMORY, or NONE on
+ * success, all at stage CARTRIDGE.
+ * Precedence is size-too-small, size-too-large, odd size, stack vector, reset
+ * vector, mapper size, region declaration, memory. A positive region
+ * declaration that names neither Japan nor the Americas rejects at the
+ * cartridge stage; a blank or all-zero region field is unspecified and
+ * accepted, and the gate rejects only and selects nothing. A failed load leaves
+ * the machine unchanged. */
+gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
+    gw_load_result *result);
+/* Classify a configuration without allocating or mutating anything. Applies
+ * exactly the gw_create validation order and status values: VERSION,
+ * PROFILE with REGION_PROFILE_UNSUPPORTED for an unknown profile or save
+ * profile, PROFILE with MAPPER_POLICY_UNSUPPORTED for an unknown mapper, and
+ * UNSUPPORTED with RESET_POLICY_UNSUPPORTED for an unsupported reset policy;
+ * diagnostics/audio-rate failures return ARGUMENT (reason NONE) and an unknown
+ * port device returns UNSUPPORTED (reason NONE). Success fills stage CONFIG,
+ * reason NONE and status GW_OK. This is the single config-validation source of
+ * truth used by gw_create. A non-NULL result is filled only after its
+ * struct_size/version are validated; ARGUMENT and VERSION leave it unchanged. */
+gw_status gw_classify_config(const gw_config *config, gw_load_result *result);
 /* Cold init: zero RAM/registers as emulator policy, clear events/counters/stops,
  * restart timeline at zero, fetch SSP/PC (four word cycles, ready tick 112).
  * Console reset: preserve RAM and monotonic time; reset CPU from ROM vectors,
@@ -373,6 +514,13 @@ gw_status gw_schedule_event(gw_machine *machine, const gw_event *event);
  * apart. */
 gw_status gw_get_video_field(const gw_machine *machine, gw_video_field *field,
     const uint32_t **pixels);
+/* Copy the bounded VDP observation snapshot described above. NULL machine or
+ * output returns ARGUMENT; a wrong struct_size/version returns VERSION before any
+ * field is written, and both leave the output unchanged. Valid before a load
+ * (has_field 0). Const, allocation-free, observation-only: it does not advance
+ * time, mutate machine state or change the execution digest. One host thread per
+ * instance; independent instances may be queried concurrently. */
+gw_status gw_get_observation(const gw_machine *machine, gw_vdp_observation *observation);
 /* Copy current CPU snapshot without advancing time or clearing counters.
  * Optional counters saturate at UINT64_MAX; disabled counters read zero. */
 gw_status gw_get_diagnostics(const gw_machine *machine, gw_diagnostic_record *record);

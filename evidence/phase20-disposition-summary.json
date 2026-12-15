@@ -1,0 +1,204 @@
+{
+  "schema": "genewhip-v05-disposition-summary-v1",
+  "denominators": {
+    "named_cases": 43,
+    "authored_fixture_rows": 42,
+    "total": 85
+  },
+  "counts": {
+    "fixed": 37,
+    "recorded-root-cause": 43,
+    "typed-unsupported": 3,
+    "out-of-scope": 2
+  },
+  "counts_by_row_class": {
+    "named-case": 43,
+    "authored-control": 42
+  },
+  "counts_by_scope": {
+    "defect-fix": 5,
+    "regression-control": 32,
+    "typed-rejection": 3,
+    "recorded-observation": 43,
+    "non-admitted": 2
+  },
+  "private_unknown": {
+    "count": 43,
+    "reason": "private-rom-not-available",
+    "stage": "load"
+  },
+  "sanitized_cases": [
+    {
+      "case_id": "case-001",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-002",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-003",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-004",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-005",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-006",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-007",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-008",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-009",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-010",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-011",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-012",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-013",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-014",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-015",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-016",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-017",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-018",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-019",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-020",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-021",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-022",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-023",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-024",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-025",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-026",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-027",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-028",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-029",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-030",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-031",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-032",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-033",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-034",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-035",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-036",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-037",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-038",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-039",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-040",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-041",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-042",
+      "rebaseline_disposition": "unknown"
+    },
+    {
+      "case_id": "case-043",
+      "rebaseline_disposition": "unknown"
+    }
+  ]
+}

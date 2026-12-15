@@ -1,0 +1,187 @@
+{
+  "counts": {
+    "changed-cause": 0,
+    "not-reproduced": 0,
+    "reproduced": 0,
+    "resolved": 0,
+    "unknown": 43
+  },
+  "denominator": {
+    "named_cases": 43
+  },
+  "sanitized_cases": [
+    {
+      "case_id": "case-001",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-002",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-003",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-004",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-005",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-006",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-007",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-008",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-009",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-010",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-011",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-012",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-013",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-014",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-015",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-016",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-017",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-018",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-019",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-020",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-021",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-022",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-023",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-024",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-025",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-026",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-027",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-028",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-029",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-030",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-031",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-032",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-033",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-034",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-035",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-036",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-037",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-038",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-039",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-040",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-041",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-042",
+      "disposition": "unknown"
+    },
+    {
+      "case_id": "case-043",
+      "disposition": "unknown"
+    }
+  ],
+  "schema": "genewhip-phase15-rebaseline-summary-v1"
+}
