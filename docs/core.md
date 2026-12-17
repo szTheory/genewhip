@@ -581,9 +581,9 @@ pinned SingleStepTests files and their 317,500 records against a MAME-derived
 oracle: 125 files are admitted and 2 line-A/F files are excluded at file level but
 keep their records visible in the denominator. It compares supported register
 semantics, including a seeded-and-compared USP, with explicit PC
-normalization/relocation under adapter protocol `v3` (`<index> <observed_clocks>
-<verdict>`); it does not qualify prefetch, bus timing or independently measured
-hardware. Every non-pass/non-fail record carries exactly one of five record
+normalization/relocation under adapter protocol `v4` (`<index> <observed_clocks>
+<verdict>`, with each input record carrying the family's defined-CCR mask); it
+does not qualify prefetch, bus timing or independently measured hardware. Every non-pass/non-fail record carries exactly one of five record
 classes in precedence order: `state-user-trace`, `state-supervisor-write`,
 `address-error-frame`, `exception-frame`, `instruction-form`. A pass or fail is a
 semantic observation and carries none. `upstream-caveat` is
