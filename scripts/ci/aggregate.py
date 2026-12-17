@@ -17,10 +17,15 @@ FULL_V02_LANE = "v02-release-qualification"
 LIBRETRO_LANE = "libretro"
 V06_PACKAGE_LANE = "v06-package"
 RELEASE_SOURCE_LANE = "release-source"
-NORMAL_LANES = COMMON_LANES + (LIBRETRO_LANE, V06_PACKAGE_LANE, RELEASE_SOURCE_LANE)
+SAFETY_LINUX_LANE = "safety-linux"
+# Pull-request and merge-queue CI is Linux only. The macOS platform lanes run
+# on trusted main pushes (the release gate), on schedule, and on dispatch.
+PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, LIBRETRO_LANE)
+PUSH_MAIN_LANES = COMMON_LANES + (V06_PACKAGE_LANE, RELEASE_SOURCE_LANE, LIBRETRO_LANE)
+NORMAL_LANES = PULL_REQUEST_LANES
 DISPATCH_LANES = COMMON_LANES + LEGACY_LANES + (FULL_V02_LANE,)
 RUN_BOUND_LANES = ("product-smoke", "phase7-fast", FULL_V02_LANE, LIBRETRO_LANE,
-                   V06_PACKAGE_LANE, RELEASE_SOURCE_LANE)
+                   V06_PACKAGE_LANE, RELEASE_SOURCE_LANE, SAFETY_LINUX_LANE)
 SUPPORTED_EVENTS = ("pull_request", "merge_group", "push", "workflow_dispatch")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
@@ -32,8 +37,10 @@ def _is_normal_source_check(event_name, event_ref=None):
 
 def required_lanes_for(event_name, event_ref=None):
     """Return the explicit per-event required roster."""
-    if _is_normal_source_check(event_name, event_ref):
-        return NORMAL_LANES
+    if event_name in {"pull_request", "merge_group"}:
+        return PULL_REQUEST_LANES
+    if event_name == "push" and event_ref == "refs/heads/main":
+        return PUSH_MAIN_LANES
     if event_name == "workflow_dispatch":
         return DISPATCH_LANES
     return COMMON_LANES
@@ -51,44 +58,29 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
     if not isinstance(needs, dict):
         return ["needs-not-object"]
 
-    full_v02_required = event_name == "workflow_dispatch"
-    normal_source_check = _is_normal_source_check(event_name, event_ref)
     required_lanes = required_lanes_for(event_name, event_ref)
     expected = set(required_lanes)
     actual = set(needs) - {"attestation"}
-    if not full_v02_required:
-        optional = needs.get(FULL_V02_LANE)
-        if optional is not None and (not isinstance(optional, dict) or optional.get("result") != "skipped"):
-            problems.append("full-v02-lane-must-skip-unselected-event")
-        actual.discard(FULL_V02_LANE)
-    if full_v02_required:
-        optional_libretro = needs.get(LIBRETRO_LANE)
-        if optional_libretro is not None and (
-                not isinstance(optional_libretro, dict) or
-                optional_libretro.get("result") != "skipped"):
-            problems.append("libretro-lane-must-skip-unselected-event")
-        actual.discard(LIBRETRO_LANE)
-        optional_v06 = needs.get(V06_PACKAGE_LANE)
-        if optional_v06 is not None and (
-                not isinstance(optional_v06, dict) or
-                optional_v06.get("result") != "skipped"):
-            problems.append("v06-lane-must-skip-unselected-event")
-        actual.discard(V06_PACKAGE_LANE)
-        optional_release_source = needs.get(RELEASE_SOURCE_LANE)
-        if optional_release_source is not None and (
-                not isinstance(optional_release_source, dict) or
-                optional_release_source.get("result") != "skipped"):
-            problems.append("release-source-lane-must-skip-unselected-event")
-        actual.discard(RELEASE_SOURCE_LANE)
-    else:
-        # The legacy lanes exist for v0.2 dispatch qualification only. On every
-        # normal source event they must be skipped (or absent), never successful.
-        for lane in LEGACY_LANES:
-            record = needs.get(lane)
-            if record is not None and (
-                    not isinstance(record, dict) or record.get("result") != "skipped"):
-                problems.append(f"legacy-lane-must-skip-unselected-event:{lane}")
-            actual.discard(lane)
+    # Every lane that is not required for this event must be skipped, never
+    # successful: a Linux-only PR pass must not count as macOS evidence, and a
+    # dispatch qualification must not count as release evidence.
+    skip_labels = {
+        FULL_V02_LANE: "full-v02-lane-must-skip-unselected-event",
+        LIBRETRO_LANE: "libretro-lane-must-skip-unselected-event",
+        V06_PACKAGE_LANE: "v06-lane-must-skip-unselected-event",
+        RELEASE_SOURCE_LANE: "release-source-lane-must-skip-unselected-event",
+    }
+    for lane in sorted(actual - expected):
+        record = needs.get(lane)
+        if lane in LEGACY_LANES:
+            label = f"legacy-lane-must-skip-unselected-event:{lane}"
+        elif lane in skip_labels:
+            label = skip_labels[lane]
+        else:
+            label = f"lane-must-skip-unselected-event:{lane}"
+        if not isinstance(record, dict) or record.get("result") != "skipped":
+            problems.append(label)
+        actual.discard(lane)
     for lane in required_lanes:
         if lane not in actual:
             problems.append(f"required-lane-missing:{lane}")

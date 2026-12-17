@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
 DELIVERY = ROOT / "docs/delivery.md"
-NORMAL = ("safety", "performance", "product-smoke", "libretro", "v06-package",
-          "release-source")
+PULL_REQUEST = ("safety-linux", "libretro")
+PUSH_MAIN = ("safety", "performance", "product-smoke", "v06-package",
+             "release-source", "libretro")
 DISPATCH = ("safety", "performance", "product-smoke", "gameplay", "desktop", "package",
             "phase7-fast", "v02-release-qualification")
 LEGACY = ("gameplay", "desktop", "package", "phase7-fast")
@@ -36,11 +37,12 @@ class V04RequiredLaneContract(unittest.TestCase):
     def test_per_event_rosters(self):
         module = load_aggregate()
         for event, ref in (("pull_request", "refs/pull/7/merge"),
-                           ("merge_group", "refs/heads/main"),
-                           ("push", "refs/heads/main")):
-            self.assertEqual(module.required_lanes_for(event, ref), NORMAL, event)
+                           ("merge_group", "refs/heads/main")):
+            self.assertEqual(module.required_lanes_for(event, ref), PULL_REQUEST, event)
+        self.assertEqual(module.required_lanes_for("push", "refs/heads/main"), PUSH_MAIN)
         self.assertEqual(module.required_lanes_for("workflow_dispatch", "refs/heads/main"),
                          DISPATCH)
+        self.assertIn("safety-linux", module.RUN_BOUND_LANES)
         self.assertIn("v06-package", module.RUN_BOUND_LANES)
         self.assertIn("release-source", module.RUN_BOUND_LANES)
 
@@ -54,9 +56,9 @@ class V04RequiredLaneContract(unittest.TestCase):
                           f"legacy-lane-not-dispatch-only:{name}")
         v06 = job_body(text, "v06-package")
         self.assertIsNotNone(v06, "v06-package-job-missing")
-        self.assertIn("github.event_name == 'pull_request'", v06)
-        self.assertIn("github.event_name == 'merge_group'", v06)
         self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", v06)
+        self.assertNotIn("github.event_name == 'pull_request'", v06)
+        self.assertNotIn("github.event_name == 'merge_group'", v06)
         for output in ("run_id: ${{ github.run_id }}",
                        "run_attempt: ${{ github.run_attempt }}",
                        "event_name: ${{ github.event_name }}"):
