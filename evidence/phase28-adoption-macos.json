@@ -1,0 +1,184 @@
+{
+  "asset_digests": {
+    "SHA256SUMS": "570849c92098878544e9c60e5d679ba2c7b1988da77f5c08fbb35015cedb8b82",
+    "genewhip-0.6.0-linux-x86_64-libretro.tar.gz": "019a13583b42eb529f25b0a7e33c518378dc0d79261e43ed43c50212119af625",
+    "genewhip-0.6.0-linux-x86_64-libretro.tar.gz.qualification.json": "65f02c1de5e1fee059d8b621d624094de42afdb883212e73aca4a1b547660729",
+    "genewhip-0.6.0-linux-x86_64-libretro.tar.gz.sha256": "c3786b97e039fec8c30dd5bd6b8a7a2810a0dfdfc3dd858316ee8a38b2839218",
+    "genewhip-0.6.0-playable-preview-macos-arm64.tar.gz": "7828e2bb1f4b7f4ffb94461585208d5ea8a541fb3ca66c2a4c5101570926e508",
+    "genewhip-0.6.0-playable-preview-macos-arm64.tar.gz.qualification.json": "dc7da52a819d99957645e99037f54f9560d0ba87fff025bf6904c5295f5bb48f",
+    "genewhip-0.6.0-playable-preview-macos-arm64.tar.gz.sha256": "1b9e8fbc16cd725be95e79309e72633a65b4ebb8f8b4b55e61e0cc75cfe72acc",
+    "genewhip-0.6.0-sdk-diagnostic-darwin-arm64.tar.gz": "af19c54cb941db0f5aceba4b1793c45a59853e2f2f1ed10edb3991e2e5f60ea5",
+    "genewhip-0.6.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json": "55f9e2a567bfd9c67bbee43b765140c6f6ded5af28f73c0c4a0dc1a84267e00e",
+    "genewhip-0.6.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256": "db0bfae44660746d27728e4da32feb6e6c010669a489a8d81bdf98edc53c57fc",
+    "inventory.json": "460871449aa246c5ed63a9c9ef6faec0eba07bbec524fde1ff132d9fe3e890f9"
+  },
+  "downloaded_archive": {
+    "bytes": 1349916,
+    "name": "genewhip-0.6.0-playable-preview-macos-arm64.tar.gz",
+    "sha256": "7828e2bb1f4b7f4ffb94461585208d5ea8a541fb3ca66c2a4c5101570926e508"
+  },
+  "fixtures": {
+    "battery_save": {
+      "id": "genewhip-battery-save-v1",
+      "member": "share/genewhip/fixtures/battery-save-v1/save.bin",
+      "sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f"
+    },
+    "sega_mapper": {
+      "id": "genewhip-sega-mapper-v1",
+      "member": "share/genewhip/fixtures/sega-mapper-v1/mapper.bin",
+      "sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1"
+    }
+  },
+  "host": "Darwin 25.6.0 arm64",
+  "mapper": {
+    "control": {
+      "exit": 1,
+      "fault_address": 10563827,
+      "id": "mapper-off",
+      "reached_fields": 1,
+      "stop_reason": 3,
+      "unsupported": 1
+    },
+    "desktop": {
+      "field11_hash": "52c9c7610f156325",
+      "field3_hash": "1a63da8d27df2325",
+      "fields": 16
+    },
+    "inputs": {
+      "control": [
+        "--fields",
+        "4",
+        "--mapper",
+        "none",
+        "--peek",
+        "0x00FF0010",
+        "2"
+      ],
+      "desktop": [
+        "--fields",
+        "16",
+        "--mapper",
+        "sega",
+        "--print-field-hashes",
+        "<fixture>"
+      ],
+      "headless": [
+        "--fields",
+        "<4|12>",
+        "--mapper",
+        "sega",
+        "--dump-fields",
+        "<scratch>",
+        "--peek",
+        "0x00FF0010",
+        "2"
+      ]
+    },
+    "outcome": "pass",
+    "page0": {
+      "field": 3,
+      "fnv1a64": "1a63da8d27df2325",
+      "height": 224,
+      "pixel": 13565815,
+      "sha256": "ac2aa7536121f6cf0ebaabb0ee940d1f1101dfa35034dae2bfd61dd72c029e12",
+      "width": 256
+    },
+    "page1": {
+      "field": 11,
+      "fnv1a64": "52c9c7610f156325",
+      "height": 224,
+      "pixel": 5714225,
+      "sha256": "bf431427443dde88b1183e7c4e5f11c338f565f66887f1c4379bfe094505af24",
+      "width": 256
+    },
+    "pages_distinct": true
+  },
+  "outcome": "pass",
+  "privacy": "repository-relative member names and digests only",
+  "publisher": {
+    "correlation_id": "v060-publish-20261217T022726Z",
+    "run_attempt": 1,
+    "run_id": "49959428018",
+    "workflow": ".github/workflows/release.yml"
+  },
+  "qualification": {
+    "run_attempt": 1,
+    "run_id": "49955683059",
+    "workflow": ".github/workflows/ci.yml"
+  },
+  "release_tag": "v0.6.0",
+  "repository": "szTheory/genewhip",
+  "runners": {
+    "desktop": {
+      "member": "bin/genewhip-desktop",
+      "sha256": "2f5949988c10b87b65f2027e12ca89f3ec9530c14bfafd314d1b309a5f885014"
+    },
+    "headless": {
+      "member": "bin/gw_headless",
+      "sha256": "9113a72476a5c5a2d98b514d4fb10467e50e9563ca39128268914ecf09dbee3d"
+    }
+  },
+  "save": {
+    "container_sha256": {
+      "continued": "2156bbae3a2656ee4879a43044b8a2692d9ca72419cc489917d76131c0568ec5",
+      "fresh": "11d87108913cb9a7ff77550004179ce28860fe32abd60f0a2c8852feb5489e72"
+    },
+    "container_size": 8228,
+    "continued_field_sha256": "6465ec8e3e0cf54da4450e09537ace89fe4ffe39de26dc2362fe63bfcd2064c1",
+    "fresh_field_sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788",
+    "fresh_repeat_field_sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788",
+    "inputs": [
+      "--fields",
+      "8",
+      "--save-profile",
+      "sram-8k",
+      "--dump-fields",
+      "<scratch>/fields",
+      "--peek",
+      "0x00FF0010",
+      "2"
+    ],
+    "outcome": "pass",
+    "save_size": 8192,
+    "sram_word": {
+      "continued": 2,
+      "fresh": 1
+    }
+  },
+  "schema": "genewhip-v06-adoption-macos-v1",
+  "sdk": {
+    "build": "pass",
+    "consumer_request": "find_package(Genewhip 0.6.0 EXACT CONFIG REQUIRED)",
+    "link": "pass",
+    "outcome": "pass",
+    "tests": "pass"
+  },
+  "source_sha": "c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e",
+  "visible_checkpoint": {
+    "checkpoint": {
+      "field_bound": 32,
+      "fixture_id": "genewhip-triage-control-v1",
+      "named_visible_transition": {
+        "from": "0x000e",
+        "index": 1,
+        "to": "0x0e00",
+        "type": "cram-entry"
+      },
+      "schema": "genewhip-triage-checkpoint-v1"
+    },
+    "cram_entry_1": 3584,
+    "display_enabled_lines": 224,
+    "distinct_field_hashes": 3,
+    "fields": 64,
+    "first_change_field": 1,
+    "inputs": [
+      "--fields",
+      "64",
+      "--peek",
+      "0",
+      "2"
+    ],
+    "outcome": "pass",
+    "visible_layer_pixels": 2560
+  }
+}

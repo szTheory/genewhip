@@ -99,7 +99,7 @@ run_required_ctest() {
   # safety lane on trusted main pushes runs them before any release.
   local exclude='^performance_gate_measure$'
   if [[ "$(uname -s)" != "Darwin" ]]; then
-    exclude='^(performance_gate_measure|mapper_scenario_contract|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
+    exclude='^(performance_gate_measure|mapper_scenario_contract|fixture_manifest|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
   fi
   TIMEFORMAT="ci-stage $lane-ctest %3R seconds"
   if { time env ASAN_OPTIONS=detect_leaks=$leaks UBSAN_OPTIONS=halt_on_error=1 \

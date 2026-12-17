@@ -256,6 +256,94 @@ for snippet in (
 if "v0.6.0" not in delivery_doc:
     fail("docs/delivery.md does not name v0.6.0")
 
+# ------------------------------------------------ published v0.6.0 section ---
+PUBLISHED_HEADING = "### Published v0.6.0 release"
+VECTOR_SENTENCE = (
+    "The full 127-file vector lane is a release-source gate, not a "
+    "downloaded-byte gate: the shipped archives contain no vector runner and "
+    "no C test binary."
+)
+
+delivery_raw = read_text("docs/delivery.md")
+if PUBLISHED_HEADING not in delivery_raw:
+    fail("docs/delivery.md has no %r section" % PUBLISHED_HEADING)
+published = normalized(delivery_raw.split(PUBLISHED_HEADING, 1)[1].split("\n## ", 1)[0])
+
+source_evidence = read_json("evidence/phase28-release-source-evidence.json")
+release_record = read_json("evidence/phase28-release.json")
+adoption_record = read_json("evidence/phase28-adoption.json")
+
+source_sha = source_evidence["merge"]["merge_commit"]
+if release_record["source_sha"] != source_sha:
+    fail("release record source %r does not match the release-source merge %r"
+         % (release_record["source_sha"], source_sha))
+require_sentence(published, source_sha, "docs/delivery.md published v0.6.0 source commit")
+
+for label, identity in (("qualification", release_record["qualification"]),
+                        ("publisher", release_record["publisher"])):
+    if identity["run_attempt"] is None:
+        fail("%s run attempt is not recorded" % label)
+    require_sentence(published,
+                     "run %s, attempt %s" % (identity["run_id"], identity["run_attempt"]),
+                     "docs/delivery.md published v0.6.0 %s run" % label)
+
+digests = release_record["asset_digests"]
+if len(digests) != 11:
+    fail("release record carries %d asset digests, expected 11" % len(digests))
+for name, sha256 in sorted(digests.items()):
+    row = "| `%s` | `%s` |" % (name, sha256)
+    if row not in published:
+        fail("docs/delivery.md published v0.6.0 table lacks the row %r" % row)
+
+if adoption_record.get("release_tag") != "v0.6.0":
+    fail("adoption record is not for v0.6.0")
+if release_record.get("adoption") != adoption_record.get("adoption_outcome"):
+    fail("release record adoption %r does not match the combined outcome %r"
+         % (release_record.get("adoption"), adoption_record.get("adoption_outcome")))
+require_sentence(published,
+                 "the combined adoption outcome is `%s`"
+                 % adoption_record["adoption_outcome"],
+                 "docs/delivery.md published v0.6.0 adoption outcome")
+
+linux_lane = adoption_record["lanes"]["linux"]
+linux_run = linux_lane.get("adoption_workflow") or {}
+if linux_lane.get("outcome") != "pass":
+    fail("Linux adoption lane is not pass")
+require_sentence(published,
+                 "run %s, attempt %s" % (linux_run.get("run_id"),
+                                         linux_run.get("run_attempt")),
+                 "docs/delivery.md published v0.6.0 hosted Linux run")
+
+macos_lane = read_json("evidence/phase28-adoption-macos.json")
+if macos_lane.get("release_tag") != "v0.6.0":
+    fail("macOS adoption record is not for v0.6.0")
+if macos_lane.get("outcome") != "pass":
+    fail("macOS adoption lane is not pass")
+visible = macos_lane["visible_checkpoint"]
+if visible.get("outcome") != "pass":
+    fail("macOS visible-checkpoint proof is not pass")
+sdk = macos_lane["sdk"]
+sentence_visible = (
+    "On macOS 26.6.2 arm64 the downloaded Desktop archive reproduced the "
+    "recorded visible checkpoint from the packaged triage-control fixture: "
+    "%d field hashes, %d enabled display lines, %s visible layer pixels, CRAM "
+    "entry 1 at `0x%04X` and the first field-hash change at field %d."
+    % (visible["fields"], visible["display_enabled_lines"],
+       format(visible["visible_layer_pixels"], ","), visible["cram_entry_1"],
+       visible["first_change_field"])
+)
+sentence_sdk = (
+    "The downloaded SDK archive's shipped consumer configured with `%s`, "
+    "built, linked and passed its CTest suite."
+    % sdk["consumer_request"]
+)
+require_sentence(published, sentence_visible,
+                 "docs/delivery.md published v0.6.0 macOS visible checkpoint")
+require_sentence(published, sentence_sdk,
+                 "docs/delivery.md published v0.6.0 macOS SDK consumer")
+require_sentence(published, VECTOR_SENTENCE,
+                 "docs/delivery.md published v0.6.0 vector-lane boundary")
+
 # -------------------------------------------------------------- performance ---
 measured_rss, measured_wall, max_rss, max_seconds = (
     bounds["measured_peak_rss_mib"], bounds["measured_wall_seconds"],
