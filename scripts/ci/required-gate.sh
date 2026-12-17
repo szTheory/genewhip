@@ -166,14 +166,18 @@ run_required_ctest production build/ci/production/ctest-junit.xml "$leaks" || ex
 TIMEFORMAT='ci-stage production-api-contract %3R seconds'; time python3 tests/api/safety_contract.py --build build/ci/production --mode production \
   --out build/ci/production/safety-contract.json
 python3 scripts/evidence/phase4_report.py safety-lane-complete --build build --lane production
-TIMEFORMAT='ci-stage performance-gate %3R seconds'; time {
-  python3 -I tools/evidence/performance_gate.py --validate-only --baseline evidence/phase27-rtf-baseline.json
-  python3 -I tools/evidence/performance_gate.py --check-report --report evidence/phase27-rtf-report.json --baseline evidence/phase27-rtf-baseline.json
-}
-TIMEFORMAT='ci-stage performance-gate-measure %3R seconds'; time {
-  cmake --build build/ci/native --target gw_core_benchmark --parallel 2
-  python3 -I tools/evidence/performance_gate.py --measure --build build/ci/native --baseline evidence/phase27-rtf-baseline.json --allow-host-skip \
-    || echo 'performance-gate-measure: advisory — the live relative-drop check is load-sensitive; the deterministic validate/check-report gate already passed'
-}
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  TIMEFORMAT='ci-stage performance-gate %3R seconds'; time {
+    python3 -I tools/evidence/performance_gate.py --validate-only --baseline evidence/phase27-rtf-baseline.json
+    python3 -I tools/evidence/performance_gate.py --check-report --report evidence/phase27-rtf-report.json --baseline evidence/phase27-rtf-baseline.json
+  }
+  TIMEFORMAT='ci-stage performance-gate-measure %3R seconds'; time {
+    cmake --build build/ci/native --target gw_core_benchmark --parallel 2
+    python3 -I tools/evidence/performance_gate.py --measure --build build/ci/native --baseline evidence/phase27-rtf-baseline.json --allow-host-skip \
+      || echo 'performance-gate-measure: advisory — the live relative-drop check is load-sensitive; the deterministic validate/check-report gate already passed'
+  }
+else
+  echo 'deferred: performance gate (named macOS arm64 host class; macOS release gate on push to main)' >&2
+fi
 python3 scripts/evidence/phase4_report.py safety-finish --build build
 echo 'required-gate: PASS (native, ASan/UBSan, hooks-off, installed C/C++, hygiene, gameplay/report contracts)'
