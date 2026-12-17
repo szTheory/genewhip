@@ -144,5 +144,6 @@ int main(void)
           "duplicate pending release does not postpone the selected reset edge");
 
     puts("z80_interrupt_contract: NMI, IM0/1/2, masking, and pulse pass");
+    gw_destroy(m);
     return 0;
 }
