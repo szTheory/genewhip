@@ -18,9 +18,15 @@ build/embed examples run offline from relocated package bytes. A host that canno
 open audio continues video-only, but that outcome cannot qualify an audio row.
 
 Pull requests, default-branch pushes, merge-queue (`merge_group`) events, and
-manual runs use the same `required-ci` aggregate. The required fast lanes include
-privacy, rights, package, documentation, schema, matrix, and delivery contracts,
-plus a bounded current-source smoke through both public title paths. The v0.2
+manual runs use the same `required-ci` aggregate, over an event-specific roster.
+Pull requests and merge-queue events run the Linux-only required set: the
+`safety-linux` lane (privacy, rights, package, documentation, schema, matrix, and
+delivery contracts, plus the bounded evidence contracts) and the `libretro` lane.
+Default-branch pushes, manual runs, and the weekly changed-only schedule add the
+macOS release gate — `safety`, `product-smoke`, `performance`, `v06-package`, and
+`release-source` — including a bounded current-source smoke through both public
+title paths. The macOS lanes are what qualify a release; a green pull request
+does not. The v0.2
 runtime, benchmark, package, and full qualification-close lanes run only on
 explicit `workflow_dispatch`. The three workload benchmarks run serially; only
 the control benchmark overlaps the runtime job, and each workload keeps a
@@ -231,8 +237,8 @@ audio quality, input latency, and unmeasured platforms remain unproven.
 The [v0.6.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.6.0)
 was published from source commit
 [`c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e`](https://github.com/szTheory/genewhip/commit/c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e),
-the sanitized public merge whose tree matches the release-source snapshot
-`43c7de85e410763ad3728877705f1213a7d3a0e7`. Exact-source qualification passed as
+the sanitized public snapshot commit (squash of PR #102) whose tree matches the
+release-source snapshot `43c7de85e410763ad3728877705f1213a7d3a0e7`. Exact-source qualification passed as
 [`ci.yml` run 49955683059, attempt 1](https://github.com/szTheory/genewhip/actions/runs/49955683059/attempts/1);
 the publisher ran as
 [`release.yml` run 49959428018, attempt 1](https://github.com/szTheory/genewhip/actions/runs/49959428018/attempts/1).
