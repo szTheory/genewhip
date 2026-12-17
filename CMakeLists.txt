@@ -576,6 +576,24 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_adoption_contract.py)
   set_tests_properties(v06_adoption_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 28 adoption validator implements per-record modes; register each
+  # committed record as its own named check so a lane cannot pass by running
+  # only the combined summary.
+  add_test(NAME v06_adoption_macos_record COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_adoption_contract.py
+    --check-macos ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase28-adoption-macos.json)
+  set_tests_properties(v06_adoption_macos_record PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v06_adoption_linux_record COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_adoption_contract.py
+    --check-linux ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase28-adoption-linux.json)
+  set_tests_properties(v06_adoption_linux_record PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v06_adoption_combined_record COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_adoption_contract.py
+    --check-combined ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase28-adoption.json)
+  set_tests_properties(v06_adoption_combined_record PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # The release-source record is written after the sanitized snapshot is
   # measured, so it is a local provenance artifact and is intentionally absent
   # from the public snapshot. Register the check only when the record exists;
@@ -590,6 +608,21 @@ if(BUILD_TESTING)
   add_test(NAME phase28_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase28_release_docs_contract.py)
   set_tests_properties(phase28_release_docs_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # Phase 27 calibration provenance, the evidence-authority policy clauses and
+  # the zero-VDP-behaviour guard are unconditional so both the hooks-enabled
+  # and production lanes enforce them.
+  add_test(NAME phase27_provenance COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase27_provenance_contract.py --check)
+  set_tests_properties(phase27_provenance PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME evidence_authority_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/evidence_authority_contract.py)
+  set_tests_properties(evidence_authority_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME vdp_free_a_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/vdp_free_a_contract.py --check)
+  set_tests_properties(vdp_free_a_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME libretro_package_v04_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_package_v04_contract.py)
