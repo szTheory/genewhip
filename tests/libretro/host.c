@@ -847,7 +847,7 @@ static void build_sticky_stop_rom(uint8_t *rom, bool h40)
     CHECK(displacement >= INT16_MIN && displacement <= INT16_MAX,
         "sticky-stop DBRA displacement fits word branch");
     rom_emit16(&writer, (uint16_t)displacement);
-    rom_emit16(&writer, UINT32_C(0xc140)); /* EXG D0,D0: legal, unsupported here */
+    rom_emit16(&writer, UINT32_C(0x4afc)); /* ILLEGAL: legal, still unsupported here */
     memcpy(rom, writer.bytes, sizeof(writer.bytes));
 }
 

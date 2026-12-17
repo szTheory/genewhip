@@ -3,6 +3,7 @@
 """Contract for the v0.4.0 protected publisher and downloaded-byte verifier."""
 import argparse
 import importlib.util
+import sys
 import json
 import pathlib
 import unittest
@@ -17,6 +18,7 @@ SOURCE_SHA = "a" * 40
 def load(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
@@ -55,17 +57,19 @@ class V04DeliveryContract(unittest.TestCase):
                                     "required-qualification-check-not-success"):
             self.promote.GitHub.verify_required_check(FakeGitHub(duplicate), "123", 2, "0.4.0")
 
-    def test_release_workflow_offers_only_the_guarded_v05_path(self):
-        """Historical v0.4 record: the live workflow now routes dispatch to v0.5.0.
+    def test_release_workflow_offers_only_the_guarded_v06_path(self):
+        """Historical v0.4 record: the live workflow now routes dispatch to v0.6.0.
 
         The v04 promote/qualify controls above remain; the live v0.4.0 dispatch
         path is retired and must not be reintroduced even though this contract
         still pins the v04 publisher job set for the historical release.
         """
         text = RELEASE_WORKFLOW.read_text()
-        self.assertIn("          - 0.5.0\n", text)
+        self.assertIn("          - 0.6.0\n", text)
+        self.assertNotIn("          - 0.5.0\n", text)
         self.assertNotIn("          - 0.4.0\n", text)
-        self.assertIn("v05-release-input-${{ inputs.run_id }}-${{ inputs.run_attempt }}", text)
+        self.assertIn("v06-release-input-${{ inputs.run_id }}-${{ inputs.run_attempt }}", text)
+        self.assertNotIn("v05-release-input-", text)
         self.assertNotIn("v04-release-input-", text)
         self.assertIn("refs/heads/main", text)
         self.assertIn("release_version", text)

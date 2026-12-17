@@ -36,8 +36,8 @@ with tempfile.TemporaryDirectory() as temporary:
     # A sub-form total that disagrees with the source's record count is rejected.
     selected.write_bytes(original)
     manifest = json.loads((root / "manifest.json").read_text())
-    first_form = next(iter(manifest["sources"][0]["sub_forms"]))
-    manifest["sources"][0]["sub_forms"][first_form] += 1
+    first_form = next(iter(manifest["files"][0]["sub_forms"]))
+    manifest["files"][0]["sub_forms"][first_form] += 1
     manifest_path.write_text(json.dumps(manifest))
     rejected("sub-form denominator mismatch")
 print("cpu_vectors_integrity: PASS (corrupt, dropped, missing data and sub-form tampering rejected)")

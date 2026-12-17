@@ -1,0 +1,63 @@
+{
+  "phases": [
+    {
+      "covered_digest": "v4:sha256:1682bbdc3a9f8d32e370952e1e69aebe91827143a0266c99a71d59a9ddc510c3",
+      "directory": ".planning/phases/GW-14-triage-foundations-and-observation-contract",
+      "phase": "14",
+      "post_refresh_status": "passed",
+      "pre_refresh_status": "stale",
+      "report_sha256": "458b1989f09e8b1e9e884e0deebbf4c54fb9b68f16752197760576a05a204926",
+      "verified": "2026-12-15T23:43:19Z"
+    },
+    {
+      "covered_digest": "v4:sha256:e82261d2bb9545b38537d4ca987190bc7396e061656de1d63d944cc72607c727",
+      "directory": ".planning/phases/GW-15-re-baseline-boot-policy-and-content-load-triage",
+      "phase": "15",
+      "post_refresh_status": "passed",
+      "pre_refresh_status": "stale",
+      "report_sha256": "0f1f72aea61918f1ff161f8e3ef44527f268287d5a9b1eab07d493bb32872987",
+      "verified": "2026-12-15T23:43:19Z"
+    },
+    {
+      "covered_digest": "v4:sha256:496331763d9fc009897fb2ddcf3c11ac6f29ca2b0461d100ff488e957ec390c2",
+      "directory": ".planning/phases/GW-16-black-frame-root-cause",
+      "phase": "16",
+      "post_refresh_status": "passed",
+      "pre_refresh_status": "stale",
+      "report_sha256": "101c72f502355f08c7520fb3271361f0640e52126fb65c44c2abf207bd8d5c06",
+      "verified": "2026-12-15T23:43:19Z"
+    },
+    {
+      "covered_digest": "v4:sha256:f74dae91e7b5967b9b45bd562d0e9f65610e3521f91d6d0c2ffa17af36edb5cd",
+      "directory": ".planning/phases/GW-17-sprite-visibility",
+      "phase": "17",
+      "post_refresh_status": "passed",
+      "pre_refresh_status": "stale",
+      "report_sha256": "65b5b6d7e88f6f3c4add81c20d63f03b6dca9d7c5000b2def7e80ccfb47598c1",
+      "verified": "2026-12-15T23:43:19Z"
+    },
+    {
+      "covered_digest": "v4:sha256:1b482216c2550cb7c97d0966c7515a87f4d5aaba62aa0293d56401d44cc3e617",
+      "directory": ".planning/phases/GW-18-progression-and-stall",
+      "phase": "18",
+      "post_refresh_status": "passed",
+      "pre_refresh_status": "stale",
+      "report_sha256": "f308eb86af842d5e0890afc024a0175ed75f2940c99fd3eb6b569a9e718f99af",
+      "verified": "2026-12-15T23:43:19Z"
+    },
+    {
+      "covered_digest": "v4:sha256:8dcd577b1c62e43d0aa3869db7bacf2b4243287bcaac2e094ce892230b343df7",
+      "directory": ".planning/phases/GW-19-region-and-timing",
+      "phase": "19",
+      "post_refresh_status": "passed",
+      "pre_refresh_status": "stale",
+      "report_sha256": "1c5dd089cc89fed08e8f26c8ea43cc5ab24dd8a331bc02f50824e5383215986d",
+      "verified": "2026-12-15T23:43:19Z"
+    }
+  ],
+  "refresh_command": "gsd-tools verification status <phase-directory>, run for each of Phases 14 through 19",
+  "refresh_count": 2,
+  "refreshed_after": "the final product-tree change, the v0.5.0 publication, and the post-review registration of the orphaned release contracts",
+  "schema": "genewhip-phase20-verification-refresh-v1",
+  "source_sha": "f82df063eaf08a3f4769aa720e77864297ec59e3"
+}

@@ -26,7 +26,7 @@ Agreement with the core is one-directional: the core's typed load reason is auth
 
 ## Phase 15 rejection taxonomy
 
-The rejection taxonomy in [docs/policy/rejection-taxonomy.md](policy/rejection-taxonomy.md) is a static contract over the core's closed `GW_LOAD_REASON_*` enum, with the machine-readable table in [evidence/rejection-taxonomy.json](../evidence/rejection-taxonomy.json). Every typed reason maps to exactly one class and stage and every non-`none` reason has a recorded disposition. The public artifact carries aggregate classes and dispositions only; per-title observations stay private. The advisory classifier is not a second source of truth, and no per-title compatibility claim or commercial digest is published. A successful load, a typed refusal or a recorded disposition is not a boot-check pass.
+The rejection taxonomy in [docs/policy/rejection-taxonomy.md](policy/rejection-taxonomy.md) is a static contract over the core's closed `GW_LOAD_REASON_*` enum, with the machine-readable table in [evidence/rejection-taxonomy.json](../evidence/rejection-taxonomy.json). Every typed reason maps to exactly one class and has a recorded disposition. A reason may be reachable at more than one load stage: `region-profile-unsupported` is recorded at `config` with `cartridge` as an additional stage, and the policy clause RT-7 documents both. The public artifact carries aggregate classes and dispositions only; per-title observations stay private. The advisory classifier is not a second source of truth, and no per-title compatibility claim or commercial digest is published. A successful load, a typed refusal or a recorded disposition is not a boot-check pass.
 
 ## Phase 12 playable corpus and visible checkpoints
 

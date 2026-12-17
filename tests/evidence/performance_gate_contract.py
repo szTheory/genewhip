@@ -31,9 +31,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true", required=True)
     parser.add_argument("--baseline", type=Path,
-                        default=ROOT / "evidence/phase12-rtf-baseline.json")
+                        default=ROOT / "evidence/phase27-rtf-baseline.json")
     parser.add_argument("--report", type=Path,
-                        default=ROOT / "evidence/phase12-rtf.json")
+                        default=ROOT / "evidence/phase27-rtf-report.json")
     args = parser.parse_args()
     gate = load_gate()
     try:

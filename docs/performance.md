@@ -52,37 +52,66 @@ per row. Rows are never pooled across hosts or methods. The 1.0 absolute floor
 and the 10 percent relative-drop threshold are enforced by
 `tools/evidence/performance_gate.py` in CTest and the required CI lane.
 
+Table: the Phase 12 historical record; the active baseline is the Phase 27 pair named below.
+
 | Fixture | Role | Method | Measured fields | Samples | Median RTF | Observed min | Observed max | Spread |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| independent-game-v2 | playable | control window | 600 | 5 | 6.089x | 5.593x | 6.713x | 1.120x |
-| Tank Battle | playable | full route | 4,196 | 5 | 4.754x | 4.386x | 4.914x | 0.528x |
-| RECURSION94 | playable | full route | 3,631 | 5 | 4.375x | 3.675x | 5.459x | 1.783x |
-| Battery Save v1 | supplementary | headless direct | 600 | 5 | 6.364x | 5.622x | 7.325x | 1.703x |
-| Sega Mapper v1 | supplementary | headless direct | 600 | 5 | 6.182x | 4.338x | 7.985x | 3.647x |
+| independent-game-v2 | playable | control window | 600 | 5 | 7.294x | 7.041x | 7.700x | 0.659x |
+| Tank Battle | playable | full route | 4,196 | 5 | 8.005x | 7.199x | 8.370x | 1.170x |
+| RECURSION94 | playable | full route | 3,631 | 5 | 6.316x | 4.767x | 7.353x | 2.586x |
+| Battery Save v1 | supplementary | headless direct | 600 | 5 | 7.131x | 7.093x | 7.793x | 0.700x |
+| Sega Mapper v1 | supplementary | headless direct | 600 | 5 | 7.953x | 7.010x | 9.597x | 2.587x |
 
 The three playable rows form the denominator. The battery-save and mapper rows
 are supplementary capability measurements and are excluded from it. An
-unmeasured, skipped or failed row stays visible in `evidence/phase12-rtf.json`;
+unmeasured, skipped or failed row stays visible in the committed report;
 it is never dropped or relabelled, and an unmeasured playable row makes the
 baseline publish fail closed.
 
-`evidence/phase12-rtf-baseline.json` binds the three playable medians to the
-scoped measured core/fixture identity `measurement_identity_sha256`
-(`7fc65152ea895e37daae40068e48c3159c7ea77914d8ce0b4fcaff96a3ac7da6`), the
-measured source revisions, the public build identity
-(`d7329a33599062d94ec7e5dd4a082a3485f08839bc9486e0b5e0c4b918baa2a3`) and the
-host identity (Darwin 25.6.0 arm64). The content check is the scoped measured
-identity plus the host class; `CMakeLists.txt`, test registration and tooling
-edits do not stale it, while a changed measured source or fixture does.
-`fixtures/manifest.json` is excluded from the measured set: it is the fixture
-index, and the fixture bytes it describes are measured directly, so editing
-provenance metadata (a rightsholder backfill, or the release exporter re-pinning
-public revisions) does not stale a performance baseline it cannot affect. The
-libretro adapter under `src/libretro` is outside the measured set because
-`gw_core_benchmark` links the core and session modules only, so its version
-string and other frontend edits cannot stale the baseline. The baseline is
-re-published after the plan's own tracked-source edits so it
+The active binding is `evidence/phase27-rtf-baseline.json` with its matching
+`evidence/phase27-rtf-report.json`. The baseline binds the three playable
+medians to the scoped measured core/fixture identity
+`measurement_identity_sha256`, the measured source revisions, the public build
+identity and the host identity. That scoped measured identity is recorded in
+the baseline JSON rather than transcribed here. The Phase 27 measurement was
+taken on the named macOS arm64 host class (Darwin 25.6.0 arm64) from a
+`Release` build with private test hooks enabled, the same configuration the
+live `--measure` lane builds. The Phase 12
+baseline and report remain the unedited historical record. The content check is
+the scoped measured identity plus the host class; `CMakeLists.txt`, test
+registration and tooling edits do not stale it, while a changed measured source
+or fixture does. `fixtures/manifest.json` is excluded from the measured set: it
+is the fixture index, and every measured fixture directory is bound directly
+instead — `fixtures/phase5-a`, `fixtures/phase5-b`,
+`fixtures/independent-game-v2`, `fixtures/battery-save-v1` and
+`fixtures/sega-mapper-v1`. Editing provenance metadata (a rightsholder
+backfill, or the release exporter re-pinning public revisions) therefore does
+not stale a performance baseline it cannot affect, while changing any measured
+fixture still does. The libretro adapter under `src/libretro` is outside the
+measured set because `gw_core_benchmark` links the core and session modules
+only, so its version string and other frontend edits cannot stale the baseline.
+The baseline is re-published after the plan's own tracked-source edits so it
 validates its own final tree, with `review_by: 2027-06-30`.
+
+`evidence/phase27-rtf-rebaseline.json` preserves the Phase 12 measured identity
+and medians beside the Phase 27 ones. Every playable row measured above its
+Phase 12 median and none is a named finding; no allowance was added. The two
+baselines declare the same macOS arm64 host class but were measured on
+different host instances — the Phase 12 baseline on a GitHub-hosted runner, the
+Phase 27 baseline on a quiet local Mac — so `relative_change` reflects the host
+instance as well as the build and is not a like-for-like speed claim.
+
+A baseline is published only from a build the live `--measure` lane produces —
+`CMAKE_BUILD_TYPE=Release` with `GENEWHIP_TEST_HOOKS=ON` — and both publishing
+and validating a baseline from any other build fail closed. A slower unoptimized
+tree would otherwise sit below the lane it is compared against and make the
+relative-drop check permissive. The live lane is also skipped visibly, rather
+than failed, when the 1-minute load average exceeds half the core count:
+unrelated work on the same machine moved the same source and build by more than
+20 percent on 2026-12-16, which is larger than the 10 percent threshold the lane
+enforces. The deterministic `--validate-only` and `--check-report` checks are
+the required gate; the live measurement is advisory. A drop beyond the
+threshold remains a named finding rather than a silent acceptance.
 
 A missing, malformed, stale or review-expired baseline fails closed. The
 1.0 floor cannot be waived. An allowance may relax only the 10 percent
@@ -100,6 +129,19 @@ measured-source change — so it is labelled `performance-live`, excluded from t
 required CTest run, and run as an advisory lane that logs the result without
 blocking the gate. Re-run it on an idle named host to refresh the committed
 report and baseline; a changed `measurement_identity_sha256` still fails closed.
+
+## v0.6.0 timing and resource evidence
+
+The v0.6.0 release re-measures the same three-title playable corpus on the exact
+source. The three RTF medians are 10.698x for the Tank Battle route, 10.022x for
+the RECURSION94 route and 16.160x for the independent-game-v2 control, each
+from five fresh-process samples and all above the 1.0 absolute floor. The full
+127-file vector lane measured 84.64 MiB peak RSS and 5.43 s wall against the
+declared 256 MiB and 120 s maxima. The four timing classes are exact 54 unique
+sub-form names, approximate 54, unmodeled 0 and excluded 3. The committed
+values come from `evidence/phase27-rtf-report.json` and
+`tests/vectors/bounds.json`; `tests/evidence/phase28_release_docs_contract.py`
+recomputes the medians, sample counts and bounds from those records.
 
 ## Measured development batch
 

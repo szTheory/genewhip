@@ -55,6 +55,7 @@ MEASURED_PATHS = (
     "scripts/evidence/v02_scope.py", "scripts/evidence/phase4_report.py",
     "tests/fixtures/phase4_game.py",
     "fixtures/phase5-a", "fixtures/phase5-b", "fixtures/independent-game-v2",
+    "fixtures/battery-save-v1", "fixtures/sega-mapper-v1",
     "fixtures/phase6/recursion94-consumed-map-v1.json",
 )
 # Tracked source subtrees that are not linked into gw_core_benchmark. The

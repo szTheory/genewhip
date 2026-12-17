@@ -169,6 +169,63 @@ denominator: all 43 named cases remain `unknown` with reason
 The public fixture denominator is separate and does not inherit the private
 one. No commercial title, capture or save data is included in the release.
 
+## v0.6.0 prerelease documentation
+
+The v0.6.0 prerelease is documented before publication as a limited preview.
+It ships three package kinds, each with a checksum sidecar and a qualification
+receipt bound by `inventory.json` and `SHA256SUMS`: the macOS arm64 SDL-free
+SDK/diagnostic archive, the macOS arm64 SDL3 Desktop archive and the Linux
+x86_64 Libretro core archive.
+
+The release is unsigned and unnotarized unless a later, separately qualified
+step states otherwise. Whole-game compatibility, physical display and audio
+quality, input latency, and host platforms without measured evidence remain
+unproven. The private commercial rows stay separate from the public
+denominator: all 43 named cases remain `unknown` with reason
+`private-rom-not-available` and are recorded as root causes, never as a pass.
+The public fixture denominator is separate and does not inherit the private
+one, and no commercial title, capture or save data is included in the release.
+The vector denominator, record-exclusion classes and timing classes are
+documented in [cpu.md](cpu.md#v060-evidence).
+
+### Published v0.5.0 release
+
+The [v0.5.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.5.0)
+was published from source commit
+`f82df063eaf08a3f4769aa720e77864297ec59e3`, the single-parent sanitized
+snapshot whose only parent is the previous public `main`. Hosted qualification
+ran as `ci.yml` run `49646574996` attempt `1` on a push to `main`; the publisher
+ran as `release.yml` run `49656431082` attempt `1`. Downloaded-byte
+qualification recorded `qualified` with `downloaded_bytes` verified and
+`release_signature_status` `unsigned_and_unnotarized`.
+
+The release carries eleven digest-bound files:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `genewhip-0.5.0-linux-x86_64-libretro.tar.gz` | `19315245f6379acbb772c2d7a79c2c2862ca4ffdd0eb7ae008ce30102dda7a06` |
+| `genewhip-0.5.0-linux-x86_64-libretro.tar.gz.qualification.json` | `d8790d66f491cd02f6fa48c01808ee98541b8799bf1804d7f96afe8034d806a0` |
+| `genewhip-0.5.0-linux-x86_64-libretro.tar.gz.sha256` | `7229b6a154a70f9493f214b151c1277fb225b451923eb8436faa41220746353b` |
+| `genewhip-0.5.0-playable-preview-macos-arm64.tar.gz` | `de622e8a850bb9eb885530ce52ed9457dfc78e2c7ecf38bd4dd7647e86788af1` |
+| `genewhip-0.5.0-playable-preview-macos-arm64.tar.gz.qualification.json` | `716a21373dcf2337db7bdf49171ab8338a729e30eb43697899062f379eaf51ab` |
+| `genewhip-0.5.0-playable-preview-macos-arm64.tar.gz.sha256` | `aef477447015a6034f2fee2f61effbc0db99613549e0b434319b01fdca3bc119` |
+| `genewhip-0.5.0-sdk-diagnostic-darwin-arm64.tar.gz` | `355e1174f852316d105b4129ef55f052a476861b48501ffebe419630241b4c4b` |
+| `genewhip-0.5.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json` | `9f75faa98c86e65737fc8fb26d5c92c58a1a01ca8c9588ce40a582dd5e914664` |
+| `genewhip-0.5.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256` | `cd9eec558dae3386d4509a18b20735a613da9705ad9b23114c7f9c47ab6abb2a` |
+| `SHA256SUMS` | `9f9ca517d96de09049b9dfa3380d0e3e0d6a5e4be919691fd4e5f95f566c82c6` |
+| `inventory.json` | `aa53817863195f328a61b5539ee5f7273fb15cb85ca6a3da3eca2b643bb494b0` |
+
+Downloaded-byte adoption passed on both lanes: the macOS Desktop archive was
+extracted and exercised, including its visible checkpoint, and the Linux core
+was adopted by hosted run `49656961718` attempt `1`. Each lane is recorded
+separately and neither is promoted from the other. The Linux core additionally
+refuses a PAL and a SECAM cartridge at load with `stage=cartridge
+reason=region-profile-unsupported` while loading the supported-region control.
+
+The limitations above are unchanged by publication: the release remains
+unsigned and unnotarized, and whole-game compatibility, physical display and
+audio quality, input latency, and unmeasured platforms remain unproven.
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation

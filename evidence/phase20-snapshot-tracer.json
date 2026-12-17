@@ -1,0 +1,65 @@
+{
+  "checks": {
+    "libretro": "success",
+    "performance": "success",
+    "product-smoke": "success",
+    "required-ci": "success",
+    "safety": "success",
+    "v05-package": "success"
+  },
+  "merge": {
+    "base": "f5e438db8206a8b3313ea38d51598ea959b85d88",
+    "merge_commit": "f82df063eaf08a3f4769aa720e77864297ec59e3",
+    "pr_number": 100,
+    "snapshot_sha": "0cb54f50e17646bfc2f55d4324020f99131eea8a"
+  },
+  "pr": {
+    "base": "f5e438db8206a8b3313ea38d51598ea959b85d88",
+    "head": "0cb54f50e17646bfc2f55d4324020f99131eea8a",
+    "number": 100
+  },
+  "qualification": {
+    "event": "push",
+    "jobs": {
+      "attestation": "success",
+      "desktop": "skipped",
+      "extended": "skipped",
+      "gameplay": "skipped",
+      "libretro": "success",
+      "package": "skipped",
+      "performance": "success",
+      "phase7-fast": "skipped",
+      "product-smoke": "success",
+      "required-ci": "success",
+      "safety": "success",
+      "v02-benchmark-control": "skipped",
+      "v02-benchmark-recursion94": "skipped",
+      "v02-benchmark-tank-battle": "skipped",
+      "v02-package": "skipped",
+      "v02-release-qualification": "skipped",
+      "v02-runtime": "skipped",
+      "v05-package": "success"
+    },
+    "ref": "refs/heads/main",
+    "required_ci": "success",
+    "run_attempt": 1,
+    "run_id": 49646574996,
+    "source_sha": "f82df063eaf08a3f4769aa720e77864297ec59e3",
+    "v05_artifact": {
+      "expired": false,
+      "id": 16931074909,
+      "name": "v05-release-input-49646574996-1",
+      "size_in_bytes": 1569731
+    }
+  },
+  "repository": "szTheory/genewhip",
+  "schema": "genewhip-phase13-snapshot-tracer-v1",
+  "snapshot": {
+    "base": "f5e438db8206a8b3313ea38d51598ea959b85d88",
+    "parent_count": 1,
+    "parents": [
+      "f5e438db8206a8b3313ea38d51598ea959b85d88"
+    ],
+    "snapshot_sha": "0cb54f50e17646bfc2f55d4324020f99131eea8a"
+  }
+}

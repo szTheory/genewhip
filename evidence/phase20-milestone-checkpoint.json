@@ -1,0 +1,50 @@
+{
+  "milestone": "v0.5",
+  "record_count": 10,
+  "records": [
+    {
+      "path": "evidence/phase20-disposition-matrix.json",
+      "sha256": "6d63492d14971cf7c9df32f0b299f4bf07b1ec35de523552b11aa74cbc7dfc3a"
+    },
+    {
+      "path": "evidence/phase20-disposition-summary.json",
+      "sha256": "f982f5061e2da535ac693f32427fdde27cbe2a1a7abe885f4e041150a0b674fe"
+    },
+    {
+      "path": "evidence/phase20-invalidation-matrix.json",
+      "sha256": "a1eeb2c3b086c163e1a74e6cd6f4ae68995f341792393432e50a5d146401731c"
+    },
+    {
+      "path": "evidence/phase20-matrix-run.json",
+      "sha256": "4469579ab16f210d0406ac07404fdaa4c7292e1b4f35032cc794e1f02c33e483"
+    },
+    {
+      "path": "evidence/phase20-snapshot-tracer.json",
+      "sha256": "ab392326339c64150ba411bc00702955fe40507370c59e8cba3e71d7a7ce1b07"
+    },
+    {
+      "path": "evidence/phase20-qualification.json",
+      "sha256": "050b1ac444ccc998da50fdf5f6cf0fe3fca2eb4861be8135e2dab5858f5f8c6e"
+    },
+    {
+      "path": "evidence/phase20-release.json",
+      "sha256": "1a79ef1946535aaa8500ff8fccb54a8ebe213b0cee6801c8fb5d7b499c533faa"
+    },
+    {
+      "path": "evidence/phase20-adoption-macos.json",
+      "sha256": "6f10ed967854e337f461a65f3a5b5b1b80454e306564598959d7d0d79a42d294"
+    },
+    {
+      "path": "evidence/phase20-adoption-linux.json",
+      "sha256": "d7cb40f48d72a48491b3bcdcffa893a82a919f012c3f08f857f8250fc1eaa65d"
+    },
+    {
+      "path": "evidence/phase20-adoption.json",
+      "sha256": "6287191df101c25ad6309a27f46edac15d3cea389f5b03c2b6a379e434f4a757"
+    }
+  ],
+  "release_tag": "v0.5.0",
+  "release_version": "0.5.0",
+  "schema": "genewhip-phase20-milestone-checkpoint-v1",
+  "source_sha": "f82df063eaf08a3f4769aa720e77864297ec59e3"
+}

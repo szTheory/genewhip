@@ -22,15 +22,20 @@ RASTER_MAGIC = (
     b"\x89PNG\r\n\x1a\n",  # PNG
     b"\xff\xd8\xff",       # JPEG
     b"GIF8",               # GIF87a / GIF89a
-    b"BM",                 # BMP
     b"II*\x00",            # little-endian TIFF
     b"MM\x00*",            # big-endian TIFF
 )
+# BMP's "BM" prefix is only two bytes, so it is matched with its header shape:
+# a 14-byte file header whose reserved fields are zero. A two-byte prefix alone
+# would reject ordinary binaries that happen to begin with those letters.
+BMP_MAGIC = b"BM"
 
 
 def _has_raster_magic(data):
     """True when the bytes start with a known raster signature, whatever the suffix."""
     if data.startswith(RASTER_MAGIC):
+        return True
+    if len(data) >= 14 and data.startswith(BMP_MAGIC) and data[6:10] == b"\x00\x00\x00\x00":
         return True
     # WebP is a RIFF container with a four-byte length then the WEBP tag.
     return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
@@ -310,6 +315,11 @@ def scan_git_history(root=ROOT, revision="HEAD"):
             cursor = data_end + 1
             reasons = [reason for reason, pattern in PATTERNS.items()
                        if pattern.search(data)]
+            # History is scanned by blob, not by filename, so a raster capture
+            # committed under a renamed extension must fail on its magic the
+            # same way the current-tree and file scans do.
+            if _has_raster_magic(data):
+                reasons.append("raster-image-bytes")
             suffix = pathlib.PurePosixPath(name).suffix.lower()
             if suffix in PRIVATE:
                 if name not in binary_validation:

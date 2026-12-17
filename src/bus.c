@@ -16,6 +16,52 @@ int gw_test_bus_write(const gw_machine *m, size_t index, uint64_t *tick,
     return 1;
 }
 
+/* Ordered operand-access trace. Instruction-stream reads are suppressed in
+ * src/cpu68000.c fetch(); an overflow is flagged, never silently truncated. */
+size_t gw_test_bus_access_count(const gw_machine *m)
+{
+    return m->access_count;
+}
+
+int gw_test_bus_access(const gw_machine *m, size_t index, uint64_t *tick,
+                       uint32_t *address, uint32_t *value, unsigned *size, int *write)
+{
+    if (index >= m->access_count) return 0;
+    *tick = m->accesses[index].tick;
+    *address = m->accesses[index].address;
+    *value = m->accesses[index].value;
+    *size = m->accesses[index].size;
+    *write = m->accesses[index].write;
+    return 1;
+}
+
+int gw_test_bus_access_overflow(const gw_machine *m)
+{
+    return m->access_overflow;
+}
+
+void gw_test_bus_access_reset(gw_machine *m)
+{
+    m->access_count = 0;
+    m->access_overflow = 0;
+}
+
+static inline void trace_access(gw_machine *m, uint32_t address, unsigned size,
+                                uint32_t value, int write)
+{
+    if (m->test_trace_suppress) return;
+    if (m->access_count < GW_TEST_ACCESS_CAPACITY) {
+        size_t i = m->access_count++;
+        m->accesses[i].tick = m->tick;
+        m->accesses[i].address = address;
+        m->accesses[i].value = value;
+        m->accesses[i].size = (uint8_t)size;
+        m->accesses[i].write = (uint8_t)(write != 0);
+    } else {
+        m->access_overflow = 1;
+    }
+}
+
 /* Sparse byte overlay: reset clears and activates; set updates or appends within
  * the bound (overflow records a miss); get reads a listed byte. */
 void gw_test_memory_reset(gw_machine *m)
@@ -84,6 +130,7 @@ static int overlay_read(gw_machine *m, uint32_t address, unsigned size, uint32_t
         *value = ((uint32_t)hi << 8) | lo;
     }
     m->tick += 4 * GW_CPU_DIVIDER;
+    trace_access(m, address, size, *value, 0);
     return 1;
 }
 
@@ -91,6 +138,7 @@ static int overlay_write(gw_machine *m, uint32_t address, unsigned size, uint32_
 {
     if (size != 1 && (address & 1u)) return overlay_unsupported(m, address);
     m->tick += 4 * GW_CPU_DIVIDER;
+    trace_access(m, address, size, value, 1);
     if (size == 1) return gw_test_memory_set(m, address, (uint8_t)value) || overlay_unsupported(m, address);
     return (gw_test_memory_set(m, address, (uint8_t)(value >> 8)) &&
             gw_test_memory_set(m, address + 1, (uint8_t)value)) || overlay_unsupported(m, address);
@@ -262,6 +310,9 @@ int gw_bus_read(gw_machine *m, uint32_t address, unsigned size, uint32_t *value)
     m->tick += 4 * GW_CPU_DIVIDER;
     *value = gw_bus_peek(m, gw_mapper_rom_offset(m, address));
     if (size == 2) *value = (*value << 8) | gw_bus_peek(m, gw_mapper_rom_offset(m, address + 1));
+#ifdef GW_TEST_HOOKS
+    trace_access(m, address, size, *value, 0);
+#endif
     return 1;
 }
 
@@ -330,6 +381,7 @@ int gw_bus_write(gw_machine *m, uint32_t address, unsigned size, uint32_t value)
         m->writes[i].value = value;
         m->writes[i].prior_long = gw_be32(m->ram + (address & 0xfffcu));
     }
+    trace_access(m, address, size, value, 1);
 #endif
     if (size == 1) {
         m->ram[address & 0xffffu] = (uint8_t)value;

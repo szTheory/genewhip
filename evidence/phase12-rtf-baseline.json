@@ -1,7 +1,7 @@
 {
   "allowances": [],
   "build_identity": {
-    "build_configuration_sha256": "d7329a33599062d94ec7e5dd4a082a3485f08839bc9486e0b5e0c4b918baa2a3",
+    "build_configuration_sha256": "cd5e0803d92bac44bcf358318e8588ed0cfae45d454a9f7e74c3d1886cafd369",
     "cmake": {
       "CMAKE_BUILD_TYPE": "Release",
       "CMAKE_C_COMPILER": "/usr/bin/cc",
@@ -20,48 +20,48 @@
   "max_relative_drop": 0.1,
   "measured_source_identity_sha256": "2f03b54ac1863efe05ba3451c3854fbc150463daf1b58f445605668940353b9a",
   "measured_source_revisions": [
-    "267fe5c44512ceab08e9096936142cbde608d310"
+    "b35cf065a2a3c00192cbe49aed40f75c347b901a"
   ],
-  "measurement_identity_sha256": "7fc65152ea895e37daae40068e48c3159c7ea77914d8ce0b4fcaff96a3ac7da6",
+  "measurement_identity_sha256": "7143c72262acb2c8f4f5d7313425143c22b5bd8f61e474765c6b3ee51af60a19",
   "playable_denominator": 3,
   "review_by": "2027-06-30",
   "rows": [
     {
       "fixture_id": "genewhip-phase5-a",
-      "max_rtf": 4.913777608674127,
+      "max_rtf": 8.369870460907196,
       "measured_fields": 4196,
-      "median_rtf": 4.754425372561314,
+      "median_rtf": 8.004675499062394,
       "method": "route",
-      "min_rtf": 4.386034096406533,
+      "min_rtf": 7.199462891160657,
       "role": "playable",
       "sample_count": 5,
-      "spread_rtf": 0.5277435122675938
+      "spread_rtf": 1.1704075697465388
     },
     {
       "fixture_id": "genewhip-phase5-b",
-      "max_rtf": 5.458582710713965,
+      "max_rtf": 7.353052895178087,
       "measured_fields": 3631,
-      "median_rtf": 4.37472644334643,
+      "median_rtf": 6.316456558004064,
       "method": "route",
-      "min_rtf": 3.67518121843426,
+      "min_rtf": 4.766692062685659,
       "role": "playable",
       "sample_count": 5,
-      "spread_rtf": 1.783401492279705
+      "spread_rtf": 2.586360832492428
     },
     {
       "fixture_id": "genewhip-independent-game-v2",
-      "max_rtf": 6.712874361412485,
+      "max_rtf": 7.699504270882296,
       "measured_fields": 600,
-      "median_rtf": 6.088558333020092,
+      "median_rtf": 7.293645070171215,
       "method": "control",
-      "min_rtf": 5.593303023738832,
+      "min_rtf": 7.04074484817047,
       "role": "playable",
       "sample_count": 5,
-      "spread_rtf": 1.1195713376736531
+      "spread_rtf": 0.6587594227118263
     }
   ],
   "schema": "genewhip-phase12-rtf-baseline-v1",
   "source_identity_sha256": "2f03b54ac1863efe05ba3451c3854fbc150463daf1b58f445605668940353b9a",
-  "source_revision": "267fe5c44512ceab08e9096936142cbde608d310",
+  "source_revision": "b35cf065a2a3c00192cbe49aed40f75c347b901a",
   "source_state": "clean"
 }

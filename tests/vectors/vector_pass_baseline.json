@@ -1,0 +1,4057 @@
+{
+  "schema_version": 1,
+  "corpus_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+  "generated_from": {
+    "command": "tests/vectors/baseline_contract.py --write-baseline --full-report build/phase27/vector-full.json --selected-report build/phase27/vector-selected.json --baseline tests/vectors/vector_pass_baseline.json",
+    "source_revision": "0bcf99bcdd5ea13b01ee84bfa82aaf574a3bf5d4",
+    "source_state": "clean"
+  },
+  "selected_sha256": "cc3b4894f60043b2375cfafc25c879d2a6e7aa028357ff9610c4713d484ce1b0",
+  "full": {
+    "v1/ABCD.json.bin": {
+      "ABCD.mem": {
+        "pass": 297,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 947,
+        "total": 1244,
+        "classes": {
+          "state-user-trace": 947
+        }
+      },
+      "ABCD.reg": {
+        "pass": 298,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 958,
+        "total": 1256,
+        "classes": {
+          "state-user-trace": 958
+        }
+      }
+    },
+    "v1/ADD.b.json.bin": {
+      "ADD": {
+        "pass": 399,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1162,
+        "total": 1561,
+        "classes": {
+          "state-user-trace": 1162
+        }
+      },
+      "ADDI": {
+        "pass": 37,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 79,
+        "total": 116,
+        "classes": {
+          "state-user-trace": 79
+        }
+      },
+      "ADDQ": {
+        "pass": 192,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 631,
+        "total": 823,
+        "classes": {
+          "state-user-trace": 631
+        }
+      }
+    },
+    "v1/ADD.l.json.bin": {
+      "ADD": {
+        "pass": 233,
+        "fail": 0,
+        "unsupported": 146,
+        "excluded": 1159,
+        "total": 1538,
+        "classes": {
+          "address-error-frame": 146,
+          "state-user-trace": 1159
+        }
+      },
+      "ADDI": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 13,
+        "excluded": 67,
+        "total": 90,
+        "classes": {
+          "address-error-frame": 13,
+          "state-user-trace": 67
+        }
+      },
+      "ADDQ": {
+        "pass": 146,
+        "fail": 0,
+        "unsupported": 89,
+        "excluded": 637,
+        "total": 872,
+        "classes": {
+          "address-error-frame": 89,
+          "state-user-trace": 637
+        }
+      }
+    },
+    "v1/ADD.w.json.bin": {
+      "ADD": {
+        "pass": 249,
+        "fail": 0,
+        "unsupported": 145,
+        "excluded": 1144,
+        "total": 1538,
+        "classes": {
+          "address-error-frame": 145,
+          "state-user-trace": 1144
+        }
+      },
+      "ADDI": {
+        "pass": 15,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 69,
+        "total": 91,
+        "classes": {
+          "address-error-frame": 7,
+          "state-user-trace": 69
+        }
+      },
+      "ADDQ": {
+        "pass": 133,
+        "fail": 0,
+        "unsupported": 78,
+        "excluded": 660,
+        "total": 871,
+        "classes": {
+          "address-error-frame": 78,
+          "state-user-trace": 660
+        }
+      }
+    },
+    "v1/ADDA.l.json.bin": {
+      "ADDA": {
+        "pass": 444,
+        "fail": 0,
+        "unsupported": 191,
+        "excluded": 1865,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 191,
+          "state-user-trace": 1865
+        }
+      }
+    },
+    "v1/ADDA.w.json.bin": {
+      "ADDA": {
+        "pass": 436,
+        "fail": 0,
+        "unsupported": 211,
+        "excluded": 1853,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 211,
+          "state-user-trace": 1853
+        }
+      }
+    },
+    "v1/ADDX.b.json.bin": {
+      "ADDX.mem": {
+        "pass": 317,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 906,
+        "total": 1223,
+        "classes": {
+          "state-user-trace": 906
+        }
+      },
+      "ADDX.reg": {
+        "pass": 310,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 967,
+        "total": 1277,
+        "classes": {
+          "state-user-trace": 967
+        }
+      }
+    },
+    "v1/ADDX.l.json.bin": {
+      "ADDX.mem": {
+        "pass": 106,
+        "fail": 0,
+        "unsupported": 205,
+        "excluded": 944,
+        "total": 1255,
+        "classes": {
+          "address-error-frame": 205,
+          "state-user-trace": 944
+        }
+      },
+      "ADDX.reg": {
+        "pass": 318,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 927,
+        "total": 1245,
+        "classes": {
+          "state-user-trace": 927
+        }
+      }
+    },
+    "v1/ADDX.w.json.bin": {
+      "ADDX.mem": {
+        "pass": 105,
+        "fail": 0,
+        "unsupported": 200,
+        "excluded": 933,
+        "total": 1238,
+        "classes": {
+          "address-error-frame": 200,
+          "state-user-trace": 933
+        }
+      },
+      "ADDX.reg": {
+        "pass": 297,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 965,
+        "total": 1262,
+        "classes": {
+          "state-user-trace": 965
+        }
+      }
+    },
+    "v1/AND.b.json.bin": {
+      "AND": {
+        "pass": 589,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1735,
+        "total": 2324,
+        "classes": {
+          "state-user-trace": 1735
+        }
+      },
+      "ANDI": {
+        "pass": 40,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 136,
+        "total": 176,
+        "classes": {
+          "state-user-trace": 136
+        }
+      }
+    },
+    "v1/AND.l.json.bin": {
+      "AND": {
+        "pass": 326,
+        "fail": 0,
+        "unsupported": 239,
+        "excluded": 1806,
+        "total": 2371,
+        "classes": {
+          "address-error-frame": 239,
+          "state-user-trace": 1806
+        }
+      },
+      "ANDI": {
+        "pass": 22,
+        "fail": 0,
+        "unsupported": 12,
+        "excluded": 95,
+        "total": 129,
+        "classes": {
+          "address-error-frame": 12,
+          "state-user-trace": 95
+        }
+      }
+    },
+    "v1/AND.w.json.bin": {
+      "AND": {
+        "pass": 352,
+        "fail": 0,
+        "unsupported": 240,
+        "excluded": 1750,
+        "total": 2342,
+        "classes": {
+          "address-error-frame": 240,
+          "state-user-trace": 1750
+        }
+      },
+      "ANDI": {
+        "pass": 27,
+        "fail": 0,
+        "unsupported": 17,
+        "excluded": 114,
+        "total": 158,
+        "classes": {
+          "address-error-frame": 17,
+          "state-user-trace": 114
+        }
+      }
+    },
+    "v1/ANDItoCCR.json.bin": {
+      "ANDItoCCR": {
+        "pass": 658,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1842,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1842
+        }
+      }
+    },
+    "v1/ANDItoSR.json.bin": {
+      "ANDItoSR": {
+        "pass": 324,
+        "fail": 0,
+        "unsupported": 314,
+        "excluded": 1862,
+        "total": 2500,
+        "classes": {
+          "state-supervisor-write": 314,
+          "state-user-trace": 1862
+        }
+      }
+    },
+    "v1/ASL.b.json.bin": {
+      "ASL": {
+        "pass": 654,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1846,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1846
+        }
+      }
+    },
+    "v1/ASL.l.json.bin": {
+      "ASL": {
+        "pass": 542,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1958,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1958
+        }
+      }
+    },
+    "v1/ASL.w.json.bin": {
+      "ASL": {
+        "pass": 476,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1414,
+        "total": 1890,
+        "classes": {
+          "state-user-trace": 1414
+        }
+      },
+      "ASL.mem": {
+        "pass": 83,
+        "fail": 0,
+        "unsupported": 59,
+        "excluded": 468,
+        "total": 610,
+        "classes": {
+          "address-error-frame": 59,
+          "state-user-trace": 468
+        }
+      }
+    },
+    "v1/ASR.b.json.bin": {
+      "ASR": {
+        "pass": 661,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1839,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1839
+        }
+      }
+    },
+    "v1/ASR.l.json.bin": {
+      "ASR": {
+        "pass": 656,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1844,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1844
+        }
+      }
+    },
+    "v1/ASR.w.json.bin": {
+      "ASR": {
+        "pass": 496,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1407,
+        "total": 1903,
+        "classes": {
+          "state-user-trace": 1407
+        }
+      },
+      "ASR.mem": {
+        "pass": 82,
+        "fail": 0,
+        "unsupported": 52,
+        "excluded": 463,
+        "total": 597,
+        "classes": {
+          "address-error-frame": 52,
+          "state-user-trace": 463
+        }
+      }
+    },
+    "v1/BCHG.json.bin": {
+      "BCHG.imm": {
+        "pass": 71,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 204,
+        "total": 275,
+        "classes": {
+          "state-user-trace": 204
+        }
+      },
+      "BCHG.reg": {
+        "pass": 570,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1655,
+        "total": 2225,
+        "classes": {
+          "state-user-trace": 1655
+        }
+      }
+    },
+    "v1/BCLR.json.bin": {
+      "BCLR.imm": {
+        "pass": 69,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 227,
+        "total": 296,
+        "classes": {
+          "state-user-trace": 227
+        }
+      },
+      "BCLR.reg": {
+        "pass": 577,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1627,
+        "total": 2204,
+        "classes": {
+          "state-user-trace": 1627
+        }
+      }
+    },
+    "v1/BSET.json.bin": {
+      "BSET.imm": {
+        "pass": 62,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 219,
+        "total": 281,
+        "classes": {
+          "state-user-trace": 219
+        }
+      },
+      "BSET.reg": {
+        "pass": 569,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1650,
+        "total": 2219,
+        "classes": {
+          "state-user-trace": 1650
+        }
+      }
+    },
+    "v1/BSR.json.bin": {
+      "BSR": {
+        "pass": 277,
+        "fail": 0,
+        "unsupported": 352,
+        "excluded": 1871,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 352,
+          "state-user-trace": 1871
+        }
+      }
+    },
+    "v1/BTST.json.bin": {
+      "BTST.imm": {
+        "pass": 51,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 209,
+        "total": 260,
+        "classes": {
+          "state-user-trace": 209
+        }
+      },
+      "BTST.reg": {
+        "pass": 583,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1657,
+        "total": 2240,
+        "classes": {
+          "state-user-trace": 1657
+        }
+      }
+    },
+    "v1/Bcc.json.bin": {
+      "BRA": {
+        "pass": 21,
+        "fail": 0,
+        "unsupported": 23,
+        "excluded": 122,
+        "total": 166,
+        "classes": {
+          "address-error-frame": 23,
+          "state-user-trace": 122
+        }
+      },
+      "Bcc": {
+        "pass": 449,
+        "fail": 0,
+        "unsupported": 145,
+        "excluded": 1740,
+        "total": 2334,
+        "classes": {
+          "address-error-frame": 145,
+          "state-user-trace": 1740
+        }
+      }
+    },
+    "v1/CHK.json.bin": {
+      "CHK": {
+        "pass": 44,
+        "fail": 0,
+        "unsupported": 555,
+        "excluded": 1901,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 249,
+          "exception-frame": 306,
+          "state-user-trace": 1901
+        }
+      }
+    },
+    "v1/CLR.b.json.bin": {
+      "CLR": {
+        "pass": 617,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1883,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1883
+        }
+      }
+    },
+    "v1/CLR.l.json.bin": {
+      "CLR": {
+        "pass": 379,
+        "fail": 0,
+        "unsupported": 229,
+        "excluded": 1892,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 229,
+          "state-user-trace": 1892
+        }
+      }
+    },
+    "v1/CLR.w.json.bin": {
+      "CLR": {
+        "pass": 372,
+        "fail": 0,
+        "unsupported": 233,
+        "excluded": 1895,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 233,
+          "state-user-trace": 1895
+        }
+      }
+    },
+    "v1/CMP.b.json.bin": {
+      "CMP": {
+        "pass": 526,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1465,
+        "total": 1991,
+        "classes": {
+          "state-user-trace": 1465
+        }
+      },
+      "CMPI": {
+        "pass": 67,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 166,
+        "total": 233,
+        "classes": {
+          "state-user-trace": 166
+        }
+      },
+      "CMPM": {
+        "pass": 72,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 204,
+        "total": 276,
+        "classes": {
+          "state-user-trace": 204
+        }
+      }
+    },
+    "v1/CMP.l.json.bin": {
+      "CMP": {
+        "pass": 334,
+        "fail": 0,
+        "unsupported": 173,
+        "excluded": 1556,
+        "total": 2063,
+        "classes": {
+          "address-error-frame": 173,
+          "state-user-trace": 1556
+        }
+      },
+      "CMPI": {
+        "pass": 26,
+        "fail": 0,
+        "unsupported": 19,
+        "excluded": 145,
+        "total": 190,
+        "classes": {
+          "address-error-frame": 19,
+          "state-user-trace": 145
+        }
+      },
+      "CMPM": {
+        "pass": 17,
+        "fail": 0,
+        "unsupported": 37,
+        "excluded": 193,
+        "total": 247,
+        "classes": {
+          "address-error-frame": 37,
+          "state-user-trace": 193
+        }
+      }
+    },
+    "v1/CMP.w.json.bin": {
+      "CMP": {
+        "pass": 330,
+        "fail": 0,
+        "unsupported": 181,
+        "excluded": 1521,
+        "total": 2032,
+        "classes": {
+          "address-error-frame": 181,
+          "state-user-trace": 1521
+        }
+      },
+      "CMPI": {
+        "pass": 35,
+        "fail": 0,
+        "unsupported": 14,
+        "excluded": 158,
+        "total": 207,
+        "classes": {
+          "address-error-frame": 14,
+          "state-user-trace": 158
+        }
+      },
+      "CMPM": {
+        "pass": 22,
+        "fail": 0,
+        "unsupported": 36,
+        "excluded": 203,
+        "total": 261,
+        "classes": {
+          "address-error-frame": 36,
+          "state-user-trace": 203
+        }
+      }
+    },
+    "v1/CMPA.l.json.bin": {
+      "CMPA": {
+        "pass": 421,
+        "fail": 0,
+        "unsupported": 208,
+        "excluded": 1871,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 208,
+          "state-user-trace": 1871
+        }
+      }
+    },
+    "v1/CMPA.w.json.bin": {
+      "CMPA": {
+        "pass": 403,
+        "fail": 0,
+        "unsupported": 220,
+        "excluded": 1877,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 220,
+          "state-user-trace": 1877
+        }
+      }
+    },
+    "v1/DBcc.json.bin": {
+      "DBcc": {
+        "pass": 475,
+        "fail": 0,
+        "unsupported": 149,
+        "excluded": 1876,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 149,
+          "state-user-trace": 1876
+        }
+      }
+    },
+    "v1/DIVS.json.bin": {
+      "DIVS": {
+        "pass": 348,
+        "fail": 0,
+        "unsupported": 243,
+        "excluded": 1909,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 243,
+          "state-user-trace": 1909
+        }
+      }
+    },
+    "v1/DIVU.json.bin": {
+      "DIVU": {
+        "pass": 380,
+        "fail": 0,
+        "unsupported": 237,
+        "excluded": 1883,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 237,
+          "state-user-trace": 1883
+        }
+      }
+    },
+    "v1/EOR.b.json.bin": {
+      "EOR": {
+        "pass": 544,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1689,
+        "total": 2233,
+        "classes": {
+          "state-user-trace": 1689
+        }
+      },
+      "EORI": {
+        "pass": 63,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 204,
+        "total": 267,
+        "classes": {
+          "state-user-trace": 204
+        }
+      }
+    },
+    "v1/EOR.l.json.bin": {
+      "EOR": {
+        "pass": 337,
+        "fail": 0,
+        "unsupported": 199,
+        "excluded": 1702,
+        "total": 2238,
+        "classes": {
+          "address-error-frame": 199,
+          "state-user-trace": 1702
+        }
+      },
+      "EORI": {
+        "pass": 39,
+        "fail": 0,
+        "unsupported": 14,
+        "excluded": 209,
+        "total": 262,
+        "classes": {
+          "address-error-frame": 14,
+          "state-user-trace": 209
+        }
+      }
+    },
+    "v1/EOR.w.json.bin": {
+      "EOR": {
+        "pass": 343,
+        "fail": 0,
+        "unsupported": 232,
+        "excluded": 1662,
+        "total": 2237,
+        "classes": {
+          "address-error-frame": 232,
+          "state-user-trace": 1662
+        }
+      },
+      "EORI": {
+        "pass": 40,
+        "fail": 0,
+        "unsupported": 20,
+        "excluded": 203,
+        "total": 263,
+        "classes": {
+          "address-error-frame": 20,
+          "state-user-trace": 203
+        }
+      }
+    },
+    "v1/EORItoCCR.json.bin": {
+      "EORItoCCR": {
+        "pass": 665,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1835,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1835
+        }
+      }
+    },
+    "v1/EORItoSR.json.bin": {
+      "EORItoSR": {
+        "pass": 143,
+        "fail": 0,
+        "unsupported": 488,
+        "excluded": 1869,
+        "total": 2500,
+        "classes": {
+          "state-supervisor-write": 488,
+          "state-user-trace": 1869
+        }
+      }
+    },
+    "v1/EXG.json.bin": {
+      "EXG.AA": {
+        "pass": 216,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 612,
+        "total": 828,
+        "classes": {
+          "state-user-trace": 612
+        }
+      },
+      "EXG.DA": {
+        "pass": 214,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 624,
+        "total": 838,
+        "classes": {
+          "state-user-trace": 624
+        }
+      },
+      "EXG.DD": {
+        "pass": 212,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 622,
+        "total": 834,
+        "classes": {
+          "state-user-trace": 622
+        }
+      }
+    },
+    "v1/EXT.l.json.bin": {
+      "EXT": {
+        "pass": 599,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1901,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1901
+        }
+      }
+    },
+    "v1/EXT.w.json.bin": {
+      "EXT": {
+        "pass": 611,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1889,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1889
+        }
+      }
+    },
+    "v1/ILLEGAL_LINEA.json.bin": {
+      "LINEA": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 2500,
+        "total": 2500,
+        "classes": {
+          "exception-frame": 599,
+          "state-user-trace": 1901
+        }
+      }
+    },
+    "v1/ILLEGAL_LINEF.json.bin": {
+      "LINEF": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 2500,
+        "total": 2500,
+        "classes": {
+          "exception-frame": 637,
+          "state-user-trace": 1863
+        }
+      }
+    },
+    "v1/JMP.json.bin": {
+      "JMP": {
+        "pass": 337,
+        "fail": 0,
+        "unsupported": 332,
+        "excluded": 1831,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 332,
+          "state-user-trace": 1831
+        }
+      }
+    },
+    "v1/JSR.json.bin": {
+      "JSR": {
+        "pass": 328,
+        "fail": 0,
+        "unsupported": 269,
+        "excluded": 1903,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 269,
+          "state-user-trace": 1903
+        }
+      }
+    },
+    "v1/LEA.json.bin": {
+      "LEA": {
+        "pass": 614,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1886,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1886
+        }
+      }
+    },
+    "v1/LINK.json.bin": {
+      "LINK": {
+        "pass": 579,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1595,
+        "total": 2174,
+        "classes": {
+          "state-user-trace": 1595
+        }
+      },
+      "LINK.A7": {
+        "pass": 72,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 254,
+        "total": 326,
+        "classes": {
+          "state-user-trace": 254
+        }
+      }
+    },
+    "v1/LSL.b.json.bin": {
+      "LSL": {
+        "pass": 635,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1865,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1865
+        }
+      }
+    },
+    "v1/LSL.l.json.bin": {
+      "LSL": {
+        "pass": 607,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1893,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1893
+        }
+      }
+    },
+    "v1/LSL.w.json.bin": {
+      "LSL": {
+        "pass": 452,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1436,
+        "total": 1888,
+        "classes": {
+          "state-user-trace": 1436
+        }
+      },
+      "LSL.mem": {
+        "pass": 80,
+        "fail": 0,
+        "unsupported": 78,
+        "excluded": 454,
+        "total": 612,
+        "classes": {
+          "address-error-frame": 78,
+          "state-user-trace": 454
+        }
+      }
+    },
+    "v1/LSR.b.json.bin": {
+      "LSR": {
+        "pass": 632,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1868,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1868
+        }
+      }
+    },
+    "v1/LSR.l.json.bin": {
+      "LSR": {
+        "pass": 619,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1881,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1881
+        }
+      }
+    },
+    "v1/LSR.w.json.bin": {
+      "LSR": {
+        "pass": 473,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1402,
+        "total": 1875,
+        "classes": {
+          "state-user-trace": 1402
+        }
+      },
+      "LSR.mem": {
+        "pass": 96,
+        "fail": 0,
+        "unsupported": 85,
+        "excluded": 444,
+        "total": 625,
+        "classes": {
+          "address-error-frame": 85,
+          "state-user-trace": 444
+        }
+      }
+    },
+    "v1/MOVE.b.json.bin": {
+      "MOVE": {
+        "pass": 613,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1887,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1887
+        }
+      }
+    },
+    "v1/MOVE.l.json.bin": {
+      "MOVE": {
+        "pass": 258,
+        "fail": 0,
+        "unsupported": 370,
+        "excluded": 1872,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 370,
+          "state-user-trace": 1872
+        }
+      }
+    },
+    "v1/MOVE.q.json.bin": {
+      "MOVEQ": {
+        "pass": 652,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1848,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1848
+        }
+      }
+    },
+    "v1/MOVE.w.json.bin": {
+      "MOVE": {
+        "pass": 248,
+        "fail": 0,
+        "unsupported": 379,
+        "excluded": 1873,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 379,
+          "state-user-trace": 1873
+        }
+      }
+    },
+    "v1/MOVEA.l.json.bin": {
+      "MOVEA": {
+        "pass": 400,
+        "fail": 0,
+        "unsupported": 222,
+        "excluded": 1878,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 222,
+          "state-user-trace": 1878
+        }
+      }
+    },
+    "v1/MOVEA.w.json.bin": {
+      "MOVEA": {
+        "pass": 420,
+        "fail": 0,
+        "unsupported": 206,
+        "excluded": 1874,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 206,
+          "state-user-trace": 1874
+        }
+      }
+    },
+    "v1/MOVEM.l.json.bin": {
+      "MOVEM.l": {
+        "pass": 316,
+        "fail": 0,
+        "unsupported": 298,
+        "excluded": 1886,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 298,
+          "state-user-trace": 1886
+        }
+      }
+    },
+    "v1/MOVEM.w.json.bin": {
+      "MOVEM.w": {
+        "pass": 332,
+        "fail": 0,
+        "unsupported": 312,
+        "excluded": 1856,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 312,
+          "state-user-trace": 1856
+        }
+      }
+    },
+    "v1/MOVEP.l.json.bin": {
+      "MOVEP.l": {
+        "pass": 622,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1878,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1878
+        }
+      }
+    },
+    "v1/MOVEP.w.json.bin": {
+      "MOVEP.w": {
+        "pass": 644,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1856,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1856
+        }
+      }
+    },
+    "v1/MOVEfromSR.json.bin": {
+      "MOVEfromSR": {
+        "pass": 389,
+        "fail": 0,
+        "unsupported": 237,
+        "excluded": 1874,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 237,
+          "state-user-trace": 1874
+        }
+      }
+    },
+    "v1/MOVEfromUSP.json.bin": {
+      "MOVEfromUSP": {
+        "pass": 666,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1834,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1834
+        }
+      }
+    },
+    "v1/MOVEtoCCR.json.bin": {
+      "MOVEtoCCR": {
+        "pass": 402,
+        "fail": 0,
+        "unsupported": 241,
+        "excluded": 1857,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 241,
+          "state-user-trace": 1857
+        }
+      }
+    },
+    "v1/MOVEtoSR.json.bin": {
+      "MOVEtoSR": {
+        "pass": 90,
+        "fail": 0,
+        "unsupported": 524,
+        "excluded": 1886,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 218,
+          "state-supervisor-write": 306,
+          "state-user-trace": 1886
+        }
+      }
+    },
+    "v1/MOVEtoUSP.json.bin": {
+      "MOVEtoUSP": {
+        "pass": 662,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1838,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1838
+        }
+      }
+    },
+    "v1/MULS.json.bin": {
+      "MULS": {
+        "pass": 398,
+        "fail": 0,
+        "unsupported": 265,
+        "excluded": 1837,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 265,
+          "state-user-trace": 1837
+        }
+      }
+    },
+    "v1/MULU.json.bin": {
+      "MULU": {
+        "pass": 403,
+        "fail": 0,
+        "unsupported": 242,
+        "excluded": 1855,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 242,
+          "state-user-trace": 1855
+        }
+      }
+    },
+    "v1/NBCD.json.bin": {
+      "NBCD": {
+        "pass": 624,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1876,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1876
+        }
+      }
+    },
+    "v1/NEG.b.json.bin": {
+      "NEG": {
+        "pass": 605,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1895,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1895
+        }
+      }
+    },
+    "v1/NEG.l.json.bin": {
+      "NEG": {
+        "pass": 398,
+        "fail": 0,
+        "unsupported": 254,
+        "excluded": 1848,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 254,
+          "state-user-trace": 1848
+        }
+      }
+    },
+    "v1/NEG.w.json.bin": {
+      "NEG": {
+        "pass": 340,
+        "fail": 0,
+        "unsupported": 251,
+        "excluded": 1909,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 251,
+          "state-user-trace": 1909
+        }
+      }
+    },
+    "v1/NEGX.b.json.bin": {
+      "NEGX.b": {
+        "pass": 629,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1871,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1871
+        }
+      }
+    },
+    "v1/NEGX.l.json.bin": {
+      "NEGX.l": {
+        "pass": 359,
+        "fail": 0,
+        "unsupported": 231,
+        "excluded": 1910,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 231,
+          "state-user-trace": 1910
+        }
+      }
+    },
+    "v1/NEGX.w.json.bin": {
+      "NEGX.w": {
+        "pass": 377,
+        "fail": 0,
+        "unsupported": 227,
+        "excluded": 1896,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 227,
+          "state-user-trace": 1896
+        }
+      }
+    },
+    "v1/NOP.json.bin": {
+      "NOP": {
+        "pass": 673,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1827,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1827
+        }
+      }
+    },
+    "v1/NOT.b.json.bin": {
+      "NOT": {
+        "pass": 612,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1888,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1888
+        }
+      }
+    },
+    "v1/NOT.l.json.bin": {
+      "NOT": {
+        "pass": 359,
+        "fail": 0,
+        "unsupported": 255,
+        "excluded": 1886,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 255,
+          "state-user-trace": 1886
+        }
+      }
+    },
+    "v1/NOT.w.json.bin": {
+      "NOT": {
+        "pass": 355,
+        "fail": 0,
+        "unsupported": 269,
+        "excluded": 1876,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 269,
+          "state-user-trace": 1876
+        }
+      }
+    },
+    "v1/OR.b.json.bin": {
+      "OR": {
+        "pass": 553,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1786,
+        "total": 2339,
+        "classes": {
+          "state-user-trace": 1786
+        }
+      },
+      "ORI": {
+        "pass": 49,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 112,
+        "total": 161,
+        "classes": {
+          "state-user-trace": 112
+        }
+      }
+    },
+    "v1/OR.l.json.bin": {
+      "OR": {
+        "pass": 338,
+        "fail": 0,
+        "unsupported": 270,
+        "excluded": 1732,
+        "total": 2340,
+        "classes": {
+          "address-error-frame": 270,
+          "state-user-trace": 1732
+        }
+      },
+      "ORI": {
+        "pass": 21,
+        "fail": 0,
+        "unsupported": 16,
+        "excluded": 123,
+        "total": 160,
+        "classes": {
+          "address-error-frame": 16,
+          "state-user-trace": 123
+        }
+      }
+    },
+    "v1/OR.w.json.bin": {
+      "OR": {
+        "pass": 334,
+        "fail": 0,
+        "unsupported": 251,
+        "excluded": 1766,
+        "total": 2351,
+        "classes": {
+          "address-error-frame": 251,
+          "state-user-trace": 1766
+        }
+      },
+      "ORI": {
+        "pass": 19,
+        "fail": 0,
+        "unsupported": 14,
+        "excluded": 116,
+        "total": 149,
+        "classes": {
+          "address-error-frame": 14,
+          "state-user-trace": 116
+        }
+      }
+    },
+    "v1/ORItoCCR.json.bin": {
+      "ORItoCCR": {
+        "pass": 609,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1891,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1891
+        }
+      }
+    },
+    "v1/ORItoSR.json.bin": {
+      "ORItoSR": {
+        "pass": 320,
+        "fail": 0,
+        "unsupported": 288,
+        "excluded": 1892,
+        "total": 2500,
+        "classes": {
+          "state-supervisor-write": 288,
+          "state-user-trace": 1892
+        }
+      }
+    },
+    "v1/PEA.json.bin": {
+      "PEA": {
+        "pass": 666,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1834,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1834
+        }
+      }
+    },
+    "v1/RESET.json.bin": {
+      "RESET": {
+        "pass": 616,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1884,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1884
+        }
+      }
+    },
+    "v1/ROL.b.json.bin": {
+      "ROL": {
+        "pass": 632,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1868,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1868
+        }
+      }
+    },
+    "v1/ROL.l.json.bin": {
+      "ROL": {
+        "pass": 620,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1880,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1880
+        }
+      }
+    },
+    "v1/ROL.w.json.bin": {
+      "ROL": {
+        "pass": 480,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1422,
+        "total": 1902,
+        "classes": {
+          "state-user-trace": 1422
+        }
+      },
+      "ROL.mem": {
+        "pass": 70,
+        "fail": 0,
+        "unsupported": 84,
+        "excluded": 444,
+        "total": 598,
+        "classes": {
+          "address-error-frame": 84,
+          "state-user-trace": 444
+        }
+      }
+    },
+    "v1/ROR.b.json.bin": {
+      "ROR": {
+        "pass": 670,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1830,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1830
+        }
+      }
+    },
+    "v1/ROR.l.json.bin": {
+      "ROR": {
+        "pass": 616,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1884,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1884
+        }
+      }
+    },
+    "v1/ROR.w.json.bin": {
+      "ROR": {
+        "pass": 466,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1400,
+        "total": 1866,
+        "classes": {
+          "state-user-trace": 1400
+        }
+      },
+      "ROR.mem": {
+        "pass": 87,
+        "fail": 0,
+        "unsupported": 75,
+        "excluded": 472,
+        "total": 634,
+        "classes": {
+          "address-error-frame": 75,
+          "state-user-trace": 472
+        }
+      }
+    },
+    "v1/ROXL.b.json.bin": {
+      "ROXL": {
+        "pass": 631,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1869,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1869
+        }
+      }
+    },
+    "v1/ROXL.l.json.bin": {
+      "ROXL": {
+        "pass": 638,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1862,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1862
+        }
+      }
+    },
+    "v1/ROXL.w.json.bin": {
+      "ROXL": {
+        "pass": 476,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1423,
+        "total": 1899,
+        "classes": {
+          "state-user-trace": 1423
+        }
+      },
+      "ROXL.mem": {
+        "pass": 81,
+        "fail": 0,
+        "unsupported": 69,
+        "excluded": 451,
+        "total": 601,
+        "classes": {
+          "address-error-frame": 69,
+          "state-user-trace": 451
+        }
+      }
+    },
+    "v1/ROXR.b.json.bin": {
+      "ROXR": {
+        "pass": 618,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1882,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1882
+        }
+      }
+    },
+    "v1/ROXR.l.json.bin": {
+      "ROXR": {
+        "pass": 609,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1891,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1891
+        }
+      }
+    },
+    "v1/ROXR.w.json.bin": {
+      "ROXR": {
+        "pass": 477,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1439,
+        "total": 1916,
+        "classes": {
+          "state-user-trace": 1439
+        }
+      },
+      "ROXR.mem": {
+        "pass": 74,
+        "fail": 0,
+        "unsupported": 74,
+        "excluded": 436,
+        "total": 584,
+        "classes": {
+          "address-error-frame": 74,
+          "state-user-trace": 436
+        }
+      }
+    },
+    "v1/RTE.json.bin": {
+      "RTE": {
+        "pass": 84,
+        "fail": 0,
+        "unsupported": 520,
+        "excluded": 1896,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 74,
+          "state-supervisor-write": 446,
+          "state-user-trace": 1896
+        }
+      }
+    },
+    "v1/RTR.json.bin": {
+      "RTR": {
+        "pass": 337,
+        "fail": 0,
+        "unsupported": 330,
+        "excluded": 1833,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 330,
+          "state-user-trace": 1833
+        }
+      }
+    },
+    "v1/RTS.json.bin": {
+      "RTS": {
+        "pass": 298,
+        "fail": 0,
+        "unsupported": 294,
+        "excluded": 1908,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 294,
+          "state-user-trace": 1908
+        }
+      }
+    },
+    "v1/SBCD.json.bin": {
+      "SBCD.mem": {
+        "pass": 317,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 953,
+        "total": 1270,
+        "classes": {
+          "state-user-trace": 953
+        }
+      },
+      "SBCD.reg": {
+        "pass": 295,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 935,
+        "total": 1230,
+        "classes": {
+          "state-user-trace": 935
+        }
+      }
+    },
+    "v1/STOP.json.bin": {
+      "STOP": {
+        "pass": 162,
+        "fail": 0,
+        "unsupported": 470,
+        "excluded": 1868,
+        "total": 2500,
+        "classes": {
+          "state-supervisor-write": 470,
+          "state-user-trace": 1868
+        }
+      }
+    },
+    "v1/SUB.b.json.bin": {
+      "SUB": {
+        "pass": 382,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1185,
+        "total": 1567,
+        "classes": {
+          "state-user-trace": 1185
+        }
+      },
+      "SUBI": {
+        "pass": 26,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 96,
+        "total": 122,
+        "classes": {
+          "state-user-trace": 96
+        }
+      },
+      "SUBQ": {
+        "pass": 189,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 622,
+        "total": 811,
+        "classes": {
+          "state-user-trace": 622
+        }
+      }
+    },
+    "v1/SUB.l.json.bin": {
+      "SUB": {
+        "pass": 234,
+        "fail": 0,
+        "unsupported": 133,
+        "excluded": 1160,
+        "total": 1527,
+        "classes": {
+          "address-error-frame": 133,
+          "state-user-trace": 1160
+        }
+      },
+      "SUBI": {
+        "pass": 17,
+        "fail": 0,
+        "unsupported": 18,
+        "excluded": 80,
+        "total": 115,
+        "classes": {
+          "address-error-frame": 18,
+          "state-user-trace": 80
+        }
+      },
+      "SUBQ": {
+        "pass": 157,
+        "fail": 0,
+        "unsupported": 75,
+        "excluded": 626,
+        "total": 858,
+        "classes": {
+          "address-error-frame": 75,
+          "state-user-trace": 626
+        }
+      }
+    },
+    "v1/SUB.w.json.bin": {
+      "SUB": {
+        "pass": 242,
+        "fail": 0,
+        "unsupported": 158,
+        "excluded": 1114,
+        "total": 1514,
+        "classes": {
+          "address-error-frame": 158,
+          "state-user-trace": 1114
+        }
+      },
+      "SUBI": {
+        "pass": 13,
+        "fail": 0,
+        "unsupported": 10,
+        "excluded": 77,
+        "total": 100,
+        "classes": {
+          "address-error-frame": 10,
+          "state-user-trace": 77
+        }
+      },
+      "SUBQ": {
+        "pass": 162,
+        "fail": 0,
+        "unsupported": 73,
+        "excluded": 651,
+        "total": 886,
+        "classes": {
+          "address-error-frame": 73,
+          "state-user-trace": 651
+        }
+      }
+    },
+    "v1/SUBA.l.json.bin": {
+      "SUBA": {
+        "pass": 408,
+        "fail": 0,
+        "unsupported": 198,
+        "excluded": 1894,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 198,
+          "state-user-trace": 1894
+        }
+      }
+    },
+    "v1/SUBA.w.json.bin": {
+      "SUBA": {
+        "pass": 417,
+        "fail": 0,
+        "unsupported": 208,
+        "excluded": 1875,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 208,
+          "state-user-trace": 1875
+        }
+      }
+    },
+    "v1/SUBX.b.json.bin": {
+      "SUBX.mem": {
+        "pass": 279,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 966,
+        "total": 1245,
+        "classes": {
+          "state-user-trace": 966
+        }
+      },
+      "SUBX.reg": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1255,
+        "total": 1255,
+        "classes": {
+          "instruction-form": 317,
+          "state-user-trace": 938
+        }
+      }
+    },
+    "v1/SUBX.l.json.bin": {
+      "SUBX.mem": {
+        "pass": 109,
+        "fail": 0,
+        "unsupported": 201,
+        "excluded": 925,
+        "total": 1235,
+        "classes": {
+          "address-error-frame": 201,
+          "state-user-trace": 925
+        }
+      },
+      "SUBX.reg": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1265,
+        "total": 1265,
+        "classes": {
+          "instruction-form": 321,
+          "state-user-trace": 944
+        }
+      }
+    },
+    "v1/SUBX.w.json.bin": {
+      "SUBX.mem": {
+        "pass": 112,
+        "fail": 0,
+        "unsupported": 216,
+        "excluded": 970,
+        "total": 1298,
+        "classes": {
+          "address-error-frame": 216,
+          "state-user-trace": 970
+        }
+      },
+      "SUBX.reg": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1202,
+        "total": 1202,
+        "classes": {
+          "instruction-form": 282,
+          "state-user-trace": 920
+        }
+      }
+    },
+    "v1/SWAP.json.bin": {
+      "SWAP": {
+        "pass": 631,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1869,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1869
+        }
+      }
+    },
+    "v1/Scc.json.bin": {
+      "Scc.mem": {
+        "pass": 547,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1549,
+        "total": 2096,
+        "classes": {
+          "state-user-trace": 1549
+        }
+      },
+      "Scc.reg": {
+        "pass": 92,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 312,
+        "total": 404,
+        "classes": {
+          "state-user-trace": 312
+        }
+      }
+    },
+    "v1/TAS.json.bin": {
+      "TAS": {
+        "pass": 616,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1884,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1884
+        }
+      }
+    },
+    "v1/TRAP.json.bin": {
+      "TRAP": {
+        "pass": 651,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1849,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1849
+        }
+      }
+    },
+    "v1/TRAPV.json.bin": {
+      "TRAPV": {
+        "pass": 339,
+        "fail": 0,
+        "unsupported": 349,
+        "excluded": 1812,
+        "total": 2500,
+        "classes": {
+          "exception-frame": 349,
+          "state-user-trace": 1812
+        }
+      }
+    },
+    "v1/TST.b.json.bin": {
+      "TST": {
+        "pass": 646,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 1854,
+        "total": 2500,
+        "classes": {
+          "state-user-trace": 1854
+        }
+      }
+    },
+    "v1/TST.l.json.bin": {
+      "TST": {
+        "pass": 363,
+        "fail": 0,
+        "unsupported": 242,
+        "excluded": 1895,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 242,
+          "state-user-trace": 1895
+        }
+      }
+    },
+    "v1/TST.w.json.bin": {
+      "TST": {
+        "pass": 391,
+        "fail": 0,
+        "unsupported": 251,
+        "excluded": 1858,
+        "total": 2500,
+        "classes": {
+          "address-error-frame": 251,
+          "state-user-trace": 1858
+        }
+      }
+    },
+    "v1/UNLINK.json.bin": {
+      "UNLINK": {
+        "pass": 275,
+        "fail": 0,
+        "unsupported": 257,
+        "excluded": 1658,
+        "total": 2190,
+        "classes": {
+          "address-error-frame": 257,
+          "state-user-trace": 1658
+        }
+      },
+      "UNLINK.A7": {
+        "pass": 76,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 234,
+        "total": 310,
+        "classes": {
+          "state-user-trace": 234
+        }
+      }
+    }
+  },
+  "selected": {
+    "v1/ABCD.json.bin": {
+      "ABCD.mem": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ABCD.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ADD.b.json.bin": {
+      "ADD": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ADDI": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ADDQ": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ADD.l.json.bin": {
+      "ADD": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9
+        }
+      },
+      "ADDI": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      },
+      "ADDQ": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9
+        }
+      }
+    },
+    "v1/ADD.w.json.bin": {
+      "ADD": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      },
+      "ADDI": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      },
+      "ADDQ": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      }
+    },
+    "v1/ADDA.l.json.bin": {
+      "ADDA": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/ADDA.w.json.bin": {
+      "ADDA": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      }
+    },
+    "v1/ADDX.b.json.bin": {
+      "ADDX.mem": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ADDX.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ADDX.l.json.bin": {
+      "ADDX.mem": {
+        "pass": 5,
+        "fail": 0,
+        "unsupported": 11,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 11
+        }
+      },
+      "ADDX.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ADDX.w.json.bin": {
+      "ADDX.mem": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      },
+      "ADDX.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/AND.b.json.bin": {
+      "AND": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ANDI": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/AND.l.json.bin": {
+      "AND": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      },
+      "ANDI": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9
+        }
+      }
+    },
+    "v1/AND.w.json.bin": {
+      "AND": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      },
+      "ANDI": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/ANDItoCCR.json.bin": {
+      "ANDItoCCR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ANDItoSR.json.bin": {
+      "ANDItoSR": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "state-supervisor-write": 5
+        }
+      }
+    },
+    "v1/ASL.b.json.bin": {
+      "ASL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ASL.l.json.bin": {
+      "ASL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ASL.w.json.bin": {
+      "ASL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ASL.mem": {
+        "pass": 13,
+        "fail": 0,
+        "unsupported": 3,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 3
+        }
+      }
+    },
+    "v1/ASR.b.json.bin": {
+      "ASR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ASR.l.json.bin": {
+      "ASR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ASR.w.json.bin": {
+      "ASR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ASR.mem": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/BCHG.json.bin": {
+      "BCHG.imm": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "BCHG.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/BCLR.json.bin": {
+      "BCLR.imm": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "BCLR.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/BSET.json.bin": {
+      "BSET.imm": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "BSET.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/BSR.json.bin": {
+      "BSR": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/BTST.json.bin": {
+      "BTST.imm": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "BTST.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/Bcc.json.bin": {
+      "BRA": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9
+        }
+      },
+      "Bcc": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      }
+    },
+    "v1/CHK.json.bin": {
+      "CHK": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 16,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9,
+          "exception-frame": 7
+        }
+      }
+    },
+    "v1/CLR.b.json.bin": {
+      "CLR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/CLR.l.json.bin": {
+      "CLR": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/CLR.w.json.bin": {
+      "CLR": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      }
+    },
+    "v1/CMP.b.json.bin": {
+      "CMP": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "CMPI": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "CMPM": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/CMP.l.json.bin": {
+      "CMP": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      },
+      "CMPI": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      },
+      "CMPM": {
+        "pass": 2,
+        "fail": 0,
+        "unsupported": 14,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 14
+        }
+      }
+    },
+    "v1/CMP.w.json.bin": {
+      "CMP": {
+        "pass": 13,
+        "fail": 0,
+        "unsupported": 3,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 3
+        }
+      },
+      "CMPI": {
+        "pass": 14,
+        "fail": 0,
+        "unsupported": 2,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 2
+        }
+      },
+      "CMPM": {
+        "pass": 5,
+        "fail": 0,
+        "unsupported": 11,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 11
+        }
+      }
+    },
+    "v1/CMPA.l.json.bin": {
+      "CMPA": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      }
+    },
+    "v1/CMPA.w.json.bin": {
+      "CMPA": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/DBcc.json.bin": {
+      "DBcc": {
+        "pass": 13,
+        "fail": 0,
+        "unsupported": 3,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 3
+        }
+      }
+    },
+    "v1/DIVS.json.bin": {
+      "DIVS": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/DIVU.json.bin": {
+      "DIVU": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/EOR.b.json.bin": {
+      "EOR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "EORI": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/EOR.l.json.bin": {
+      "EOR": {
+        "pass": 13,
+        "fail": 0,
+        "unsupported": 3,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 3
+        }
+      },
+      "EORI": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      }
+    },
+    "v1/EOR.w.json.bin": {
+      "EOR": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      },
+      "EORI": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/EORItoCCR.json.bin": {
+      "EORItoCCR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/EORItoSR.json.bin": {
+      "EORItoSR": {
+        "pass": 2,
+        "fail": 0,
+        "unsupported": 14,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "state-supervisor-write": 14
+        }
+      }
+    },
+    "v1/EXG.json.bin": {
+      "EXG.AA": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "EXG.DA": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "EXG.DD": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/EXT.l.json.bin": {
+      "EXT": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/EXT.w.json.bin": {
+      "EXT": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ILLEGAL_LINEA.json.bin": {
+      "LINEA": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 16,
+        "total": 16,
+        "classes": {
+          "exception-frame": 16
+        }
+      }
+    },
+    "v1/ILLEGAL_LINEF.json.bin": {
+      "LINEF": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 16,
+        "total": 16,
+        "classes": {
+          "exception-frame": 16
+        }
+      }
+    },
+    "v1/JMP.json.bin": {
+      "JMP": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/JSR.json.bin": {
+      "JSR": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      }
+    },
+    "v1/LEA.json.bin": {
+      "LEA": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/LINK.json.bin": {
+      "LINK": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "LINK.A7": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/LSL.b.json.bin": {
+      "LSL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/LSL.l.json.bin": {
+      "LSL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/LSL.w.json.bin": {
+      "LSL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "LSL.mem": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9
+        }
+      }
+    },
+    "v1/LSR.b.json.bin": {
+      "LSR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/LSR.l.json.bin": {
+      "LSR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/LSR.w.json.bin": {
+      "LSR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "LSR.mem": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      }
+    },
+    "v1/MOVE.b.json.bin": {
+      "MOVE": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/MOVE.l.json.bin": {
+      "MOVE": {
+        "pass": 2,
+        "fail": 0,
+        "unsupported": 14,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 14
+        }
+      }
+    },
+    "v1/MOVE.q.json.bin": {
+      "MOVEQ": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/MOVE.w.json.bin": {
+      "MOVE": {
+        "pass": 5,
+        "fail": 0,
+        "unsupported": 11,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 11
+        }
+      }
+    },
+    "v1/MOVEA.l.json.bin": {
+      "MOVEA": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      }
+    },
+    "v1/MOVEA.w.json.bin": {
+      "MOVEA": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      }
+    },
+    "v1/MOVEM.l.json.bin": {
+      "MOVEM.l": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/MOVEM.w.json.bin": {
+      "MOVEM.w": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/MOVEP.l.json.bin": {
+      "MOVEP.l": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/MOVEP.w.json.bin": {
+      "MOVEP.w": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/MOVEfromSR.json.bin": {
+      "MOVEfromSR": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      }
+    },
+    "v1/MOVEfromUSP.json.bin": {
+      "MOVEfromUSP": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/MOVEtoCCR.json.bin": {
+      "MOVEtoCCR": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      }
+    },
+    "v1/MOVEtoSR.json.bin": {
+      "MOVEtoSR": {
+        "pass": 1,
+        "fail": 0,
+        "unsupported": 15,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7,
+          "state-supervisor-write": 8
+        }
+      }
+    },
+    "v1/MOVEtoUSP.json.bin": {
+      "MOVEtoUSP": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/MULS.json.bin": {
+      "MULS": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      }
+    },
+    "v1/MULU.json.bin": {
+      "MULU": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      }
+    },
+    "v1/NBCD.json.bin": {
+      "NBCD": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/NEG.b.json.bin": {
+      "NEG": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/NEG.l.json.bin": {
+      "NEG": {
+        "pass": 4,
+        "fail": 0,
+        "unsupported": 12,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 12
+        }
+      }
+    },
+    "v1/NEG.w.json.bin": {
+      "NEG": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      }
+    },
+    "v1/NEGX.b.json.bin": {
+      "NEGX.b": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/NEGX.l.json.bin": {
+      "NEGX.l": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      }
+    },
+    "v1/NEGX.w.json.bin": {
+      "NEGX.w": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      }
+    },
+    "v1/NOP.json.bin": {
+      "NOP": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/NOT.b.json.bin": {
+      "NOT": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/NOT.l.json.bin": {
+      "NOT": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      }
+    },
+    "v1/NOT.w.json.bin": {
+      "NOT": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/OR.b.json.bin": {
+      "OR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ORI": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/OR.l.json.bin": {
+      "OR": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9
+        }
+      },
+      "ORI": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/OR.w.json.bin": {
+      "OR": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      },
+      "ORI": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      }
+    },
+    "v1/ORItoCCR.json.bin": {
+      "ORItoCCR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ORItoSR.json.bin": {
+      "ORItoSR": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "state-supervisor-write": 9
+        }
+      }
+    },
+    "v1/PEA.json.bin": {
+      "PEA": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/RESET.json.bin": {
+      "RESET": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROL.b.json.bin": {
+      "ROL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROL.l.json.bin": {
+      "ROL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROL.w.json.bin": {
+      "ROL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ROL.mem": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9
+        }
+      }
+    },
+    "v1/ROR.b.json.bin": {
+      "ROR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROR.l.json.bin": {
+      "ROR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROR.w.json.bin": {
+      "ROR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ROR.mem": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      }
+    },
+    "v1/ROXL.b.json.bin": {
+      "ROXL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROXL.l.json.bin": {
+      "ROXL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROXL.w.json.bin": {
+      "ROXL": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ROXL.mem": {
+        "pass": 6,
+        "fail": 0,
+        "unsupported": 10,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 10
+        }
+      }
+    },
+    "v1/ROXR.b.json.bin": {
+      "ROXR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROXR.l.json.bin": {
+      "ROXR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/ROXR.w.json.bin": {
+      "ROXR": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "ROXR.mem": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/RTE.json.bin": {
+      "RTE": {
+        "pass": 1,
+        "fail": 0,
+        "unsupported": 15,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 3,
+          "state-supervisor-write": 12
+        }
+      }
+    },
+    "v1/RTR.json.bin": {
+      "RTR": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      }
+    },
+    "v1/RTS.json.bin": {
+      "RTS": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/SBCD.json.bin": {
+      "SBCD.mem": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "SBCD.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/STOP.json.bin": {
+      "STOP": {
+        "pass": 6,
+        "fail": 0,
+        "unsupported": 10,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "state-supervisor-write": 10
+        }
+      }
+    },
+    "v1/SUB.b.json.bin": {
+      "SUB": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "SUBI": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "SUBQ": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/SUB.l.json.bin": {
+      "SUB": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      },
+      "SUBI": {
+        "pass": 8,
+        "fail": 0,
+        "unsupported": 8,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 8
+        }
+      },
+      "SUBQ": {
+        "pass": 13,
+        "fail": 0,
+        "unsupported": 3,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 3
+        }
+      }
+    },
+    "v1/SUB.w.json.bin": {
+      "SUB": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      },
+      "SUBI": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      },
+      "SUBQ": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      }
+    },
+    "v1/SUBA.l.json.bin": {
+      "SUBA": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 6
+        }
+      }
+    },
+    "v1/SUBA.w.json.bin": {
+      "SUBA": {
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 4,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 4
+        }
+      }
+    },
+    "v1/SUBX.b.json.bin": {
+      "SUBX.mem": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "SUBX.reg": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 16,
+        "total": 16,
+        "classes": {
+          "instruction-form": 16
+        }
+      }
+    },
+    "v1/SUBX.l.json.bin": {
+      "SUBX.mem": {
+        "pass": 6,
+        "fail": 0,
+        "unsupported": 10,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 10
+        }
+      },
+      "SUBX.reg": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 16,
+        "total": 16,
+        "classes": {
+          "instruction-form": 16
+        }
+      }
+    },
+    "v1/SUBX.w.json.bin": {
+      "SUBX.mem": {
+        "pass": 6,
+        "fail": 0,
+        "unsupported": 10,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 10
+        }
+      },
+      "SUBX.reg": {
+        "pass": 0,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 16,
+        "total": 16,
+        "classes": {
+          "instruction-form": 16
+        }
+      }
+    },
+    "v1/SWAP.json.bin": {
+      "SWAP": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/Scc.json.bin": {
+      "Scc.mem": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      },
+      "Scc.reg": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/TAS.json.bin": {
+      "TAS": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/TRAP.json.bin": {
+      "TRAP": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/TRAPV.json.bin": {
+      "TRAPV": {
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 6,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "exception-frame": 6
+        }
+      }
+    },
+    "v1/TST.b.json.bin": {
+      "TST": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    },
+    "v1/TST.l.json.bin": {
+      "TST": {
+        "pass": 7,
+        "fail": 0,
+        "unsupported": 9,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 9
+        }
+      }
+    },
+    "v1/TST.w.json.bin": {
+      "TST": {
+        "pass": 9,
+        "fail": 0,
+        "unsupported": 7,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 7
+        }
+      }
+    },
+    "v1/UNLINK.json.bin": {
+      "UNLINK": {
+        "pass": 11,
+        "fail": 0,
+        "unsupported": 5,
+        "excluded": 0,
+        "total": 16,
+        "classes": {
+          "address-error-frame": 5
+        }
+      },
+      "UNLINK.A7": {
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 0,
+        "excluded": 0,
+        "total": 16,
+        "classes": {}
+      }
+    }
+  },
+  "totals": {
+    "pass": 60530,
+    "fail": 0,
+    "unsupported": 16916,
+    "excluded": 240054,
+    "class_counts": {
+      "address-error-frame": 13949,
+      "exception-frame": 1891,
+      "instruction-form": 920,
+      "state-supervisor-write": 2312,
+      "state-user-trace": 237898
+    }
+  }
+}

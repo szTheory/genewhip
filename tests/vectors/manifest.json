@@ -1,889 +1,3169 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repository": "https://github.com/SingleStepTests/m68000",
   "revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
   "raw_base": "https://raw.githubusercontent.com/SingleStepTests/m68000/64b253116a3de04aaac4346c43680960dc9b67e5/",
   "license": "MIT",
   "license_review": "2026-10-03; exact repository LICENSE reviewed; selected data and unmodified decoder retain upstream notice; no third-party CPU implementation admitted",
   "oracle": "MAME microcoded M68000 core; upstream does not identify an exact MAME generator revision",
-  "sources": [
+  "admission_policy": "Admitted files contribute executed and classified records to the denominator. The 41 previously unadmitted non-line files are admitted because their register or implemented records already pass; their unimplemented sub-forms are classified, not dispatched. v1/ILLEGAL_LINEA.json.bin and v1/ILLEGAL_LINEF.json.bin are excluded because the line 1010/1111 exception frame is outside v0.6.",
+  "files": [
     {
-      "path": "v1/NOP.json.bin",
-      "family": "NOP",
-      "sha256": "9cebf91f85b38304e2496c87613621cbb983d0274a083295492ca25e2331c2b2",
-      "bytes": 754008,
+      "path": "v1/ABCD.json.bin",
+      "family": "ABCD",
+      "bytes": 916300,
+      "sha256": "8d84455744247f93c3127efdd13ec706296dc9e85b8bd66ef04b60a2c5a14a1d",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
-        "NOP": 2500
-      }
-    },
-    {
-      "path": "v1/MOVE.q.json.bin",
-      "family": "MOVE.q",
-      "sha256": "bfbe824891e79b72b7163cf40f2c338a40ce50510926cee2981ecc55fb687c13",
-      "bytes": 780582,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVEQ": 2500
-      }
-    },
-    {
-      "path": "v1/MOVE.w.json.bin",
-      "family": "MOVE.w",
-      "sha256": "11c25e839789cb3902d12c0901b707fc5d039008424013375a03d6216efdf653",
-      "bytes": 1464661,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVE": 2500
-      }
-    },
-    {
-      "path": "v1/MOVE.b.json.bin",
-      "family": "MOVE.b",
-      "sha256": "b4400d361e6ef1f6dada70c613e95039161ad8142dfcb64b5cfa27bd5ee24959",
-      "bytes": 1025934,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVE": 2500
-      }
-    },
-    {
-      "path": "v1/MOVE.l.json.bin",
-      "family": "MOVE.l",
-      "sha256": "5b3c5b8de96ca76bfc2b12033541f31048d12a17172f6f286f59314450e8cc15",
-      "bytes": 1516956,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVE": 2500
-      }
-    },
-    {
-      "path": "v1/MOVEA.w.json.bin",
-      "family": "MOVEA.w",
-      "sha256": "2de2210c3d129584c292faf6d2124af1d59c2ab715ff9025f642bdf5e230c23e",
-      "bytes": 1171036,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVEA": 2500
-      }
-    },
-    {
-      "path": "v1/MOVEA.l.json.bin",
-      "family": "MOVEA.l",
-      "sha256": "3329a76915e9b78dbf8ef0db4260339ab0458c9b4bfb22aabddfcf0f534c344c",
-      "bytes": 1206952,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVEA": 2500
-      }
-    },
-    {
-      "path": "v1/LEA.json.bin",
-      "family": "LEA",
-      "sha256": "4f30ade96e6cf65c0628b940858899f1e0db2b40b014207509c9881c4b72be29",
-      "bytes": 864058,
-      "tests": 2500,
-      "sub_forms": {
-        "LEA": 2500
-      }
-    },
-    {
-      "path": "v1/CLR.b.json.bin",
-      "family": "CLR.b",
-      "sha256": "7f6d569ed57b5bf3e57e422802bb256884f2290e641ca5e6279376e5ee23170c",
-      "bytes": 944546,
-      "tests": 2500,
-      "sub_forms": {
-        "CLR": 2500
-      }
-    },
-    {
-      "path": "v1/CLR.w.json.bin",
-      "family": "CLR.w",
-      "sha256": "e7ac8f9efb9c71f88bc3930844e5b2f27eb61635761ab9a36ada767185acdd7a",
-      "bytes": 1254165,
-      "tests": 2500,
-      "sub_forms": {
-        "CLR": 2500
-      }
-    },
-    {
-      "path": "v1/CLR.l.json.bin",
-      "family": "CLR.l",
-      "sha256": "f41e6a53171fb720d14ca8897e4ccc5c70aff6f78c6f241da9d4ddcba6058d0f",
-      "bytes": 1310945,
-      "tests": 2500,
-      "sub_forms": {
-        "CLR": 2500
-      }
-    },
-    {
-      "path": "v1/TST.b.json.bin",
-      "family": "TST.b",
-      "sha256": "289681ae49b0a58b412663488c288bade03748638399aeeb4ed8fdd64d17dc2d",
-      "bytes": 893652,
-      "tests": 2500,
-      "sub_forms": {
-        "TST": 2500
-      }
-    },
-    {
-      "path": "v1/TST.w.json.bin",
-      "family": "TST.w",
-      "sha256": "0d16c2cfd8112aa82fbdda4883635ba31dba5810e14288762e0744429c2c7a78",
-      "bytes": 1216789,
-      "tests": 2500,
-      "sub_forms": {
-        "TST": 2500
-      }
-    },
-    {
-      "path": "v1/TST.l.json.bin",
-      "family": "TST.l",
-      "sha256": "a37cfd0f43451d39491bb8425c2fe46270e5d43cf46e5029a1fd4cd66df65541",
-      "bytes": 1251886,
-      "tests": 2500,
-      "sub_forms": {
-        "TST": 2500
-      }
+        "ABCD.mem": 1244,
+        "ABCD.reg": 1256
+      },
+      "forms": {
+        "ABCD.mem": {
+          "implemented": true,
+          "defined_ccr": 65525,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ABCD.reg": {
+          "implemented": true,
+          "defined_ccr": 65525,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
     },
     {
       "path": "v1/ADD.b.json.bin",
       "family": "ADD.b",
-      "sha256": "3d76bf7b85fc237be7ef2015445e91490677443d2bd4d6e6d84886989322cae5",
       "bytes": 951767,
+      "sha256": "3d76bf7b85fc237be7ef2015445e91490677443d2bd4d6e6d84886989322cae5",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
         "ADD": 1561,
         "ADDI": 116,
         "ADDQ": 823
-      }
-    },
-    {
-      "path": "v1/ADD.w.json.bin",
-      "family": "ADD.w",
-      "sha256": "bd596a3d2ed49b0e9619643dd1d85b07b05993465fde440ab011221561e629a2",
-      "bytes": 1228104,
-      "tests": 2500,
-      "sub_forms": {
-        "ADD": 1538,
-        "ADDI": 91,
-        "ADDQ": 871
-      }
+      },
+      "forms": {
+        "ADD": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 399 short / 0 long over 881 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ADDI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 16 short / 0 long over 62 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ADDQ": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 220 short / 0 long over 471 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
       "path": "v1/ADD.l.json.bin",
       "family": "ADD.l",
-      "sha256": "cc19a1d614a9ce4a68e3e85a108a3d88811348a748b38950372c09bd947e711e",
       "bytes": 1287586,
+      "sha256": "cc19a1d614a9ce4a68e3e85a108a3d88811348a748b38950372c09bd947e711e",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
         "ADD": 1538,
         "ADDI": 90,
         "ADDQ": 872
-      }
+      },
+      "forms": {
+        "ADD": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 399 short / 0 long over 881 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ADDI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 16 short / 0 long over 62 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ADDQ": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 220 short / 0 long over 471 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
-      "path": "v1/ADDA.w.json.bin",
-      "family": "ADDA.w",
-      "sha256": "057ddac58789c8da190494a472cb6b591411d307b4d2363b31bb6ec195ee98e7",
-      "bytes": 1165580,
+      "path": "v1/ADD.w.json.bin",
+      "family": "ADD.w",
+      "bytes": 1228104,
+      "sha256": "bd596a3d2ed49b0e9619643dd1d85b07b05993465fde440ab011221561e629a2",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
-        "ADDA": 2500
-      }
+        "ADD": 1538,
+        "ADDI": 91,
+        "ADDQ": 871
+      },
+      "forms": {
+        "ADD": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 399 short / 0 long over 881 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ADDI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 16 short / 0 long over 62 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ADDQ": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 220 short / 0 long over 471 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
       "path": "v1/ADDA.l.json.bin",
       "family": "ADDA.l",
-      "sha256": "a68dc7807e3705d56c9fd0615316c9fd17aed120fce74ef26fe4b796dfd0b3b2",
       "bytes": 1206528,
+      "sha256": "a68dc7807e3705d56c9fd0615316c9fd17aed120fce74ef26fe4b796dfd0b3b2",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
         "ADDA": 2500
-      }
+      },
+      "forms": {
+        "ADDA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 880 short / 0 long over 880 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
-      "path": "v1/SUB.b.json.bin",
-      "family": "SUB.b",
-      "sha256": "3201511e0398f360a6b27fc8ef3b04e747d5298aacdfdced8d6aba6dc39782f9",
-      "bytes": 953801,
+      "path": "v1/ADDA.w.json.bin",
+      "family": "ADDA.w",
+      "bytes": 1165580,
+      "sha256": "057ddac58789c8da190494a472cb6b591411d307b4d2363b31bb6ec195ee98e7",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
-        "SUB": 1567,
-        "SUBI": 122,
-        "SUBQ": 811
-      }
+        "ADDA": 2500
+      },
+      "forms": {
+        "ADDA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 880 short / 0 long over 880 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
-      "path": "v1/SUB.w.json.bin",
-      "family": "SUB.w",
-      "sha256": "544902833ff09af419295b4a2bba70b5e55c2380b5444fe0107b89aa03fcb181",
-      "bytes": 1218196,
+      "path": "v1/ADDX.b.json.bin",
+      "family": "ADDX.b",
+      "bytes": 912782,
+      "sha256": "c58e24dcb3e5ea07788d9ee98bde51305c3fd3ebdf18979b7dc95ed279fe8cea",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
-        "SUB": 1514,
-        "SUBI": 100,
-        "SUBQ": 886
-      }
+        "ADDX.mem": 1223,
+        "ADDX.reg": 1277
+      },
+      "forms": {
+        "ADDX.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ADDX.reg": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
     },
     {
-      "path": "v1/SUB.l.json.bin",
-      "family": "SUB.l",
-      "sha256": "564976803df46dca0db22fcbdcc8ddfbd87d10ad6dcf62ed63f7c963b13da0e8",
-      "bytes": 1279583,
+      "path": "v1/ADDX.l.json.bin",
+      "family": "ADDX.l",
+      "bytes": 1203701,
+      "sha256": "9fcaee5fe1c5f3c601ba68e21f77f7f73cda56c304a990991448854e290aab2e",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
-        "SUB": 1527,
-        "SUBI": 115,
-        "SUBQ": 858
-      }
+        "ADDX.mem": 1255,
+        "ADDX.reg": 1245
+      },
+      "forms": {
+        "ADDX.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ADDX.reg": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
     },
     {
-      "path": "v1/SUBA.w.json.bin",
-      "family": "SUBA.w",
-      "sha256": "cbc43f9db2e44dd8d869345047b444773f73ed0af376723987b7faabca30d0cb",
-      "bytes": 1185071,
+      "path": "v1/ADDX.w.json.bin",
+      "family": "ADDX.w",
+      "bytes": 1140829,
+      "sha256": "f3d1f3a1f255452fcb0b83479510b006bc777d0a7fd1092a12942b3ff4af1785",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
-        "SUBA": 2500
-      }
-    },
-    {
-      "path": "v1/SUBA.l.json.bin",
-      "family": "SUBA.l",
-      "sha256": "788a2d5fac9563260f7771456425f484e812887a45a77b82d33cea1e70df4022",
-      "bytes": 1207523,
-      "tests": 2500,
-      "sub_forms": {
-        "SUBA": 2500
-      }
-    },
-    {
-      "path": "v1/CMP.b.json.bin",
-      "family": "CMP.b",
-      "sha256": "577ea026c89e6f8c722d343cc42eb524c43d6861d205ce45abe65d9bfbb86ce5",
-      "bytes": 921603,
-      "tests": 2500,
-      "sub_forms": {
-        "CMP": 1991,
-        "CMPI": 233,
-        "CMPM": 276
-      }
-    },
-    {
-      "path": "v1/CMP.w.json.bin",
-      "family": "CMP.w",
-      "sha256": "628adb87b4aa54c8f050ceb5be543139204461eb56502c15abaaa68560785d38",
-      "bytes": 1211777,
-      "tests": 2500,
-      "sub_forms": {
-        "CMP": 2032,
-        "CMPI": 207,
-        "CMPM": 261
-      }
-    },
-    {
-      "path": "v1/CMP.l.json.bin",
-      "family": "CMP.l",
-      "sha256": "fa6c930fc6ac273308a29d1a3e535dc3be4632071299a572b7da934e5cb743d8",
-      "bytes": 1268317,
-      "tests": 2500,
-      "sub_forms": {
-        "CMP": 2063,
-        "CMPI": 190,
-        "CMPM": 247
-      }
-    },
-    {
-      "path": "v1/CMPA.w.json.bin",
-      "family": "CMPA.w",
-      "sha256": "f49365f9816aa621f2a00b3e1b9eb96038221b1504a4c20bf5b5a4ec61cdee2f",
-      "bytes": 1172095,
-      "tests": 2500,
-      "sub_forms": {
-        "CMPA": 2500
-      }
-    },
-    {
-      "path": "v1/CMPA.l.json.bin",
-      "family": "CMPA.l",
-      "sha256": "efd3c67626c60e4ec07e6174b8f98a8b302ba712310a041e3a516154524a40b2",
-      "bytes": 1209504,
-      "tests": 2500,
-      "sub_forms": {
-        "CMPA": 2500
-      }
-    },
-    {
-      "path": "v1/Bcc.json.bin",
-      "family": "Bcc",
-      "sha256": "1f3df93507e9be800d8cced3d7f9f59d2b562e3f23b46badc23b5bb459383ed9",
-      "bytes": 1043904,
-      "tests": 2500,
-      "sub_forms": {
-        "Bcc": 2334,
-        "BRA": 166
-      }
-    },
-    {
-      "path": "v1/DBcc.json.bin",
-      "family": "DBcc",
-      "sha256": "69464a7cfc6bfdff0edb7ef4a0c8e49baa15d9809913c3261de29e76c263ca0a",
-      "bytes": 1082540,
-      "tests": 2500,
-      "sub_forms": {
-        "DBcc": 2500
-      }
-    },
-    {
-      "path": "v1/BSR.json.bin",
-      "family": "BSR",
-      "sha256": "5e071f3914e0495a22e7e7d61848c3193e9c3b8f27a70bfa35d083f1e66b458f",
-      "bytes": 1437124,
-      "tests": 2500,
-      "sub_forms": {
-        "BSR": 2500
-      }
-    },
-    {
-      "path": "v1/JSR.json.bin",
-      "family": "JSR",
-      "sha256": "41943a8c373c29736aa70986553f31bb03d6be5f4a70aed1ce383ec05bdd0f67",
-      "bytes": 1342818,
-      "tests": 2500,
-      "sub_forms": {
-        "JSR": 2500
-      }
-    },
-    {
-      "path": "v1/JMP.json.bin",
-      "family": "JMP",
-      "sha256": "2d64918cd078fcb174a5bdb60a24141cecc982b89304dc8b3af68b4055feb5b4",
-      "bytes": 1282329,
-      "tests": 2500,
-      "sub_forms": {
-        "JMP": 2500
-      }
-    },
-    {
-      "path": "v1/RTS.json.bin",
-      "family": "RTS",
-      "sha256": "772f0bde0b6c82227edbcd374364f6ae07da6c5fa01ca469a368a053d57c5b63",
-      "bytes": 1427102,
-      "tests": 2500,
-      "sub_forms": {
-        "RTS": 2500
-      }
-    },
-    {
-      "path": "v1/BTST.json.bin",
-      "family": "BTST",
-      "sha256": "085509a4341a447a3b9c83ffd73bda15402ddb409e30e875e507a290ac32b074",
-      "bytes": 917582,
-      "tests": 2500,
-      "sub_forms": {
-        "BTST.reg": 2240,
-        "BTST.imm": 260
-      }
-    },
-    {
-      "path": "v1/BSET.json.bin",
-      "family": "BSET",
-      "sha256": "90249455984d1b9fe03f85f4739a7535142653084b472fa8c17246aebdf57bab",
-      "bytes": 967851,
-      "tests": 2500,
-      "sub_forms": {
-        "BSET.reg": 2219,
-        "BSET.imm": 281
-      }
-    },
-    {
-      "path": "v1/BCLR.json.bin",
-      "family": "BCLR",
-      "sha256": "2a5ce0b7e656a74c4bf4eb6cf0bf52cf00a3717b34d853cd563545047853902f",
-      "bytes": 963490,
-      "tests": 2500,
-      "sub_forms": {
-        "BCLR.reg": 2204,
-        "BCLR.imm": 296
-      }
-    },
-    {
-      "path": "v1/BCHG.json.bin",
-      "family": "BCHG",
-      "sha256": "a5508b0dda62f57553e7d4d7a4cb6fd2cf1f16c27d8beb883a6978853ed3a285",
-      "bytes": 964311,
-      "tests": 2500,
-      "sub_forms": {
-        "BCHG.reg": 2225,
-        "BCHG.imm": 275
-      }
+        "ADDX.mem": 1238,
+        "ADDX.reg": 1262
+      },
+      "forms": {
+        "ADDX.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ADDX.reg": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
     },
     {
       "path": "v1/AND.b.json.bin",
       "family": "AND.b",
-      "sha256": "dcc72a8ecf74ca6efc61a743ffdc475c448d8c0b517ae44b72044f6fc62246e4",
       "bytes": 953689,
+      "sha256": "dcc72a8ecf74ca6efc61a743ffdc475c448d8c0b517ae44b72044f6fc62246e4",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
         "AND": 2324,
         "ANDI": 176
-      }
-    },
-    {
-      "path": "v1/AND.w.json.bin",
-      "family": "AND.w",
-      "sha256": "72f0e3ff75f1fff5f2ad221d5dcae703d7aff3256e77338a1a1594174a415e43",
-      "bytes": 1281872,
-      "tests": 2500,
-      "sub_forms": {
-        "AND": 2342,
-        "ANDI": 158
-      }
+      },
+      "forms": {
+        "AND": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 532 short / 0 long over 1267 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ANDI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 31 short / 0 long over 89 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
       "path": "v1/AND.l.json.bin",
       "family": "AND.l",
-      "sha256": "bde6f203725d64dcd0e09244f5c127a0323ab16037626075cc965a3782fbcb38",
       "bytes": 1334577,
+      "sha256": "bde6f203725d64dcd0e09244f5c127a0323ab16037626075cc965a3782fbcb38",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
         "AND": 2371,
         "ANDI": 129
-      }
+      },
+      "forms": {
+        "AND": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 532 short / 0 long over 1267 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ANDI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 31 short / 0 long over 89 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
-      "path": "v1/OR.b.json.bin",
-      "family": "OR.b",
-      "sha256": "62add1222e705a287e23b4385ea45cc4ea9bd26f9b7c845d0cab06effaa9a1e3",
-      "bytes": 948329,
+      "path": "v1/AND.w.json.bin",
+      "family": "AND.w",
+      "bytes": 1281872,
+      "sha256": "72f0e3ff75f1fff5f2ad221d5dcae703d7aff3256e77338a1a1594174a415e43",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
-        "OR": 2339,
-        "ORI": 161
-      }
-    },
-    {
-      "path": "v1/OR.w.json.bin",
-      "family": "OR.w",
-      "sha256": "4d741c955f7edae2a2f5f12129f05fc28342a0ad5798552b2f177affa2cfd0d8",
-      "bytes": 1278631,
-      "tests": 2500,
-      "sub_forms": {
-        "OR": 2351,
-        "ORI": 149
-      }
-    },
-    {
-      "path": "v1/OR.l.json.bin",
-      "family": "OR.l",
-      "sha256": "649a3e0bc99758e01b237d28b7452f002fde28d770200034382f9d944a8182f4",
-      "bytes": 1357415,
-      "tests": 2500,
-      "sub_forms": {
-        "OR": 2340,
-        "ORI": 160
-      }
-    },
-    {
-      "path": "v1/EOR.b.json.bin",
-      "family": "EOR.b",
-      "sha256": "87bef8de9bb884665e411dd59a501aa2c10348cbe71127c332a139228df20250",
-      "bytes": 966655,
-      "tests": 2500,
-      "sub_forms": {
-        "EOR": 2233,
-        "EORI": 267
-      }
-    },
-    {
-      "path": "v1/EOR.w.json.bin",
-      "family": "EOR.w",
-      "sha256": "065fdad8329184f0154e04a1b678df32eb62a260f46ae487c2f854dcd28cce9f",
-      "bytes": 1264853,
-      "tests": 2500,
-      "sub_forms": {
-        "EOR": 2237,
-        "EORI": 263
-      }
-    },
-    {
-      "path": "v1/EOR.l.json.bin",
-      "family": "EOR.l",
-      "sha256": "5de170b5c84f7a85f05936651fdb7b8653b5aa5b26360aaad525f94aed9a0373",
-      "bytes": 1336358,
-      "tests": 2500,
-      "sub_forms": {
-        "EOR": 2238,
-        "EORI": 262
-      }
-    },
-    {
-      "path": "v1/NOT.b.json.bin",
-      "family": "NOT.b",
-      "sha256": "973f147aa25b58c3fc708edb240b884836ffdc472d5bc923f14b38d56d8680b9",
-      "bytes": 948124,
-      "tests": 2500,
-      "sub_forms": {
-        "NOT": 2500
-      }
-    },
-    {
-      "path": "v1/NOT.w.json.bin",
-      "family": "NOT.w",
-      "sha256": "5ff8f1b45297c0aef0078075976ff1751c18557b1049f1c1f4d6eef2bf66445b",
-      "bytes": 1245475,
-      "tests": 2500,
-      "sub_forms": {
-        "NOT": 2500
-      }
-    },
-    {
-      "path": "v1/NOT.l.json.bin",
-      "family": "NOT.l",
-      "sha256": "1809fb0b9dc2f657c453b5881da11bb5d813dcd2d909159bc4a8d3320591c3fc",
-      "bytes": 1323637,
-      "tests": 2500,
-      "sub_forms": {
-        "NOT": 2500
-      }
-    },
-    {
-      "path": "v1/NEG.b.json.bin",
-      "family": "NEG.b",
-      "sha256": "8f4e24d794d6f6d3c824398848b95e6fdfab0af7d2bcf1399d1c68a58b9bf683",
-      "bytes": 949716,
-      "tests": 2500,
-      "sub_forms": {
-        "NEG": 2500
-      }
-    },
-    {
-      "path": "v1/NEG.w.json.bin",
-      "family": "NEG.w",
-      "sha256": "43f173304b82e4931cabc5b37744f12b617dee9d8bced8c071876a2c4e4c413e",
-      "bytes": 1232931,
-      "tests": 2500,
-      "sub_forms": {
-        "NEG": 2500
-      }
-    },
-    {
-      "path": "v1/NEG.l.json.bin",
-      "family": "NEG.l",
-      "sha256": "52bbcf950c31a102340283135284798680f936789955e7918c0b55e69898e215",
-      "bytes": 1303763,
-      "tests": 2500,
-      "sub_forms": {
-        "NEG": 2500
-      }
-    },
-    {
-      "path": "v1/EXT.w.json.bin",
-      "family": "EXT.w",
-      "sha256": "d7210993a82ca83ba10d34171558f6f3fa2539f02b7a6a3886b1f61d716c35e9",
-      "bytes": 766508,
-      "tests": 2500,
-      "sub_forms": {
-        "EXT": 2500
-      }
-    },
-    {
-      "path": "v1/EXT.l.json.bin",
-      "family": "EXT.l",
-      "sha256": "8aa149103720d7cdfd17ce1646ab381e0bf0baa41039c20e153851ff8d46b4af",
-      "bytes": 766508,
-      "tests": 2500,
-      "sub_forms": {
-        "EXT": 2500
-      }
-    },
-    {
-      "path": "v1/SWAP.json.bin",
-      "family": "SWAP",
-      "sha256": "c68b48eca1bbfc9c43d9fd671a5b4bff2ca85b6c4a30415271da54317608205e",
-      "bytes": 764008,
-      "tests": 2500,
-      "sub_forms": {
-        "SWAP": 2500
-      }
-    },
-    {
-      "path": "v1/ASL.b.json.bin",
-      "family": "ASL.b",
-      "sha256": "5bfda5992400671a0e54be142b625b2c26a225d11c35cc559e9eaa5c66203554",
-      "bytes": 787782,
-      "tests": 2500,
-      "sub_forms": {
-        "ASL": 2500
-      }
-    },
-    {
-      "path": "v1/ASL.w.json.bin",
-      "family": "ASL.w",
-      "sha256": "1f1c952d50a3419932e22633a9247b08212787be31517f6aaa294db42432b809",
-      "bytes": 919300,
-      "tests": 2500,
-      "sub_forms": {
-        "ASL": 1890,
-        "ASL.mem": 610
-      }
-    },
-    {
-      "path": "v1/ASL.l.json.bin",
-      "family": "ASL.l",
-      "sha256": "e44efd7fd77315877bebab514f5ede5941966a37eb1ccb0e8816a6f00d113815",
-      "bytes": 787756,
-      "tests": 2500,
-      "sub_forms": {
-        "ASL": 2500
-      }
-    },
-    {
-      "path": "v1/ASR.b.json.bin",
-      "family": "ASR.b",
-      "sha256": "bea8aa1c533071582d1adece5733457371883898ce0bff7045e224bf5320979d",
-      "bytes": 787757,
-      "tests": 2500,
-      "sub_forms": {
-        "ASR": 2500
-      }
-    },
-    {
-      "path": "v1/ASR.w.json.bin",
-      "family": "ASR.w",
-      "sha256": "3ad48e929e93d104c7df84d67e601d7f246826cc2466d2dadfdaecddcb072bc0",
-      "bytes": 920059,
-      "tests": 2500,
-      "sub_forms": {
-        "ASR": 1903,
-        "ASR.mem": 597
-      }
-    },
-    {
-      "path": "v1/ASR.l.json.bin",
-      "family": "ASR.l",
-      "sha256": "81c9ae3dd7be601e2d6b4ddd58b97ab42bd06cc4cdc0cadef35e7fe46fe0ac01",
-      "bytes": 787826,
-      "tests": 2500,
-      "sub_forms": {
-        "ASR": 2500
-      }
-    },
-    {
-      "path": "v1/LSL.b.json.bin",
-      "family": "LSL.b",
-      "sha256": "f294bf09b3b08149b7a53f8e7209eef979a035c14341ffbd84d885894cce0e17",
-      "bytes": 787771,
-      "tests": 2500,
-      "sub_forms": {
-        "LSL": 2500
-      }
-    },
-    {
-      "path": "v1/LSL.w.json.bin",
-      "family": "LSL.w",
-      "sha256": "c54f1c9edf495f4c47484c69562f68823cec8ce6903d9c408ecd79663e34e5ec",
-      "bytes": 913919,
-      "tests": 2500,
-      "sub_forms": {
-        "LSL": 1888,
-        "LSL.mem": 612
-      }
-    },
-    {
-      "path": "v1/LSL.l.json.bin",
-      "family": "LSL.l",
-      "sha256": "559f2d0bc1d729d2342a5a8ce3e8fe9a58eb47e29a8c4305ed861b7e5e7f6abb",
-      "bytes": 787740,
-      "tests": 2500,
-      "sub_forms": {
-        "LSL": 2500
-      }
-    },
-    {
-      "path": "v1/LSR.b.json.bin",
-      "family": "LSR.b",
-      "sha256": "3c66880461f46bcbc3edd02e89fdfe883ac324f3e9e3d872b4a5b3420ca3c241",
-      "bytes": 787759,
-      "tests": 2500,
-      "sub_forms": {
-        "LSR": 2500
-      }
-    },
-    {
-      "path": "v1/LSR.w.json.bin",
-      "family": "LSR.w",
-      "sha256": "9dd60d26081d4c8fc0b066f8a6a89b129aec0da4436ba2a514e3f98d79389b1c",
-      "bytes": 923031,
-      "tests": 2500,
-      "sub_forms": {
-        "LSR": 1875,
-        "LSR.mem": 625
-      }
-    },
-    {
-      "path": "v1/LSR.l.json.bin",
-      "family": "LSR.l",
-      "sha256": "2b8f9bbed2b781fa7282bb93cb834ad4f9ee737dd24bbdea9265f5460142a1a9",
-      "bytes": 787724,
-      "tests": 2500,
-      "sub_forms": {
-        "LSR": 2500
-      }
-    },
-    {
-      "path": "v1/ROL.b.json.bin",
-      "family": "ROL.b",
-      "sha256": "58b6b13f627a6a23d6a19188bc8cb00934fb97bab5d00cee499d2d159984ea7b",
-      "bytes": 787768,
-      "tests": 2500,
-      "sub_forms": {
-        "ROL": 2500
-      }
-    },
-    {
-      "path": "v1/ROL.w.json.bin",
-      "family": "ROL.w",
-      "sha256": "faa8775164afa38f336a8c73aaa651b4d00074bb5dd3b7f23b8c1cefaca9e01c",
-      "bytes": 921180,
-      "tests": 2500,
-      "sub_forms": {
-        "ROL": 1902,
-        "ROL.mem": 598
-      }
-    },
-    {
-      "path": "v1/ROL.l.json.bin",
-      "family": "ROL.l",
-      "sha256": "fe5f2199fc91ec4883bdb8de7c75dc9414a5f231d079aabe17d85ab81e74e99d",
-      "bytes": 787788,
-      "tests": 2500,
-      "sub_forms": {
-        "ROL": 2500
-      }
-    },
-    {
-      "path": "v1/ROR.b.json.bin",
-      "family": "ROR.b",
-      "sha256": "aabe4dfd9ff678450b75687cfb158396e4ea400eedeec527ce5af154c2e46bee",
-      "bytes": 787771,
-      "tests": 2500,
-      "sub_forms": {
-        "ROR": 2500
-      }
-    },
-    {
-      "path": "v1/ROR.w.json.bin",
-      "family": "ROR.w",
-      "sha256": "0e21a5bd6710b7292344fc8a628461f47909117e2d02d9143868ec5b27cb96ad",
-      "bytes": 926323,
-      "tests": 2500,
-      "sub_forms": {
-        "ROR": 1866,
-        "ROR.mem": 634
-      }
-    },
-    {
-      "path": "v1/ROR.l.json.bin",
-      "family": "ROR.l",
-      "sha256": "425585edcbbd9ff8af771f2cb64e4fa88da6f2060284c30e0a7b8062efd4b2ed",
-      "bytes": 787738,
-      "tests": 2500,
-      "sub_forms": {
-        "ROR": 2500
-      }
-    },
-    {
-      "path": "v1/MOVEtoSR.json.bin",
-      "family": "MOVEtoSR",
-      "sha256": "cf7ce17aacfc6be5a9db9456bd7d7d70206c13e456691245011064e6c0a43d75",
-      "bytes": 1286399,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVEtoSR": 2500
-      }
-    },
-    {
-      "path": "v1/MOVEfromSR.json.bin",
-      "family": "MOVEfromSR",
-      "sha256": "c6a416d1e93c31d1901a1296f08e7cb14e99cf8dbe5c6541878b1956751fb725",
-      "bytes": 1254203,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVEfromSR": 2500
-      }
-    },
-    {
-      "path": "v1/MOVEtoCCR.json.bin",
-      "family": "MOVEtoCCR",
-      "sha256": "603ffea2c9109daa2358288934337a52976636c59d008a75a5ba71d70b304729",
-      "bytes": 1277540,
-      "tests": 2500,
-      "sub_forms": {
-        "MOVEtoCCR": 2500
-      }
-    },
-    {
-      "path": "v1/ANDItoSR.json.bin",
-      "family": "ANDItoSR",
-      "sha256": "6636de1c0521d818ab34683b5278e60f6b89607557da631e887960ad8b3cc487",
-      "bytes": 1116437,
-      "tests": 2500,
-      "sub_forms": {
-        "ANDItoSR": 2500
-      }
-    },
-    {
-      "path": "v1/ORItoSR.json.bin",
-      "family": "ORItoSR",
-      "sha256": "783008bbc9e27ac0be3e5928ce7353dce4eb2a44e52a2d7eed660921f44796a6",
-      "bytes": 1127755,
-      "tests": 2500,
-      "sub_forms": {
-        "ORItoSR": 2500
-      }
-    },
-    {
-      "path": "v1/EORItoSR.json.bin",
-      "family": "EORItoSR",
-      "sha256": "e0eb3039e3d117e5c52e94133cb0a7594a3a7251e378db5e5a8385822afa7117",
-      "bytes": 1118642,
-      "tests": 2500,
-      "sub_forms": {
-        "EORItoSR": 2500
-      }
+        "AND": 2342,
+        "ANDI": 158
+      },
+      "forms": {
+        "AND": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 532 short / 0 long over 1267 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ANDI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 31 short / 0 long over 89 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
       "path": "v1/ANDItoCCR.json.bin",
       "family": "ANDItoCCR",
-      "sha256": "22e73b8f5c22b375d23f901856f13a9fbe463e4ae1f8a88a12dc640bc8bd878d",
       "bytes": 941508,
+      "sha256": "22e73b8f5c22b375d23f901856f13a9fbe463e4ae1f8a88a12dc640bc8bd878d",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
         "ANDItoCCR": 2500
-      }
+      },
+      "forms": {
+        "ANDItoCCR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 658 short / 0 long over 658 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
-      "path": "v1/ORItoCCR.json.bin",
-      "family": "ORItoCCR",
-      "sha256": "34a23aee7ddcfdf113e988ab71d8f093512193d421b17f3abfdf356ff3663c92",
-      "bytes": 939008,
+      "path": "v1/ANDItoSR.json.bin",
+      "family": "ANDItoSR",
+      "bytes": 1116437,
+      "sha256": "6636de1c0521d818ab34683b5278e60f6b89607557da631e887960ad8b3cc487",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
-        "ORItoCCR": 2500
-      }
+        "ANDItoSR": 2500
+      },
+      "forms": {
+        "ANDItoSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 324 short / 0 long over 324 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ASL.b.json.bin",
+      "family": "ASL.b",
+      "bytes": 787782,
+      "sha256": "5bfda5992400671a0e54be142b625b2c26a225d11c35cc559e9eaa5c66203554",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ASL": 2500
+      },
+      "forms": {
+        "ASL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ASL.l.json.bin",
+      "family": "ASL.l",
+      "bytes": 787756,
+      "sha256": "e44efd7fd77315877bebab514f5ede5941966a37eb1ccb0e8816a6f00d113815",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ASL": 2500
+      },
+      "forms": {
+        "ASL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ASL.w.json.bin",
+      "family": "ASL.w",
+      "bytes": 919300,
+      "sha256": "1f1c952d50a3419932e22633a9247b08212787be31517f6aaa294db42432b809",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ASL": 1890,
+        "ASL.mem": 610
+      },
+      "forms": {
+        "ASL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ASL.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 34 short / 0 long over 83 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ASR.b.json.bin",
+      "family": "ASR.b",
+      "bytes": 787757,
+      "sha256": "bea8aa1c533071582d1adece5733457371883898ce0bff7045e224bf5320979d",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ASR": 2500
+      },
+      "forms": {
+        "ASR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ASR.l.json.bin",
+      "family": "ASR.l",
+      "bytes": 787826,
+      "sha256": "81c9ae3dd7be601e2d6b4ddd58b97ab42bd06cc4cdc0cadef35e7fe46fe0ac01",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ASR": 2500
+      },
+      "forms": {
+        "ASR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ASR.w.json.bin",
+      "family": "ASR.w",
+      "bytes": 920059,
+      "sha256": "3ad48e929e93d104c7df84d67e601d7f246826cc2466d2dadfdaecddcb072bc0",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ASR": 1903,
+        "ASR.mem": 597
+      },
+      "forms": {
+        "ASR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ASR.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 27 short / 0 long over 82 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/BCHG.json.bin",
+      "family": "BCHG",
+      "bytes": 964311,
+      "sha256": "a5508b0dda62f57553e7d4d7a4cb6fd2cf1f16c27d8beb883a6978853ed3a285",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "BCHG.imm": 275,
+        "BCHG.reg": 2225
+      },
+      "forms": {
+        "BCHG.imm": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 33 short / 0 long over 71 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "BCHG.reg": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 284 short / 0 long over 570 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/BCLR.json.bin",
+      "family": "BCLR",
+      "bytes": 963490,
+      "sha256": "2a5ce0b7e656a74c4bf4eb6cf0bf52cf00a3717b34d853cd563545047853902f",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "BCLR.imm": 296,
+        "BCLR.reg": 2204
+      },
+      "forms": {
+        "BCLR.imm": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 26 short / 0 long over 69 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "BCLR.reg": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 284 short / 0 long over 577 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/BSET.json.bin",
+      "family": "BSET",
+      "bytes": 967851,
+      "sha256": "90249455984d1b9fe03f85f4739a7535142653084b472fa8c17246aebdf57bab",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "BSET.imm": 281,
+        "BSET.reg": 2219
+      },
+      "forms": {
+        "BSET.imm": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 33 short / 0 long over 62 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "BSET.reg": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 251 short / 0 long over 569 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/BSR.json.bin",
+      "family": "BSR",
+      "bytes": 1437124,
+      "sha256": "5e071f3914e0495a22e7e7d61848c3193e9c3b8f27a70bfa35d083f1e66b458f",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "BSR": 2500
+      },
+      "forms": {
+        "BSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 276 short / 1 long over 277 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/BTST.json.bin",
+      "family": "BTST",
+      "bytes": 917582,
+      "sha256": "085509a4341a447a3b9c83ffd73bda15402ddb409e30e875e507a290ac32b074",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "BTST.imm": 260,
+        "BTST.reg": 2240
+      },
+      "forms": {
+        "BTST.imm": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 19 short / 0 long over 51 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "BTST.reg": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 263 short / 0 long over 583 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/Bcc.json.bin",
+      "family": "Bcc",
+      "bytes": 1043904,
+      "sha256": "1f3df93507e9be800d8cced3d7f9f59d2b562e3f23b46badc23b5bb459383ed9",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "BRA": 166,
+        "Bcc": 2334
+      },
+      "forms": {
+        "BRA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "Bcc": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CHK.json.bin",
+      "family": "CHK",
+      "bytes": 1506113,
+      "sha256": "7daa978c27f6463aeb520195a8ae19cfdd2cfe76fdd860493fa1a6cd9879b440",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CHK": 2500
+      },
+      "forms": {
+        "CHK": {
+          "implemented": true,
+          "defined_ccr": 65528,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CLR.b.json.bin",
+      "family": "CLR.b",
+      "bytes": 944546,
+      "sha256": "7f6d569ed57b5bf3e57e422802bb256884f2290e641ca5e6279376e5ee23170c",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CLR": 2500
+      },
+      "forms": {
+        "CLR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "model omits the documented read-before-write; measured 2-10 clocks short"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CLR.l.json.bin",
+      "family": "CLR.l",
+      "bytes": 1310945,
+      "sha256": "f41e6a53171fb720d14ca8897e4ccc5c70aff6f78c6f241da9d4ddcba6058d0f",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CLR": 2500
+      },
+      "forms": {
+        "CLR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "model omits the documented read-before-write; measured 2-10 clocks short"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CLR.w.json.bin",
+      "family": "CLR.w",
+      "bytes": 1254165,
+      "sha256": "e7ac8f9efb9c71f88bc3930844e5b2f27eb61635761ab9a36ada767185acdd7a",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CLR": 2500
+      },
+      "forms": {
+        "CLR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "model omits the documented read-before-write; measured 2-10 clocks short"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CMP.b.json.bin",
+      "family": "CMP.b",
+      "bytes": 921603,
+      "sha256": "577ea026c89e6f8c722d343cc42eb524c43d6861d205ce45abe65d9bfbb86ce5",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CMP": 1991,
+        "CMPI": 233,
+        "CMPM": 276
+      },
+      "forms": {
+        "CMP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 572 short / 0 long over 1190 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "CMPI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 47 short / 0 long over 128 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "CMPM": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CMP.l.json.bin",
+      "family": "CMP.l",
+      "bytes": 1268317,
+      "sha256": "fa6c930fc6ac273308a29d1a3e535dc3be4632071299a572b7da934e5cb743d8",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CMP": 2063,
+        "CMPI": 190,
+        "CMPM": 247
+      },
+      "forms": {
+        "CMP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 572 short / 0 long over 1190 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "CMPI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 47 short / 0 long over 128 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "CMPM": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CMP.w.json.bin",
+      "family": "CMP.w",
+      "bytes": 1211777,
+      "sha256": "628adb87b4aa54c8f050ceb5be543139204461eb56502c15abaaa68560785d38",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CMP": 2032,
+        "CMPI": 207,
+        "CMPM": 261
+      },
+      "forms": {
+        "CMP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 572 short / 0 long over 1190 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "CMPI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 47 short / 0 long over 128 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "CMPM": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CMPA.l.json.bin",
+      "family": "CMPA.l",
+      "bytes": 1209504,
+      "sha256": "efd3c67626c60e4ec07e6174b8f98a8b302ba712310a041e3a516154524a40b2",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CMPA": 2500
+      },
+      "forms": {
+        "CMPA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 824 short / 0 long over 824 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/CMPA.w.json.bin",
+      "family": "CMPA.w",
+      "bytes": 1172095,
+      "sha256": "f49365f9816aa621f2a00b3e1b9eb96038221b1504a4c20bf5b5a4ec61cdee2f",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "CMPA": 2500
+      },
+      "forms": {
+        "CMPA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 824 short / 0 long over 824 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/DBcc.json.bin",
+      "family": "DBcc",
+      "bytes": 1082540,
+      "sha256": "69464a7cfc6bfdff0edb7ef4a0c8e49baa15d9809913c3261de29e76c263ca0a",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "DBcc": 2500
+      },
+      "forms": {
+        "DBcc": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/DIVS.json.bin",
+      "family": "DIVS",
+      "bytes": 1230858,
+      "sha256": "7ed3590131098159d115b86b7be284750f7e410cea8d7e37a58f0f3f0a6b24ad",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "DIVS": 2500
+      },
+      "forms": {
+        "DIVS": {
+          "implemented": true,
+          "defined_ccr": 65523,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "model charges the manual maximum, not the operand-dependent algorithm"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/DIVU.json.bin",
+      "family": "DIVU",
+      "bytes": 1222690,
+      "sha256": "91358e1e9296a0d130c08416fef2db866de6fdc6b1876e342d90ac3ef0038c6f",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "DIVU": 2500
+      },
+      "forms": {
+        "DIVU": {
+          "implemented": true,
+          "defined_ccr": 65523,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "model charges the manual maximum; measured 12-130 clocks long"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/EOR.b.json.bin",
+      "family": "EOR.b",
+      "bytes": 966655,
+      "sha256": "87bef8de9bb884665e411dd59a501aa2c10348cbe71127c332a139228df20250",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "EOR": 2233,
+        "EORI": 267
+      },
+      "forms": {
+        "EOR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 437 short / 0 long over 1224 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "EORI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 58 short / 0 long over 142 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/EOR.l.json.bin",
+      "family": "EOR.l",
+      "bytes": 1336358,
+      "sha256": "5de170b5c84f7a85f05936651fdb7b8653b5aa5b26360aaad525f94aed9a0373",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "EOR": 2238,
+        "EORI": 262
+      },
+      "forms": {
+        "EOR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 437 short / 0 long over 1224 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "EORI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 58 short / 0 long over 142 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/EOR.w.json.bin",
+      "family": "EOR.w",
+      "bytes": 1264853,
+      "sha256": "065fdad8329184f0154e04a1b678df32eb62a260f46ae487c2f854dcd28cce9f",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "EOR": 2237,
+        "EORI": 263
+      },
+      "forms": {
+        "EOR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 437 short / 0 long over 1224 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "EORI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 58 short / 0 long over 142 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
     },
     {
       "path": "v1/EORItoCCR.json.bin",
       "family": "EORItoCCR",
-      "sha256": "9874e4db5b0dc5b6f68b8d8de947a1a80b50ca5d9fe0fd1faf5946112d2ca91f",
       "bytes": 941508,
+      "sha256": "9874e4db5b0dc5b6f68b8d8de947a1a80b50ca5d9fe0fd1faf5946112d2ca91f",
       "tests": 2500,
+      "license": "MIT",
       "sub_forms": {
         "EORItoCCR": 2500
-      }
+      },
+      "forms": {
+        "EORItoCCR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 665 short / 0 long over 665 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/EORItoSR.json.bin",
+      "family": "EORItoSR",
+      "bytes": 1118642,
+      "sha256": "e0eb3039e3d117e5c52e94133cb0a7594a3a7251e378db5e5a8385822afa7117",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "EORItoSR": 2500
+      },
+      "forms": {
+        "EORItoSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 143 short / 0 long over 143 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/EXG.json.bin",
+      "family": "EXG",
+      "bytes": 784008,
+      "sha256": "6d1990dc8615dd2e0cb7193255e537827902f863ba09414c5e6091287b41de87",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "EXG.AA": 828,
+        "EXG.DA": 838,
+        "EXG.DD": 834
+      },
+      "forms": {
+        "EXG.AA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "EXG.DA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "EXG.DD": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/EXT.l.json.bin",
+      "family": "EXT.l",
+      "bytes": 766508,
+      "sha256": "8aa149103720d7cdfd17ce1646ab381e0bf0baa41039c20e153851ff8d46b4af",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "EXT": 2500
+      },
+      "forms": {
+        "EXT": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/EXT.w.json.bin",
+      "family": "EXT.w",
+      "bytes": 766508,
+      "sha256": "d7210993a82ca83ba10d34171558f6f3fa2539f02b7a6a3886b1f61d716c35e9",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "EXT": 2500
+      },
+      "forms": {
+        "EXT": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ILLEGAL_LINEA.json.bin",
+      "family": "ILLEGAL_LINEA",
+      "bytes": 1314008,
+      "sha256": "83cff2cf6c8f39b849d17f1e4bcf4c9ad5de1349d91599b25ff19a2c08619353",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LINEA": 2500
+      },
+      "forms": {
+        "LINEA": {
+          "implemented": false,
+          "defined_ccr": 65535,
+          "reason": "line A/F exception frame not modeled",
+          "timing_class": "excluded",
+          "timing_reason": "not dispatched: timing unclaimed in this phase"
+        }
+      },
+      "admission": "excluded",
+      "exclusion_class": "exception-frame",
+      "reason": "Line A (1010) exception frame is outside v0.6; records remain in the denominator"
+    },
+    {
+      "path": "v1/ILLEGAL_LINEF.json.bin",
+      "family": "ILLEGAL_LINEF",
+      "bytes": 1314008,
+      "sha256": "315e707ae69aedd927611d8467755b7ac5c9edb1623bad477f13e3bbe4d7f153",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LINEF": 2500
+      },
+      "forms": {
+        "LINEF": {
+          "implemented": false,
+          "defined_ccr": 65535,
+          "reason": "line A/F exception frame not modeled",
+          "timing_class": "excluded",
+          "timing_reason": "not dispatched: timing unclaimed in this phase"
+        }
+      },
+      "admission": "excluded",
+      "exclusion_class": "exception-frame",
+      "reason": "Line F (1111) exception frame is outside v0.6; records remain in the denominator"
+    },
+    {
+      "path": "v1/JMP.json.bin",
+      "family": "JMP",
+      "bytes": 1282329,
+      "sha256": "2d64918cd078fcb174a5bdb60a24141cecc982b89304dc8b3af68b4055feb5b4",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "JMP": 2500
+      },
+      "forms": {
+        "JMP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 321 short / 0 long over 337 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/JSR.json.bin",
+      "family": "JSR",
+      "bytes": 1342818,
+      "sha256": "41943a8c373c29736aa70986553f31bb03d6be5f4a70aed1ce383ec05bdd0f67",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "JSR": 2500
+      },
+      "forms": {
+        "JSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 317 short / 0 long over 328 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/LEA.json.bin",
+      "family": "LEA",
+      "bytes": 864058,
+      "sha256": "4f30ade96e6cf65c0628b940858899f1e0db2b40b014207509c9881c4b72be29",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LEA": 2500
+      },
+      "forms": {
+        "LEA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 213 short / 0 long over 614 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/LINK.json.bin",
+      "family": "LINK",
+      "bytes": 1019008,
+      "sha256": "cb1ab4e4f812c11eef19b980e52401c0ce2ea82551be26fadb9406daa2e6d550",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LINK": 2174,
+        "LINK.A7": 326
+      },
+      "forms": {
+        "LINK": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "LINK.A7": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/LSL.b.json.bin",
+      "family": "LSL.b",
+      "bytes": 787771,
+      "sha256": "f294bf09b3b08149b7a53f8e7209eef979a035c14341ffbd84d885894cce0e17",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LSL": 2500
+      },
+      "forms": {
+        "LSL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/LSL.l.json.bin",
+      "family": "LSL.l",
+      "bytes": 787740,
+      "sha256": "559f2d0bc1d729d2342a5a8ce3e8fe9a58eb47e29a8c4305ed861b7e5e7f6abb",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LSL": 2500
+      },
+      "forms": {
+        "LSL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/LSL.w.json.bin",
+      "family": "LSL.w",
+      "bytes": 913919,
+      "sha256": "c54f1c9edf495f4c47484c69562f68823cec8ce6903d9c408ecd79663e34e5ec",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LSL": 1888,
+        "LSL.mem": 612
+      },
+      "forms": {
+        "LSL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "LSL.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 34 short / 0 long over 80 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/LSR.b.json.bin",
+      "family": "LSR.b",
+      "bytes": 787759,
+      "sha256": "3c66880461f46bcbc3edd02e89fdfe883ac324f3e9e3d872b4a5b3420ca3c241",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LSR": 2500
+      },
+      "forms": {
+        "LSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/LSR.l.json.bin",
+      "family": "LSR.l",
+      "bytes": 787724,
+      "sha256": "2b8f9bbed2b781fa7282bb93cb834ad4f9ee737dd24bbdea9265f5460142a1a9",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LSR": 2500
+      },
+      "forms": {
+        "LSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/LSR.w.json.bin",
+      "family": "LSR.w",
+      "bytes": 923031,
+      "sha256": "9dd60d26081d4c8fc0b066f8a6a89b129aec0da4436ba2a514e3f98d79389b1c",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "LSR": 1875,
+        "LSR.mem": 625
+      },
+      "forms": {
+        "LSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "LSR.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 35 short / 0 long over 96 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVE.b.json.bin",
+      "family": "MOVE.b",
+      "bytes": 1025934,
+      "sha256": "b4400d361e6ef1f6dada70c613e95039161ad8142dfcb64b5cfa27bd5ee24959",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVE": 2500
+      },
+      "forms": {
+        "MOVE": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 452 short / 0 long over 1119 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVE.l.json.bin",
+      "family": "MOVE.l",
+      "bytes": 1516956,
+      "sha256": "5b3c5b8de96ca76bfc2b12033541f31048d12a17172f6f286f59314450e8cc15",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVE": 2500
+      },
+      "forms": {
+        "MOVE": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 452 short / 0 long over 1119 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVE.q.json.bin",
+      "family": "MOVE.q",
+      "bytes": 780582,
+      "sha256": "bfbe824891e79b72b7163cf40f2c338a40ce50510926cee2981ecc55fb687c13",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEQ": 2500
+      },
+      "forms": {
+        "MOVEQ": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVE.w.json.bin",
+      "family": "MOVE.w",
+      "bytes": 1464661,
+      "sha256": "11c25e839789cb3902d12c0901b707fc5d039008424013375a03d6216efdf653",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVE": 2500
+      },
+      "forms": {
+        "MOVE": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 452 short / 0 long over 1119 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEA.l.json.bin",
+      "family": "MOVEA.l",
+      "bytes": 1206952,
+      "sha256": "3329a76915e9b78dbf8ef0db4260339ab0458c9b4bfb22aabddfcf0f534c344c",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEA": 2500
+      },
+      "forms": {
+        "MOVEA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 173 short / 0 long over 820 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEA.w.json.bin",
+      "family": "MOVEA.w",
+      "bytes": 1171036,
+      "sha256": "2de2210c3d129584c292faf6d2124af1d59c2ab715ff9025f642bdf5e230c23e",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEA": 2500
+      },
+      "forms": {
+        "MOVEA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 173 short / 0 long over 820 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEM.l.json.bin",
+      "family": "MOVEM.l",
+      "bytes": 2110504,
+      "sha256": "b89ca3a4acbdd0e303a41d9fccfb67184dc7706d50cbab48c116e19a5f592bdd",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEM.l": 2500
+      },
+      "forms": {
+        "MOVEM.l": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-10 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEM.w.json.bin",
+      "family": "MOVEM.w",
+      "bytes": 1752805,
+      "sha256": "0856263b984602dd2ca55fa8eac7f99fd8b48862facb917813692665d68201f9",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEM.w": 2500
+      },
+      "forms": {
+        "MOVEM.w": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-10 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEP.l.json.bin",
+      "family": "MOVEP.l",
+      "bytes": 1231844,
+      "sha256": "3af21c3ebb5fb4c142df3c2dbce25a5fb651c4a804d3691ca3f3a06c6365b16a",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEP.l": 2500
+      },
+      "forms": {
+        "MOVEP.l": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-13 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEP.w.json.bin",
+      "family": "MOVEP.w",
+      "bytes": 1061592,
+      "sha256": "56e94fc662c68e7657c61d09849c8b20c986987be133b3f871aeab8956623d4c",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEP.w": 2500
+      },
+      "forms": {
+        "MOVEP.w": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-13 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEfromSR.json.bin",
+      "family": "MOVEfromSR",
+      "bytes": 1254203,
+      "sha256": "c6a416d1e93c31d1901a1296f08e7cb14e99cf8dbe5c6541878b1956751fb725",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEfromSR": 2500
+      },
+      "forms": {
+        "MOVEfromSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "model omits the documented read-before-write; measured 4 clocks short"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEfromUSP.json.bin",
+      "family": "MOVEfromUSP",
+      "bytes": 1039806,
+      "sha256": "7dcd639e8f8619b78581940397ba5f07ad4378d879ae3b4fa90e5e2979379947",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEfromUSP": 2500
+      },
+      "forms": {
+        "MOVEfromUSP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEtoCCR.json.bin",
+      "family": "MOVEtoCCR",
+      "bytes": 1277540,
+      "sha256": "603ffea2c9109daa2358288934337a52976636c59d008a75a5ba71d70b304729",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEtoCCR": 2500
+      },
+      "forms": {
+        "MOVEtoCCR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 402 short / 0 long over 402 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEtoSR.json.bin",
+      "family": "MOVEtoSR",
+      "bytes": 1286399,
+      "sha256": "cf7ce17aacfc6be5a9db9456bd7d7d70206c13e456691245011064e6c0a43d75",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEtoSR": 2500
+      },
+      "forms": {
+        "MOVEtoSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 90 short / 0 long over 90 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MOVEtoUSP.json.bin",
+      "family": "MOVEtoUSP",
+      "bytes": 1038872,
+      "sha256": "f43a627e07e59c5bfc83f11ef756b1c743d0249186beb7b3f12ea16b66ea7a19",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MOVEtoUSP": 2500
+      },
+      "forms": {
+        "MOVEtoUSP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MULS.json.bin",
+      "family": "MULS",
+      "bytes": 1219695,
+      "sha256": "cbe138399d53590de3bdfd446d5cd13f11cd7a3753712405df2b130a62b18b2c",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MULS": 2500
+      },
+      "forms": {
+        "MULS": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-4 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/MULU.json.bin",
+      "family": "MULU",
+      "bytes": 1241052,
+      "sha256": "9995eb90ff8c4293c7f6440d667ef47a2e6f34d01f2389b07d38d58740ceb7e1",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "MULU": 2500
+      },
+      "forms": {
+        "MULU": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-4 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NBCD.json.bin",
+      "family": "NBCD",
+      "bytes": 945128,
+      "sha256": "de37b0a1706048ff0bfb5894996c60d4be2a83aadfd59a12160a3a08982139d4",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NBCD": 2500
+      },
+      "forms": {
+        "NBCD": {
+          "implemented": true,
+          "defined_ccr": 65525,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-6 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NEG.b.json.bin",
+      "family": "NEG.b",
+      "bytes": 949716,
+      "sha256": "8f4e24d794d6f6d3c824398848b95e6fdfab0af7d2bcf1399d1c68a58b9bf683",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NEG": 2500
+      },
+      "forms": {
+        "NEG": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 498 short / 0 long over 1343 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NEG.l.json.bin",
+      "family": "NEG.l",
+      "bytes": 1303763,
+      "sha256": "52bbcf950c31a102340283135284798680f936789955e7918c0b55e69898e215",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NEG": 2500
+      },
+      "forms": {
+        "NEG": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 498 short / 0 long over 1343 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NEG.w.json.bin",
+      "family": "NEG.w",
+      "bytes": 1232931,
+      "sha256": "43f173304b82e4931cabc5b37744f12b617dee9d8bced8c071876a2c4e4c413e",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NEG": 2500
+      },
+      "forms": {
+        "NEG": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 498 short / 0 long over 1343 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NEGX.b.json.bin",
+      "family": "NEGX.b",
+      "bytes": 949350,
+      "sha256": "d01e2e4f9b9e453fbd43f3d4cda6b818ad1e26554cd21cc096e25f8c3b1f49c3",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NEGX.b": 2500
+      },
+      "forms": {
+        "NEGX.b": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-6 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NEGX.l.json.bin",
+      "family": "NEGX.l",
+      "bytes": 1311345,
+      "sha256": "ca59b55f388fe4d6849c4379fafb068ce2ef3d2fc6702898ed5aa63413c48d58",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NEGX.l": 2500
+      },
+      "forms": {
+        "NEGX.l": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-6 for all applicable full-lane records; the long-memory path charges 12+EA+4, four clocks above the table's 12(1/2)+EA long-memory total, so the zero-deviation agreement is with the pinned corpus; the four clocks are a recorded model deviation; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NEGX.w.json.bin",
+      "family": "NEGX.w",
+      "bytes": 1239317,
+      "sha256": "8a85da17cd533d9444d78bb891620569b864da8c969f3a9330373e8d55a8c4d6",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NEGX.w": 2500
+      },
+      "forms": {
+        "NEGX.w": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-6 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NOP.json.bin",
+      "family": "NOP",
+      "bytes": 754008,
+      "sha256": "9cebf91f85b38304e2496c87613621cbb983d0274a083295492ca25e2331c2b2",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NOP": 2500
+      },
+      "forms": {
+        "NOP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NOT.b.json.bin",
+      "family": "NOT.b",
+      "bytes": 948124,
+      "sha256": "973f147aa25b58c3fc708edb240b884836ffdc472d5bc923f14b38d56d8680b9",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NOT": 2500
+      },
+      "forms": {
+        "NOT": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 472 short / 0 long over 1326 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NOT.l.json.bin",
+      "family": "NOT.l",
+      "bytes": 1323637,
+      "sha256": "1809fb0b9dc2f657c453b5881da11bb5d813dcd2d909159bc4a8d3320591c3fc",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NOT": 2500
+      },
+      "forms": {
+        "NOT": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 472 short / 0 long over 1326 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/NOT.w.json.bin",
+      "family": "NOT.w",
+      "bytes": 1245475,
+      "sha256": "5ff8f1b45297c0aef0078075976ff1751c18557b1049f1c1f4d6eef2bf66445b",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "NOT": 2500
+      },
+      "forms": {
+        "NOT": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 472 short / 0 long over 1326 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/OR.b.json.bin",
+      "family": "OR.b",
+      "bytes": 948329,
+      "sha256": "62add1222e705a287e23b4385ea45cc4ea9bd26f9b7c845d0cab06effaa9a1e3",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "OR": 2339,
+        "ORI": 161
+      },
+      "forms": {
+        "OR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 558 short / 0 long over 1225 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ORI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 35 short / 0 long over 89 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/OR.l.json.bin",
+      "family": "OR.l",
+      "bytes": 1357415,
+      "sha256": "649a3e0bc99758e01b237d28b7452f002fde28d770200034382f9d944a8182f4",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "OR": 2340,
+        "ORI": 160
+      },
+      "forms": {
+        "OR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 558 short / 0 long over 1225 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ORI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 35 short / 0 long over 89 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/OR.w.json.bin",
+      "family": "OR.w",
+      "bytes": 1278631,
+      "sha256": "4d741c955f7edae2a2f5f12129f05fc28342a0ad5798552b2f177affa2cfd0d8",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "OR": 2351,
+        "ORI": 149
+      },
+      "forms": {
+        "OR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 558 short / 0 long over 1225 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "ORI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 35 short / 0 long over 89 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ORItoCCR.json.bin",
+      "family": "ORItoCCR",
+      "bytes": 939008,
+      "sha256": "34a23aee7ddcfdf113e988ab71d8f093512193d421b17f3abfdf356ff3663c92",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ORItoCCR": 2500
+      },
+      "forms": {
+        "ORItoCCR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 609 short / 0 long over 609 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ORItoSR.json.bin",
+      "family": "ORItoSR",
+      "bytes": 1127755,
+      "sha256": "783008bbc9e27ac0be3e5928ce7353dce4eb2a44e52a2d7eed660921f44796a6",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ORItoSR": 2500
+      },
+      "forms": {
+        "ORItoSR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 320 short / 0 long over 320 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/PEA.json.bin",
+      "family": "PEA",
+      "bytes": 1008532,
+      "sha256": "13f7db5a0c05df2b381778ccdfd228f3751d0f36a104803e5fc4d5d0545c0d88",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "PEA": 2500
+      },
+      "forms": {
+        "PEA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-10 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/RESET.json.bin",
+      "family": "RESET",
+      "bytes": 1036311,
+      "sha256": "41bd1d0431480185d2061e171298810f7f5165c3cb819f3f502ccc212bf6f768",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "RESET": 2500
+      },
+      "forms": {
+        "RESET": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROL.b.json.bin",
+      "family": "ROL.b",
+      "bytes": 787768,
+      "sha256": "58b6b13f627a6a23d6a19188bc8cb00934fb97bab5d00cee499d2d159984ea7b",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROL": 2500
+      },
+      "forms": {
+        "ROL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROL.l.json.bin",
+      "family": "ROL.l",
+      "bytes": 787788,
+      "sha256": "fe5f2199fc91ec4883bdb8de7c75dc9414a5f231d079aabe17d85ab81e74e99d",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROL": 2500
+      },
+      "forms": {
+        "ROL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROL.w.json.bin",
+      "family": "ROL.w",
+      "bytes": 921180,
+      "sha256": "faa8775164afa38f336a8c73aaa651b4d00074bb5dd3b7f23b8c1cefaca9e01c",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROL": 1902,
+        "ROL.mem": 598
+      },
+      "forms": {
+        "ROL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ROL.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 27 short / 0 long over 70 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROR.b.json.bin",
+      "family": "ROR.b",
+      "bytes": 787771,
+      "sha256": "aabe4dfd9ff678450b75687cfb158396e4ea400eedeec527ce5af154c2e46bee",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROR": 2500
+      },
+      "forms": {
+        "ROR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROR.l.json.bin",
+      "family": "ROR.l",
+      "bytes": 787738,
+      "sha256": "425585edcbbd9ff8af771f2cb64e4fa88da6f2060284c30e0a7b8062efd4b2ed",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROR": 2500
+      },
+      "forms": {
+        "ROR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROR.w.json.bin",
+      "family": "ROR.w",
+      "bytes": 926323,
+      "sha256": "0e21a5bd6710b7292344fc8a628461f47909117e2d02d9143868ec5b27cb96ad",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROR": 1866,
+        "ROR.mem": 634
+      },
+      "forms": {
+        "ROR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ROR.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 32 short / 0 long over 87 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROXL.b.json.bin",
+      "family": "ROXL.b",
+      "bytes": 790265,
+      "sha256": "b55b34221f11dcd0c840acd28ba2f7a6a45bd0c7f551b082f73457987f117c04",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROXL": 2500
+      },
+      "forms": {
+        "ROXL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROXL.l.json.bin",
+      "family": "ROXL.l",
+      "bytes": 790269,
+      "sha256": "48fa8ce9843d6ec36a3f50751fe13515bca04d0f38feddf4155639409cd3d258",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROXL": 2500
+      },
+      "forms": {
+        "ROXL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROXL.w.json.bin",
+      "family": "ROXL.w",
+      "bytes": 917464,
+      "sha256": "f7abf0f729c8d4e6554d2a96d1f40156802e5c5f639bbfd2f5a8c03c070ec6ef",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROXL": 1899,
+        "ROXL.mem": 601
+      },
+      "forms": {
+        "ROXL": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ROXL.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROXR.b.json.bin",
+      "family": "ROXR.b",
+      "bytes": 790264,
+      "sha256": "a144ad40461f7e9c5985a22409345884f6ce7a319fd3c6b4de9ef7188b34d747",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROXR": 2500
+      },
+      "forms": {
+        "ROXR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROXR.l.json.bin",
+      "family": "ROXR.l",
+      "bytes": 790296,
+      "sha256": "c8ea216503d02189e4cdbe66fefbd8cb7713a3815c30799d8e750f20ee802385",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROXR": 2500
+      },
+      "forms": {
+        "ROXR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/ROXR.w.json.bin",
+      "family": "ROXR.w",
+      "bytes": 919140,
+      "sha256": "a21dc7cd3cb190aae08da002e4b88daa895d23cc9fd4687ad2fe40035d741629",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "ROXR": 1916,
+        "ROXR.mem": 584
+      },
+      "forms": {
+        "ROXR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "ROXR.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-7 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/RTE.json.bin",
+      "family": "RTE",
+      "bytes": 1397996,
+      "sha256": "6f2de0d6abc51528ff62498af4e61b311102300f9f4d5fb825681116b3a0249c",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "RTE": 2500
+      },
+      "forms": {
+        "RTE": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/RTR.json.bin",
+      "family": "RTR",
+      "bytes": 1508632,
+      "sha256": "05f83705c724ca94f9af80b9afab3800fee92c94c9a398a8fd774c9604727f6c",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "RTR": 2500
+      },
+      "forms": {
+        "RTR": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/RTS.json.bin",
+      "family": "RTS",
+      "bytes": 1427102,
+      "sha256": "772f0bde0b6c82227edbcd374364f6ae07da6c5fa01ca469a368a053d57c5b63",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "RTS": 2500
+      },
+      "forms": {
+        "RTS": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SBCD.json.bin",
+      "family": "SBCD",
+      "bytes": 919126,
+      "sha256": "09954ec662dfded16bdd367792ce120b83659213a3a41ebd0b9caafdcb36fa46",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SBCD.mem": 1270,
+        "SBCD.reg": 1230
+      },
+      "forms": {
+        "SBCD.mem": {
+          "implemented": true,
+          "defined_ccr": 65525,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "SBCD.reg": {
+          "implemented": true,
+          "defined_ccr": 65525,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/STOP.json.bin",
+      "family": "STOP",
+      "bytes": 993928,
+      "sha256": "c4a394a54af3dc2f8d3db57ab0bbc0cf291bef47af7f5e2b5381b73752573de3",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "STOP": 2500
+      },
+      "forms": {
+        "STOP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 0 short / 162 long over 162 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SUB.b.json.bin",
+      "family": "SUB.b",
+      "bytes": 953801,
+      "sha256": "3201511e0398f360a6b27fc8ef3b04e747d5298aacdfdced8d6aba6dc39782f9",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SUB": 1567,
+        "SUBI": 122,
+        "SUBQ": 811
+      },
+      "forms": {
+        "SUB": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 377 short / 0 long over 858 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "SUBI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 16 short / 0 long over 56 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "SUBQ": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 236 short / 0 long over 508 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SUB.l.json.bin",
+      "family": "SUB.l",
+      "bytes": 1279583,
+      "sha256": "564976803df46dca0db22fcbdcc8ddfbd87d10ad6dcf62ed63f7c963b13da0e8",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SUB": 1527,
+        "SUBI": 115,
+        "SUBQ": 858
+      },
+      "forms": {
+        "SUB": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 377 short / 0 long over 858 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "SUBI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 16 short / 0 long over 56 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "SUBQ": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 236 short / 0 long over 508 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SUB.w.json.bin",
+      "family": "SUB.w",
+      "bytes": 1218196,
+      "sha256": "544902833ff09af419295b4a2bba70b5e55c2380b5444fe0107b89aa03fcb181",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SUB": 1514,
+        "SUBI": 100,
+        "SUBQ": 886
+      },
+      "forms": {
+        "SUB": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 377 short / 0 long over 858 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "SUBI": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 16 short / 0 long over 56 compared; retiming deferred (no shipped total changes this phase)"
+        },
+        "SUBQ": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 236 short / 0 long over 508 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SUBA.l.json.bin",
+      "family": "SUBA.l",
+      "bytes": 1207523,
+      "sha256": "788a2d5fac9563260f7771456425f484e812887a45a77b82d33cea1e70df4022",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SUBA": 2500
+      },
+      "forms": {
+        "SUBA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 825 short / 0 long over 825 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SUBA.w.json.bin",
+      "family": "SUBA.w",
+      "bytes": 1185071,
+      "sha256": "cbc43f9db2e44dd8d869345047b444773f73ed0af376723987b7faabca30d0cb",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SUBA": 2500
+      },
+      "forms": {
+        "SUBA": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 825 short / 0 long over 825 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SUBX.b.json.bin",
+      "family": "SUBX.b",
+      "bytes": 915178,
+      "sha256": "d9a014be40dbf81806cecd5368dd36d3f1754ec722a26530bb4bf230b86d2cc6",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SUBX.mem": 1245,
+        "SUBX.reg": 1255
+      },
+      "forms": {
+        "SUBX.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "SUBX.reg": {
+          "implemented": false,
+          "defined_ccr": 65535,
+          "reason": "SUBX not implemented",
+          "timing_class": "excluded",
+          "timing_reason": "not dispatched: timing unclaimed in this phase"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SUBX.l.json.bin",
+      "family": "SUBX.l",
+      "bytes": 1200327,
+      "sha256": "a54c7d57e876476db168e6da544da6455788158cba5f5468227ec78bca0872c9",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SUBX.mem": 1235,
+        "SUBX.reg": 1265
+      },
+      "forms": {
+        "SUBX.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "SUBX.reg": {
+          "implemented": false,
+          "defined_ccr": 65535,
+          "reason": "SUBX not implemented",
+          "timing_class": "excluded",
+          "timing_reason": "not dispatched: timing unclaimed in this phase"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SUBX.w.json.bin",
+      "family": "SUBX.w",
+      "bytes": 1157345,
+      "sha256": "1dcd356421bb89060f77f39168c13e9ca3449154b02988b1e1f252bb16526c61",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SUBX.mem": 1298,
+        "SUBX.reg": 1202
+      },
+      "forms": {
+        "SUBX.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-11 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "SUBX.reg": {
+          "implemented": false,
+          "defined_ccr": 65535,
+          "reason": "SUBX not implemented",
+          "timing_class": "excluded",
+          "timing_reason": "not dispatched: timing unclaimed in this phase"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/SWAP.json.bin",
+      "family": "SWAP",
+      "bytes": 764008,
+      "sha256": "c68b48eca1bbfc9c43d9fd671a5b4bff2ca85b6c4a30415271da54317608205e",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "SWAP": 2500
+      },
+      "forms": {
+        "SWAP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-1 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/Scc.json.bin",
+      "family": "Scc",
+      "bytes": 940272,
+      "sha256": "5937ecdc30935cae65c9d6e2edce144eb7ea082660533d99f13df848e3648686",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "Scc.mem": 2096,
+        "Scc.reg": 404
+      },
+      "forms": {
+        "Scc.mem": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-6 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "Scc.reg": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-6 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/TAS.json.bin",
+      "family": "TAS",
+      "bytes": 951666,
+      "sha256": "64a33bcb716b192a504418467f274f097e69363e3f3622e7bb253d3311d19c6b",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "TAS": 2500
+      },
+      "forms": {
+        "TAS": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatched; Genesis read-modify-write write completion UNKNOWN",
+          "timing_class": "approximate",
+          "timing_reason": "Genesis read-modify-write write completion UNKNOWN; upstream five-cycle RMW caveat; manual 14 vs Yacht 10 disputed; approximate only"
+        }
+      },
+      "admission": "admitted",
+      "upstream_caveat": "upstream TAS five-cycle read-modify-write timing caveat; semantics and timing remain unclaimed"
+    },
+    {
+      "path": "v1/TRAP.json.bin",
+      "family": "TRAP",
+      "bytes": 1297483,
+      "sha256": "fead4435111103b49ccdef17f60852c438d81f21f1fd9a5ffcac0c2548ad7a85",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "TRAP": 2500
+      },
+      "forms": {
+        "TRAP": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-14 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/TRAPV.json.bin",
+      "family": "TRAPV",
+      "bytes": 1066508,
+      "sha256": "bc4afc1699d7d39c91a86019993355db720765e88a04947965853cca046eda98",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "TRAPV": 2500
+      },
+      "forms": {
+        "TRAPV": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted",
+      "upstream_caveat": "upstream TRAPV S-bit triggering caveat; trap path remains unclaimed"
+    },
+    {
+      "path": "v1/TST.b.json.bin",
+      "family": "TST.b",
+      "bytes": 893652,
+      "sha256": "289681ae49b0a58b412663488c288bade03748638399aeeb4ed8fdd64d17dc2d",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "TST": 2500
+      },
+      "forms": {
+        "TST": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 441 short / 0 long over 1400 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/TST.l.json.bin",
+      "family": "TST.l",
+      "bytes": 1251886,
+      "sha256": "a37cfd0f43451d39491bb8425c2fe46270e5d43cf46e5029a1fd4cd66df65541",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "TST": 2500
+      },
+      "forms": {
+        "TST": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 441 short / 0 long over 1400 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/TST.w.json.bin",
+      "family": "TST.w",
+      "bytes": 1216789,
+      "sha256": "0d16c2cfd8112aa82fbdda4883635ba31dba5810e14288762e0744429c2c7a78",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "TST": 2500
+      },
+      "forms": {
+        "TST": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "approximate",
+          "timing_reason": "measured 441 short / 0 long over 1400 compared; retiming deferred (no shipped total changes this phase)"
+        }
+      },
+      "admission": "admitted"
+    },
+    {
+      "path": "v1/UNLINK.json.bin",
+      "family": "UNLINK",
+      "bytes": 1276243,
+      "sha256": "ed9327770747232b80cec2c1b0c8fabdfef2f1067af78a6b21f7c20b407d78e4",
+      "tests": 2500,
+      "license": "MIT",
+      "sub_forms": {
+        "UNLINK": 2190,
+        "UNLINK.A7": 310
+      },
+      "forms": {
+        "UNLINK": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        },
+        "UNLINK.A7": {
+          "implemented": true,
+          "defined_ccr": 65535,
+          "reason": "dispatch implemented",
+          "timing_class": "exact",
+          "timing_reason": "model total equals MC68000UM Table 8-12 for all applicable full-lane records; a model claim, not hardware cycle accuracy"
+        }
+      },
+      "admission": "admitted"
+    }
+  ],
+  "denominator": {
+    "upstream_files": 127,
+    "records": 317500,
+    "admitted_files": 125,
+    "excluded_files": 2
+  },
+  "unsupported_extensions": [
+    {
+      "form": "CHK.L",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "DIVS.L",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "MULS.L",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "LINK.L",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "EXTB.L",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "TRAPcc",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "MOVEC",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "MOVES",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "RTD",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "PACK/UNPK",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "bit-field",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "CMP2/CHK2",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+    },
+    {
+      "form": "CAS/CAS2",
+      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
     }
   ],
   "retained_files": [
@@ -902,34 +3182,12 @@
   ],
   "selected": {
     "path": "selected.json",
-    "selection": "first 32 records in source order from each named source, including unsupported states",
-    "sha256": "e6aa85bca81f3eb962d528eaf30bcd482e38e36bc4547836718602e3bb649f20",
-    "denominator": 2688,
-    "applicable": 700,
-    "unsupported": 1988
-  },
-  "scheduled": {
-    "denominator": 210000,
-    "applicable": 52623,
-    "unsupported": 157377,
-    "command": "python3 tests/vectors/run_vectors.py --runner build/phase2/tests/vectors/cpu_vector_runner --full --corpus-dir build/vector-corpus --fetch --report build/phase2/vector-full.json"
-  },
-  "out_of_scope_source_files": {
-    "total_upstream": 127,
-    "selected_families": 29,
-    "other_files": 98,
-    "other_record_count": "unknown; not downloaded or silently included as passing",
-    "status": "not_run",
-    "known_unresolved": [
-      {
-        "path": "v1/TAS.json.bin",
-        "reason": "upstream special five-cycle read-modify-write timing caveat"
-      },
-      {
-        "path": "v1/TRAPV.json.bin",
-        "reason": "upstream unresolved S-bit triggering caveat"
-      }
-    ]
+    "selection": "deterministic stratified sample: up to 16 applicable records per sub-form ordered by SHA-256 of '<source>:<index>'",
+    "denominator": 2880,
+    "applicable": 2880,
+    "unsupported": 80,
+    "dispatched": 2800,
+    "sha256": "cc3b4894f60043b2375cfafc25c879d2a6e7aa028357ff9610c4713d484ce1b0"
   },
   "unchecked": [
     "prefetch queue and bus transactions beyond which addresses are read and written",

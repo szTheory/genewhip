@@ -851,15 +851,62 @@ class V05PromotionContract(unittest.TestCase):
             with self.subTest(missing=missing), self.assertRaises(promote.PromotionError):
                 promote.GitHub.verify_required_check(FakeGitHub(jobs), "123", 2, "0.5.0")
 
-    def test_release_workflow_routes_only_v05(self):
+class V06PromotionContract(unittest.TestCase):
+    """v0.6.0 inventory, publisher-gate and workflow-routing controls."""
+
+    def test_v06_constants_and_inventory_version_controls(self):
+        self.assertEqual(promote.V06_RELEASE_VERSION, "0.6.0")
+        self.assertEqual(promote.V06_INVENTORY_SCHEMA, "genewhip.release-inventory.v6")
+        self.assertEqual(len(promote.V06_ARCHIVES), 3)
+        self.assertTrue(all("0.6.0" in name for name in promote.V06_ARCHIVES.values()))
+        payload = "a" * 40
+        with tempfile.TemporaryDirectory(prefix="gw-v06-promotion-") as temporary:
+            directory = pathlib.Path(temporary)
+            v5_inventory = {"schema": "genewhip.release-inventory.v5", "version": "0.5.0",
+                            "source_revision": payload, "assets": {}}
+            self.assertEqual(promote.validate_v06_inventory(directory, v5_inventory, payload),
+                             ["inventory-version-invalid"])
+            wrong_version = {"schema": "genewhip.release-inventory.v6", "version": "0.5.0",
+                             "source_revision": payload, "assets": {}}
+            self.assertEqual(promote.validate_v06_inventory(directory, wrong_version, payload),
+                             ["inventory-source-mismatch"])
+        self.assertEqual(promote.validate_recovery_version("0.6.0", 0), [])
+        self.assertEqual(promote.validate_recovery_version("0.6.0", 1),
+                         ["release-draft-recovery-version-forbidden"])
+
+    def test_v06_publisher_requires_package_release_source_and_attestation(self):
+        base = [{"name": name, "status": "completed", "conclusion": "success"}
+                for name in ("required-ci", "v06-package", "release-source", "libretro",
+                             "attestation")]
+
+        class FakeGitHub:
+            repository = "szTheory/genewhip"
+
+            def __init__(self, jobs):
+                self.jobs = jobs
+
+            def get(self, path):
+                return {"jobs": self.jobs}
+
+        promote.GitHub.verify_required_check(FakeGitHub(base), "123", 2, "0.6.0")
+        for missing in ("v06-package", "release-source", "libretro", "attestation",
+                        "required-ci"):
+            jobs = [row for row in base if row["name"] != missing]
+            with self.subTest(missing=missing), self.assertRaises(promote.PromotionError):
+                promote.GitHub.verify_required_check(FakeGitHub(jobs), "123", 2, "0.6.0")
+
+    def test_release_workflow_routes_only_v06(self):
         workflow = (pathlib.Path(__file__).resolve().parents[2] /
                     ".github/workflows/release.yml").read_text()
-        self.assertIn("          - 0.5.0\n", workflow)
+        self.assertIn("          - 0.6.0\n", workflow)
+        self.assertNotIn("          - 0.5.0\n", workflow)
         self.assertNotIn("          - 0.4.0\n", workflow)
         self.assertIn("inputs.release_version != '0.4.0' && "
-                      "inputs.release_version != '0.5.0'", workflow)
-        self.assertIn("v05-release-input-${{ inputs.run_id }}-${{ inputs.run_attempt }}",
+                      "inputs.release_version != '0.5.0' && "
+                      "inputs.release_version != '0.6.0'", workflow)
+        self.assertIn("v06-release-input-${{ inputs.run_id }}-${{ inputs.run_attempt }}",
                       workflow)
+        self.assertNotIn("v05-release-input-", workflow)
         self.assertNotIn("v04-release-input-", workflow)
 
 

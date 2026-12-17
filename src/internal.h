@@ -20,6 +20,7 @@ _Static_assert(sizeof(uint32_t) == 4 && sizeof(uint64_t) == 8, "Exact integer wi
 
 #ifdef GW_TEST_HOOKS
 #define GW_TEST_MEMORY_CAPACITY 512
+#define GW_TEST_ACCESS_CAPACITY 32
 #endif
 
 typedef struct gw_cpu {
@@ -74,6 +75,14 @@ struct gw_machine {
     /* Bounded private test observations; never installed or used by the core. */
     struct { uint64_t tick; uint32_t address, value, prior_long; } writes[16];
     size_t write_count;
+    /* Ordered operand-access observations for read-modify-write order proofs.
+     * Instruction-stream reads are excluded by test_trace_suppress, raised in
+     * src/cpu68000.c fetch() around the opcode/extension/immediate reads. */
+    struct { uint64_t tick; uint32_t address, value; uint8_t size, write; }
+        accesses[GW_TEST_ACCESS_CAPACITY];
+    size_t access_count;
+    int access_overflow;
+    unsigned test_trace_suppress;
     /* Sparse byte overlay for vector adapters. When active it replaces ROM/RAM/
      * device decode so every address a vector lists is served and nothing else. */
     struct { uint32_t address; uint8_t value; } test_memory[GW_TEST_MEMORY_CAPACITY];
@@ -135,6 +144,11 @@ void gw_test_memory_reset(gw_machine *m);
 int gw_test_memory_set(gw_machine *m, uint32_t address, uint8_t value);
 int gw_test_memory_get(const gw_machine *m, uint32_t address, uint8_t *value);
 int gw_test_memory_miss(const gw_machine *m, uint32_t *address);
+size_t gw_test_bus_access_count(const gw_machine *m);
+int gw_test_bus_access(const gw_machine *m, size_t index, uint64_t *tick,
+                       uint32_t *address, uint32_t *value, unsigned *size, int *write);
+int gw_test_bus_access_overflow(const gw_machine *m);
+void gw_test_bus_access_reset(gw_machine *m);
 #endif
 void gw_cpu_step(gw_machine *m);
 /* Autovectored interrupt entry at an instruction boundary (level 4 or 6); the caller has
