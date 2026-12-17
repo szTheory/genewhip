@@ -15,6 +15,10 @@ emulator-derived or unknown authority class.
 
 Every refusal raises ``ValueError`` with a stable token so a caller can name
 exactly which invariant a row broke. Nothing here is defaulted.
+
+A ledger document is an object carrying a non-empty ``rows`` list; a non-object
+document or an empty ledger is rejected, and duplicate constants are rejected
+naming the first repeat rather than merged.
 """
 import re
 import sys

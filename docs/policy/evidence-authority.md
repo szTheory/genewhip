@@ -50,8 +50,12 @@ the keys must still be present and may be empty.
 An unlisted authority class, a missing fixture or a missing control is rejected
 against the closed set, never defaulted. Every row must carry the same key set
 in every status, so an absent key is a named refusal rather than a silent empty
-value. Nothing in this chain falls back to a guessed class or a fabricated
-control.
+value. A ledger document is an object carrying a non-empty `rows` list: a
+non-object document or an empty ledger is rejected as `authority-ledger-empty`.
+Duplicate constants are rejected naming the first repeat
+(`authority-duplicate-constant`), never merged; rows are checked in document
+order, so the first malformed row or repeated constant is the one reported.
+Nothing in this chain falls back to a guessed class or a fabricated control.
 
 ### EA-6 — Adjacent rules
 
