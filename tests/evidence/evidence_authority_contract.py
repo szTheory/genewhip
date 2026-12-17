@@ -91,6 +91,21 @@ def run_checks():
         expect("fixture-not-relative", evidence_authority.validate_row,
                row(fixture="/tmp/fixture.bin"))
 
+    @check("backslash fixture")
+    def _():
+        expect("fixture-not-relative", evidence_authority.validate_row,
+               row(fixture="src\\vdp.c"))
+
+    @check("parent-traversal fixture")
+    def _():
+        expect("fixture-not-relative", evidence_authority.validate_row,
+               row(fixture="a/../b"))
+
+    @check("drive-letter fixture")
+    def _():
+        expect("fixture-not-relative", evidence_authority.validate_row,
+               row(fixture="C:foo"))
+
     @check("missing control half")
     def _():
         candidate = row(control={"failing_before": "fails before"})

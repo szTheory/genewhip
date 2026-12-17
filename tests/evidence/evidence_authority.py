@@ -42,16 +42,19 @@ _BOUND_STATUSES = ("modeled", "declared-approximate")
 
 
 def _repository_relative(path):
-    """True when ``path`` is relative and cannot escape the repository root."""
+    """True when ``path`` is a relative POSIX path that cannot escape the root."""
     if not isinstance(path, str) or not path:
         return False
-    if path.startswith("/") or path.startswith("\\"):
+    if path.startswith("/"):
+        return False
+    # EA-3 rejects a backslash outright: a Windows-style path is not a
+    # repository-relative POSIX path, so it is never normalised and accepted.
+    if "\\" in path:
         return False
     # Reject a Windows drive path such as C:foo and any parent-escape component.
     if re.match(r"^[A-Za-z]:", path):
         return False
-    parts = path.replace("\\", "/").split("/")
-    return ".." not in parts
+    return ".." not in path.split("/")
 
 
 def _validate_control(control, constant):
