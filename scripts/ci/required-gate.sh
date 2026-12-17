@@ -126,9 +126,13 @@ TIMEFORMAT='ci-stage phase7-ci-memory-contract %3R seconds'; time python3 -I tes
 TIMEFORMAT='ci-stage ctest-skip-contract %3R seconds'; time python3 tests/evidence/ctest_skip_contract.py
 TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 tests/evidence/ci_dependency_contract.py
 TIMEFORMAT='ci-stage toolchain-receipt-self-test %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --self-test-current-receipt
-TIMEFORMAT='ci-stage toolchain-build %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py
-TIMEFORMAT='ci-stage z80-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/z80-elf-as.receipt.json --target z80-elf --assembler build/tool-cache/z80-elf-as
-TIMEFORMAT='ci-stage m68k-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/m68k-elf-as.receipt.json --target m68k-elf --assembler build/tool-cache/m68k-elf-as
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  TIMEFORMAT='ci-stage toolchain-build %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py
+  TIMEFORMAT='ci-stage z80-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/z80-elf-as.receipt.json --target z80-elf --assembler build/tool-cache/z80-elf-as
+  TIMEFORMAT='ci-stage m68k-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/m68k-elf-as.receipt.json --target m68k-elf --assembler build/tool-cache/m68k-elf-as
+else
+  echo 'deferred: signed toolchain build and receipt validation (macOS release gate on push to main)' >&2
+fi
 python3 scripts/evidence/phase4_report.py safety-start --build build
 TIMEFORMAT='ci-stage toolchain-identity %3R seconds'; time { cmake --version | head -n 1 > build/ci/toolchain.txt; "${CC:-cc}" --version | head -n 1 >> build/ci/toolchain.txt; }
 uname -sm >> build/ci/toolchain.txt
