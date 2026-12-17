@@ -58,6 +58,8 @@ class CIDependencyContract(unittest.TestCase):
         self.assertIn("tests/evidence/independent_game_toolchain.py", (ROOT / "scripts/ci/required-gate.sh").read_text())
         self.assertIn("toolchain.lock", recipe)
 
+    @unittest.skipUnless(sys.platform == "darwin",
+                         "signed current-host assembler receipt; macOS release gate")
     def test_current_receipt_cache_reuse_and_executable_tamper_rejection(self):
         for target, script in (("z80-elf", "z80-as.sh"), ("m68k-elf", "m68k-as.sh")):
             binary = current_tool_cache_root() / f"{target}-as"
@@ -98,6 +100,8 @@ class CIDependencyContract(unittest.TestCase):
                 self.assertNotEqual(rejected.returncode, 0, f"tampered-{target}-receipt-cache-accepted")
                 self.assertIn("receipt", rejected.stderr.lower(), f"tampered-{target}-rejection-not-named")
 
+    @unittest.skipUnless(sys.platform == "darwin",
+                         "signed current-host assembler receipt; macOS release gate")
     def test_validated_receipt_logs_redacted_reproducible_identity(self):
         for target in ("z80-elf", "m68k-elf"):
             receipt_path = current_tool_cache_root() / f"{target}-as.receipt.json"
@@ -181,6 +185,8 @@ class CIDependencyContract(unittest.TestCase):
         self.assertIn("grep -E -q", recipe, "portable-signature-status-check-missing")
         self.assertIn("grep -E -v", recipe, "portable-linked-image-check-missing")
 
+    @unittest.skipUnless(sys.platform == "darwin",
+                         "Apple system utility identity; macOS release gate")
     def test_apple_utility_fallback_binds_real_system_executable_bytes(self):
         recipe_path = ROOT / "fixtures/independent-game/toolchain/build-binutils.sh"
         recipe = recipe_path.read_text()

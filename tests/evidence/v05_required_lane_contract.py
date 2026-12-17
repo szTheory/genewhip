@@ -10,8 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
-NORMAL = ("safety", "performance", "product-smoke", "libretro", "v06-package",
-          "release-source")
+PULL_REQUEST = ("safety-linux", "libretro")
+PUSH_MAIN = ("safety", "performance", "product-smoke", "v06-package",
+             "release-source", "libretro")
 DISPATCH = ("safety", "performance", "product-smoke", "gameplay", "desktop", "package",
             "phase7-fast", "v02-release-qualification")
 LEGACY = ("gameplay", "desktop", "package", "phase7-fast")
@@ -33,11 +34,12 @@ class V06RequiredLaneContract(unittest.TestCase):
     def test_per_event_rosters_include_v06_package_and_release_source(self):
         module = load_aggregate()
         for event, ref in (("pull_request", "refs/pull/7/merge"),
-                           ("merge_group", "refs/heads/main"),
-                           ("push", "refs/heads/main")):
-            self.assertEqual(module.required_lanes_for(event, ref), NORMAL, event)
+                           ("merge_group", "refs/heads/main")):
+            self.assertEqual(module.required_lanes_for(event, ref), PULL_REQUEST, event)
+        self.assertEqual(module.required_lanes_for("push", "refs/heads/main"), PUSH_MAIN)
         self.assertEqual(module.required_lanes_for("workflow_dispatch", "refs/heads/main"),
                          DISPATCH)
+        self.assertIn("safety-linux", module.RUN_BOUND_LANES)
         self.assertIn("v06-package", module.RUN_BOUND_LANES)
         self.assertIn("release-source", module.RUN_BOUND_LANES)
         self.assertNotIn("v05-package", module.required_lanes_for("pull_request",
@@ -48,7 +50,8 @@ class V06RequiredLaneContract(unittest.TestCase):
         base = {name: {"result": "success", "outputs": {
             "source_sha": "1" * 40, "head_sha": "1" * 40, "base_sha": "1" * 40,
             "run_id": "1", "run_attempt": "1", "event_name": "workflow_dispatch"}}
-            for name in NORMAL + LEGACY + ("v02-release-qualification",)}
+            for name in PUSH_MAIN + LEGACY + ("v02-release-qualification",)}
+        base["safety-linux"] = {"result": "skipped", "outputs": {}}
         base["v06-package"] = {"result": "skipped", "outputs": {}}
         base["release-source"] = {"result": "skipped", "outputs": {}}
         base["libretro"] = {"result": "skipped", "outputs": {}}
@@ -110,9 +113,8 @@ class V06RequiredLaneContract(unittest.TestCase):
         text = WORKFLOW.read_text()
         job = job_body(text, "release-source")
         self.assertIsNotNone(job, "release-source-job-missing")
-        self.assertIn("if: (github.event_name == 'pull_request' || "
-                      "github.event_name == 'merge_group' || "
-                      "(github.event_name == 'push' && github.ref == 'refs/heads/main'))", job)
+        self.assertIn("if: github.event_name == 'push' && "
+                      "github.ref == 'refs/heads/main'", job)
         self.assertIn("cmake -S . -B build/release-source", job)
         self.assertIn("-DGENEWHIP_BUILD_TOOLS=ON -DBUILD_TESTING=OFF", job)
         self.assertIn("cmake --build build/release-source --target gw_headless", job)

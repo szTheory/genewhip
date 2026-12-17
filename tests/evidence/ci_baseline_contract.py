@@ -562,7 +562,7 @@ class BaselineCollectorContract(unittest.TestCase):
         self.assertEqual(parsed["status"], "complete", parsed["errors"])
         self.assertIn("libretro", parsed["jobs"])
         self.assertEqual(parsed["jobs"]["required-aggregate"]["needs"], [
-            "safety", "gameplay", "desktop", "package", "performance",
+            "safety", "safety-linux", "gameplay", "desktop", "package", "performance",
             "product-smoke", "phase7-fast", "v02-release-qualification", "v06-package",
             "release-source", "attestation", "libretro",
         ])

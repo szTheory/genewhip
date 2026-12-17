@@ -3,6 +3,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 TIMEFORMAT='ci-stage %3R seconds'
 
+# The signed assembler source build, receipt validation, ROM reproduction and
+# FM comparison preparation are macOS-only today (otool/xcodebuild/clang and a
+# macOS arm64 host identity). Pull-request CI is Linux only; these stages stay
+# in the macOS safety lane on trusted main pushes, which is the release gate.
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo 'deferred: signed assembler build, receipt validation, ROM reproduction and FM preparation (macOS release gate on push to main)' >&2
+  exit 0
+fi
+
 # Keep historical toolchain.lock immutable. On clean/current hosts, build both
 # targets from the exact signature-verified upstream Binutils source and record
 # host/compiler/Python/verifier/assembler identities in separate receipts.

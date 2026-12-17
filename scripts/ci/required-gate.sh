@@ -94,9 +94,16 @@ if [[ "$#" -ne 0 ]]; then
 fi
 run_required_ctest() {
   local lane=$1 junit=$2 leaks=$3 ctest_status=0
+  # The fixture-assembly and FM-comparison tests need the macOS-only signed
+  # toolchain and host utilities. Pull-request CI is Linux only; the macOS
+  # safety lane on trusted main pushes runs them before any release.
+  local exclude='^performance_gate_measure$'
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    exclude='^(performance_gate_measure|mapper_scenario_contract|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
+  fi
   TIMEFORMAT="ci-stage $lane-ctest %3R seconds"
   if { time env ASAN_OPTIONS=detect_leaks=$leaks UBSAN_OPTIONS=halt_on_error=1 \
-    ctest --test-dir "build/ci/$lane" -E '^performance_gate_measure$' --no-tests=error --output-junit ctest-junit.raw.xml; }; then
+    ctest --test-dir "build/ci/$lane" -E "$exclude" --no-tests=error --output-junit ctest-junit.raw.xml; }; then
     :
   else
     ctest_status=$?
@@ -126,9 +133,13 @@ TIMEFORMAT='ci-stage phase7-ci-memory-contract %3R seconds'; time python3 -I tes
 TIMEFORMAT='ci-stage ctest-skip-contract %3R seconds'; time python3 tests/evidence/ctest_skip_contract.py
 TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 tests/evidence/ci_dependency_contract.py
 TIMEFORMAT='ci-stage toolchain-receipt-self-test %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --self-test-current-receipt
-TIMEFORMAT='ci-stage toolchain-build %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py
-TIMEFORMAT='ci-stage z80-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/z80-elf-as.receipt.json --target z80-elf --assembler build/tool-cache/z80-elf-as
-TIMEFORMAT='ci-stage m68k-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/m68k-elf-as.receipt.json --target m68k-elf --assembler build/tool-cache/m68k-elf-as
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  TIMEFORMAT='ci-stage toolchain-build %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py
+  TIMEFORMAT='ci-stage z80-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/z80-elf-as.receipt.json --target z80-elf --assembler build/tool-cache/z80-elf-as
+  TIMEFORMAT='ci-stage m68k-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/m68k-elf-as.receipt.json --target m68k-elf --assembler build/tool-cache/m68k-elf-as
+else
+  echo 'deferred: signed toolchain build and receipt validation (macOS release gate on push to main)' >&2
+fi
 python3 scripts/evidence/phase4_report.py safety-start --build build
 TIMEFORMAT='ci-stage toolchain-identity %3R seconds'; time { cmake --version | head -n 1 > build/ci/toolchain.txt; "${CC:-cc}" --version | head -n 1 >> build/ci/toolchain.txt; }
 uname -sm >> build/ci/toolchain.txt
@@ -155,14 +166,18 @@ run_required_ctest production build/ci/production/ctest-junit.xml "$leaks" || ex
 TIMEFORMAT='ci-stage production-api-contract %3R seconds'; time python3 tests/api/safety_contract.py --build build/ci/production --mode production \
   --out build/ci/production/safety-contract.json
 python3 scripts/evidence/phase4_report.py safety-lane-complete --build build --lane production
-TIMEFORMAT='ci-stage performance-gate %3R seconds'; time {
-  python3 -I tools/evidence/performance_gate.py --validate-only --baseline evidence/phase27-rtf-baseline.json
-  python3 -I tools/evidence/performance_gate.py --check-report --report evidence/phase27-rtf-report.json --baseline evidence/phase27-rtf-baseline.json
-}
-TIMEFORMAT='ci-stage performance-gate-measure %3R seconds'; time {
-  cmake --build build/ci/native --target gw_core_benchmark --parallel 2
-  python3 -I tools/evidence/performance_gate.py --measure --build build/ci/native --baseline evidence/phase27-rtf-baseline.json --allow-host-skip \
-    || echo 'performance-gate-measure: advisory — the live relative-drop check is load-sensitive; the deterministic validate/check-report gate already passed'
-}
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  TIMEFORMAT='ci-stage performance-gate %3R seconds'; time {
+    python3 -I tools/evidence/performance_gate.py --validate-only --baseline evidence/phase27-rtf-baseline.json
+    python3 -I tools/evidence/performance_gate.py --check-report --report evidence/phase27-rtf-report.json --baseline evidence/phase27-rtf-baseline.json
+  }
+  TIMEFORMAT='ci-stage performance-gate-measure %3R seconds'; time {
+    cmake --build build/ci/native --target gw_core_benchmark --parallel 2
+    python3 -I tools/evidence/performance_gate.py --measure --build build/ci/native --baseline evidence/phase27-rtf-baseline.json --allow-host-skip \
+      || echo 'performance-gate-measure: advisory — the live relative-drop check is load-sensitive; the deterministic validate/check-report gate already passed'
+  }
+else
+  echo 'deferred: performance gate (named macOS arm64 host class; macOS release gate on push to main)' >&2
+fi
 python3 scripts/evidence/phase4_report.py safety-finish --build build
 echo 'required-gate: PASS (native, ASan/UBSan, hooks-off, installed C/C++, hygiene, gameplay/report contracts)'
