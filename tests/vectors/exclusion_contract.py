@@ -16,6 +16,8 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent
 RUNNER = sys.argv[1]
+sys.path.insert(0, str(ROOT))
+import inventory  # noqa: E402
 
 
 def require(condition, message):
@@ -254,7 +256,8 @@ def rejection_cases(directory):
             if result.returncode != 2 or "exclusion_class" not in result.stderr:
                 raise RuntimeError("wrong rejection: " + result.stdout + result.stderr)
 
-        for value in ("mystery", ["exception-frame", "instruction-form"]):
+        for value in ("mystery", ["exception-frame", "instruction-form"],
+                      "upstream-caveat"):
             document = json.loads(json.dumps(original))
             document["files"][index]["exclusion_class"] = value
             manifest_path.write_text(json.dumps(document))
@@ -263,6 +266,10 @@ def rejection_cases(directory):
 
 def main():
     module = load_exclusions()
+    # The file-level exclusion set is exactly the record-level closed set: a sixth
+    # class (or a missing one) is not a taxonomy, it is a leak.
+    require(inventory.EXCLUSION_CLASSES == module.RECORD_CLASSES,
+            "file-level exclusion classes differ from the record classes")
     unit_cases(module)
     with tempfile.TemporaryDirectory(prefix="gw-taxonomy-") as temporary:
         report_cases(module, temporary)

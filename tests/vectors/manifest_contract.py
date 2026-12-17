@@ -15,6 +15,15 @@ import inventory  # noqa: E402
 committed = json.loads((root / "manifest.json").read_text())
 inventory.validate_manifest(committed)
 
+# The committed labels are accurate, not merely present: MOVEC, MOVES and RTD are
+# MC68010 instructions and the other ten forms keep their 68020+ wording.
+extensions = {row["form"]: row["reason"] for row in committed["unsupported_extensions"]}
+for form in ("MOVEC", "MOVES", "RTD"):
+    assert "MC68010" in extensions[form], form + " is not labelled MC68010"
+for form in ("CHK.L", "DIVS.L", "MULS.L", "LINK.L", "EXTB.L", "TRAPcc",
+             "PACK/UNPK", "bit-field", "CMP2/CHK2", "CAS/CAS2"):
+    assert "68020+" in extensions[form], form + " lost its 68020+ label"
+
 
 def excluded_entry(document):
     return next(entry for entry in document["files"] if entry["admission"] == "excluded")
@@ -61,6 +70,21 @@ with tempfile.TemporaryDirectory() as temporary:
     rejected("schema_version")
     mutated(lambda document: document["unsupported_extensions"][0].pop("reason"))
     rejected("reason")
+    # The MC68010 labels are enforced, not decorative: restoring the 68020+
+    # wording on MOVEC cannot reach the lane.
+    mutated(lambda document: next(row for row in document["unsupported_extensions"]
+                                  if row["form"] == "MOVEC").__setitem__(
+                                      "reason", "68020+ form; absent from the pinned MC68000 v1 corpus"))
+    rejected("MC68010")
+    # With both MOVEC and MOVES wrong, the rejection names MOVEC — the first wrong
+    # row in committed document order (MOVEC index 6, MOVES index 7).
+    def break_mc68010_labels(document):
+        for row in document["unsupported_extensions"]:
+            if row["form"] in ("MOVEC", "MOVES"):
+                row["reason"] = "68020+ form; absent from the pinned MC68000 v1 corpus"
+
+    mutated(break_mc68010_labels)
+    rejected("MC68010 label missing for MOVEC")
     # A missing mask must be an infrastructure error, never a silent full compare.
     mutated(lambda document: form_policy(document, "ABCD.reg").pop("defined_ccr"))
     rejected("defined_ccr")
