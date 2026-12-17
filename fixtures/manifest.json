@@ -44,7 +44,7 @@
       "outcome": "pass",
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
-      "revision": "9c27f9ad0369ffa8cb8ca935dab887a3ccccc9e2",
+      "revision": "e561e04afd9e9f600c418b51c58ad15f1644ef10",
       "rightsholder": "Genewhip Contributors",
       "rom": "fixtures/independent-game/game.bin",
       "sha256": "c17ad98e22d3237feac4f2dfe9d96295f32398a9ce8e4cf0b0542b1035bb0fc1",
@@ -910,7 +910,7 @@
         "source": "fixtures/independent-game-v2/build.sh",
         "toolchain": "GNU Binutils 2.47 source-built m68k-elf-as"
       },
-      "evidence_sha256": "50365004d85f95cf15e2dc10bb7887d2f77231c23996b3c996986687e0c08d95",
+      "evidence_sha256": "7650626c27636bfd978785ac2d9c54fa2a44725bbab4cfdf4755b33a7e482910",
       "id": "genewhip-independent-game-v2",
       "input": "genewhip-independent-game-v2",
       "license": "MIT",
@@ -921,7 +921,7 @@
       "outcome": "pass",
       "profile": "VA3-NTSC-U",
       "project": "Genewhip",
-      "revision": "802eebb590cd553e7fb83679a9bf22d985f9f076",
+      "revision": "a0182bc5691a89683f745a1a8545204aec157567",
       "rightsholder": "Genewhip Contributors",
       "rom": "fixtures/independent-game-v2/game.bin",
       "sha256": "7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb",
@@ -931,8 +931,8 @@
     },
     {
       "admission": {
-        "path": "evidence/phase5-admission-a.json",
-        "sha256": "558ac11e5aeeab2d209bfb41e1a3a6c2e23fdb749afcc294ffa167fb683766dd"
+        "path": "evidence/phase5-public-admissions.json",
+        "sha256": "daebbe9458c62e0616d8cd5c3fdc37f8a33ebd8c0ec5550380d61a6a4ca15000"
       },
       "assets": [],
       "build": {
@@ -962,8 +962,8 @@
     },
     {
       "admission": {
-        "path": "evidence/phase5-admission-b.json",
-        "sha256": "6bc39c7b8c0a2fd43b9bef758db39ece99a7e72aadafcb82af5d5027c3c2cd8d"
+        "path": "evidence/phase5-public-admissions.json",
+        "sha256": "daebbe9458c62e0616d8cd5c3fdc37f8a33ebd8c0ec5550380d61a6a4ca15000"
       },
       "assets": [],
       "build": {

@@ -78,7 +78,8 @@
   "schema": "genewhip-v06-release-source-evidence-v1",
   "source": {
     "corpus_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
-    "snapshot_sha": "43c7de85e410763ad3728877705f1213a7d3a0e7",
+    "private_snapshot_sha": "43c7de85e410763ad3728877705f1213a7d3a0e7",
+    "snapshot_sha": "c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e",
     "tree_sha": "5ff2365e1d956b030b5743bb5dbf5fbfae5d43bc"
   },
   "timing_classes": {
