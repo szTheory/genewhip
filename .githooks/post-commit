@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# SPDX-License-Identifier: MIT
+# Commit planning changes to the private nested repository after a public commit.
+# Never push here; the pre-push hook owns the network operation.
+root=$(git rev-parse --show-toplevel)
+[ -x "$root/scripts/planning/sync.sh" ] && \
+  "$root/scripts/planning/sync.sh" --no-push >/dev/null 2>&1 || true
