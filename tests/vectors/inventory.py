@@ -299,10 +299,16 @@ def validate_manifest(manifest):
         if not isinstance(item, dict) or not str(item.get("reason") or "").strip():
             raise ValueError("unsupported_extensions entry needs a reason")
     # Walk the document in its own order so the reported error is the first wrong
-    # row, matching the manifest contract's first-failure convention.
+    # row, matching the manifest contract's first-failure convention. Validate the
+    # types before classification: a missing or non-string form/reason must be a
+    # named ValueError (the infrastructure-error path), never a KeyError/TypeError.
     for item in extensions:
-        form = item["form"]
-        reason = item["reason"]
+        form = item.get("form")
+        reason = item.get("reason")
+        if not isinstance(form, str) or not form.strip():
+            raise ValueError("unsupported_extensions entry needs a form")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("unsupported_extensions entry needs a reason")
         if form in MC68010_FORMS:
             if "MC68010" not in reason:
                 raise ValueError("MC68010 label missing for " + form)
