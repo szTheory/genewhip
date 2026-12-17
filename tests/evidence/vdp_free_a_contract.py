@@ -25,6 +25,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
@@ -154,6 +155,51 @@ def check_tree(root):
         raise ContractError("manifest-selected-changed")
 
 
+def _stage(root):
+    """Copy the guard's whole input set into a temporary tree, same relative layout."""
+    for rel in PROTECTED + (VECTOR_MANIFEST_REL, DIGEST_MANIFEST_REL):
+        target = pathlib.Path(root) / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((ROOT / rel).read_bytes())
+
+
+def _require_rejection(root, token):
+    try:
+        check_tree(root)
+    except ContractError as error:
+        check(token in str(error),
+              "control %s was rejected for the wrong reason: %s" % (token, error))
+    else:
+        raise ContractError("control %s was not rejected" % token)
+
+
+def run_controls():
+    """Prove the guard fails on a flipped byte, a missing file and a drifted projection."""
+    with tempfile.TemporaryDirectory(prefix="vdp-free-a-") as directory:
+        root = pathlib.Path(directory)
+
+        _stage(root)
+        target = root / "src/vdp.c"
+        raw = bytearray(target.read_bytes())
+        raw[0] ^= 0x01
+        target.write_bytes(bytes(raw))
+        _require_rejection(root, "protected-source-changed: src/vdp.c")
+        print("control ok: protected-source-changed: src/vdp.c")
+
+        _stage(root)
+        (root / "src/state_digest.c").unlink()
+        _require_rejection(root, "protected-source-missing: src/state_digest.c")
+        print("control ok: protected-source-missing: src/state_digest.c")
+
+        _stage(root)
+        vector_manifest = root / VECTOR_MANIFEST_REL
+        manifest = read_json(vector_manifest)
+        manifest["denominator"]["records"] = 317501
+        write_json(vector_manifest, manifest)
+        _require_rejection(root, "manifest-denominator-changed")
+        print("control ok: manifest-denominator-changed")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -168,6 +214,7 @@ def main(argv=None):
             print("vdp_free_a_contract: WROTE %s" % DIGEST_MANIFEST_REL)
             return 0
         check_tree(ROOT)
+        run_controls()
         print("vdp_free_a_contract: PASS (%d protected files, manifest projection frozen)"
               % len(PROTECTED))
         return 0
