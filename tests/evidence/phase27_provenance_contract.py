@@ -14,6 +14,7 @@ Standard library only. Run isolated with ``-I``.
 """
 import argparse
 import copy
+import hashlib
 import json
 import pathlib
 import re
@@ -27,8 +28,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 CALIBRATION_PATH = ROOT / "tests/vectors/timing_calibration.json"
 MANIFEST_PATH = ROOT / "tests/vectors/manifest.json"
 BASELINE_PATH = ROOT / "tests/vectors/vector_pass_baseline.json"
+CORPUS_CHECK_PATH = ROOT / "evidence/phase27-corpus-check.json"
+RTF_REBASELINE_PATH = ROOT / "evidence/phase27-rtf-rebaseline.json"
 SCHEMA_VERSION = 1
 HEX40 = re.compile(r"[0-9a-f]{40}")
+HEX64 = re.compile(r"[0-9a-f]{64}")
+CORPUS_BINDINGS = (("checkpoint_record", "checkpoint_record_sha256"),
+                   ("corpus_registry", "corpus_registry_sha256"),
+                   ("supplementary_record", "supplementary_record_sha256"))
 IDENTITY_DENOMINATOR = {"upstream_files": 127, "records": 317500, "fail": 0}
 BASELINE_KEYS = ("pass", "unsupported", "excluded")
 ALL_ZERO = "0" * 40
@@ -188,6 +195,94 @@ def calibrations(record):
     ]
 
 
+def sha256_file(path):
+    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+
+def check_corpus_check(record, root):
+    """Bind each corpus-check record path to its recorded SHA-256."""
+    for path_key, digest_key in CORPUS_BINDINGS:
+        relative = record.get(path_key)
+        recorded = record.get(digest_key)
+        check(isinstance(relative, str) and isinstance(recorded, str)
+              and HEX64.fullmatch(recorded) is not None,
+              "orphan-digest-mismatch: %s is not a full 64-hex digest" % digest_key)
+        path = pathlib.Path(root) / relative
+        check(path.is_file(),
+              "orphan-digest-mismatch: %s is absent (%s)" % (digest_key, relative))
+        check(sha256_file(path) == recorded,
+              "orphan-digest-mismatch: %s %s" % (digest_key, relative))
+    check(record.get("playable_denominator") == 3,
+          "orphan-denominator-mismatch: playable_denominator %r != 3"
+          % (record.get("playable_denominator"),))
+    check(len(record.get("playable") or []) == 3,
+          "orphan-denominator-mismatch: playable rows are not 3")
+    check(len(record.get("supplementary") or []) == 2,
+          "orphan-denominator-mismatch: supplementary rows are not 2")
+
+
+def rows_by_fixture(baseline):
+    return {row["fixture_id"]: row for row in baseline.get("rows") or []}
+
+
+def check_rtf_rebaseline(record, old_baseline, new_baseline):
+    """Bind the rebaseline identities, fixture set and medians to the two baselines."""
+    check(record.get("old_measurement_identity_sha256")
+          == old_baseline.get("measurement_identity_sha256"),
+          "orphan-identity-mismatch: old baseline identity differs")
+    check(record.get("new_measurement_identity_sha256")
+          == new_baseline.get("measurement_identity_sha256"),
+          "orphan-identity-mismatch: new baseline identity differs")
+    check(record.get("playable_denominator") == 3,
+          "orphan-denominator-mismatch: playable_denominator is not 3")
+    check(record.get("floor_rtf") == 1.0,
+          "orphan-denominator-mismatch: floor_rtf %r is not 1.0"
+          % (record.get("floor_rtf"),))
+    check(record.get("max_relative_drop") == 0.1,
+          "orphan-denominator-mismatch: max_relative_drop %r is not 0.1"
+          % (record.get("max_relative_drop"),))
+    old_rows = rows_by_fixture(old_baseline)
+    new_rows = rows_by_fixture(new_baseline)
+    rebaseline = record.get("rows") or {}
+    check(set(rebaseline) == set(old_rows) == set(new_rows),
+          "orphan-fixture-set-mismatch: %r != %r"
+          % (sorted(rebaseline), sorted(set(old_rows) | set(new_rows))))
+    for fixture in sorted(rebaseline):
+        row = rebaseline[fixture]
+        check(row.get("old_median_rtf") == old_rows[fixture]["median_rtf"],
+              "orphan-median-mismatch: %s old_median_rtf" % fixture)
+        check(row.get("new_median_rtf") == new_rows[fixture]["median_rtf"],
+              "orphan-median-mismatch: %s new_median_rtf" % fixture)
+        check(row.get("sample_count") == new_rows[fixture]["sample_count"],
+              "orphan-median-mismatch: %s sample_count" % fixture)
+
+
+def corpus_check_controls(record):
+    return [("mutated checkpoint digest",
+             lambda document: document.__setitem__(
+                 "checkpoint_record_sha256", "0" * 64))]
+
+
+def rebaseline_controls(record):
+    first = sorted(record["rows"])[0]
+    return [
+        ("mutated median",
+         lambda document: document["rows"][first].__setitem__(
+             "new_median_rtf", 0.0)),
+        ("dropped fixture",
+         lambda document: document["rows"].pop(first)),
+    ]
+
+
+def reject_controls(name, apply, *arguments):
+    try:
+        apply(*arguments)
+    except ContractError as error:
+        print("control ok: %s (%s)" % (name, error))
+    else:
+        raise ContractError("corrupt orphan record accepted: " + name)
+
+
 def check_target():
     calibration = read_json(CALIBRATION_PATH)
     manifest = read_json(MANIFEST_PATH)
@@ -202,10 +297,28 @@ def check_target():
             print("control ok: %s (%s)" % (name, error))
         else:
             raise ContractError("corrupt calibration accepted: " + name)
+
+    corpus_check = read_json(CORPUS_CHECK_PATH)
+    rebaseline = read_json(RTF_REBASELINE_PATH)
+    old_baseline = read_json(pathlib.Path(ROOT) / rebaseline["old_baseline"])
+    new_baseline = read_json(pathlib.Path(ROOT) / rebaseline["new_baseline"])
+    check_corpus_check(corpus_check, ROOT)
+    check_rtf_rebaseline(rebaseline, old_baseline, new_baseline)
+    for name, mutate in corpus_check_controls(corpus_check):
+        candidate = copy.deepcopy(corpus_check)
+        mutate(candidate)
+        reject_controls(name, check_corpus_check, candidate, ROOT)
+    for name, mutate in rebaseline_controls(rebaseline):
+        candidate = copy.deepcopy(rebaseline)
+        mutate(candidate)
+        reject_controls(name, check_rtf_rebaseline,
+                        candidate, old_baseline, new_baseline)
+
     outcome, detail = resolve_source_revision(calibration.get("source_revision"), ROOT)
     print("source_revision outcome: %s (%s)" % (outcome, detail))
     check_resolution_controls()
-    summary = "calibration bound, source_revision %s" % outcome
+    summary = ("calibration bound, source_revision %s, orphan records consumed: "
+               "phase27-corpus-check, phase27-rtf-rebaseline" % outcome)
     if outcome == "verified":
         print("PASS: phase27_provenance (%s)" % summary)
     else:
