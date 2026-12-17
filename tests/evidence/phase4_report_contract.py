@@ -289,6 +289,8 @@ def synthetic_report():
 
 
 class ReportContract(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "darwin",
+                         "macOS host session producer; runs in the macOS release gate")
     def test_producer_export_composition_accepts_actual_rosters(self):
         """Exercise the real roster producer and the public exporter without launching clients."""
         from types import SimpleNamespace
