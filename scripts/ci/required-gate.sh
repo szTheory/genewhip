@@ -94,9 +94,16 @@ if [[ "$#" -ne 0 ]]; then
 fi
 run_required_ctest() {
   local lane=$1 junit=$2 leaks=$3 ctest_status=0
+  # The fixture-assembly and FM-comparison tests need the macOS-only signed
+  # toolchain and host utilities. Pull-request CI is Linux only; the macOS
+  # safety lane on trusted main pushes runs them before any release.
+  local exclude='^performance_gate_measure$'
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    exclude='^(performance_gate_measure|mapper_scenario_contract|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
+  fi
   TIMEFORMAT="ci-stage $lane-ctest %3R seconds"
   if { time env ASAN_OPTIONS=detect_leaks=$leaks UBSAN_OPTIONS=halt_on_error=1 \
-    ctest --test-dir "build/ci/$lane" -E '^performance_gate_measure$' --no-tests=error --output-junit ctest-junit.raw.xml; }; then
+    ctest --test-dir "build/ci/$lane" -E "$exclude" --no-tests=error --output-junit ctest-junit.raw.xml; }; then
     :
   else
     ctest_status=$?
