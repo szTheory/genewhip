@@ -119,7 +119,8 @@ class RenewedWindowProfileContract(unittest.TestCase):
     def test_private_authority_reader_reopens_exact_renewed_profile_when_available(self):
         profile = WINDOW._PROFILES["renewed-two-hour"]
         authority = ROOT / profile["authority_path"]
-        if not authority.is_file():
+        evidence = ROOT / profile["evidence"]["path"]
+        if not authority.is_file() or not evidence.is_file():
             self.skipTest("private renewed-window authorization is unavailable")
         window = WINDOW.load_window(ROOT,
             authority_path=profile["authority_path"],
@@ -410,7 +411,8 @@ class RenewedCancellationAggregateContract(unittest.TestCase):
 class RenewedPredecessorContract(unittest.TestCase):
     def test_previous_attempt2_is_reopened_as_preclaim_failure_and_cannot_roll_over(self):
         profile = WINDOW._PROFILES["renewed-two-hour"]
-        if not PREDECESSOR_OBSERVATION_PATH.is_file():
+        evidence = ROOT / profile["evidence"]["path"]
+        if not PREDECESSOR_OBSERVATION_PATH.is_file() or not evidence.is_file():
             self.skipTest("private renewed-window predecessor evidence is unavailable")
         window = WINDOW.load_window(ROOT,
             authority_path=profile["authority_path"],
