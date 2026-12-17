@@ -17,4 +17,5 @@ compile_commands.json
 __pycache__/
 *.py[cod]
 /.gsd/dispatch-isolation-sentinel.json
-/.planning/milestone.lock
+# Private nested planning repository; never part of the public source.
+/.planning/

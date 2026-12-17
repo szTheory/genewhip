@@ -83,6 +83,14 @@ Before asking the user to retrieve routine evidence or perform busywork, inspect
 
 <!-- GSD:workflow-start source:GSD defaults -->
 
+## Planning repository
+
+`.planning/` is a private nested git repository. The public source ignores it and never commits it; the public remote is only the source tree. GSD reads and writes `.planning/` normally.
+
+- Sync planning changes: `scripts/planning/sync.sh` commits and pushes the nested repository.
+- Install the hooks once per checkout: `scripts/planning/install-hooks.sh`. The `post-commit` hook commits planning changes locally; the `pre-push` hook commits and pushes them before a public push.
+- Never `git add .planning/` in the public repository. The nested remote is private and separate.
+
 ## GSD Workflow Enforcement
 
 Before using Edit, Write, or other file-changing tools, start work through a GSD command so planning artifacts and execution context stay in sync.
