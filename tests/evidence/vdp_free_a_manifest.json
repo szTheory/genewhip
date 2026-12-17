@@ -1,0 +1,594 @@
+{
+  "manifest_projection": {
+    "denominator": {
+      "admitted_files": 125,
+      "excluded_files": 2,
+      "records": 317500,
+      "upstream_files": 127
+    },
+    "selected_sha256": "cc3b4894f60043b2375cfafc25c879d2a6e7aa028357ff9610c4713d484ce1b0",
+    "sub_forms": {
+      "v1/ABCD.json.bin": {
+        "ABCD.mem": 1244,
+        "ABCD.reg": 1256
+      },
+      "v1/ADD.b.json.bin": {
+        "ADD": 1561,
+        "ADDI": 116,
+        "ADDQ": 823
+      },
+      "v1/ADD.l.json.bin": {
+        "ADD": 1538,
+        "ADDI": 90,
+        "ADDQ": 872
+      },
+      "v1/ADD.w.json.bin": {
+        "ADD": 1538,
+        "ADDI": 91,
+        "ADDQ": 871
+      },
+      "v1/ADDA.l.json.bin": {
+        "ADDA": 2500
+      },
+      "v1/ADDA.w.json.bin": {
+        "ADDA": 2500
+      },
+      "v1/ADDX.b.json.bin": {
+        "ADDX.mem": 1223,
+        "ADDX.reg": 1277
+      },
+      "v1/ADDX.l.json.bin": {
+        "ADDX.mem": 1255,
+        "ADDX.reg": 1245
+      },
+      "v1/ADDX.w.json.bin": {
+        "ADDX.mem": 1238,
+        "ADDX.reg": 1262
+      },
+      "v1/AND.b.json.bin": {
+        "AND": 2324,
+        "ANDI": 176
+      },
+      "v1/AND.l.json.bin": {
+        "AND": 2371,
+        "ANDI": 129
+      },
+      "v1/AND.w.json.bin": {
+        "AND": 2342,
+        "ANDI": 158
+      },
+      "v1/ANDItoCCR.json.bin": {
+        "ANDItoCCR": 2500
+      },
+      "v1/ANDItoSR.json.bin": {
+        "ANDItoSR": 2500
+      },
+      "v1/ASL.b.json.bin": {
+        "ASL": 2500
+      },
+      "v1/ASL.l.json.bin": {
+        "ASL": 2500
+      },
+      "v1/ASL.w.json.bin": {
+        "ASL": 1890,
+        "ASL.mem": 610
+      },
+      "v1/ASR.b.json.bin": {
+        "ASR": 2500
+      },
+      "v1/ASR.l.json.bin": {
+        "ASR": 2500
+      },
+      "v1/ASR.w.json.bin": {
+        "ASR": 1903,
+        "ASR.mem": 597
+      },
+      "v1/BCHG.json.bin": {
+        "BCHG.imm": 275,
+        "BCHG.reg": 2225
+      },
+      "v1/BCLR.json.bin": {
+        "BCLR.imm": 296,
+        "BCLR.reg": 2204
+      },
+      "v1/BSET.json.bin": {
+        "BSET.imm": 281,
+        "BSET.reg": 2219
+      },
+      "v1/BSR.json.bin": {
+        "BSR": 2500
+      },
+      "v1/BTST.json.bin": {
+        "BTST.imm": 260,
+        "BTST.reg": 2240
+      },
+      "v1/Bcc.json.bin": {
+        "BRA": 166,
+        "Bcc": 2334
+      },
+      "v1/CHK.json.bin": {
+        "CHK": 2500
+      },
+      "v1/CLR.b.json.bin": {
+        "CLR": 2500
+      },
+      "v1/CLR.l.json.bin": {
+        "CLR": 2500
+      },
+      "v1/CLR.w.json.bin": {
+        "CLR": 2500
+      },
+      "v1/CMP.b.json.bin": {
+        "CMP": 1991,
+        "CMPI": 233,
+        "CMPM": 276
+      },
+      "v1/CMP.l.json.bin": {
+        "CMP": 2063,
+        "CMPI": 190,
+        "CMPM": 247
+      },
+      "v1/CMP.w.json.bin": {
+        "CMP": 2032,
+        "CMPI": 207,
+        "CMPM": 261
+      },
+      "v1/CMPA.l.json.bin": {
+        "CMPA": 2500
+      },
+      "v1/CMPA.w.json.bin": {
+        "CMPA": 2500
+      },
+      "v1/DBcc.json.bin": {
+        "DBcc": 2500
+      },
+      "v1/DIVS.json.bin": {
+        "DIVS": 2500
+      },
+      "v1/DIVU.json.bin": {
+        "DIVU": 2500
+      },
+      "v1/EOR.b.json.bin": {
+        "EOR": 2233,
+        "EORI": 267
+      },
+      "v1/EOR.l.json.bin": {
+        "EOR": 2238,
+        "EORI": 262
+      },
+      "v1/EOR.w.json.bin": {
+        "EOR": 2237,
+        "EORI": 263
+      },
+      "v1/EORItoCCR.json.bin": {
+        "EORItoCCR": 2500
+      },
+      "v1/EORItoSR.json.bin": {
+        "EORItoSR": 2500
+      },
+      "v1/EXG.json.bin": {
+        "EXG.AA": 828,
+        "EXG.DA": 838,
+        "EXG.DD": 834
+      },
+      "v1/EXT.l.json.bin": {
+        "EXT": 2500
+      },
+      "v1/EXT.w.json.bin": {
+        "EXT": 2500
+      },
+      "v1/ILLEGAL_LINEA.json.bin": {
+        "LINEA": 2500
+      },
+      "v1/ILLEGAL_LINEF.json.bin": {
+        "LINEF": 2500
+      },
+      "v1/JMP.json.bin": {
+        "JMP": 2500
+      },
+      "v1/JSR.json.bin": {
+        "JSR": 2500
+      },
+      "v1/LEA.json.bin": {
+        "LEA": 2500
+      },
+      "v1/LINK.json.bin": {
+        "LINK": 2174,
+        "LINK.A7": 326
+      },
+      "v1/LSL.b.json.bin": {
+        "LSL": 2500
+      },
+      "v1/LSL.l.json.bin": {
+        "LSL": 2500
+      },
+      "v1/LSL.w.json.bin": {
+        "LSL": 1888,
+        "LSL.mem": 612
+      },
+      "v1/LSR.b.json.bin": {
+        "LSR": 2500
+      },
+      "v1/LSR.l.json.bin": {
+        "LSR": 2500
+      },
+      "v1/LSR.w.json.bin": {
+        "LSR": 1875,
+        "LSR.mem": 625
+      },
+      "v1/MOVE.b.json.bin": {
+        "MOVE": 2500
+      },
+      "v1/MOVE.l.json.bin": {
+        "MOVE": 2500
+      },
+      "v1/MOVE.q.json.bin": {
+        "MOVEQ": 2500
+      },
+      "v1/MOVE.w.json.bin": {
+        "MOVE": 2500
+      },
+      "v1/MOVEA.l.json.bin": {
+        "MOVEA": 2500
+      },
+      "v1/MOVEA.w.json.bin": {
+        "MOVEA": 2500
+      },
+      "v1/MOVEM.l.json.bin": {
+        "MOVEM.l": 2500
+      },
+      "v1/MOVEM.w.json.bin": {
+        "MOVEM.w": 2500
+      },
+      "v1/MOVEP.l.json.bin": {
+        "MOVEP.l": 2500
+      },
+      "v1/MOVEP.w.json.bin": {
+        "MOVEP.w": 2500
+      },
+      "v1/MOVEfromSR.json.bin": {
+        "MOVEfromSR": 2500
+      },
+      "v1/MOVEfromUSP.json.bin": {
+        "MOVEfromUSP": 2500
+      },
+      "v1/MOVEtoCCR.json.bin": {
+        "MOVEtoCCR": 2500
+      },
+      "v1/MOVEtoSR.json.bin": {
+        "MOVEtoSR": 2500
+      },
+      "v1/MOVEtoUSP.json.bin": {
+        "MOVEtoUSP": 2500
+      },
+      "v1/MULS.json.bin": {
+        "MULS": 2500
+      },
+      "v1/MULU.json.bin": {
+        "MULU": 2500
+      },
+      "v1/NBCD.json.bin": {
+        "NBCD": 2500
+      },
+      "v1/NEG.b.json.bin": {
+        "NEG": 2500
+      },
+      "v1/NEG.l.json.bin": {
+        "NEG": 2500
+      },
+      "v1/NEG.w.json.bin": {
+        "NEG": 2500
+      },
+      "v1/NEGX.b.json.bin": {
+        "NEGX.b": 2500
+      },
+      "v1/NEGX.l.json.bin": {
+        "NEGX.l": 2500
+      },
+      "v1/NEGX.w.json.bin": {
+        "NEGX.w": 2500
+      },
+      "v1/NOP.json.bin": {
+        "NOP": 2500
+      },
+      "v1/NOT.b.json.bin": {
+        "NOT": 2500
+      },
+      "v1/NOT.l.json.bin": {
+        "NOT": 2500
+      },
+      "v1/NOT.w.json.bin": {
+        "NOT": 2500
+      },
+      "v1/OR.b.json.bin": {
+        "OR": 2339,
+        "ORI": 161
+      },
+      "v1/OR.l.json.bin": {
+        "OR": 2340,
+        "ORI": 160
+      },
+      "v1/OR.w.json.bin": {
+        "OR": 2351,
+        "ORI": 149
+      },
+      "v1/ORItoCCR.json.bin": {
+        "ORItoCCR": 2500
+      },
+      "v1/ORItoSR.json.bin": {
+        "ORItoSR": 2500
+      },
+      "v1/PEA.json.bin": {
+        "PEA": 2500
+      },
+      "v1/RESET.json.bin": {
+        "RESET": 2500
+      },
+      "v1/ROL.b.json.bin": {
+        "ROL": 2500
+      },
+      "v1/ROL.l.json.bin": {
+        "ROL": 2500
+      },
+      "v1/ROL.w.json.bin": {
+        "ROL": 1902,
+        "ROL.mem": 598
+      },
+      "v1/ROR.b.json.bin": {
+        "ROR": 2500
+      },
+      "v1/ROR.l.json.bin": {
+        "ROR": 2500
+      },
+      "v1/ROR.w.json.bin": {
+        "ROR": 1866,
+        "ROR.mem": 634
+      },
+      "v1/ROXL.b.json.bin": {
+        "ROXL": 2500
+      },
+      "v1/ROXL.l.json.bin": {
+        "ROXL": 2500
+      },
+      "v1/ROXL.w.json.bin": {
+        "ROXL": 1899,
+        "ROXL.mem": 601
+      },
+      "v1/ROXR.b.json.bin": {
+        "ROXR": 2500
+      },
+      "v1/ROXR.l.json.bin": {
+        "ROXR": 2500
+      },
+      "v1/ROXR.w.json.bin": {
+        "ROXR": 1916,
+        "ROXR.mem": 584
+      },
+      "v1/RTE.json.bin": {
+        "RTE": 2500
+      },
+      "v1/RTR.json.bin": {
+        "RTR": 2500
+      },
+      "v1/RTS.json.bin": {
+        "RTS": 2500
+      },
+      "v1/SBCD.json.bin": {
+        "SBCD.mem": 1270,
+        "SBCD.reg": 1230
+      },
+      "v1/STOP.json.bin": {
+        "STOP": 2500
+      },
+      "v1/SUB.b.json.bin": {
+        "SUB": 1567,
+        "SUBI": 122,
+        "SUBQ": 811
+      },
+      "v1/SUB.l.json.bin": {
+        "SUB": 1527,
+        "SUBI": 115,
+        "SUBQ": 858
+      },
+      "v1/SUB.w.json.bin": {
+        "SUB": 1514,
+        "SUBI": 100,
+        "SUBQ": 886
+      },
+      "v1/SUBA.l.json.bin": {
+        "SUBA": 2500
+      },
+      "v1/SUBA.w.json.bin": {
+        "SUBA": 2500
+      },
+      "v1/SUBX.b.json.bin": {
+        "SUBX.mem": 1245,
+        "SUBX.reg": 1255
+      },
+      "v1/SUBX.l.json.bin": {
+        "SUBX.mem": 1235,
+        "SUBX.reg": 1265
+      },
+      "v1/SUBX.w.json.bin": {
+        "SUBX.mem": 1298,
+        "SUBX.reg": 1202
+      },
+      "v1/SWAP.json.bin": {
+        "SWAP": 2500
+      },
+      "v1/Scc.json.bin": {
+        "Scc.mem": 2096,
+        "Scc.reg": 404
+      },
+      "v1/TAS.json.bin": {
+        "TAS": 2500
+      },
+      "v1/TRAP.json.bin": {
+        "TRAP": 2500
+      },
+      "v1/TRAPV.json.bin": {
+        "TRAPV": 2500
+      },
+      "v1/TST.b.json.bin": {
+        "TST": 2500
+      },
+      "v1/TST.l.json.bin": {
+        "TST": 2500
+      },
+      "v1/TST.w.json.bin": {
+        "TST": 2500
+      },
+      "v1/UNLINK.json.bin": {
+        "UNLINK": 2190,
+        "UNLINK.A7": 310
+      }
+    },
+    "tests": {
+      "v1/ABCD.json.bin": 2500,
+      "v1/ADD.b.json.bin": 2500,
+      "v1/ADD.l.json.bin": 2500,
+      "v1/ADD.w.json.bin": 2500,
+      "v1/ADDA.l.json.bin": 2500,
+      "v1/ADDA.w.json.bin": 2500,
+      "v1/ADDX.b.json.bin": 2500,
+      "v1/ADDX.l.json.bin": 2500,
+      "v1/ADDX.w.json.bin": 2500,
+      "v1/AND.b.json.bin": 2500,
+      "v1/AND.l.json.bin": 2500,
+      "v1/AND.w.json.bin": 2500,
+      "v1/ANDItoCCR.json.bin": 2500,
+      "v1/ANDItoSR.json.bin": 2500,
+      "v1/ASL.b.json.bin": 2500,
+      "v1/ASL.l.json.bin": 2500,
+      "v1/ASL.w.json.bin": 2500,
+      "v1/ASR.b.json.bin": 2500,
+      "v1/ASR.l.json.bin": 2500,
+      "v1/ASR.w.json.bin": 2500,
+      "v1/BCHG.json.bin": 2500,
+      "v1/BCLR.json.bin": 2500,
+      "v1/BSET.json.bin": 2500,
+      "v1/BSR.json.bin": 2500,
+      "v1/BTST.json.bin": 2500,
+      "v1/Bcc.json.bin": 2500,
+      "v1/CHK.json.bin": 2500,
+      "v1/CLR.b.json.bin": 2500,
+      "v1/CLR.l.json.bin": 2500,
+      "v1/CLR.w.json.bin": 2500,
+      "v1/CMP.b.json.bin": 2500,
+      "v1/CMP.l.json.bin": 2500,
+      "v1/CMP.w.json.bin": 2500,
+      "v1/CMPA.l.json.bin": 2500,
+      "v1/CMPA.w.json.bin": 2500,
+      "v1/DBcc.json.bin": 2500,
+      "v1/DIVS.json.bin": 2500,
+      "v1/DIVU.json.bin": 2500,
+      "v1/EOR.b.json.bin": 2500,
+      "v1/EOR.l.json.bin": 2500,
+      "v1/EOR.w.json.bin": 2500,
+      "v1/EORItoCCR.json.bin": 2500,
+      "v1/EORItoSR.json.bin": 2500,
+      "v1/EXG.json.bin": 2500,
+      "v1/EXT.l.json.bin": 2500,
+      "v1/EXT.w.json.bin": 2500,
+      "v1/ILLEGAL_LINEA.json.bin": 2500,
+      "v1/ILLEGAL_LINEF.json.bin": 2500,
+      "v1/JMP.json.bin": 2500,
+      "v1/JSR.json.bin": 2500,
+      "v1/LEA.json.bin": 2500,
+      "v1/LINK.json.bin": 2500,
+      "v1/LSL.b.json.bin": 2500,
+      "v1/LSL.l.json.bin": 2500,
+      "v1/LSL.w.json.bin": 2500,
+      "v1/LSR.b.json.bin": 2500,
+      "v1/LSR.l.json.bin": 2500,
+      "v1/LSR.w.json.bin": 2500,
+      "v1/MOVE.b.json.bin": 2500,
+      "v1/MOVE.l.json.bin": 2500,
+      "v1/MOVE.q.json.bin": 2500,
+      "v1/MOVE.w.json.bin": 2500,
+      "v1/MOVEA.l.json.bin": 2500,
+      "v1/MOVEA.w.json.bin": 2500,
+      "v1/MOVEM.l.json.bin": 2500,
+      "v1/MOVEM.w.json.bin": 2500,
+      "v1/MOVEP.l.json.bin": 2500,
+      "v1/MOVEP.w.json.bin": 2500,
+      "v1/MOVEfromSR.json.bin": 2500,
+      "v1/MOVEfromUSP.json.bin": 2500,
+      "v1/MOVEtoCCR.json.bin": 2500,
+      "v1/MOVEtoSR.json.bin": 2500,
+      "v1/MOVEtoUSP.json.bin": 2500,
+      "v1/MULS.json.bin": 2500,
+      "v1/MULU.json.bin": 2500,
+      "v1/NBCD.json.bin": 2500,
+      "v1/NEG.b.json.bin": 2500,
+      "v1/NEG.l.json.bin": 2500,
+      "v1/NEG.w.json.bin": 2500,
+      "v1/NEGX.b.json.bin": 2500,
+      "v1/NEGX.l.json.bin": 2500,
+      "v1/NEGX.w.json.bin": 2500,
+      "v1/NOP.json.bin": 2500,
+      "v1/NOT.b.json.bin": 2500,
+      "v1/NOT.l.json.bin": 2500,
+      "v1/NOT.w.json.bin": 2500,
+      "v1/OR.b.json.bin": 2500,
+      "v1/OR.l.json.bin": 2500,
+      "v1/OR.w.json.bin": 2500,
+      "v1/ORItoCCR.json.bin": 2500,
+      "v1/ORItoSR.json.bin": 2500,
+      "v1/PEA.json.bin": 2500,
+      "v1/RESET.json.bin": 2500,
+      "v1/ROL.b.json.bin": 2500,
+      "v1/ROL.l.json.bin": 2500,
+      "v1/ROL.w.json.bin": 2500,
+      "v1/ROR.b.json.bin": 2500,
+      "v1/ROR.l.json.bin": 2500,
+      "v1/ROR.w.json.bin": 2500,
+      "v1/ROXL.b.json.bin": 2500,
+      "v1/ROXL.l.json.bin": 2500,
+      "v1/ROXL.w.json.bin": 2500,
+      "v1/ROXR.b.json.bin": 2500,
+      "v1/ROXR.l.json.bin": 2500,
+      "v1/ROXR.w.json.bin": 2500,
+      "v1/RTE.json.bin": 2500,
+      "v1/RTR.json.bin": 2500,
+      "v1/RTS.json.bin": 2500,
+      "v1/SBCD.json.bin": 2500,
+      "v1/STOP.json.bin": 2500,
+      "v1/SUB.b.json.bin": 2500,
+      "v1/SUB.l.json.bin": 2500,
+      "v1/SUB.w.json.bin": 2500,
+      "v1/SUBA.l.json.bin": 2500,
+      "v1/SUBA.w.json.bin": 2500,
+      "v1/SUBX.b.json.bin": 2500,
+      "v1/SUBX.l.json.bin": 2500,
+      "v1/SUBX.w.json.bin": 2500,
+      "v1/SWAP.json.bin": 2500,
+      "v1/Scc.json.bin": 2500,
+      "v1/TAS.json.bin": 2500,
+      "v1/TRAP.json.bin": 2500,
+      "v1/TRAPV.json.bin": 2500,
+      "v1/TST.b.json.bin": 2500,
+      "v1/TST.l.json.bin": 2500,
+      "v1/TST.w.json.bin": 2500,
+      "v1/UNLINK.json.bin": 2500
+    }
+  },
+  "protected": {
+    "include/genewhip/genewhip.h": "a5e263a0310cb115267dbc30bdeadc0a069278d01a8ddb0cc324378cf9fee51f",
+    "src/internal.h": "3d58cc70854754be700cabaed3d5b6c10c795d029a6211d5a47c3a2076c0ba0c",
+    "src/render.c": "6b9eb874f62a3edd92c37fa4df3f9dfd9de1dde579cd1fb672e5d14be6327a62",
+    "src/state_digest.c": "e31ea8fa7249dd6d10d666fe65b68d23aa6e956171f600a82fc993bd5373466c",
+    "src/state_digest.h": "6ec915654439ac66c81ffc29db6f65da15f453ccf59cfab33733e7782d3516ff",
+    "src/vdp.c": "f810c1839409e5dad823cb09b02c043b8685d8c3fb3ebe7179e34f2cdf12bc6c",
+    "src/vdp.h": "2c172905c9c957d0730e792e22a594aaa57943e5c7d105401a65d1579d3884e7",
+    "tests/api/observation_contract.c": "dcfb06fafdc15aa41a3e46c91fa1e834747c20c55390bf1867b633ab04cc00f6",
+    "tests/devices/backdrop_field.c": "188a0cc9bee06852bca9fddbd90fb2dfc0d5f869a0deb8d903ec3b70ad154e2a",
+    "tests/devices/cram_expansion.c": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
+    "tests/devices/vdp_modes_contract.c": "8d3d557385d674d302f621a47b5df09b110c037930cc700430f95041280b4396",
+    "tests/devices/vdp_timing_contract.c": "1be6e44ff581594a32c038569c5195b30282c4cb0011527dea59ea2300f146c1",
+    "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
+    "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
+  },
+  "recorded_from_commit": "4d652255b841160825efad7e9a06a430076b31f2",
+  "schema": "genewhip-vdp-free-a-digest-manifest-v1"
+}
