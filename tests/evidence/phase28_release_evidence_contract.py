@@ -457,6 +457,41 @@ def _control_broken_merge_fails_closed(record, require_merge=True):
     print("control ok: broken-merge-fails-closed")
 
 
+def _control_private_snapshot(record):
+    """Prove the verified, tree-mismatch and unavailable branches in process."""
+    source = record["source"]
+
+    mismatch = json.loads(json.dumps(source))
+    mismatch["private_snapshot_sha"] = git_value(ROOT, "rev-parse", "HEAD")
+    mismatch["tree_sha"] = "0" * 40
+    try:
+        _private_snapshot_outcome(mismatch)
+    except ContractError as error:
+        check("private-snapshot-tree-mismatch" in str(error),
+              "tree-mismatch control raised the wrong reason: %s" % error)
+    else:
+        raise ContractError(
+            "tree-mismatch control did not raise private-snapshot-tree-mismatch")
+    print("control ok: private-snapshot-tree-mismatch")
+
+    absent = json.loads(json.dumps(source))
+    absent["private_snapshot_sha"] = "0" * 40
+    outcome, detail = _private_snapshot_outcome(absent)
+    check(outcome == "unavailable",
+          "all-zero-SHA control returned %r, not unavailable" % (outcome,))
+    check(bool(detail), "all-zero-SHA control returned an empty detail")
+    check("PASS" not in (outcome + detail),
+          "the unavailable control text contains PASS")
+    print("control ok: private-snapshot-unavailable")
+
+    outcome, detail = _private_snapshot_outcome(source)
+    check(outcome in ("verified", "unavailable"),
+          "committed private snapshot outcome is %r" % (outcome,))
+    if outcome == "unavailable":
+        check(bool(detail), "the committed unavailable outcome has an empty detail")
+    print("control ok: private-snapshot-committed")
+
+
 def bind_merge(merge_commit, source_repo, evidence):
     check(HEX40.fullmatch(merge_commit or ""),
           "merge commit is not a 40-hex SHA: %r" % (merge_commit,))
@@ -562,6 +597,7 @@ def main(argv=None):
             record = read_json(args.evidence)
             outcome, detail = check_record(record, args.require_merge)
             _control_broken_merge_fails_closed(record, args.require_merge)
+            _control_private_snapshot(record)
             sha = str((record.get("source") or {}).get("private_snapshot_sha"))
             if outcome == "verified":
                 print("private snapshot: verified (%s, tree %s)" % (sha, detail))

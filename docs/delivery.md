@@ -238,7 +238,10 @@ The [v0.6.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.6.0
 was published from source commit
 [`c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e`](https://github.com/szTheory/genewhip/commit/c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e),
 the sanitized public snapshot commit (squash of PR #102) whose tree matches the
-release-source snapshot `43c7de85e410763ad3728877705f1213a7d3a0e7`. Exact-source qualification passed as
+release-source snapshot `43c7de85e410763ad3728877705f1213a7d3a0e7`. The private
+snapshot is re-resolved at check time: a present object must have the recorded
+`source.tree_sha` to count as `verified`, and an absent object is recorded as a
+named `unavailable` outcome that is never a pass. Exact-source qualification passed as
 [`ci.yml` run 49955683059, attempt 1](https://github.com/szTheory/genewhip/actions/runs/49955683059/attempts/1);
 the publisher ran as
 [`release.yml` run 49959428018, attempt 1](https://github.com/szTheory/genewhip/actions/runs/49959428018/attempts/1).
