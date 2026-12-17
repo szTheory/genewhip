@@ -1,0 +1,107 @@
+{
+  "bounds": {
+    "corpus_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+    "max_rss_mib": 256,
+    "max_seconds": 120,
+    "measured_peak_rss_mib": 84.64,
+    "measured_wall_seconds": 5.43
+  },
+  "calibration": {
+    "exact_forms": 54,
+    "max_rss_mib": 256,
+    "max_seconds": 120,
+    "measured_peak_rss_mib": 84.64,
+    "measured_wall_seconds": 5.43
+  },
+  "checks": {
+    "baseline_full": "pass",
+    "cpu_timing_contract": "pass",
+    "full_lane": "pass",
+    "timing_lane": "pass"
+  },
+  "class_counts": {
+    "address-error-frame": 13949,
+    "exception-frame": 1891,
+    "instruction-form": 920,
+    "state-supervisor-write": 2312,
+    "state-user-trace": 237898
+  },
+  "denominator": {
+    "admitted_files": 125,
+    "excluded_files": 2,
+    "records": 317500,
+    "upstream_files": 127
+  },
+  "exact_roster": {
+    "family_tokens": 40,
+    "rows": 54
+  },
+  "license_binding": {
+    "manifest_license": "MIT",
+    "retained_files": [
+      {
+        "path": "upstream/LICENSE",
+        "sha256": "9b9e332ee11019f131e945d40e20ab0c48b52921754dc03fe62cc85b579e6c61"
+      },
+      {
+        "path": "upstream/README.md",
+        "sha256": "7f36eed9cb93f061d13bfd18dc310c9bda7b5f3ac96b6d0dfe292e00612c46b6"
+      },
+      {
+        "path": "upstream/decode.py",
+        "sha256": "ff1302cd475840765c5afa86563c90c42bce47a6684c208b7f2df1efed1e827b"
+      }
+    ],
+    "rows": 127,
+    "rows_with_license_and_sha256": 127
+  },
+  "merge": {
+    "merge_commit": "c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e",
+    "tree_sha_match": true
+  },
+  "outcomes": {
+    "excluded": 240054,
+    "fail": 0,
+    "pass": 60530,
+    "total": 317500,
+    "unsupported": 16916
+  },
+  "privacy": {
+    "corpus_tracked": [],
+    "excluded_material": {
+      "mame_source_paths": [],
+      "pdf_paths": []
+    },
+    "notices_present": true,
+    "public_hygiene": "pass"
+  },
+  "schema": "genewhip-v06-release-source-evidence-v1",
+  "source": {
+    "corpus_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+    "snapshot_sha": "43c7de85e410763ad3728877705f1213a7d3a0e7",
+    "tree_sha": "5ff2365e1d956b030b5743bb5dbf5fbfae5d43bc"
+  },
+  "timing_classes": {
+    "approximate": {
+      "names": 54,
+      "pairs": 96
+    },
+    "exact": {
+      "names": 54,
+      "pairs": 79
+    },
+    "excluded": {
+      "excluded_names": [
+        "LINEA",
+        "LINEF",
+        "SUBX.reg"
+      ],
+      "names": 3,
+      "pairs": 5
+    },
+    "unmodeled": {
+      "names": 0,
+      "pairs": 0
+    }
+  }
+}

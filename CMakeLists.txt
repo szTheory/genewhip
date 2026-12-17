@@ -583,7 +583,7 @@ if(BUILD_TESTING)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase28-release-source-evidence.json)
     add_test(NAME phase28_release_evidence_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase28_release_evidence_contract.py
-      --check --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase28-release-source-evidence.json)
+      --check --require-merge --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase28-release-source-evidence.json)
     set_tests_properties(phase28_release_evidence_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()

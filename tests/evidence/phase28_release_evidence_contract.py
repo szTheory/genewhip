@@ -357,12 +357,37 @@ def check_record(record, require_merge):
     merge = record.get("merge") or {}
     merge_commit = merge.get("merge_commit")
     tree_sha_match = merge.get("tree_sha_match")
+    # The recorded identities must be backed by git objects, not merely be
+    # well-formed 40-hex strings: a substituted SHA must fail here.
+    snapshot_sha = str(source.get("snapshot_sha"))
+    check(git(ROOT, "rev-parse", "--verify", "--quiet",
+              snapshot_sha + "^{commit}").returncode == 0,
+          "source.snapshot_sha %r does not resolve to a commit in the repository"
+          % source.get("snapshot_sha"))
+    snapshot_tree = git_value(ROOT, "rev-parse", snapshot_sha + "^{tree}")
+    check(snapshot_tree == source["tree_sha"],
+          "source.tree_sha %s is not the tree %s of source.snapshot_sha %s"
+          % (source["tree_sha"], snapshot_tree, snapshot_sha))
     if require_merge:
         check(merge_commit is not None,
               "record is not bound: merge.merge_commit is null")
     if merge_commit is not None:
         check(HEX40.fullmatch(str(merge_commit)),
               "merge.merge_commit is not a 40-hex SHA: %r" % (merge_commit,))
+        check(git(ROOT, "rev-parse", "--verify", "--quiet",
+                  str(merge_commit) + "^{commit}").returncode == 0,
+              "merge.merge_commit %r does not resolve to a commit in the repository"
+              % (merge_commit,))
+        parents = git_value(ROOT, "rev-list", "--parents", "-1",
+                            str(merge_commit)).split()
+        check(len(parents) == 2,
+              "merge.merge_commit %r is not a single-parent snapshot commit "
+              "(%d parents)" % (merge_commit, max(len(parents) - 1, 0)))
+        merge_tree = git_value(ROOT, "rev-parse",
+                               str(merge_commit) + "^{tree}")
+        check(merge_tree == source["tree_sha"],
+              "merge.merge_commit %r has tree %s, not the recorded "
+              "source.tree_sha %s" % (merge_commit, merge_tree, source["tree_sha"]))
         check(tree_sha_match is True,
               "merge.tree_sha_match is not true for a bound merge")
     else:

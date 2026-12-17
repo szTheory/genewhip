@@ -226,6 +226,62 @@ The limitations above are unchanged by publication: the release remains
 unsigned and unnotarized, and whole-game compatibility, physical display and
 audio quality, input latency, and unmeasured platforms remain unproven.
 
+### Published v0.6.0 release
+
+The [v0.6.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.6.0)
+was published from source commit
+[`c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e`](https://github.com/szTheory/genewhip/commit/c21102c7f8283e53cc4b035b0763aaeb9fcbfb8e),
+the sanitized public merge whose tree matches the release-source snapshot
+`43c7de85e410763ad3728877705f1213a7d3a0e7`. Exact-source qualification passed as
+[`ci.yml` run 49955683059, attempt 1](https://github.com/szTheory/genewhip/actions/runs/49955683059/attempts/1);
+the publisher ran as
+[`release.yml` run 49959428018, attempt 1](https://github.com/szTheory/genewhip/actions/runs/49959428018/attempts/1).
+Downloaded-byte qualification recorded `qualified` with `downloaded_bytes`
+verified and `release_signature_status` `unsigned_and_unnotarized`.
+
+The release carries eleven digest-bound files:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `genewhip-0.6.0-linux-x86_64-libretro.tar.gz` | `019a13583b42eb529f25b0a7e33c518378dc0d79261e43ed43c50212119af625` |
+| `genewhip-0.6.0-linux-x86_64-libretro.tar.gz.qualification.json` | `65f02c1de5e1fee059d8b621d624094de42afdb883212e73aca4a1b547660729` |
+| `genewhip-0.6.0-linux-x86_64-libretro.tar.gz.sha256` | `c3786b97e039fec8c30dd5bd6b8a7a2810a0dfdfc3dd858316ee8a38b2839218` |
+| `genewhip-0.6.0-playable-preview-macos-arm64.tar.gz` | `7828e2bb1f4b7f4ffb94461585208d5ea8a541fb3ca66c2a4c5101570926e508` |
+| `genewhip-0.6.0-playable-preview-macos-arm64.tar.gz.qualification.json` | `dc7da52a819d99957645e99037f54f9560d0ba87fff025bf6904c5295f5bb48f` |
+| `genewhip-0.6.0-playable-preview-macos-arm64.tar.gz.sha256` | `1b9e8fbc16cd725be95e79309e72633a65b4ebb8f8b4b55e61e0cc75cfe72acc` |
+| `genewhip-0.6.0-sdk-diagnostic-darwin-arm64.tar.gz` | `af19c54cb941db0f5aceba4b1793c45a59853e2f2f1ed10edb3991e2e5f60ea5` |
+| `genewhip-0.6.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json` | `55f9e2a567bfd9c67bbee43b765140c6f6ded5af28f73c0c4a0dc1a84267e00e` |
+| `genewhip-0.6.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256` | `db0bfae44660746d27728e4da32feb6e6c010669a489a8d81bdf98edc53c57fc` |
+| `SHA256SUMS` | `570849c92098878544e9c60e5d679ba2c7b1988da77f5c08fbb35015cedb8b82` |
+| `inventory.json` | `460871449aa246c5ed63a9c9ef6faec0eba07bbec524fde1ff132d9fe3e890f9` |
+
+Downloaded-byte adoption passed on both lanes and the combined adoption outcome
+is `pass`. On macOS 26.6.2 arm64 the downloaded Desktop archive reproduced the
+recorded visible checkpoint from the packaged triage-control fixture: 64 field
+hashes, 224 enabled display lines, 2,560 visible layer pixels, CRAM entry 1 at
+`0x0E00` and the first field-hash change at field 1. The same downloaded bytes
+passed the save-continuation and mapper routes. The downloaded SDK archive's
+shipped consumer configured with `find_package(Genewhip 0.6.0 EXACT CONFIG
+REQUIRED)`, built, linked and passed its CTest suite. The hosted Ubuntu 24.04
+lane ([run 49960078080, attempt 1](https://github.com/szTheory/genewhip/actions/runs/49960078080/attempts/1))
+built only `libretro_host` from the exact source checkout and passed the smoke,
+save-memory and mapper modes against the downloaded Linux module
+`0483a36e4a0b82c6a0953c712804b0897979b2367e9b20a2668af3a5785b031e`. Each lane
+is recorded separately in
+[`evidence/phase28-adoption.json`](../evidence/phase28-adoption.json) and
+neither is promoted from the other.
+
+The full 127-file vector lane is a release-source gate, not a downloaded-byte
+gate: the shipped archives contain no vector runner and no C test binary. The
+macOS arm64 SDL-free SDK/Desktop archives and the Linux x86_64 Libretro archive
+are the three package kinds; the release remains unsigned and unnotarized.
+
+The limitations above are unchanged by publication: whole-game compatibility,
+physical display and audio quality, input latency, and unmeasured platforms
+remain unproven, and no cycle-accuracy or whole-game-compatibility claim is
+made. The sanitized source-bound release record and all asset digests are in
+[`evidence/phase28-release.json`](../evidence/phase28-release.json).
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation
