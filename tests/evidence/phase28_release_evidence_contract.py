@@ -272,6 +272,29 @@ def check_retained_notices(root, retained):
             raise ContractError("retained notice digest differs: %s" % row["path"])
 
 
+def _private_snapshot_outcome(source):
+    """Resolve source.private_snapshot_sha and require its tree to match.
+
+    Returns ``("verified", tree)`` only when the recorded object resolves and
+    its tree equals ``source.tree_sha``. An absent object returns
+    ``("unavailable", reason)``; that outcome is recorded, never a pass. A
+    present object with a different tree raises a named refusal.
+    """
+    sha = str(source.get("private_snapshot_sha") or "")
+    if not HEX40.fullmatch(sha):
+        raise ContractError(
+            "source.private_snapshot_sha is not a 40-hex SHA: %r" % sha)
+    if git(ROOT, "cat-file", "-e", sha + "^{commit}").returncode != 0:
+        return ("unavailable",
+                "source.private_snapshot_sha %s is not in the local object store"
+                % sha)
+    tree = git_value(ROOT, "rev-parse", sha + "^{tree}")
+    if tree != source["tree_sha"]:
+        raise ContractError("private-snapshot-tree-mismatch: %s has tree %s, not %s"
+                            % (sha, tree, source["tree_sha"]))
+    return "verified", tree
+
+
 def check_record(record, require_merge):
     check(record.get("schema") == SCHEMA,
           "record schema is %r, not %r" % (record.get("schema"), SCHEMA))
@@ -368,6 +391,7 @@ def check_record(record, require_merge):
     check(snapshot_tree == source["tree_sha"],
           "source.tree_sha %s is not the tree %s of source.snapshot_sha %s"
           % (source["tree_sha"], snapshot_tree, snapshot_sha))
+    private_outcome, private_detail = _private_snapshot_outcome(source)
     if require_merge:
         check(merge_commit is not None,
               "record is not bound: merge.merge_commit is null")
@@ -409,6 +433,63 @@ def check_record(record, require_merge):
     check(isinstance(privacy.get("notices_present"), bool),
           "privacy.notices_present is not a boolean")
     privacy_scan(record)
+    return private_outcome, private_detail
+
+
+def _control_broken_merge_fails_closed(record, require_merge=True):
+    """A broken merge must fail closed even when the snapshot is verified."""
+    candidate = json.loads(json.dumps(record))
+    candidate["source"]["private_snapshot_sha"] = candidate["source"]["snapshot_sha"]
+    candidate.setdefault("merge", {})["merge_commit"] = "0" * 40
+    candidate["merge"]["tree_sha_match"] = True
+    outcome, _ = _private_snapshot_outcome(candidate["source"])
+    check(outcome == "verified",
+          "broken-merge control's synthetic snapshot is %r, not verified"
+          % (outcome,))
+    try:
+        check_record(candidate, require_merge)
+    except ContractError as error:
+        check("merge.merge_commit" in str(error),
+              "broken merge failed for the wrong reason: %s" % error)
+    else:
+        raise ContractError(
+            "a broken merge was accepted while the snapshot was verified")
+    print("control ok: broken-merge-fails-closed")
+
+
+def _control_private_snapshot(record):
+    """Prove the verified, tree-mismatch and unavailable branches in process."""
+    source = record["source"]
+
+    mismatch = json.loads(json.dumps(source))
+    mismatch["private_snapshot_sha"] = git_value(ROOT, "rev-parse", "HEAD")
+    mismatch["tree_sha"] = "0" * 40
+    try:
+        _private_snapshot_outcome(mismatch)
+    except ContractError as error:
+        check("private-snapshot-tree-mismatch" in str(error),
+              "tree-mismatch control raised the wrong reason: %s" % error)
+    else:
+        raise ContractError(
+            "tree-mismatch control did not raise private-snapshot-tree-mismatch")
+    print("control ok: private-snapshot-tree-mismatch")
+
+    absent = json.loads(json.dumps(source))
+    absent["private_snapshot_sha"] = "0" * 40
+    outcome, detail = _private_snapshot_outcome(absent)
+    check(outcome == "unavailable",
+          "all-zero-SHA control returned %r, not unavailable" % (outcome,))
+    check(bool(detail), "all-zero-SHA control returned an empty detail")
+    check("PASS" not in (outcome + detail),
+          "the unavailable control text contains PASS")
+    print("control ok: private-snapshot-unavailable")
+
+    outcome, detail = _private_snapshot_outcome(source)
+    check(outcome in ("verified", "unavailable"),
+          "committed private snapshot outcome is %r" % (outcome,))
+    if outcome == "unavailable":
+        check(bool(detail), "the committed unavailable outcome has an empty detail")
+    print("control ok: private-snapshot-committed")
 
 
 def bind_merge(merge_commit, source_repo, evidence):
@@ -514,8 +595,18 @@ def main(argv=None):
         if args.check:
             check(args.evidence is not None, "--check requires --evidence")
             record = read_json(args.evidence)
-            check_record(record, args.require_merge)
-            print("PASS: phase28_release_evidence_contract (check)")
+            outcome, detail = check_record(record, args.require_merge)
+            _control_broken_merge_fails_closed(record, args.require_merge)
+            _control_private_snapshot(record)
+            sha = str((record.get("source") or {}).get("private_snapshot_sha"))
+            if outcome == "verified":
+                print("private snapshot: verified (%s, tree %s)" % (sha, detail))
+                print("PASS: phase28_release_evidence_contract "
+                      "(check, private snapshot verified %s)" % detail)
+            else:
+                print("private snapshot: unavailable (%s)" % detail)
+                print("RECORDED: phase28_release_evidence_contract "
+                      "(check, private snapshot unavailable %s)" % detail)
             return 0
         if args.bind_merge:
             check(args.merge_commit is not None,

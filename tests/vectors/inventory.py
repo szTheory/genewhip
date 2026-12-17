@@ -31,7 +31,7 @@ PATH_PATTERN = re.compile(r"^v1/[A-Za-z0-9_.]+\.json\.bin$")
 SHA_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 EXCLUSION_CLASSES = ("state-user-trace", "state-supervisor-write", "address-error-frame",
-                     "exception-frame", "instruction-form", "upstream-caveat")
+                     "exception-frame", "instruction-form")
 
 # The 43 files the v1 manifest did not name. Their identity is measured by fetch
 # and decode; only the names come from the phase context.
@@ -79,14 +79,20 @@ UNSUPPORTED_EXTENSIONS = [
     {"form": "LINK.L", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
     {"form": "EXTB.L", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
     {"form": "TRAPcc", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
-    {"form": "MOVEC", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
-    {"form": "MOVES", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
-    {"form": "RTD", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
+    {"form": "MOVEC", "reason": "MC68010 instruction; absent from the pinned MC68000 v1 corpus"},
+    {"form": "MOVES", "reason": "MC68010 instruction; absent from the pinned MC68000 v1 corpus"},
+    {"form": "RTD", "reason": "MC68010 instruction; absent from the pinned MC68000 v1 corpus"},
     {"form": "PACK/UNPK", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
     {"form": "bit-field", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
     {"form": "CMP2/CHK2", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
     {"form": "CAS/CAS2", "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"},
 ]
+
+# The label families `validate_manifest` enforces. MOVEC, MOVES and RTD are
+# MC68010 instructions; the rest are 68020+ forms. Neither family is a 68000 form.
+MC68010_FORMS = frozenset(("MOVEC", "MOVES", "RTD"))
+MC68020_FORMS = frozenset(("CHK.L", "DIVS.L", "MULS.L", "LINK.L", "EXTB.L", "TRAPcc",
+                           "PACK/UNPK", "bit-field", "CMP2/CHK2", "CAS/CAS2"))
 
 ADMISSION_POLICY = (
     "Admitted files contribute executed and classified records to the denominator. "
@@ -292,6 +298,25 @@ def validate_manifest(manifest):
     for item in extensions:
         if not isinstance(item, dict) or not str(item.get("reason") or "").strip():
             raise ValueError("unsupported_extensions entry needs a reason")
+    # Walk the document in its own order so the reported error is the first wrong
+    # row, matching the manifest contract's first-failure convention. Validate the
+    # types before classification: a missing or non-string form/reason must be a
+    # named ValueError (the infrastructure-error path), never a KeyError/TypeError.
+    for item in extensions:
+        form = item.get("form")
+        reason = item.get("reason")
+        if not isinstance(form, str) or not form.strip():
+            raise ValueError("unsupported_extensions entry needs a form")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("unsupported_extensions entry needs a reason")
+        if form in MC68010_FORMS:
+            if "MC68010" not in reason:
+                raise ValueError("MC68010 label missing for " + form)
+        elif form in MC68020_FORMS:
+            if "68020+" not in reason:
+                raise ValueError("68020+ label missing for " + form)
+        else:
+            raise ValueError("unsupported_extensions form is not classified: " + str(form))
     for key in ("retained_files", "selected", "unchecked"):
         if key not in manifest:
             raise ValueError("manifest must keep the %s key" % key)

@@ -3139,15 +3139,15 @@
     },
     {
       "form": "MOVEC",
-      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+      "reason": "MC68010 instruction; absent from the pinned MC68000 v1 corpus"
     },
     {
       "form": "MOVES",
-      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+      "reason": "MC68010 instruction; absent from the pinned MC68000 v1 corpus"
     },
     {
       "form": "RTD",
-      "reason": "68020+ form; absent from the pinned MC68000 v1 corpus"
+      "reason": "MC68010 instruction; absent from the pinned MC68000 v1 corpus"
     },
     {
       "form": "PACK/UNPK",

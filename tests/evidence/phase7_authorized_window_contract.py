@@ -517,7 +517,8 @@ class AuthorizedHistoricalSourcePinContract(unittest.TestCase):
 
 class AuthorizedRunPredecessorContract(unittest.TestCase):
     def test_spent_full_failure_claim_is_consumed_as_the_exact_no_credit_predecessor(self):
-        if not AUTHORIZED_RUN_PREDECESSOR_BUNDLE.is_file():
+        old_evidence = ROOT / WINDOW.TWO_HOUR_EVIDENCE_REF["path"]
+        if not AUTHORIZED_RUN_PREDECESSOR_BUNDLE.is_file() or not old_evidence.is_file():
             self.skipTest("private authorized-run predecessor bundle is unavailable")
         window = WINDOW.load_authorized_window(ROOT,
             authority_path=AUTHORIZED_RUN_PATH,
@@ -595,7 +596,8 @@ class AuthorizedRunPredecessorContract(unittest.TestCase):
         self.assertEqual(list(timeout_scratch.iterdir()), [])
 
     def test_actual_full_failure_bundle_is_the_only_attempt2_predecessor(self):
-        if not (ROOT / AUTHORIZED_RUN_ATTEMPT1_BUNDLE["path"]).is_file():
+        old_evidence = ROOT / WINDOW.TWO_HOUR_EVIDENCE_REF["path"]
+        if not (ROOT / AUTHORIZED_RUN_ATTEMPT1_BUNDLE["path"]).is_file() or not old_evidence.is_file():
             self.skipTest("private authorized-run attempt-1 bundle is unavailable")
         window = WINDOW.load_authorized_window(ROOT,
             authority_path=AUTHORIZED_RUN_PATH,

@@ -131,7 +131,8 @@ class TwoHourRetainedPredecessorContract(unittest.TestCase):
     def test_initial_predecessor_reopens_the_retained_full_failure_and_cleanup_receipts(self):
         authority = ROOT / BATCH.TWO_HOUR_AUTH_PATH
         observation = ROOT / BATCH.TWO_HOUR_INITIAL_PREDECESSOR["terminal"]["path"]
-        if not authority.is_file() or not observation.is_file():
+        evidence = ROOT / WINDOW.TWO_HOUR_EVIDENCE_REF["path"]
+        if not authority.is_file() or not observation.is_file() or not evidence.is_file():
             self.skipTest("private retained Phase 7 failure records are unavailable in this checkout")
         window = WINDOW.load_window(ROOT,
             authority_path=WINDOW.TWO_HOUR_AUTH_PATH,
@@ -149,7 +150,8 @@ class TwoHourRetainedPredecessorContract(unittest.TestCase):
     def test_rehashed_semantic_mutations_of_the_retained_observation_are_rejected(self):
         authority = ROOT / BATCH.TWO_HOUR_AUTH_PATH
         observation_path = ROOT / BATCH.TWO_HOUR_INITIAL_PREDECESSOR["terminal"]["path"]
-        if not authority.is_file() or not observation_path.is_file():
+        evidence = ROOT / WINDOW.TWO_HOUR_EVIDENCE_REF["path"]
+        if not authority.is_file() or not observation_path.is_file() or not evidence.is_file():
             self.skipTest("private retained Phase 7 failure records are unavailable in this checkout")
         window = WINDOW.load_window(ROOT,
             authority_path=WINDOW.TWO_HOUR_AUTH_PATH,

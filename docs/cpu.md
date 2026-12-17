@@ -364,8 +364,8 @@ remaining gap is named here rather than silently carried.
 Stopping with `GW_STOP_UNSUPPORTED_INSTRUCTION`: MULS.L, register SUBX,
 LINK.L, RTD, RTE variants beyond the six-byte frame, and the
 bitfield-style shift encodings. Register SUBX (`Dx,Dy`) is the only remaining
-legal 68000 form gap; LINK.L is a 68020+ form and RTD is a 68010 instruction, so
-neither belongs to the 68000 model. The ABCD/SBCD register and predecrement
+legal 68000 form gap; LINK.L is a 68020+ form, while MOVEC, MOVES and RTD are
+MC68010 instructions, so neither group belongs to the 68000 model. The ABCD/SBCD register and predecrement
 pair forms and the EXG opcodes are implemented (Phases 23 and 25). DIVU is admitted:
 its word operation and its `0xFFF3` overflow mask count in the vector lane, so
 there is no remaining lane-claim gap for it. CHK, TRAPV and RTE are likewise

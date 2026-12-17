@@ -64,6 +64,7 @@ See [.planning/research/STACK.md](.planning/research/STACK.md); source recommend
 
 Use plain C modules with explicit ownership, bounded work and cohesive hardware concepts. Avoid hidden mutable globals, undefined arithmetic, raw-struct serialization and speculative frameworks. Behavior changes update tests, public contracts, examples and limitations together. Detailed code conventions are established in Phase 1.
 <!-- GSD:conventions-end -->
+VDP evidence rows follow [docs/policy/evidence-authority.md](docs/policy/evidence-authority.md) (EA-1..EA-6): every modeled or declared-approximate row names its constant, authority class, repository-relative fixture with its 64-hex digest, and a paired failing-before/passing-after control; the policy states the `declared-unknown`/`not-implemented` exemption.
 
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->
 

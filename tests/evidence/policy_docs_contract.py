@@ -34,8 +34,9 @@ POLICY_FILES = (
     "sprite-visibility-checklist.md",
     "progression-checklist.md",
     "region-timing-checklist.md",
+    "evidence-authority.md",
 )
-PREFIXES = ("BC", "RT", "OC", "NP", "ES", "IM", "BF", "SV", "PG", "RG")
+PREFIXES = ("BC", "RT", "OC", "NP", "ES", "IM", "BF", "SV", "PG", "RG", "EA")
 OUTCOMES = ("pass", "fail", "unsupported", "skipped", "unknown", "infrastructure-error")
 STAGES = ("load", "boot", "interaction", "sustained", "completion")
 POLICY_DIR = pathlib.PurePosixPath("docs", "policy")
@@ -150,6 +151,39 @@ RG_REQUIRED_TERMS = {
     "RG-7": ("case-037", "private-rom-not-available", "no verdict"),
     "RG-8": ("digest", "title", "NP-1"),
     "RG-9": ("advisory", "one-directional", "authoritative"),
+}
+
+# The evidence-authority policy is the publication half of HARDEN-04: EA-1
+# through EA-6 must appear in document order, and each clause body must carry
+# the terms that make it enforceable. A hollow or reordered clause fails here
+# instead of passing on file presence alone.
+AUTHORITY_POLICY = "evidence-authority.md"
+EA_SECTION_RE = re.compile(r"^### (EA-[0-9]+)\b(.*?)(?=^### |\Z)", re.M | re.S)
+EA_REQUIRED_TERMS = {
+    "EA-1": ("constant",),
+    "EA-2": ("authority class", "closed set", "emulator-derived"),
+    "EA-3": (
+        "fixture",
+        "fixture_digest",
+        "digest",
+        "repository-relative",
+        "64-hex",
+        "modeled",
+        "declared-approximate",
+        "declared-unknown",
+    ),
+    "EA-4": (
+        "failing_before",
+        "passing_after",
+        "fails before",
+        "passes after",
+        "incomplete",
+        "modeled",
+        "declared-approximate",
+        "declared-unknown",
+    ),
+    "EA-5": ("closed set", "never defaulted"),
+    "EA-6": ("OC", "NP-1", "PG-8", "RG-6"),
 }
 
 UNSAFE_PATTERNS = (
@@ -358,6 +392,29 @@ def check_region_checklist(documents):
                     f"docs/policy/{name}: clause {clause} is missing {term!r}")
 
 
+def check_authority_policy(documents):
+    """Enforce the EA evidence-authority policy content.
+
+    EA-1 through EA-6 must be present in document order (a reordered or missing
+    clause fails), and each clause body must carry the terms that make it
+    normative, so a hollow clause cannot pass on the heading alone.
+    """
+    name = AUTHORITY_POLICY
+    text = documents[name]
+    order = tuple(match.group(1) for match in
+                  re.finditer(r"^### (EA-[0-9]+)\b", text, re.M))
+    expected = tuple(f"EA-{number}" for number in range(1, 7))
+    require(order == expected,
+            f"docs/policy/{name}: clause order {order!r} is not {expected!r}")
+    sections = {match.group(1): match.group(2)
+                for match in EA_SECTION_RE.finditer(text)}
+    for clause, terms in EA_REQUIRED_TERMS.items():
+        body = sections[clause]
+        for term in terms:
+            require(term in body,
+                    f"docs/policy/{name}: clause {clause} is missing {term!r}")
+
+
 def check_privacy(documents):
     for name, text in documents.items():
         for pattern, label in UNSAFE_PATTERNS:
@@ -381,6 +438,7 @@ def main():
         check_sprite_checklist(documents)
         check_progression_checklist(documents)
         check_region_checklist(documents)
+        check_authority_policy(documents)
         check_privacy(documents)
     except ContractFailure as failure:
         print(f"FAIL: {failure}", file=sys.stderr)
