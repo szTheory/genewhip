@@ -21,12 +21,13 @@ pixels.
 | [Sprite-visibility checklist](sprite-visibility-checklist.md) | `SV` | Ordered first-failing-stage protocol for a sprite-visibility failure |
 | [Progression checklist](progression-checklist.md) | `PG` | Ordered first-failing-stage protocol for a progression failure |
 | [Region and timing checklist](region-timing-checklist.md) | `RG` | Typed region rejection, no PAL profile, advisory region labels |
+| [Evidence authority](evidence-authority.md) | `EA` | Constant, authority class, fixture digest and paired control for every VDP evidence row |
 
 ## Clause-ID scheme
 
 Every normative clause is a level-three heading of the form `### {PREFIX}-{n}`,
 for example `BC-1` or `IM-4`. A prefix is two uppercase letters naming the
-document (`BC`, `OC`, `NP`, `ES`, `IM`, `RT`, `BF`, `SV`, `PG`, `RG`) and the number is a positive integer.
+document (`BC`, `OC`, `NP`, `ES`, `IM`, `RT`, `BF`, `SV`, `PG`, `RG`, `EA`) and the number is a positive integer.
 Clause IDs are permanent and unique across the directory: a clause may be
 superseded by a new ID but its ID is never reused for different text. Later
 phases cite the ID, not a line number or a section title.
