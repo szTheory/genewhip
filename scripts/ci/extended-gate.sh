@@ -12,8 +12,20 @@ mkdir -p build/extended/reports
 git rev-parse HEAD > build/extended/reports/source-revision.txt
 # Original ROMs rebuild byte-identically from source with the pinned toolchain (plan GW-02-13).
 bash scripts/fixtures/build-original-roms.sh --verify-reproducible
+# Declared full-lane bounds (tests/vectors/bounds.json): measured once with at least 2x headroom.
+MAXRSS=$(python3 -c "import json; print(json.load(open('tests/vectors/bounds.json'))['max_rss_mib'])")
+MAXSEC=$(python3 -c "import json; print(json.load(open('tests/vectors/bounds.json'))['max_seconds'])")
 python3 tests/vectors/run_vectors.py --runner build/extended/tests/vectors/cpu_vector_runner \
-  --full --corpus-dir build/vector-corpus --fetch --report build/extended/reports/vectors.json
+  --full --stream --corpus-dir build/vector-corpus --fetch \
+  --max-rss-mib "$MAXRSS" --max-seconds "$MAXSEC" \
+  --report build/extended/reports/vectors.json
+# The fresh full report must match the committed exact baseline and the generated README byte for
+# byte. Neither check is optional: a fetch, identity, bounds, baseline or README failure exits the
+# gate via `set -e`.
+python3 tests/vectors/baseline_contract.py --lane full \
+  --report build/extended/reports/vectors.json \
+  --baseline tests/vectors/vector_pass_baseline.json
+python3 tests/vectors/generate_readme.py --check --report build/extended/reports/vectors.json
 python3 tests/z80/run_z80_vectors.py --runner build/extended/tests/z80/z80_vector_runner --full --corpus-dir build/z80-vector-corpus --fetch --report build/extended/reports/z80-vectors.json
 build/extended/gw_bounded_fuzz > build/extended/reports/fuzz.json
 cat build/extended/reports/fuzz.json

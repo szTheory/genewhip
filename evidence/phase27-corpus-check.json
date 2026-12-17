@@ -1,0 +1,23 @@
+{
+  "checkpoint_record": "evidence/phase12-corpus-checkpoint.json",
+  "checkpoint_record_sha256": "92847a2645c9643d4f915441bdc4d12c670729a59ccfeed12ff0880fd421c139",
+  "checkpoint_review_status": "pending",
+  "corpus_registry": "evidence/phase12-corpus.json",
+  "corpus_registry_sha256": "3867039abe5fd06eafce1255fc3c1f8a9dc4bd52391ce2ddbdb9d5fdf8f77267",
+  "phase_base": "b850693b",
+  "playable": [
+    "genewhip-phase5-a",
+    "genewhip-phase5-b",
+    "genewhip-independent-game-v2"
+  ],
+  "playable_denominator": 3,
+  "retimed": false,
+  "route_field_hash_rebaseline": "not required: no shipped family was retimed",
+  "schema": "genewhip-phase27-corpus-check-v1",
+  "supplementary": [
+    "genewhip-battery-save-v1",
+    "genewhip-sega-mapper-v1"
+  ],
+  "supplementary_record": "evidence/phase12-supplementary-checkpoints.json",
+  "supplementary_record_sha256": "6c9d495338f9b3196dc617daf6e67b16124db059e8f29073235c1fde0c0899a3"
+}

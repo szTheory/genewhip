@@ -34,12 +34,21 @@ V02_PREPUBLICATION_SCOPE = "publisher-readiness"
 V03_RELEASE_VERSIONS = ("0.3.0", "0.3.1")
 V04_RELEASE_VERSION = "0.4.0"
 V05_RELEASE_VERSION = "0.5.0"
-MAX_V04_ARCHIVE_BYTES = 256 * 1024 * 1024
-MAX_V04_JSON_BYTES = 1024 * 1024
-MAX_V04_SIDECAR_BYTES = 256
-MAX_V05_ARCHIVE_BYTES = 256 * 1024 * 1024
-MAX_V05_JSON_BYTES = 1024 * 1024
-MAX_V05_SIDECAR_BYTES = 256
+V06_RELEASE_VERSION = "0.6.0"
+# The per-release limit names exist only to make each bound explicit. Every
+# combined release shares one value triple; they are not per-release fields.
+MAX_DELIVERY_ARCHIVE_BYTES = 256 * 1024 * 1024
+MAX_DELIVERY_JSON_BYTES = 1024 * 1024
+MAX_DELIVERY_SIDECAR_BYTES = 256
+MAX_V04_ARCHIVE_BYTES = MAX_DELIVERY_ARCHIVE_BYTES
+MAX_V04_JSON_BYTES = MAX_DELIVERY_JSON_BYTES
+MAX_V04_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
+MAX_V05_ARCHIVE_BYTES = MAX_DELIVERY_ARCHIVE_BYTES
+MAX_V05_JSON_BYTES = MAX_DELIVERY_JSON_BYTES
+MAX_V05_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
+MAX_V06_ARCHIVE_BYTES = MAX_DELIVERY_ARCHIVE_BYTES
+MAX_V06_JSON_BYTES = MAX_DELIVERY_JSON_BYTES
+MAX_V06_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
 
 
 class DeliveryError(RuntimeError):
@@ -384,6 +393,7 @@ def validate_release(release: Any, repository: str, tag: str,
     if inventory.get("source_revision") != expected_sha:
         raise DeliveryError("release-source-mismatch")
     expected_schema = ("genewhip.release-inventory.v3" if version in V03_RELEASE_VERSIONS else
+                       promote.V06_INVENTORY_SCHEMA if version == V06_RELEASE_VERSION else
                        promote.V05_INVENTORY_SCHEMA if version == V05_RELEASE_VERSION else
                        promote.V04_INVENTORY_SCHEMA if version == V04_RELEASE_VERSION else
                        promote.V02_INVENTORY_SCHEMA if version == "0.2.0"
@@ -519,6 +529,7 @@ def _safe_path(value: pathlib.Path) -> pathlib.Path:
     allowed = ((ROOT / "build" / "phase4").resolve(), (ROOT / "build" / "v02").resolve(),
                (ROOT / "build" / "phase9").resolve(), (ROOT / "build" / "phase13").resolve(),
                (ROOT / "build" / "phase20").resolve(),
+               (ROOT / "build" / "phase28").resolve(),
                (ROOT / "evidence").resolve())
     if not any(root == path or root in path.parents for root in allowed):
         raise DeliveryError("output-path-outside-build")
@@ -858,6 +869,8 @@ def run_delivery(args: argparse.Namespace) -> dict[str, Any]:
 
 def verify_release(args: argparse.Namespace) -> dict[str, Any]:
     if args.download_only:
+        if args.version == V06_RELEASE_VERSION:
+            return verify_v06_download(args)
         if args.version == V05_RELEASE_VERSION:
             return verify_v05_download(args)
         if args.version == V04_RELEASE_VERSION:
@@ -1207,438 +1220,298 @@ def make_v03_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
             "blocker": reason}
 
 
-def resolve_v04_download_context(args: argparse.Namespace) -> dict[str, Any]:
-    """Validate the exact v0.4 qualification run before any download."""
-    if (args.version != V04_RELEASE_VERSION or args.release_tag != "v" + args.version
+def resolve_download_context(args: argparse.Namespace, spec) -> dict[str, Any]:
+    """Validate the exact per-release qualification run before any download."""
+    prefix = spec.blocker_prefix
+    if (args.version != spec.version or args.release_tag != "v" + args.version
             or not promote.REPO_RE.fullmatch(args.repository or "")
             or not SHA_RE.fullmatch(args.source_sha or "")
             or not str(args.run_id or "").isdigit()
             or type(args.run_attempt) is not int or args.run_attempt < 1):
-        raise DeliveryError("v04-download-identity-invalid")
+        raise DeliveryError(prefix + "-download-identity-invalid")
     if args.evidence_out.resolve() == args.download_dir.resolve():
-        raise DeliveryError("v04-evidence-overwrites-download-directory")
+        raise DeliveryError(prefix + "-evidence-overwrites-download-directory")
     run_id, attempt = str(args.run_id), args.run_attempt
     run = _gh_json(["run", "view", run_id, "--repo", args.repository, "--attempt", str(attempt),
                     "--json", "attempt,event,headSha,status,conclusion,jobs,databaseId"])
     if (run.get("event") != "push" or run.get("headSha") != args.source_sha
             or run.get("status") != "completed" or run.get("conclusion") != "success"
             or str(run.get("databaseId")) != run_id or run.get("attempt") != attempt):
-        raise DeliveryError("v04-source-run-identity-invalid")
+        raise DeliveryError(prefix + "-source-run-identity-invalid")
     jobs = run.get("jobs")
-    required = {"required-ci", "v04-package", "libretro", "attestation"}
+    required = spec.required_jobs
     if not isinstance(jobs, list):
-        raise DeliveryError("v04-source-jobs-unavailable")
+        raise DeliveryError(prefix + "-source-jobs-unavailable")
     observed: dict[str, list[dict[str, Any]]] = {}
     for job in jobs:
         if isinstance(job, dict) and isinstance(job.get("name"), str):
             observed.setdefault(job["name"], []).append(job)
     if any(len(observed.get(name, [])) != 1 or observed[name][0].get("status") != "completed"
            or observed[name][0].get("conclusion") != "success" for name in required):
-        raise DeliveryError("v04-source-required-job-invalid")
+        raise DeliveryError(prefix + "-source-required-job-invalid")
     identity = _gh_json(["api", f"repos/{args.repository}/actions/runs/{run_id}/attempts/{attempt}"])
     if validate_workflow_identity(identity, ".github/workflows/ci.yml", args.source_sha, "push"):
-        raise DeliveryError("v04-source-workflow-identity-invalid")
+        raise DeliveryError(prefix + "-source-workflow-identity-invalid")
     if identity.get("head_branch") != "main" or str(identity.get("id")) != run_id \
             or identity.get("run_attempt") != attempt:
-        raise DeliveryError("v04-source-workflow-attempt-invalid")
+        raise DeliveryError(prefix + "-source-workflow-attempt-invalid")
     args.source_run = run
     args.source_workflow = identity
     return {"run": run, "workflow": identity}
+
+
+def expected_files(spec) -> set[str]:
+    names = {name for archive in spec.archives.values()
+             for name in (archive, archive + ".sha256", archive + ".qualification.json")}
+    names.update({"inventory.json", "SHA256SUMS"})
+    return names
+
+
+def size_limit(spec, name: str) -> int:
+    if name.endswith(".tar.gz"):
+        return MAX_DELIVERY_ARCHIVE_BYTES
+    if name.endswith(".sha256"):
+        return MAX_DELIVERY_SIDECAR_BYTES
+    return MAX_DELIVERY_JSON_BYTES
+
+
+def verify_download(args: argparse.Namespace, spec) -> dict[str, Any]:
+    context = (getattr(args, "context", None)
+               or getattr(args, f"{spec.blocker_prefix}_context", None)
+               or resolve_download_context(args, spec))
+    prefix = spec.blocker_prefix
+    directory = _safe_path(args.download_dir)
+    if directory.exists() and (directory.is_symlink() or any(directory.iterdir())):
+        raise DeliveryError("download-directory-not-empty")
+    directory.mkdir(parents=True, exist_ok=True)
+    release = _gh_json(["api", f"repos/{args.repository}/releases/tags/{args.release_tag}"])
+    publishers = _gh_json(["api", f"repos/{args.repository}/actions/workflows/release.yml/runs?event=workflow_dispatch&branch=main&per_page=100"])
+    publisher, correlation = select_v03_publisher_run(
+        publishers, args.source_sha, str(args.run_id), args.run_attempt)
+    if (publisher.get("status") != "completed" or publisher.get("conclusion") != "success"
+            or publisher.get("head_branch") != "main"
+            or publisher.get("path") != ".github/workflows/release.yml"):
+        raise DeliveryError(prefix + "-publisher-run-identity-invalid")
+    publisher_id, publisher_attempt = publisher.get("id"), publisher.get("run_attempt")
+    publisher_identity = _gh_json(["api", f"repos/{args.repository}/actions/runs/{publisher_id}/attempts/{publisher_attempt}"])
+    if (validate_workflow_identity(publisher_identity, ".github/workflows/release.yml",
+                                   publisher.get("head_sha"), "workflow_dispatch")
+            or publisher_identity.get("head_branch") != "main"
+            or str(publisher_identity.get("id")) != str(publisher_id)
+            or publisher_identity.get("run_attempt") != publisher_attempt):
+        raise DeliveryError(prefix + "-publisher-workflow-identity-invalid")
+    publisher_run = _gh_json(["run", "view", str(publisher_id), "--repo", args.repository,
+                              "--attempt", str(publisher_attempt), "--json",
+                              "attempt,event,headSha,status,conclusion,jobs,displayTitle,databaseId"])
+    problems = validate_publisher_run(publisher_run, publisher.get("head_sha"), str(args.run_id),
+                                      args.run_attempt, correlation,
+                                      qualified_source_sha=args.source_sha)
+    if (problems or str(publisher_run.get("databaseId")) != str(publisher_id)
+            or publisher_run.get("attempt") != publisher_attempt):
+        raise DeliveryError(prefix + "-publisher-run-qualification-invalid")
+    ref = _gh_json(["api", f"repos/{args.repository}/git/ref/tags/{args.release_tag}"])
+    tag_object = ref.get("object") if isinstance(ref, dict) else None
+    if not isinstance(tag_object, dict) or not isinstance(tag_object.get("sha"), str):
+        raise DeliveryError("release-tag-source-mismatch")
+    tag_sha = tag_object["sha"]
+    if tag_object.get("type") == "tag":
+        annotated = _gh_json(["api", f"repos/{args.repository}/git/tags/{tag_sha}"])
+        target = annotated.get("object") if isinstance(annotated, dict) else None
+        if not isinstance(target, dict) or target.get("type") != "commit":
+            raise DeliveryError("release-tag-target-invalid")
+        tag_sha = target.get("sha")
+    if tag_sha != args.source_sha:
+        raise DeliveryError("release-tag-source-mismatch")
+    patterns: list[str] = []
+    for archive in spec.archives.values():
+        patterns.extend(["--pattern", archive, "--pattern", archive + ".sha256",
+                         "--pattern", archive + ".qualification.json"])
+    patterns.extend(["--pattern", "inventory.json", "--pattern", "SHA256SUMS"])
+    _gh(["release", "download", args.release_tag, "--repo", args.repository,
+         "--dir", str(directory), *patterns])
+    expected = expected_files(spec)
+    try:
+        entries = list(directory.iterdir())
+    except OSError:
+        raise DeliveryError("release-asset-roster-mismatch") from None
+    if (len(entries) != len(expected) or {path.name for path in entries} != expected
+            or any(path.is_symlink() or not path.is_file() for path in entries)):
+        raise DeliveryError("release-asset-roster-mismatch")
+    if any(path.stat().st_size > size_limit(spec, path.name) for path in entries):
+        raise DeliveryError("release-asset-size-limit")
+    inventory_path = directory / "inventory.json"
+    try:
+        inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise DeliveryError("release-inventory-missing-or-invalid") from None
+    if (inventory.get("run_id") != str(args.run_id)
+            or inventory.get("run_attempt") != str(args.run_attempt)):
+        raise DeliveryError(prefix + "-inventory-run-attempt-mismatch")
+    problems = promote.validate_combined_inventory(directory, inventory, args.source_sha, spec)
+    if problems:
+        raise DeliveryError(problems[0])
+    digest_rows: dict[str, str] = {}
+    for name in sorted(expected - {"inventory.json", "SHA256SUMS"}):
+        digest_rows[name] = hashlib.sha256((directory / name).read_bytes()).hexdigest()
+    for archive in spec.archives.values():
+        path = directory / archive
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        try:
+            promote.verify_attestation(path, args.repository, args.source_sha,
+                                       str(args.run_id), args.run_attempt, expected_sha256=digest)
+        except promote.PromotionError as error:
+            raise DeliveryError(str(error)) from None
+    inventory_digest = hashlib.sha256(inventory_path.read_bytes()).hexdigest()
+    try:
+        promote.verify_attestation(inventory_path, args.repository, args.source_sha,
+                                   str(args.run_id), args.run_attempt, expected_sha256=inventory_digest)
+    except promote.PromotionError as error:
+        raise DeliveryError(str(error)) from None
+    digest_rows["inventory.json"] = inventory_digest
+    digest_rows["SHA256SUMS"] = hashlib.sha256((directory / "SHA256SUMS").read_bytes()).hexdigest()
+    release_info = validate_release(release, args.repository, args.release_tag,
+                                    directory, args.source_sha, args.version)
+    evidence = {"schema": spec.delivery_schema, "outcome": "qualified",
+                "repository": args.repository, "version": args.version,
+                "release_tag": args.release_tag, "source_sha": args.source_sha,
+                "qualification": {"run_id": str(args.run_id),
+                                  "run_attempt": args.run_attempt,
+                                  "workflow": ".github/workflows/ci.yml"},
+                "publisher": {"run_id": str(publisher_id), "run_attempt": publisher_attempt,
+                              "workflow": ".github/workflows/release.yml",
+                              "correlation_id": correlation},
+                "asset_digests": digest_rows,
+                "release": {"tag": release_info["tag"], "version": release_info["version"],
+                            "source_sha": release_info["source_sha"],
+                            "release_url": release_info["release_url"],
+                            "assets": release_info["assets"]},
+                "downloaded_bytes": "verified", "adoption": "not_run",
+                "release_signature_status": "unsigned_and_unnotarized"}
+    _write_json(args.evidence_out, evidence)
+    return evidence
+
+
+def validate_delivery_record(evidence: Any, spec) -> list[str]:
+    """Shape-only validation of a recorded download; GitHub provenance is not reauthenticated."""
+    prefix = spec.blocker_prefix
+    if not isinstance(evidence, dict) or evidence.get("schema") != spec.delivery_schema:
+        return [prefix + "-record-schema-invalid"]
+    if evidence.get("outcome") != "qualified":
+        return [prefix + "-record-outcome-invalid"]
+    if (evidence.get("version") != spec.version
+            or evidence.get("release_tag") != "v" + spec.version):
+        return [prefix + "-record-version-invalid"]
+    if not promote.REPO_RE.fullmatch(str(evidence.get("repository", ""))):
+        return [prefix + "-record-repository-invalid"]
+    if not SHA_RE.fullmatch(str(evidence.get("source_sha", ""))):
+        return [prefix + "-record-source-invalid"]
+    if evidence.get("downloaded_bytes") != "verified":
+        return [prefix + "-record-download-state-invalid"]
+    if evidence.get("adoption") not in ("not_run", "pass", "partial", "unknown", "failed"):
+        return [prefix + "-record-adoption-invalid"]
+    if evidence.get("release_signature_status") != "unsigned_and_unnotarized":
+        return [prefix + "-record-signature-status-invalid"]
+    digests = evidence.get("asset_digests")
+    if not isinstance(digests, dict) or set(digests) != expected_files(spec):
+        return [prefix + "-record-asset-roster-invalid"]
+    if any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+           for value in digests.values()):
+        return [prefix + "-record-digest-invalid"]
+    release = evidence.get("release")
+    if not isinstance(release, dict) or release.get("source_sha") != evidence.get("source_sha"):
+        return [prefix + "-record-release-source-invalid"]
+    expected_url = (f"https://github.com/{evidence['repository']}/releases/tag/"
+                    f"{evidence['release_tag']}")
+    if release.get("release_url") != expected_url:
+        return [prefix + "-record-release-url-invalid"]
+    for key in ("qualification", "publisher"):
+        block = evidence.get(key)
+        if (not isinstance(block, dict) or not str(block.get("run_id", "")).isdigit()
+                or type(block.get("run_attempt")) is not int or block["run_attempt"] < 1):
+            return [f"{prefix}-record-{key}-invalid"]
+    return []
+
+
+def make_failure(args: argparse.Namespace, spec, reason: str) -> dict[str, Any]:
+    return {"schema": spec.delivery_schema, "outcome": "failed",
+            "repository": args.repository if promote.REPO_RE.fullmatch(args.repository or "") else None,
+            "version": spec.version if args.version == spec.version else None,
+            "release_tag": args.release_tag if args.release_tag == "v" + spec.version else None,
+            "source_sha": args.source_sha if SHA_RE.fullmatch(args.source_sha or "") else None,
+            "downloaded_bytes": "not_verified", "adoption": "not_run",
+            "blocker": reason}
+
+
+def resolve_v04_download_context(args: argparse.Namespace) -> dict[str, Any]:
+    return resolve_download_context(args, promote.V04_SPEC)
 
 
 def _v04_expected_files() -> set[str]:
-    names = {name for archive in promote.V04_ARCHIVES.values()
-             for name in (archive, archive + ".sha256", archive + ".qualification.json")}
-    names.update({"inventory.json", "SHA256SUMS"})
-    return names
+    return expected_files(promote.V04_SPEC)
 
 
 def _v04_size_limit(name: str) -> int:
-    if name.endswith(".tar.gz"):
-        return MAX_V04_ARCHIVE_BYTES
-    if name.endswith(".sha256"):
-        return MAX_V04_SIDECAR_BYTES
-    return MAX_V04_JSON_BYTES
+    return size_limit(promote.V04_SPEC, name)
 
 
 def verify_v04_download(args: argparse.Namespace) -> dict[str, Any]:
-    context = getattr(args, "v04_context", None) or resolve_v04_download_context(args)
-    directory = _safe_path(args.download_dir)
-    if directory.exists() and (directory.is_symlink() or any(directory.iterdir())):
-        raise DeliveryError("download-directory-not-empty")
-    directory.mkdir(parents=True, exist_ok=True)
-    release = _gh_json(["api", f"repos/{args.repository}/releases/tags/{args.release_tag}"])
-    publishers = _gh_json(["api", f"repos/{args.repository}/actions/workflows/release.yml/runs?event=workflow_dispatch&branch=main&per_page=100"])
-    publisher, correlation = select_v03_publisher_run(
-        publishers, args.source_sha, str(args.run_id), args.run_attempt)
-    if (publisher.get("status") != "completed" or publisher.get("conclusion") != "success"
-            or publisher.get("head_branch") != "main"
-            or publisher.get("path") != ".github/workflows/release.yml"):
-        raise DeliveryError("v04-publisher-run-identity-invalid")
-    publisher_id, publisher_attempt = publisher.get("id"), publisher.get("run_attempt")
-    publisher_identity = _gh_json(["api", f"repos/{args.repository}/actions/runs/{publisher_id}/attempts/{publisher_attempt}"])
-    if (validate_workflow_identity(publisher_identity, ".github/workflows/release.yml",
-                                   publisher.get("head_sha"), "workflow_dispatch")
-            or publisher_identity.get("head_branch") != "main"
-            or str(publisher_identity.get("id")) != str(publisher_id)
-            or publisher_identity.get("run_attempt") != publisher_attempt):
-        raise DeliveryError("v04-publisher-workflow-identity-invalid")
-    publisher_run = _gh_json(["run", "view", str(publisher_id), "--repo", args.repository,
-                              "--attempt", str(publisher_attempt), "--json",
-                              "attempt,event,headSha,status,conclusion,jobs,displayTitle,databaseId"])
-    problems = validate_publisher_run(publisher_run, publisher.get("head_sha"), str(args.run_id),
-                                      args.run_attempt, correlation,
-                                      qualified_source_sha=args.source_sha)
-    if (problems or str(publisher_run.get("databaseId")) != str(publisher_id)
-            or publisher_run.get("attempt") != publisher_attempt):
-        raise DeliveryError("v04-publisher-run-qualification-invalid")
-    ref = _gh_json(["api", f"repos/{args.repository}/git/ref/tags/{args.release_tag}"])
-    tag_object = ref.get("object") if isinstance(ref, dict) else None
-    if not isinstance(tag_object, dict) or not isinstance(tag_object.get("sha"), str):
-        raise DeliveryError("release-tag-source-mismatch")
-    tag_sha = tag_object["sha"]
-    if tag_object.get("type") == "tag":
-        annotated = _gh_json(["api", f"repos/{args.repository}/git/tags/{tag_sha}"])
-        target = annotated.get("object") if isinstance(annotated, dict) else None
-        if not isinstance(target, dict) or target.get("type") != "commit":
-            raise DeliveryError("release-tag-target-invalid")
-        tag_sha = target.get("sha")
-    if tag_sha != args.source_sha:
-        raise DeliveryError("release-tag-source-mismatch")
-    patterns: list[str] = []
-    for archive in promote.V04_ARCHIVES.values():
-        patterns.extend(["--pattern", archive, "--pattern", archive + ".sha256",
-                         "--pattern", archive + ".qualification.json"])
-    patterns.extend(["--pattern", "inventory.json", "--pattern", "SHA256SUMS"])
-    _gh(["release", "download", args.release_tag, "--repo", args.repository,
-         "--dir", str(directory), *patterns])
-    expected_files = _v04_expected_files()
-    try:
-        entries = list(directory.iterdir())
-    except OSError:
-        raise DeliveryError("release-asset-roster-mismatch") from None
-    if (len(entries) != len(expected_files) or {path.name for path in entries} != expected_files
-            or any(path.is_symlink() or not path.is_file() for path in entries)):
-        raise DeliveryError("release-asset-roster-mismatch")
-    if any(path.stat().st_size > _v04_size_limit(path.name) for path in entries):
-        raise DeliveryError("release-asset-size-limit")
-    inventory_path = directory / "inventory.json"
-    try:
-        inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        raise DeliveryError("release-inventory-missing-or-invalid") from None
-    if (inventory.get("run_id") != str(args.run_id)
-            or inventory.get("run_attempt") != str(args.run_attempt)):
-        raise DeliveryError("v04-inventory-run-attempt-mismatch")
-    problems = promote.validate_v04_inventory(directory, inventory, args.source_sha)
-    if problems:
-        raise DeliveryError(problems[0])
-    digest_rows: dict[str, str] = {}
-    for name in sorted(expected_files - {"inventory.json", "SHA256SUMS"}):
-        digest_rows[name] = hashlib.sha256((directory / name).read_bytes()).hexdigest()
-    for archive in promote.V04_ARCHIVES.values():
-        path = directory / archive
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        try:
-            promote.verify_attestation(path, args.repository, args.source_sha,
-                                       str(args.run_id), args.run_attempt, expected_sha256=digest)
-        except promote.PromotionError as error:
-            raise DeliveryError(str(error)) from None
-    inventory_digest = hashlib.sha256(inventory_path.read_bytes()).hexdigest()
-    try:
-        promote.verify_attestation(inventory_path, args.repository, args.source_sha,
-                                   str(args.run_id), args.run_attempt, expected_sha256=inventory_digest)
-    except promote.PromotionError as error:
-        raise DeliveryError(str(error)) from None
-    digest_rows["inventory.json"] = inventory_digest
-    digest_rows["SHA256SUMS"] = hashlib.sha256((directory / "SHA256SUMS").read_bytes()).hexdigest()
-    release_info = validate_release(release, args.repository, args.release_tag,
-                                    directory, args.source_sha, args.version)
-    evidence = {"schema": "genewhip-v04-delivery-v1", "outcome": "qualified",
-                "repository": args.repository, "version": args.version,
-                "release_tag": args.release_tag, "source_sha": args.source_sha,
-                "qualification": {"run_id": str(args.run_id),
-                                  "run_attempt": args.run_attempt,
-                                  "workflow": ".github/workflows/ci.yml"},
-                "publisher": {"run_id": str(publisher_id), "run_attempt": publisher_attempt,
-                              "workflow": ".github/workflows/release.yml",
-                              "correlation_id": correlation},
-                "asset_digests": digest_rows,
-                "release": {"tag": release_info["tag"], "version": release_info["version"],
-                            "source_sha": release_info["source_sha"],
-                            "release_url": release_info["release_url"],
-                            "assets": release_info["assets"]},
-                "downloaded_bytes": "verified", "adoption": "not_run",
-                "release_signature_status": "unsigned_and_unnotarized"}
-    _write_json(args.evidence_out, evidence)
-    return evidence
+    return verify_download(args, promote.V04_SPEC)
 
 
 def validate_v04_delivery_record(evidence: Any) -> list[str]:
-    """Shape-only validation of a recorded v0.4 download; GitHub provenance is not reauthenticated."""
-    if not isinstance(evidence, dict) or evidence.get("schema") != "genewhip-v04-delivery-v1":
-        return ["v04-record-schema-invalid"]
-    if evidence.get("outcome") != "qualified":
-        return ["v04-record-outcome-invalid"]
-    if (evidence.get("version") != V04_RELEASE_VERSION
-            or evidence.get("release_tag") != "v" + V04_RELEASE_VERSION):
-        return ["v04-record-version-invalid"]
-    if not promote.REPO_RE.fullmatch(str(evidence.get("repository", ""))):
-        return ["v04-record-repository-invalid"]
-    if not SHA_RE.fullmatch(str(evidence.get("source_sha", ""))):
-        return ["v04-record-source-invalid"]
-    if evidence.get("downloaded_bytes") != "verified":
-        return ["v04-record-download-state-invalid"]
-    if evidence.get("adoption") not in ("not_run", "pass", "partial", "unknown", "failed"):
-        return ["v04-record-adoption-invalid"]
-    if evidence.get("release_signature_status") != "unsigned_and_unnotarized":
-        return ["v04-record-signature-status-invalid"]
-    digests = evidence.get("asset_digests")
-    if not isinstance(digests, dict) or set(digests) != _v04_expected_files():
-        return ["v04-record-asset-roster-invalid"]
-    if any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
-           for value in digests.values()):
-        return ["v04-record-digest-invalid"]
-    release = evidence.get("release")
-    if not isinstance(release, dict) or release.get("source_sha") != evidence.get("source_sha"):
-        return ["v04-record-release-source-invalid"]
-    expected_url = (f"https://github.com/{evidence['repository']}/releases/tag/"
-                    f"{evidence['release_tag']}")
-    if release.get("release_url") != expected_url:
-        return ["v04-record-release-url-invalid"]
-    for key in ("qualification", "publisher"):
-        block = evidence.get(key)
-        if (not isinstance(block, dict) or not str(block.get("run_id", "")).isdigit()
-                or type(block.get("run_attempt")) is not int or block["run_attempt"] < 1):
-            return [f"v04-record-{key}-invalid"]
-    return []
+    return validate_delivery_record(evidence, promote.V04_SPEC)
 
 
 def make_v04_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
-    return {"schema": "genewhip-v04-delivery-v1", "outcome": "failed",
-            "repository": args.repository if promote.REPO_RE.fullmatch(args.repository or "") else None,
-            "version": V04_RELEASE_VERSION if args.version == V04_RELEASE_VERSION else None,
-            "release_tag": args.release_tag if args.release_tag == "v" + V04_RELEASE_VERSION else None,
-            "source_sha": args.source_sha if SHA_RE.fullmatch(args.source_sha or "") else None,
-            "downloaded_bytes": "not_verified", "adoption": "not_run",
-            "blocker": reason}
+    return make_failure(args, promote.V04_SPEC, reason)
 
 
 def resolve_v05_download_context(args: argparse.Namespace) -> dict[str, Any]:
-    """Validate the exact v0.5 qualification run before any download."""
-    if (args.version != V05_RELEASE_VERSION or args.release_tag != "v" + args.version
-            or not promote.REPO_RE.fullmatch(args.repository or "")
-            or not SHA_RE.fullmatch(args.source_sha or "")
-            or not str(args.run_id or "").isdigit()
-            or type(args.run_attempt) is not int or args.run_attempt < 1):
-        raise DeliveryError("v05-download-identity-invalid")
-    if args.evidence_out.resolve() == args.download_dir.resolve():
-        raise DeliveryError("v05-evidence-overwrites-download-directory")
-    run_id, attempt = str(args.run_id), args.run_attempt
-    run = _gh_json(["run", "view", run_id, "--repo", args.repository, "--attempt", str(attempt),
-                    "--json", "attempt,event,headSha,status,conclusion,jobs,databaseId"])
-    if (run.get("event") != "push" or run.get("headSha") != args.source_sha
-            or run.get("status") != "completed" or run.get("conclusion") != "success"
-            or str(run.get("databaseId")) != run_id or run.get("attempt") != attempt):
-        raise DeliveryError("v05-source-run-identity-invalid")
-    jobs = run.get("jobs")
-    required = {"required-ci", "v05-package", "libretro", "attestation"}
-    if not isinstance(jobs, list):
-        raise DeliveryError("v05-source-jobs-unavailable")
-    observed: dict[str, list[dict[str, Any]]] = {}
-    for job in jobs:
-        if isinstance(job, dict) and isinstance(job.get("name"), str):
-            observed.setdefault(job["name"], []).append(job)
-    if any(len(observed.get(name, [])) != 1 or observed[name][0].get("status") != "completed"
-           or observed[name][0].get("conclusion") != "success" for name in required):
-        raise DeliveryError("v05-source-required-job-invalid")
-    identity = _gh_json(["api", f"repos/{args.repository}/actions/runs/{run_id}/attempts/{attempt}"])
-    if validate_workflow_identity(identity, ".github/workflows/ci.yml", args.source_sha, "push"):
-        raise DeliveryError("v05-source-workflow-identity-invalid")
-    if identity.get("head_branch") != "main" or str(identity.get("id")) != run_id \
-            or identity.get("run_attempt") != attempt:
-        raise DeliveryError("v05-source-workflow-attempt-invalid")
-    args.source_run = run
-    args.source_workflow = identity
-    return {"run": run, "workflow": identity}
+    return resolve_download_context(args, promote.V05_SPEC)
 
 
 def _v05_expected_files() -> set[str]:
-    names = {name for archive in promote.V05_ARCHIVES.values()
-             for name in (archive, archive + ".sha256", archive + ".qualification.json")}
-    names.update({"inventory.json", "SHA256SUMS"})
-    return names
+    return expected_files(promote.V05_SPEC)
 
 
 def _v05_size_limit(name: str) -> int:
-    if name.endswith(".tar.gz"):
-        return MAX_V05_ARCHIVE_BYTES
-    if name.endswith(".sha256"):
-        return MAX_V05_SIDECAR_BYTES
-    return MAX_V05_JSON_BYTES
+    return size_limit(promote.V05_SPEC, name)
 
 
 def verify_v05_download(args: argparse.Namespace) -> dict[str, Any]:
-    context = getattr(args, "v05_context", None) or resolve_v05_download_context(args)
-    directory = _safe_path(args.download_dir)
-    if directory.exists() and (directory.is_symlink() or any(directory.iterdir())):
-        raise DeliveryError("download-directory-not-empty")
-    directory.mkdir(parents=True, exist_ok=True)
-    release = _gh_json(["api", f"repos/{args.repository}/releases/tags/{args.release_tag}"])
-    publishers = _gh_json(["api", f"repos/{args.repository}/actions/workflows/release.yml/runs?event=workflow_dispatch&branch=main&per_page=100"])
-    publisher, correlation = select_v03_publisher_run(
-        publishers, args.source_sha, str(args.run_id), args.run_attempt)
-    if (publisher.get("status") != "completed" or publisher.get("conclusion") != "success"
-            or publisher.get("head_branch") != "main"
-            or publisher.get("path") != ".github/workflows/release.yml"):
-        raise DeliveryError("v05-publisher-run-identity-invalid")
-    publisher_id, publisher_attempt = publisher.get("id"), publisher.get("run_attempt")
-    publisher_identity = _gh_json(["api", f"repos/{args.repository}/actions/runs/{publisher_id}/attempts/{publisher_attempt}"])
-    if (validate_workflow_identity(publisher_identity, ".github/workflows/release.yml",
-                                   publisher.get("head_sha"), "workflow_dispatch")
-            or publisher_identity.get("head_branch") != "main"
-            or str(publisher_identity.get("id")) != str(publisher_id)
-            or publisher_identity.get("run_attempt") != publisher_attempt):
-        raise DeliveryError("v05-publisher-workflow-identity-invalid")
-    publisher_run = _gh_json(["run", "view", str(publisher_id), "--repo", args.repository,
-                              "--attempt", str(publisher_attempt), "--json",
-                              "attempt,event,headSha,status,conclusion,jobs,displayTitle,databaseId"])
-    problems = validate_publisher_run(publisher_run, publisher.get("head_sha"), str(args.run_id),
-                                      args.run_attempt, correlation,
-                                      qualified_source_sha=args.source_sha)
-    if (problems or str(publisher_run.get("databaseId")) != str(publisher_id)
-            or publisher_run.get("attempt") != publisher_attempt):
-        raise DeliveryError("v05-publisher-run-qualification-invalid")
-    ref = _gh_json(["api", f"repos/{args.repository}/git/ref/tags/{args.release_tag}"])
-    tag_object = ref.get("object") if isinstance(ref, dict) else None
-    if not isinstance(tag_object, dict) or not isinstance(tag_object.get("sha"), str):
-        raise DeliveryError("release-tag-source-mismatch")
-    tag_sha = tag_object["sha"]
-    if tag_object.get("type") == "tag":
-        annotated = _gh_json(["api", f"repos/{args.repository}/git/tags/{tag_sha}"])
-        target = annotated.get("object") if isinstance(annotated, dict) else None
-        if not isinstance(target, dict) or target.get("type") != "commit":
-            raise DeliveryError("release-tag-target-invalid")
-        tag_sha = target.get("sha")
-    if tag_sha != args.source_sha:
-        raise DeliveryError("release-tag-source-mismatch")
-    patterns: list[str] = []
-    for archive in promote.V05_ARCHIVES.values():
-        patterns.extend(["--pattern", archive, "--pattern", archive + ".sha256",
-                         "--pattern", archive + ".qualification.json"])
-    patterns.extend(["--pattern", "inventory.json", "--pattern", "SHA256SUMS"])
-    _gh(["release", "download", args.release_tag, "--repo", args.repository,
-         "--dir", str(directory), *patterns])
-    expected_files = _v05_expected_files()
-    try:
-        entries = list(directory.iterdir())
-    except OSError:
-        raise DeliveryError("release-asset-roster-mismatch") from None
-    if (len(entries) != len(expected_files) or {path.name for path in entries} != expected_files
-            or any(path.is_symlink() or not path.is_file() for path in entries)):
-        raise DeliveryError("release-asset-roster-mismatch")
-    if any(path.stat().st_size > _v05_size_limit(path.name) for path in entries):
-        raise DeliveryError("release-asset-size-limit")
-    inventory_path = directory / "inventory.json"
-    try:
-        inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        raise DeliveryError("release-inventory-missing-or-invalid") from None
-    if (inventory.get("run_id") != str(args.run_id)
-            or inventory.get("run_attempt") != str(args.run_attempt)):
-        raise DeliveryError("v05-inventory-run-attempt-mismatch")
-    problems = promote.validate_v05_inventory(directory, inventory, args.source_sha)
-    if problems:
-        raise DeliveryError(problems[0])
-    digest_rows: dict[str, str] = {}
-    for name in sorted(expected_files - {"inventory.json", "SHA256SUMS"}):
-        digest_rows[name] = hashlib.sha256((directory / name).read_bytes()).hexdigest()
-    for archive in promote.V05_ARCHIVES.values():
-        path = directory / archive
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        try:
-            promote.verify_attestation(path, args.repository, args.source_sha,
-                                       str(args.run_id), args.run_attempt, expected_sha256=digest)
-        except promote.PromotionError as error:
-            raise DeliveryError(str(error)) from None
-    inventory_digest = hashlib.sha256(inventory_path.read_bytes()).hexdigest()
-    try:
-        promote.verify_attestation(inventory_path, args.repository, args.source_sha,
-                                   str(args.run_id), args.run_attempt, expected_sha256=inventory_digest)
-    except promote.PromotionError as error:
-        raise DeliveryError(str(error)) from None
-    digest_rows["inventory.json"] = inventory_digest
-    digest_rows["SHA256SUMS"] = hashlib.sha256((directory / "SHA256SUMS").read_bytes()).hexdigest()
-    release_info = validate_release(release, args.repository, args.release_tag,
-                                    directory, args.source_sha, args.version)
-    evidence = {"schema": "genewhip-v05-delivery-v1", "outcome": "qualified",
-                "repository": args.repository, "version": args.version,
-                "release_tag": args.release_tag, "source_sha": args.source_sha,
-                "qualification": {"run_id": str(args.run_id),
-                                  "run_attempt": args.run_attempt,
-                                  "workflow": ".github/workflows/ci.yml"},
-                "publisher": {"run_id": str(publisher_id), "run_attempt": publisher_attempt,
-                              "workflow": ".github/workflows/release.yml",
-                              "correlation_id": correlation},
-                "asset_digests": digest_rows,
-                "release": {"tag": release_info["tag"], "version": release_info["version"],
-                            "source_sha": release_info["source_sha"],
-                            "release_url": release_info["release_url"],
-                            "assets": release_info["assets"]},
-                "downloaded_bytes": "verified", "adoption": "not_run",
-                "release_signature_status": "unsigned_and_unnotarized"}
-    _write_json(args.evidence_out, evidence)
-    return evidence
+    return verify_download(args, promote.V05_SPEC)
 
 
 def validate_v05_delivery_record(evidence: Any) -> list[str]:
-    """Shape-only validation of a recorded v0.5 download; GitHub provenance is not reauthenticated."""
-    if not isinstance(evidence, dict) or evidence.get("schema") != "genewhip-v05-delivery-v1":
-        return ["v05-record-schema-invalid"]
-    if evidence.get("outcome") != "qualified":
-        return ["v05-record-outcome-invalid"]
-    if (evidence.get("version") != V05_RELEASE_VERSION
-            or evidence.get("release_tag") != "v" + V05_RELEASE_VERSION):
-        return ["v05-record-version-invalid"]
-    if not promote.REPO_RE.fullmatch(str(evidence.get("repository", ""))):
-        return ["v05-record-repository-invalid"]
-    if not SHA_RE.fullmatch(str(evidence.get("source_sha", ""))):
-        return ["v05-record-source-invalid"]
-    if evidence.get("downloaded_bytes") != "verified":
-        return ["v05-record-download-state-invalid"]
-    if evidence.get("adoption") not in ("not_run", "pass", "partial", "unknown", "failed"):
-        return ["v05-record-adoption-invalid"]
-    if evidence.get("release_signature_status") != "unsigned_and_unnotarized":
-        return ["v05-record-signature-status-invalid"]
-    digests = evidence.get("asset_digests")
-    if not isinstance(digests, dict) or set(digests) != _v05_expected_files():
-        return ["v05-record-asset-roster-invalid"]
-    if any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
-           for value in digests.values()):
-        return ["v05-record-digest-invalid"]
-    release = evidence.get("release")
-    if not isinstance(release, dict) or release.get("source_sha") != evidence.get("source_sha"):
-        return ["v05-record-release-source-invalid"]
-    expected_url = (f"https://github.com/{evidence['repository']}/releases/tag/"
-                    f"{evidence['release_tag']}")
-    if release.get("release_url") != expected_url:
-        return ["v05-record-release-url-invalid"]
-    for key in ("qualification", "publisher"):
-        block = evidence.get(key)
-        if (not isinstance(block, dict) or not str(block.get("run_id", "")).isdigit()
-                or type(block.get("run_attempt")) is not int or block["run_attempt"] < 1):
-            return [f"v05-record-{key}-invalid"]
-    return []
+    return validate_delivery_record(evidence, promote.V05_SPEC)
 
 
 def make_v05_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
-    return {"schema": "genewhip-v05-delivery-v1", "outcome": "failed",
-            "repository": args.repository if promote.REPO_RE.fullmatch(args.repository or "") else None,
-            "version": V05_RELEASE_VERSION if args.version == V05_RELEASE_VERSION else None,
-            "release_tag": args.release_tag if args.release_tag == "v" + V05_RELEASE_VERSION else None,
-            "source_sha": args.source_sha if SHA_RE.fullmatch(args.source_sha or "") else None,
-            "downloaded_bytes": "not_verified", "adoption": "not_run",
-            "blocker": reason}
+    return make_failure(args, promote.V05_SPEC, reason)
+
+
+def resolve_v06_download_context(args: argparse.Namespace) -> dict[str, Any]:
+    return resolve_download_context(args, promote.V06_SPEC)
+
+
+def _v06_expected_files() -> set[str]:
+    return expected_files(promote.V06_SPEC)
+
+
+def _v06_size_limit(name: str) -> int:
+    return size_limit(promote.V06_SPEC, name)
+
+
+def verify_v06_download(args: argparse.Namespace) -> dict[str, Any]:
+    return verify_download(args, promote.V06_SPEC)
+
+
+def validate_v06_delivery_record(evidence: Any) -> list[str]:
+    return validate_delivery_record(evidence, promote.V06_SPEC)
+
+
+def make_v06_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
+    return make_failure(args, promote.V06_SPEC, reason)
 
 
 def make_v02_adoption_failure(packet: dict[str, Any], reason: str, *, published: bool) -> dict[str, Any]:
@@ -1745,7 +1618,7 @@ def main() -> int:
     parser.add_argument("--contracts-only", action="store_true")
     parser.add_argument("--download-only", action="store_true")
     parser.add_argument("--require-v02-qualification", action="store_true")
-    parser.add_argument("--version", choices=("0.1.0", "0.2.0", *V03_RELEASE_VERSIONS, V04_RELEASE_VERSION, V05_RELEASE_VERSION), default="0.1.0")
+    parser.add_argument("--version", choices=promote.RELEASE_VERSIONS, default="0.1.0")
     parser.add_argument("--repository")
     parser.add_argument("--preflight", type=pathlib.Path)
     parser.add_argument("--pull-request", type=int)
@@ -1766,11 +1639,12 @@ def main() -> int:
     parser.add_argument("--validate-libretro-evidence", type=pathlib.Path)
     parser.add_argument("--validate-v04-evidence", type=pathlib.Path)
     parser.add_argument("--validate-v05-evidence", type=pathlib.Path)
+    parser.add_argument("--validate-v06-evidence", type=pathlib.Path)
     args = parser.parse_args()
     try:
         if not (args.self_test or args.prepare_merge or args.run or args.verify or args.contracts_only
                 or args.validate_libretro_evidence or args.validate_v04_evidence
-                or args.validate_v05_evidence):
+                or args.validate_v05_evidence or args.validate_v06_evidence):
             parser.error("select --self-test, --prepare-merge, --run, --verify, or --contracts-only")
         if args.release_tag is None:
             args.release_tag = "v" + args.version
@@ -1793,6 +1667,14 @@ def main() -> int:
         if args.validate_v05_evidence:
             evidence = _read_json(args.validate_v05_evidence)
             problems = validate_v05_delivery_record(evidence)
+            if problems:
+                raise DeliveryError(problems[0])
+            print(json.dumps({"valid": True, "record_complete": True,
+                              "external_claims_reverified": False}, sort_keys=True))
+            return 0
+        if args.validate_v06_evidence:
+            evidence = _read_json(args.validate_v06_evidence)
+            problems = validate_v06_delivery_record(evidence)
             if problems:
                 raise DeliveryError(problems[0])
             print(json.dumps({"valid": True, "record_complete": True,
@@ -1827,6 +1709,14 @@ def main() -> int:
                 if not args.repository or not args.source_sha or not args.run_id or args.run_attempt is None:
                     parser.error("v0.5 --download-only requires repository, source SHA, run ID and attempt")
                 args.v05_context = resolve_v05_download_context(args)
+                result = verify_release(args)
+                print(json.dumps(result, sort_keys=True))
+                return 0
+            if args.version == V06_RELEASE_VERSION:
+                if not args.repository or not args.source_sha or not args.run_id or args.run_attempt is None:
+                    parser.error("v0.6 --download-only requires repository, source SHA, run ID and attempt")
+                args.spec = promote.V06_SPEC
+                args.context = resolve_v06_download_context(args)
                 result = verify_release(args)
                 print(json.dumps(result, sort_keys=True))
                 return 0
@@ -1872,6 +1762,12 @@ def main() -> int:
                 and args.evidence_out is not None):
             try:
                 _write_json(args.evidence_out, make_v05_failure(args, reason))
+            except (DeliveryError, OSError, ValueError, TypeError):
+                pass
+        if (args.download_only and args.version == V06_RELEASE_VERSION
+                and args.evidence_out is not None):
+            try:
+                _write_json(args.evidence_out, make_v06_failure(args, reason))
             except (DeliveryError, OSError, ValueError, TypeError):
                 pass
         print("BLOCKED: " + reason,

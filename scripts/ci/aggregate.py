@@ -15,11 +15,12 @@ COMMON_LANES = ("safety", "performance", "product-smoke")
 LEGACY_LANES = ("gameplay", "desktop", "package", "phase7-fast")
 FULL_V02_LANE = "v02-release-qualification"
 LIBRETRO_LANE = "libretro"
-V05_PACKAGE_LANE = "v05-package"
-NORMAL_LANES = COMMON_LANES + (LIBRETRO_LANE, V05_PACKAGE_LANE)
+V06_PACKAGE_LANE = "v06-package"
+RELEASE_SOURCE_LANE = "release-source"
+NORMAL_LANES = COMMON_LANES + (LIBRETRO_LANE, V06_PACKAGE_LANE, RELEASE_SOURCE_LANE)
 DISPATCH_LANES = COMMON_LANES + LEGACY_LANES + (FULL_V02_LANE,)
 RUN_BOUND_LANES = ("product-smoke", "phase7-fast", FULL_V02_LANE, LIBRETRO_LANE,
-                   V05_PACKAGE_LANE)
+                   V06_PACKAGE_LANE, RELEASE_SOURCE_LANE)
 SUPPORTED_EVENTS = ("pull_request", "merge_group", "push", "workflow_dispatch")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
@@ -67,12 +68,18 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
                 optional_libretro.get("result") != "skipped"):
             problems.append("libretro-lane-must-skip-unselected-event")
         actual.discard(LIBRETRO_LANE)
-        optional_v05 = needs.get(V05_PACKAGE_LANE)
-        if optional_v05 is not None and (
-                not isinstance(optional_v05, dict) or
-                optional_v05.get("result") != "skipped"):
-            problems.append("v05-lane-must-skip-unselected-event")
-        actual.discard(V05_PACKAGE_LANE)
+        optional_v06 = needs.get(V06_PACKAGE_LANE)
+        if optional_v06 is not None and (
+                not isinstance(optional_v06, dict) or
+                optional_v06.get("result") != "skipped"):
+            problems.append("v06-lane-must-skip-unselected-event")
+        actual.discard(V06_PACKAGE_LANE)
+        optional_release_source = needs.get(RELEASE_SOURCE_LANE)
+        if optional_release_source is not None and (
+                not isinstance(optional_release_source, dict) or
+                optional_release_source.get("result") != "skipped"):
+            problems.append("release-source-lane-must-skip-unselected-event")
+        actual.discard(RELEASE_SOURCE_LANE)
     else:
         # The legacy lanes exist for v0.2 dispatch qualification only. On every
         # normal source event they must be skipped (or absent), never successful.

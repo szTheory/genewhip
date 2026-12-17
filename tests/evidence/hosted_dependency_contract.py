@@ -18,6 +18,7 @@ WRAPPER = ROOT / "scripts/ci/run_optional_fm.py"
 def load_wrapper():
     spec = importlib.util.spec_from_file_location("gw_run_optional_fm", WRAPPER)
     module = importlib.util.module_from_spec(spec)
+    sys.modules["gw_run_optional_fm"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -52,7 +53,7 @@ class HostedDependencyContract(unittest.TestCase):
 
     def test_v04_lanes_do_not_invoke_the_hosted_dependency_setup(self):
         text = WORKFLOW.read_text()
-        for name in ("libretro", "v05-package"):
+        for name in ("libretro", "v06-package"):
             body = job_body(text, name)
             self.assertIsNotNone(body, f"job-missing:{name}")
             self.assertNotIn("prepare_evidence_dependencies.sh", body,

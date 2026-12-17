@@ -6,7 +6,7 @@ on:
         description: Published Linux Libretro prerelease tag
         required: true
         type: choice
-        options: [v0.3.0, v0.3.1, v0.4.0, v0.5.0]
+        options: [v0.3.0, v0.3.1, v0.4.0, v0.5.0, v0.6.0]
       source_sha:
         description: Exact source commit used to build the release
         required: true
@@ -65,6 +65,22 @@ jobs:
             --run-id "$RUN_ID" --run-attempt "$RUN_ATTEMPT" \
             --download-dir build/phase20/downloaded-release \
             --evidence-out build/phase20/downloaded-release-evidence.json
+      - name: Verify exact downloaded v0.6.0 release bytes
+        if: inputs.release_tag == 'v0.6.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          RUN_ID: ${{ inputs.run_id }}
+          RUN_ATTEMPT: ${{ inputs.run_attempt }}
+        run: |
+          python3 -I scripts/release/qualify_delivery.py \
+            --verify --download-only \
+            --version 0.6.0 --release-tag "$RELEASE_TAG" \
+            --repository "$GITHUB_REPOSITORY" --source-sha "$SOURCE_SHA" \
+            --run-id "$RUN_ID" --run-attempt "$RUN_ATTEMPT" \
+            --download-dir build/phase28/downloaded-release \
+            --evidence-out build/phase28/downloaded-release-evidence.json
       - name: Verify exact downloaded v0.3 release bytes
         if: startsWith(inputs.release_tag, 'v0.3')
         env:
@@ -99,6 +115,12 @@ jobs:
           path: build/phase20/source
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: inputs.release_tag == 'v0.6.0'
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: build/phase28/source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         if: startsWith(inputs.release_tag, 'v0.3')
         with:
           ref: ${{ inputs.source_sha }}
@@ -122,6 +144,15 @@ jobs:
             --download-dir build/phase20/downloaded-release \
             --source-tree build/phase20/source \
             --out evidence/phase20-adoption-linux.json
+      - name: Adopt the downloaded v0.6.0 core with a host built from exact source
+        if: inputs.release_tag == 'v0.6.0'
+        run: |
+          python3 -I scripts/release/adopt_v06.py \
+            --linux \
+            --release-evidence build/phase28/downloaded-release-evidence.json \
+            --download-dir build/phase28/downloaded-release \
+            --source-tree build/phase28/source \
+            --out evidence/phase28-adoption-linux.json
       - name: Run downloaded module ABI smoke without credentials
         if: startsWith(inputs.release_tag, 'v0.3')
         env:
@@ -158,6 +189,14 @@ jobs:
         with:
           name: libretro-adoption-${{ github.run_id }}-${{ github.run_attempt }}
           path: evidence/phase20-adoption-linux.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload bounded sanitized v0.6.0 adoption receipt
+        if: always() && inputs.release_tag == 'v0.6.0' && hashFiles('evidence/phase28-adoption-linux.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: libretro-adoption-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/phase28-adoption-linux.json
           if-no-files-found: error
           retention-days: 30
       - name: Upload bounded sanitized adoption receipt

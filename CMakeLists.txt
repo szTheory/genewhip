@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Genewhip VERSION 0.5.0 LANGUAGES C)
+project(Genewhip VERSION 0.6.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -209,19 +209,19 @@ if(BUILD_TESTING)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/phase12)
     add_test(NAME performance_gate COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/evidence/performance_gate.py --validate-only
-      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase12-rtf-baseline.json)
+      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase27-rtf-baseline.json)
     set_tests_properties(performance_gate PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME performance_gate_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/performance_gate_contract.py --self-test
-      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase12-rtf-baseline.json
-      --report ${CMAKE_SOURCE_DIR}/evidence/phase12-rtf.json)
+      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase27-rtf-baseline.json
+      --report ${CMAKE_SOURCE_DIR}/evidence/phase27-rtf-report.json)
     set_tests_properties(performance_gate_contract PROPERTIES TIMEOUT 120
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME performance_gate_measure COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/evidence/performance_gate.py --measure
       --build ${CMAKE_CURRENT_BINARY_DIR}
-      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase12-rtf-baseline.json
+      --baseline ${CMAKE_SOURCE_DIR}/evidence/phase27-rtf-baseline.json
       --out ${CMAKE_CURRENT_BINARY_DIR}/phase12/rtf-gate.json)
     set_tests_properties(performance_gate_measure PROPERTIES TIMEOUT 900
       LABELS "performance;performance-live" SKIP_RETURN_CODE 77
@@ -544,13 +544,17 @@ if(BUILD_TESTING)
     --root ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(release_staging_hygiene_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
-  add_test(NAME v05_package_contract COMMAND ${Python3_EXECUTABLE} -I
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_package_contract.py)
-  set_tests_properties(v05_package_contract PROPERTIES TIMEOUT 60
+  add_test(NAME v06_package_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_package_contract.py)
+  set_tests_properties(v06_package_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v05_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_inventory_contract.py)
   set_tests_properties(v05_inventory_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v06_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_inventory_contract.py)
+  set_tests_properties(v06_inventory_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v05_required_lane_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_required_lane_contract.py)
@@ -560,14 +564,48 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_delivery_contract.py)
   set_tests_properties(v05_delivery_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v06_delivery_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_delivery_contract.py)
+  set_tests_properties(v06_delivery_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v05_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_adoption_contract.py)
   set_tests_properties(v05_adoption_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v06_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_adoption_contract.py)
+  set_tests_properties(v06_adoption_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The release-source record is written after the sanitized snapshot is
+  # measured, so it is a local provenance artifact and is intentionally absent
+  # from the public snapshot. Register the check only when the record exists;
+  # the sanitized source has no record to reconcile.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase28-release-source-evidence.json)
+    add_test(NAME phase28_release_evidence_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase28_release_evidence_contract.py
+      --check --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase28-release-source-evidence.json)
+    set_tests_properties(phase28_release_evidence_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
+  add_test(NAME phase28_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase28_release_docs_contract.py)
+  set_tests_properties(phase28_release_docs_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME libretro_package_v04_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_package_v04_contract.py)
   set_tests_properties(libretro_package_v04_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # These release and roster contracts were named by the Phase 20 plans but never
+  # registered, so they existed and passed only when run by hand. Register them
+  # so drift in the v0.4 records or the v0.5 release surface fails a lane.
+  foreach(contract hosted_dependency_contract v04_inventory_contract
+      v04_required_lane_contract v04_delivery_contract
+      public_snapshot_export_contract)
+    add_test(NAME ${contract} COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/${contract}.py)
+    set_tests_properties(${contract} PROPERTIES TIMEOUT 120
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endforeach()
   add_test(NAME independent_game_admission COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/independent_game_admission.py
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
@@ -584,7 +622,7 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME diagnostics_contract COMMAND diagnostics_contract ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
   set_tests_properties(diagnostics_contract PROPERTIES TIMEOUT 15)
-  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract)
+  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract cpu_timing_scaffold_contract cpu_helpers_contract cpu_register_families_contract cpu_exception_path_contract)
     add_executable(${contract} tests/api/${contract}.c)
     target_link_libraries(${contract} PRIVATE Genewhip::core)
     set_target_properties(${contract} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -592,6 +630,9 @@ if(BUILD_TESTING)
     set_tests_properties(${contract} PROPERTIES TIMEOUT 15)
   endforeach()
   set_tests_properties(movem_contract PROPERTIES TIMEOUT 30)
+  set_tests_properties(cpu_timing_scaffold_contract cpu_helpers_contract PROPERTIES TIMEOUT 30)
+  set_tests_properties(cpu_register_families_contract PROPERTIES TIMEOUT 60)
+  set_tests_properties(cpu_exception_path_contract PROPERTIES TIMEOUT 60)
   if(GENEWHIP_TEST_HOOKS)
     target_compile_definitions(movem_contract PRIVATE GW_TEST_HOOKS)
     target_compile_definitions(phase6_repairs_contract PRIVATE GW_TEST_HOOKS)
@@ -628,6 +669,39 @@ if(BUILD_TESTING)
     target_compile_definitions(observation_contract PRIVATE GW_TEST_HOOKS)
     add_test(NAME observation_contract COMMAND observation_contract)
     set_tests_properties(observation_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
+  endif()
+  # The ordered access trace and its accessors are private test surface, so this
+  # contract body reads the hooks-only struct and only has a hooks build.
+  if(GENEWHIP_TEST_HOOKS)
+    add_executable(cpu_rmw_order_contract tests/api/cpu_rmw_order_contract.c)
+    target_link_libraries(cpu_rmw_order_contract PRIVATE Genewhip::core)
+    set_target_properties(cpu_rmw_order_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(cpu_rmw_order_contract PRIVATE src)
+    target_compile_definitions(cpu_rmw_order_contract PRIVATE GW_TEST_HOOKS)
+    add_test(NAME cpu_rmw_order_contract COMMAND cpu_rmw_order_contract)
+    set_tests_properties(cpu_rmw_order_contract PROPERTIES TIMEOUT 30)
+  endif()
+  # Phase 25's ordered read-modify-write contract reads the hooks-only trace and
+  # the private machine struct, so it also only has a hooks build.
+  if(GENEWHIP_TEST_HOOKS)
+    add_executable(cpu_memory_rmw_contract tests/api/cpu_memory_rmw_contract.c)
+    target_link_libraries(cpu_memory_rmw_contract PRIVATE Genewhip::core)
+    set_target_properties(cpu_memory_rmw_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(cpu_memory_rmw_contract PRIVATE src)
+    target_compile_definitions(cpu_memory_rmw_contract PRIVATE GW_TEST_HOOKS)
+    add_test(NAME cpu_memory_rmw_contract COMMAND cpu_memory_rmw_contract)
+    set_tests_properties(cpu_memory_rmw_contract PROPERTIES TIMEOUT 60)
+  endif()
+  # Phase 27's independent exact-total contract presets stacked and memory
+  # operands through the hooks-only machine struct, so it only has a hooks build.
+  if(GENEWHIP_TEST_HOOKS)
+    add_executable(cpu_timing_contract tests/api/cpu_timing_contract.c)
+    target_link_libraries(cpu_timing_contract PRIVATE Genewhip::core)
+    set_target_properties(cpu_timing_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(cpu_timing_contract PRIVATE src)
+    target_compile_definitions(cpu_timing_contract PRIVATE GW_TEST_HOOKS)
+    add_test(NAME cpu_timing_contract COMMAND cpu_timing_contract)
+    set_tests_properties(cpu_timing_contract PROPERTIES TIMEOUT 60)
   endif()
   if(GENEWHIP_TEST_HOOKS)
     add_executable(memory_accounting tests/api/memory_accounting.c)

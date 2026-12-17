@@ -576,11 +576,19 @@ word and requires the specific RAM-lanes assertion to fail. These tests establis
 this authored scenario, not physical-board truth or broad game compatibility.
 Fixture manifest/versioned evidence admission follows in the later Phase 1 plan.
 
-The separate [CPU vector lane](../tests/vectors/README.md) pins a small
-SingleStepTests NOP/MOVEQ subset and its MAME-derived oracle. It compares supported
-register semantics with explicit PC normalization/relocation; it does not qualify
-prefetch, bus timing or independently measured hardware. Unsupported user/trace
-records and broader unrun instruction families remain visible in its manifest.
+The separate [CPU vector lane](../tests/vectors/README.md) enumerates all 127
+pinned SingleStepTests files and their 317,500 records against a MAME-derived
+oracle: 125 files are admitted and 2 line-A/F files are excluded at file level but
+keep their records visible in the denominator. It compares supported register
+semantics, including a seeded-and-compared USP, with explicit PC
+normalization/relocation under adapter protocol `v3` (`<index> <observed_clocks>
+<verdict>`); it does not qualify prefetch, bus timing or independently measured
+hardware. Every non-pass/non-fail record carries exactly one of five record
+classes in precedence order: `state-user-trace`, `state-supervisor-write`,
+`address-error-frame`, `exception-frame`, `instruction-form`. A pass or fail is a
+semantic observation and carries none. `upstream-caveat` is
+a per-file marker beside those classes, not a sixth record class. Unsupported state
+is attributed to its class and is never reported as user or trace.
 
 Semantics were consulted in the manufacturer's
 [M68000 programmer reference](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf)

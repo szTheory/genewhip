@@ -27,7 +27,7 @@ from scripts.release.v02_qualification import (  # noqa: E402
 )
 
 REPO = "szTheory/genewhip"
-SNAPSHOT_MESSAGE = "chore(v0.5): sanitized public source snapshot"
+SNAPSHOT_MESSAGE = "chore(v0.6): sanitized public source snapshot"
 SCHEMA = "genewhip-phase13-snapshot-manifest-v1"
 TRACER_SCHEMA = "genewhip-phase13-snapshot-tracer-v1"
 DEFAULT_MANIFEST = ROOT / "build/phase13/snapshot.json"
@@ -230,8 +230,8 @@ def _pr_number(branch: str) -> int:
     if rows:
         return int(rows[0]["number"])
     created = _gh("pr", "create", "--repo", REPO, "--base", "main", "--head", branch,
-                  "--title", "v0.5 sanitized source snapshot",
-                  "--body", "Sanitized product-source snapshot for the v0.5 prerelease. "
+                  "--title", "v0.6 sanitized source snapshot",
+                  "--body", "Sanitized product-source snapshot for the v0.6 prerelease. "
                             "No local history, planning, generated output or private evidence.").stdout
     return int(created.strip().rstrip("/").split("/")[-1])
 
@@ -292,28 +292,28 @@ def verify_merged(number: int, merge_commit: str, run_id: str, run_attempt: str,
         raise ValueError("snapshot-merged-run-identity-mismatch")
     if str(run.get("attempt")) != str(run_attempt) or run.get("conclusion") != "success":
         raise ValueError("snapshot-merged-run-not-successful")
-    required = {"required-ci", "v05-package", "libretro", "attestation"}
+    required = {"required-ci", "release-source", "v06-package", "libretro", "attestation"}
     jobs = {job.get("name"): job.get("conclusion") for job in run.get("jobs") or []}
     missing = sorted(name for name in required if jobs.get(name) != "success")
     if missing:
         raise ValueError("snapshot-merged-job-not-successful:" + ",".join(missing))
-    artifact_name = f"v05-release-input-{run_id}-{run_attempt}"
+    artifact_name = f"v06-release-input-{run_id}-{run_attempt}"
     artifact_listing = json.loads(_gh("api", f"repos/{REPO}/actions/runs/{run_id}/artifacts").stdout)
     artifact = next((row for row in artifact_listing.get("artifacts") or []
                      if row.get("name") == artifact_name), None)
     if artifact is None:
-        raise ValueError("snapshot-merged-v05-artifact-missing")
+        raise ValueError("snapshot-merged-v06-artifact-missing")
     qualification = {"run_id": run["databaseId"], "run_attempt": run["attempt"],
                      "source_sha": merge_commit, "event": run["event"],
                      "ref": "refs/heads/main", "required_ci": jobs["required-ci"],
                      "jobs": jobs,
-                     "v05_artifact": {"name": artifact.get("name"),
+                     "v06_artifact": {"name": artifact.get("name"),
                                       "id": artifact.get("id"),
                                       "size_in_bytes": artifact.get("size_in_bytes"),
                                       "expired": artifact.get("expired")}}
     result = {"run_id": run["databaseId"], "run_attempt": run["attempt"],
               "merge_commit": merge_commit, "jobs": jobs,
-              "v05_artifact": qualification["v05_artifact"]}
+              "v06_artifact": qualification["v06_artifact"]}
     if tracer_path is not None:
         tracer_path = pathlib.Path(tracer_path)
         tracer = json.loads(tracer_path.read_text(encoding="utf-8"))

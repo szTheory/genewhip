@@ -1,0 +1,561 @@
+{
+  "schema_version": 1,
+  "corpus_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+  "source_revision": "8e5123469801c197674ba715e5e0304cfa44fc03",
+  "denominator": {
+    "upstream_files": 127,
+    "records": 317500,
+    "pass": 60530,
+    "fail": 0,
+    "unsupported": 16916,
+    "excluded": 240054
+  },
+  "bounds": {
+    "peak_rss_mib": 84.64,
+    "wall_seconds": 5.43,
+    "max_rss_mib": 256.0,
+    "max_seconds": 120.0
+  },
+  "exact_forms": [
+    {
+      "form": "ABCD.mem",
+      "compared": 297,
+      "exact": 297,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-11"
+    },
+    {
+      "form": "ABCD.reg",
+      "compared": 298,
+      "exact": 298,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-11"
+    },
+    {
+      "form": "ADDX.mem",
+      "compared": 528,
+      "exact": 528,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-11"
+    },
+    {
+      "form": "ADDX.reg",
+      "compared": 925,
+      "exact": 925,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-11"
+    },
+    {
+      "form": "ASL",
+      "compared": 1672,
+      "exact": 1672,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "ASR",
+      "compared": 1813,
+      "exact": 1813,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "BRA",
+      "compared": 21,
+      "exact": 21,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-1"
+    },
+    {
+      "form": "Bcc",
+      "compared": 449,
+      "exact": 449,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-1"
+    },
+    {
+      "form": "CHK",
+      "compared": 44,
+      "exact": 44,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "CMPM",
+      "compared": 111,
+      "exact": 111,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-11"
+    },
+    {
+      "form": "DBcc",
+      "compared": 475,
+      "exact": 475,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-1"
+    },
+    {
+      "form": "EXG.AA",
+      "compared": 216,
+      "exact": 216,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "EXG.DA",
+      "compared": 214,
+      "exact": 214,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "EXG.DD",
+      "compared": 212,
+      "exact": 212,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "EXT",
+      "compared": 1210,
+      "exact": 1210,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-1"
+    },
+    {
+      "form": "LINK",
+      "compared": 579,
+      "exact": 579,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "LINK.A7",
+      "compared": 72,
+      "exact": 72,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "LSL",
+      "compared": 1694,
+      "exact": 1694,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "LSR",
+      "compared": 1724,
+      "exact": 1724,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "MOVEM.l",
+      "compared": 316,
+      "exact": 316,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-10"
+    },
+    {
+      "form": "MOVEM.w",
+      "compared": 332,
+      "exact": 332,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-10"
+    },
+    {
+      "form": "MOVEP.l",
+      "compared": 622,
+      "exact": 622,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-13"
+    },
+    {
+      "form": "MOVEP.w",
+      "compared": 644,
+      "exact": 644,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-13"
+    },
+    {
+      "form": "MOVEQ",
+      "compared": 652,
+      "exact": 652,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-1"
+    },
+    {
+      "form": "MOVEfromUSP",
+      "compared": 666,
+      "exact": 666,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "MOVEtoUSP",
+      "compared": 662,
+      "exact": 662,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "MULS",
+      "compared": 398,
+      "exact": 398,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-4"
+    },
+    {
+      "form": "MULU",
+      "compared": 403,
+      "exact": 403,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-4"
+    },
+    {
+      "form": "NBCD",
+      "compared": 624,
+      "exact": 624,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-6"
+    },
+    {
+      "form": "NEGX.b",
+      "compared": 629,
+      "exact": 629,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-6"
+    },
+    {
+      "form": "NEGX.l",
+      "compared": 359,
+      "exact": 359,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-6"
+    },
+    {
+      "form": "NEGX.w",
+      "compared": 377,
+      "exact": 377,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-6"
+    },
+    {
+      "form": "NOP",
+      "compared": 673,
+      "exact": 673,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-1"
+    },
+    {
+      "form": "PEA",
+      "compared": 666,
+      "exact": 666,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-10"
+    },
+    {
+      "form": "RESET",
+      "compared": 616,
+      "exact": 616,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "ROL",
+      "compared": 1732,
+      "exact": 1732,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "ROR",
+      "compared": 1752,
+      "exact": 1752,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "ROXL",
+      "compared": 1745,
+      "exact": 1745,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "ROXL.mem",
+      "compared": 81,
+      "exact": 81,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "ROXR",
+      "compared": 1704,
+      "exact": 1704,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "ROXR.mem",
+      "compared": 74,
+      "exact": 74,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-7"
+    },
+    {
+      "form": "RTE",
+      "compared": 84,
+      "exact": 84,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "RTR",
+      "compared": 337,
+      "exact": 337,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "RTS",
+      "compared": 298,
+      "exact": 298,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-1"
+    },
+    {
+      "form": "SBCD.mem",
+      "compared": 317,
+      "exact": 317,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-11"
+    },
+    {
+      "form": "SBCD.reg",
+      "compared": 295,
+      "exact": 295,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-11"
+    },
+    {
+      "form": "SUBX.mem",
+      "compared": 500,
+      "exact": 500,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-11"
+    },
+    {
+      "form": "SWAP",
+      "compared": 631,
+      "exact": 631,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-1"
+    },
+    {
+      "form": "Scc.mem",
+      "compared": 547,
+      "exact": 547,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-6"
+    },
+    {
+      "form": "Scc.reg",
+      "compared": 92,
+      "exact": 92,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-6"
+    },
+    {
+      "form": "TRAP",
+      "compared": 651,
+      "exact": 651,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-14"
+    },
+    {
+      "form": "TRAPV",
+      "compared": 339,
+      "exact": 339,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "UNLINK",
+      "compared": 275,
+      "exact": 275,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    },
+    {
+      "form": "UNLINK.A7",
+      "compared": 76,
+      "exact": 76,
+      "short": 0,
+      "long": 0,
+      "min_delta": 0,
+      "max_delta": 0,
+      "citation": "MC68000UM Table 8-12"
+    }
+  ]
+}

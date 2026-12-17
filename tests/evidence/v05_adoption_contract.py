@@ -382,7 +382,7 @@ def main() -> int:
         macos = {"schema": "genewhip-v05-adoption-macos-v1", "outcome": "pass",
                  "release_tag": "v0.5.0", "source_sha": "a" * 40,
                  "repository": adopt.REPOSITORY, "asset_digests": asset_roster(),
-                 "runners": {"headless_sha256": "1" * 64}, "host": "Darwin test arm64",
+                 "runners": {"headless": {"sha256": "1" * 64}}, "host": "Darwin test arm64",
                  "save": {"outcome": "pass"}, "mapper": {"outcome": "pass"}}
         linux = {"schema": "genewhip-v05-adoption-linux-v1", "outcome": "fail",
                  "release_tag": "v0.5.0", "source_sha": "a" * 40,
@@ -392,13 +392,14 @@ def main() -> int:
         combined = adopt.combine_macos_linux(macos, linux)
         assert combined["adoption_outcome"] == "partial"
         assert combined["lanes"]["linux"]["outcome"] == "fail"
+        assert combined["lanes"]["macos"]["downloaded_digest"] == "1" * 64
         assert adopt.validate_combined(combined) == []
 
     @check("validate refuses an adoption outcome the lanes do not support")
     def _():
         macos = {"schema": "genewhip-v05-adoption-macos-v1", "outcome": "pass",
                  "release_tag": "v0.5.0", "source_sha": "a" * 40,
-                 "asset_digests": asset_roster(), "runners": {"headless_sha256": "1" * 64}}
+                 "asset_digests": asset_roster(), "runners": {"headless": {"sha256": "1" * 64}}}
         linux = {"schema": "genewhip-v05-adoption-linux-v1", "outcome": "unknown",
                  "release_tag": "v0.5.0", "source_sha": "a" * 40,
                  "asset_digests": asset_roster(), "module_sha256": None}

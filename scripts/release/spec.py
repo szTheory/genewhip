@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""One version-agnostic release specification shared by the release lane.
+
+Only the values that genuinely differ between combined releases are fields of
+``ReleaseSpec``. The three package-kind identity strings and the archive size
+limits are invariant across every release, so they stay module-level constants
+and are deliberately not per-release fields.
+"""
+from __future__ import annotations
+
+import dataclasses
+
+# The package-kind identity strings are shared by every combined release; v0.5
+# literally aliased them. They are NOT part of ReleaseSpec.
+V04_KIND_SDK = "SDL-free SDK/diagnostic archive"
+V04_KIND_DESKTOP = "curated SDL3 desktop archive"
+V04_KIND_LINUX = "linux libretro core archive"
+V04_PACKAGE_KINDS = (V04_KIND_SDK, V04_KIND_DESKTOP, V04_KIND_LINUX)
+
+V05_RELEASE_BODY = (
+    "Qualified Genewhip v0.5.0 preview artifacts; see the attached package inventory and checksums.\n"
+    "\n"
+    "Documented limitations:\n"
+    "- This release is unsigned and unnotarized.\n"
+    "- Whole-game compatibility, physical display and audio quality, latency and unmeasured "
+    "platforms remain unproven.\n"
+    "- All 43 private commercial named rows remain unknown (reason: private-rom-not-available) "
+    "and are not a compatibility pass.\n"
+)
+V06_RELEASE_BODY = (
+    "Qualified Genewhip v0.6.0 preview artifacts; see the attached package inventory and checksums.\n"
+    "\n"
+    "Documented limitations:\n"
+    "- This release is unsigned and unnotarized.\n"
+    "- Whole-game compatibility, physical display and audio quality, latency and unmeasured "
+    "platforms remain unproven.\n"
+    "- All 43 private commercial named rows remain unknown (reason: private-rom-not-available) "
+    "and are not a compatibility pass.\n"
+    "- No cycle-accuracy claim is made; timing results describe the deterministic model only.\n"
+    "- The TAS Genesis read-modify-write write-completion question remains UNKNOWN.\n"
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class ReleaseSpec:
+    """The per-release values one generic prepare/validate implementation needs."""
+
+    version: str
+    release_tag: str
+    inventory_schema: str
+    roster_path: str
+    roster_schema: str
+    archives: dict[str, str]
+    required_jobs: frozenset[str]
+    release_body: str
+    delivery_schema: str
+    adoption_schemas: dict[str, str]
+    blocker_prefix: str
+
+
+def _archives(version: str) -> dict[str, str]:
+    return {
+        V04_KIND_SDK: f"genewhip-{version}-sdk-diagnostic-darwin-arm64.tar.gz",
+        V04_KIND_DESKTOP: f"genewhip-{version}-playable-preview-macos-arm64.tar.gz",
+        V04_KIND_LINUX: f"genewhip-{version}-linux-x86_64-libretro.tar.gz",
+    }
+
+
+def _adoption_schemas(prefix: str) -> dict[str, str]:
+    return {"macos": f"genewhip-{prefix}-adoption-macos-v1",
+            "linux": f"genewhip-{prefix}-adoption-linux-v1",
+            "combined": f"genewhip-{prefix}-adoption-v1"}
+
+
+V04_SPEC = ReleaseSpec(
+    version="0.4.0",
+    release_tag="v0.4.0",
+    inventory_schema="genewhip.release-inventory.v4",
+    roster_path="packaging/v04-members.json",
+    roster_schema="genewhip-v04-package-members-v1",
+    archives=_archives("0.4.0"),
+    required_jobs=frozenset({"required-ci", "v04-package", "libretro", "attestation"}),
+    # Empty body selects the historical RELEASE_BODY fallback.
+    release_body="",
+    delivery_schema="genewhip-v04-delivery-v1",
+    adoption_schemas=_adoption_schemas("v04"),
+    blocker_prefix="v04",
+)
+
+V05_SPEC = ReleaseSpec(
+    version="0.5.0",
+    release_tag="v0.5.0",
+    inventory_schema="genewhip.release-inventory.v5",
+    roster_path="packaging/v05-members.json",
+    roster_schema="genewhip-v05-package-members-v1",
+    archives=_archives("0.5.0"),
+    required_jobs=frozenset({"required-ci", "v05-package", "libretro", "attestation"}),
+    release_body=V05_RELEASE_BODY,
+    delivery_schema="genewhip-v05-delivery-v1",
+    adoption_schemas=_adoption_schemas("v05"),
+    blocker_prefix="v05",
+)
+
+V06_SPEC = ReleaseSpec(
+    version="0.6.0",
+    release_tag="v0.6.0",
+    inventory_schema="genewhip.release-inventory.v6",
+    roster_path="packaging/v06-members.json",
+    roster_schema="genewhip-v06-package-members-v1",
+    archives=_archives("0.6.0"),
+    required_jobs=frozenset({"required-ci", "v06-package", "release-source",
+                             "libretro", "attestation"}),
+    release_body=V06_RELEASE_BODY,
+    delivery_schema="genewhip-v06-delivery-v1",
+    adoption_schemas=_adoption_schemas("v06"),
+    blocker_prefix="v06",
+)
+
+RELEASE_SPECS = {spec.version: spec for spec in (V04_SPEC, V05_SPEC, V06_SPEC)}
+
+# Every version the two CLI choice lists expose. The v0.1-v0.3 releases keep
+# their own explicit dispatch and are not registry entries.
+RELEASE_VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0")

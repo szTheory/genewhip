@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Contract for the v0.4 required-lane roster and the 0.4.0 packager literals."""
 import importlib.util
+import sys
 import json
 import re
 import unittest
@@ -11,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
 DELIVERY = ROOT / "docs/delivery.md"
-NORMAL = ("safety", "performance", "product-smoke", "libretro", "v05-package")
+NORMAL = ("safety", "performance", "product-smoke", "libretro", "v06-package",
+          "release-source")
 DISPATCH = ("safety", "performance", "product-smoke", "gameplay", "desktop", "package",
             "phase7-fast", "v02-release-qualification")
 LEGACY = ("gameplay", "desktop", "package", "phase7-fast")
@@ -20,6 +22,7 @@ LEGACY = ("gameplay", "desktop", "package", "phase7-fast")
 def load_aggregate():
     spec = importlib.util.spec_from_file_location("gw_v04_aggregate", AGGREGATE)
     module = importlib.util.module_from_spec(spec)
+    sys.modules["gw_v04_aggregate"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -38,7 +41,8 @@ class V04RequiredLaneContract(unittest.TestCase):
             self.assertEqual(module.required_lanes_for(event, ref), NORMAL, event)
         self.assertEqual(module.required_lanes_for("workflow_dispatch", "refs/heads/main"),
                          DISPATCH)
-        self.assertIn("v05-package", module.RUN_BOUND_LANES)
+        self.assertIn("v06-package", module.RUN_BOUND_LANES)
+        self.assertIn("release-source", module.RUN_BOUND_LANES)
 
     def test_workflow_gates_legacy_lanes_to_dispatch(self):
         text = WORKFLOW.read_text()
@@ -48,25 +52,26 @@ class V04RequiredLaneContract(unittest.TestCase):
             first = body.strip().splitlines()[0]
             self.assertIn("github.event_name == 'workflow_dispatch'", first,
                           f"legacy-lane-not-dispatch-only:{name}")
-        v05 = job_body(text, "v05-package")
-        self.assertIsNotNone(v05, "v05-package-job-missing")
-        self.assertIn("github.event_name == 'pull_request'", v05)
-        self.assertIn("github.event_name == 'merge_group'", v05)
-        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", v05)
+        v06 = job_body(text, "v06-package")
+        self.assertIsNotNone(v06, "v06-package-job-missing")
+        self.assertIn("github.event_name == 'pull_request'", v06)
+        self.assertIn("github.event_name == 'merge_group'", v06)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", v06)
         for output in ("run_id: ${{ github.run_id }}",
                        "run_attempt: ${{ github.run_attempt }}",
                        "event_name: ${{ github.event_name }}"):
-            self.assertIn(output, v05, f"v05-run-output-missing:{output}")
+            self.assertIn(output, v06, f"v06-run-output-missing:{output}")
 
-    def test_attestation_and_aggregate_reference_v05(self):
+    def test_attestation_and_aggregate_reference_v06(self):
         text = WORKFLOW.read_text()
         attest = job_body(text, "attestation")
-        self.assertIn("needs.v05-package.result == 'success'", attest)
-        self.assertIn("needs: [package, v05-package, v02-package, "
+        self.assertIn("needs.v06-package.result == 'success'", attest)
+        self.assertIn("needs: [package, v06-package, v02-package, "
                       "v02-release-qualification, libretro]", attest)
         aggregate = job_body(text, "required-aggregate")
-        self.assertIn("v05-package", aggregate)
-        self.assertNotIn("prepare_evidence_dependencies.sh", job_body(text, "v05-package"))
+        self.assertIn("v06-package", aggregate)
+        self.assertIn("release-source", aggregate)
+        self.assertNotIn("prepare_evidence_dependencies.sh", job_body(text, "v06-package"))
 
     def test_legacy_release_input_steps_are_dispatch_gated(self):
         attest = job_body(WORKFLOW.read_text(), "attestation")

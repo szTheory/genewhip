@@ -563,8 +563,8 @@ class BaselineCollectorContract(unittest.TestCase):
         self.assertIn("libretro", parsed["jobs"])
         self.assertEqual(parsed["jobs"]["required-aggregate"]["needs"], [
             "safety", "gameplay", "desktop", "package", "performance",
-            "product-smoke", "phase7-fast", "v02-release-qualification", "v05-package",
-            "attestation", "libretro",
+            "product-smoke", "phase7-fast", "v02-release-qualification", "v06-package",
+            "release-source", "attestation", "libretro",
         ])
 
     def test_validator_rejects_unknown_queue_fabricated_cost_unsafe_fields_and_bad_cohorts(self):

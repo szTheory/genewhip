@@ -396,8 +396,38 @@ static void scc_dn(void)
         for(unsigned r=0;r<8;r++)if(r!=reg)CHECK(m->cpu.d[r]==before.d[r],"Scc preserves other data registers");
         gw_destroy(m);
     }
-    /* Memory Scc forms are not added by this bounded Dn implementation. */
-    const unsigned rejected[]={0x56d0,0x56d8,0x56e0,0x56e8,0x56f0,0x56f8,0x56f9,0x56fa,0x56fb,0x56fc,0x56fd,0x56fe,0x56ff};
+    /* Phase 25 gives memory Scc its ordered read-then-write handler, so the
+     * legal data-alterable EAs retire: each form reads the destination and
+     * writes the true condition byte (BNE, condition 6, with Z clear), leaving
+     * every flag unchanged at its documented 8+EA total. */
+    const struct { unsigned op, ext_words, clocks; uint32_t ext, a0, d0, address; } legal[]={
+        {0x56d0u,0,12,0,0x00ff0010u,0,0x00ff0010u},              /* (A0) */
+        {0x56d8u,0,12,0,0x00ff0010u,0,0x00ff0010u},              /* (A0)+ */
+        {0x56e0u,0,14,0,0x00ff0011u,0,0x00ff0010u},              /* -(A0) */
+        {0x56e8u,1,16,0x0010,0x00ff0000u,0,0x00ff0010u},         /* d16(A0) */
+        {0x56f0u,1,18,0x0008,0x00ff0008u,0,0x00ff0010u},         /* d8(A0,D0.w) */
+        {0x56f8u,1,16,0xff10,0,0,0x00ffff10u},                   /* abs.w */
+        {0x56f9u,2,20,0x00ff0010u,0,0,0x00ff0010u},              /* abs.l */
+    };
+    for(unsigned i=0;i<sizeof(legal)/sizeof(legal[0]);i++) {
+        uint8_t code[6]={0};word(code,legal[i].op);
+        if(legal[i].ext_words==1)word(code+2,(unsigned)legal[i].ext);
+        if(legal[i].ext_words==2)put32(code+2,legal[i].ext);
+        gw_machine *m=guest(code,sizeof(code));
+        m->cpu.a[0]=legal[i].a0;m->cpu.d[0]=legal[i].d0;
+        m->ram[legal[i].address & 0xffffu]=0x01;
+        gw_cpu before=m->cpu;uint64_t tick=m->tick,instructions=m->instructions;
+        step(m,"legal memory Scc retires read-then-write");
+        CHECK(m->cpu.pc==514u+2u*legal[i].ext_words,"legal memory Scc consumes its extension words");
+        CHECK(m->ram[legal[i].address & 0xffffu]==0xff,"legal memory Scc writes the true condition byte");
+        CHECK(m->cpu.sr==before.sr,"legal memory Scc preserves every flag");
+        CHECK(m->instructions==instructions+1,"legal memory Scc retires exactly once");
+        CHECK(m->tick-tick==(uint64_t)legal[i].clocks*GW_CPU_DIVIDER,"legal memory Scc documented 8+EA clocks");
+        gw_destroy(m);
+    }
+    /* PC-relative and reserved mode-7 encodings are not data-alterable
+     * destinations and keep the explicit unsupported stop. */
+    const unsigned rejected[]={0x56fa,0x56fb,0x56fc,0x56fd,0x56fe,0x56ff};
     for(unsigned i=0;i<sizeof(rejected)/sizeof(rejected[0]);i++) {
         uint8_t code[6];word(code,rejected[i]);put32(code+2,0x00ff0010);m=guest(code,sizeof(code));
         gw_cpu before=m->cpu;uint64_t tick=m->tick,instructions=m->instructions;
@@ -469,11 +499,42 @@ static void addx_dn(void)
             step(m,"ADDX alias reads both old operands before writing");
             CHECK(m->cpu.d[reg]==(upper|x)&&m->cpu.sr==(0x2713u|(!x&&z?4u:0)),"ADDX self-alias sign-plus-sign with carry and cumulative Z");gw_destroy(m);
         }
-        /* Bit3 is memory predecrement, not another register encoding. */
+        /* Bit3 is memory predecrement, not another register encoding. The pair
+         * retires: source resolved and read at A-step, destination resolved and
+         * read at A-2*step, only the destination written, A0 left at A-2*step. */
         uint8_t memory[2];word(memory,0xd108u+(sizecode<<6));
-        gw_machine *m=guest(memory,sizeof(memory));gw_cpu before=m->cpu;uint64_t tick=m->tick;
-        CHECK(run(m,m->tick+1).stop_reason==GW_STOP_UNSUPPORTED_INSTRUCTION,"ADDX memory form remains explicitly unsupported");
-        CHECK(m->cpu.pc==514&&m->tick-tick==4u*GW_CPU_DIVIDER&&m->instructions==0&&m->cpu.sr==before.sr&&!memcmp(m->cpu.a,before.a,sizeof(before.a))&&!memcmp(m->cpu.d,before.d,sizeof(before.d)),"unimplemented ADDX memory has no predecrement or operand side effects");gw_destroy(m);
+        gw_machine *m=guest(memory,sizeof(memory));
+        uint32_t base=size==4?0x00ff1008u:0x00ff1004u;
+        uint32_t src_addr=base-size,dst_addr=base-2u*size;
+        for(unsigned b=0;b<size;b++)m->ram[(src_addr+b)&0xffffu]=0; /* source value 0 */
+        for(unsigned b=0;b<size;b++)m->ram[(dst_addr+b)&0xffffu]=0xffu; /* destination all ones */
+        m->cpu.a[0]=base;
+        m->cpu.sr=0x2711; /* X set, Z clear: carry makes the result zero, Z must stay clear */
+        uint64_t tick=m->tick,instructions=m->instructions;
+#ifdef GW_TEST_HOOKS
+        gw_test_bus_access_reset(m);
+#endif
+        step(m,"ADDX memory predecrement pair retires");
+        CHECK(m->cpu.a[0]==base-2u*size,"ADDX memory pair leaves A0 at A-2*size after two sequential predecrements");
+        CHECK(m->cpu.pc==514&&m->instructions==instructions+1,"ADDX memory pair exact opcode length and retirement");
+        CHECK(m->tick-tick==(size==4?30u:18u)*GW_CPU_DIVIDER,"ADDX memory pair 18 clocks byte/word and 30 long");
+        CHECK(m->cpu.sr==0x2711,"ADDX memory pair takes X as input, X=C on carry and keeps cumulative Z clear");
+        {
+            uint32_t src=0,dst=0;
+            for(unsigned b=0;b<size;b++)src=(src<<8)|m->ram[(src_addr+b)&0xffffu];
+            for(unsigned b=0;b<size;b++)dst=(dst<<8)|m->ram[(dst_addr+b)&0xffffu];
+            CHECK(src==0&&dst==0,"ADDX memory pair keeps the zero source and writes only the X-aware destination");
+        }
+#ifdef GW_TEST_HOOKS
+        {
+            uint64_t atick;uint32_t addr,value;unsigned asize;int write;
+            unsigned entries=size==4?6u:3u;
+            CHECK(gw_test_bus_access_count(m)==entries,"ADDX memory pair records the source read, destination read and destination write order");
+            CHECK(gw_test_bus_access(m,0,&atick,&addr,&value,&asize,&write)==1&&!write&&addr==src_addr,"ADDX memory pair trace begins with the source predecrement read");
+            CHECK(gw_test_bus_access(m,entries-1u,&atick,&addr,&value,&asize,&write)==1&&write&&addr==dst_addr+(size==4?2u:0u),"ADDX memory pair trace ends with the destination write");
+        }
+#endif
+        gw_destroy(m);
     }
     /* Size11 is ADDA.L, so it must fall through to existing arithmetic. */
     uint8_t adda[]={0xd7,0xc3};gw_machine *m=guest(adda,sizeof(adda));m->cpu.d[3]=5;m->cpu.a[3]=0x100;m->cpu.sr=0x271f;
@@ -611,13 +672,13 @@ static void link_unlk(void)
         CHECK(m->cpu.pc==518&&m->cpu.sr==before.sr&&m->tick-tick==12u*GW_CPU_DIVIDER,"UNLK PC unchanged flags twelve clocks");
         gw_destroy(m);
     }
-    /* An=A7 stays explicit unsupported until its physical alias ordering has
-     * an independent oracle. LINK.L is a68020 encoding, not LINK.W. */
-    const unsigned rejected[]={0x4e57,0x4e5f,0x4808,0x480e,0x4e74};
+    /* LINK/UNLK A7 now retire with the documented alias sequence; the 68020
+     * LINK.L encodings (0x4808/0x480e) and RTD (0x4e74) remain unsupported. */
+    const unsigned rejected[]={0x4808,0x480e,0x4e74};
     for(unsigned i=0;i<sizeof(rejected)/sizeof(rejected[0]);i++) {
         uint8_t code[6];word(code,rejected[i]);put32(code+2,0x12345678);
         gw_machine *m=guest(code,sizeof(code));gw_cpu before=m->cpu;uint64_t instructions=m->instructions;
-        CHECK(run(m,m->tick+1).stop_reason==GW_STOP_UNSUPPORTED_INSTRUCTION,"LINK unsupported alias/long/neighbor encoding rejects");
+        CHECK(run(m,m->tick+1).stop_reason==GW_STOP_UNSUPPORTED_INSTRUCTION,"LINK long/neighbor and RTD encodings reject");
         CHECK(m->cpu.pc==514&&m->cpu.sr==before.sr&&!memcmp(m->cpu.a,before.a,sizeof(before.a))&&m->instructions==instructions,"rejected frame form does not consume extension or change registers");gw_destroy(m);
     }
     /* Fault state is the existing bus model, not an exception/rollback claim. */

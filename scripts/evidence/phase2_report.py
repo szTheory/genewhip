@@ -8,13 +8,16 @@ Usage:
                                               integrity problem or gating fail/infrastructure error
   phase2_report.py --validate FILE            validate an existing report against the roster and HEAD
 
-Schema genewhip-phase2-evidence version 1. The expected roster below is explicit on purpose: a
+Schema genewhip-phase2-evidence version 1. The seam roster below is explicit on purpose: a
 silently dropped row, a duplicated row, or a row whose class was relabelled fails validation by
-name. Outcomes and classes are never upgraded here: a seam case with no independent expected
-value stays unknown, a vector source with unsupported records stays unsupported, and the
-independent-game smoke stays non-gating. Reports hold repository-relative identifiers only.
+name. The vector roster and denominator are derived from the committed selection
+(tests/vectors/selected.json), never hand-maintained. Outcomes and classes are never upgraded
+here: a seam case with no independent expected value stays unknown, a vector source with
+unsupported or excluded records stays unsupported, and the independent-game smoke stays
+non-gating. Reports hold repository-relative identifiers only.
 """
 import argparse
+import functools
 import json
 import platform
 import re
@@ -191,99 +194,30 @@ SEAMS = {
     },
 }
 
-# CPU vector sources in the selected corpus (tests/vectors/selected.json) and their test counts.
-VECTOR_SOURCES = {
-    "v1/ADD.b.json.bin": 32,
-    "v1/ADD.l.json.bin": 32,
-    "v1/ADD.w.json.bin": 32,
-    "v1/ADDA.l.json.bin": 32,
-    "v1/ADDA.w.json.bin": 32,
-    "v1/AND.b.json.bin": 32,
-    "v1/AND.l.json.bin": 32,
-    "v1/AND.w.json.bin": 32,
-    "v1/ANDItoCCR.json.bin": 32,
-    "v1/ANDItoSR.json.bin": 32,
-    "v1/ASL.b.json.bin": 32,
-    "v1/ASL.l.json.bin": 32,
-    "v1/ASL.w.json.bin": 32,
-    "v1/ASR.b.json.bin": 32,
-    "v1/ASR.l.json.bin": 32,
-    "v1/ASR.w.json.bin": 32,
-    "v1/BCHG.json.bin": 32,
-    "v1/BCLR.json.bin": 32,
-    "v1/BSET.json.bin": 32,
-    "v1/BSR.json.bin": 32,
-    "v1/BTST.json.bin": 32,
-    "v1/Bcc.json.bin": 32,
-    "v1/CLR.b.json.bin": 32,
-    "v1/CLR.l.json.bin": 32,
-    "v1/CLR.w.json.bin": 32,
-    "v1/CMP.b.json.bin": 32,
-    "v1/CMP.l.json.bin": 32,
-    "v1/CMP.w.json.bin": 32,
-    "v1/CMPA.l.json.bin": 32,
-    "v1/CMPA.w.json.bin": 32,
-    "v1/DBcc.json.bin": 32,
-    "v1/EOR.b.json.bin": 32,
-    "v1/EOR.l.json.bin": 32,
-    "v1/EOR.w.json.bin": 32,
-    "v1/EORItoCCR.json.bin": 32,
-    "v1/EORItoSR.json.bin": 32,
-    "v1/EXT.l.json.bin": 32,
-    "v1/EXT.w.json.bin": 32,
-    "v1/JMP.json.bin": 32,
-    "v1/JSR.json.bin": 32,
-    "v1/LEA.json.bin": 32,
-    "v1/LSL.b.json.bin": 32,
-    "v1/LSL.l.json.bin": 32,
-    "v1/LSL.w.json.bin": 32,
-    "v1/LSR.b.json.bin": 32,
-    "v1/LSR.l.json.bin": 32,
-    "v1/LSR.w.json.bin": 32,
-    "v1/MOVE.b.json.bin": 32,
-    "v1/MOVE.l.json.bin": 32,
-    "v1/MOVE.q.json.bin": 32,
-    "v1/MOVE.w.json.bin": 32,
-    "v1/MOVEA.l.json.bin": 32,
-    "v1/MOVEA.w.json.bin": 32,
-    "v1/MOVEfromSR.json.bin": 32,
-    "v1/MOVEtoCCR.json.bin": 32,
-    "v1/MOVEtoSR.json.bin": 32,
-    "v1/NEG.b.json.bin": 32,
-    "v1/NEG.l.json.bin": 32,
-    "v1/NEG.w.json.bin": 32,
-    "v1/NOP.json.bin": 32,
-    "v1/NOT.b.json.bin": 32,
-    "v1/NOT.l.json.bin": 32,
-    "v1/NOT.w.json.bin": 32,
-    "v1/OR.b.json.bin": 32,
-    "v1/OR.l.json.bin": 32,
-    "v1/OR.w.json.bin": 32,
-    "v1/ORItoCCR.json.bin": 32,
-    "v1/ORItoSR.json.bin": 32,
-    "v1/ROL.b.json.bin": 32,
-    "v1/ROL.l.json.bin": 32,
-    "v1/ROL.w.json.bin": 32,
-    "v1/ROR.b.json.bin": 32,
-    "v1/ROR.l.json.bin": 32,
-    "v1/ROR.w.json.bin": 32,
-    "v1/RTS.json.bin": 32,
-    "v1/SUB.b.json.bin": 32,
-    "v1/SUB.l.json.bin": 32,
-    "v1/SUB.w.json.bin": 32,
-    "v1/SUBA.l.json.bin": 32,
-    "v1/SUBA.w.json.bin": 32,
-    "v1/SWAP.json.bin": 32,
-    "v1/TST.b.json.bin": 32,
-    "v1/TST.l.json.bin": 32,
-    "v1/TST.w.json.bin": 32,
-}
+# The CPU vector roster and denominator are derived from the committed stratified selection.
+# No source name, source count or per-source record count is written here: the sample is the
+# roster, so an added, renamed or dropped source changes the report rather than passing silently.
+@functools.lru_cache(maxsize=1)
+def vector_sources():
+    """Return {source: selected record count} for every source in the committed selection."""
+    entries = json.loads((ROOT / "tests/vectors/selected.json").read_text())
+    if not entries:
+        raise ValueError("empty vector selection")
+    counts = {}
+    for entry in entries:
+        counts[entry["source"]] = counts.get(entry["source"], 0) + 1
+    return counts
+
+
+def vector_total():
+    """The selected vector denominator: every record across every selected source."""
+    return sum(vector_sources().values())
+
 
 VECTOR_EXTRA = ("vectors/cpu_interrupt",)
 TOY_ROWS = {"toy/planes": "planes", "toy/scroll": "scroll", "toy/sprites": "sprites"}
 SESSION_ROWS = ("session/session_cadence", "session/split_run_equivalence")
 SMOKE_ROW = "smoke/independent-game-core"
-VECTOR_TOTAL = sum(VECTOR_SOURCES.values())
 # Oracle classes outside the seam vocabulary (documented | REF-derived | unknown).
 CLASS_TOY = "authored-oracle"
 CLASS_VECTORS = "MAME-derived"
@@ -299,7 +233,7 @@ def roster():
             rows["seam/%s/%s" % (key, case_id)] = ("seam", klass)
     for row_id in TOY_ROWS:
         rows[row_id] = ("toy", CLASS_TOY)
-    for source in VECTOR_SOURCES:
+    for source in vector_sources():
         rows["vectors/" + source] = ("vectors", CLASS_VECTORS)
     for row_id in VECTOR_EXTRA:
         rows[row_id] = ("vectors", CLASS_TOY)
@@ -354,7 +288,8 @@ def validate(report, head):
             if klass == "unknown":
                 problems.append(("relabelled-outcome", row_id + ": no independent expected value, cannot pass"))
             if kind == "vectors" and isinstance(observed, dict) and \
-                    (observed.get("pass") != observed.get("total") or observed.get("unsupported") or observed.get("fail")):
+                    (observed.get("pass") != observed.get("total") or observed.get("unsupported")
+                     or observed.get("excluded") or observed.get("fail")):
                 problems.append(("relabelled-outcome", row_id + ": counts are not all pass"))
             if kind == "smoke" and not (isinstance(observed, dict) and isinstance(observed.get("value"), int) and
                                         observed["minimum"] <= observed["value"] <= observed["maximum"]):
@@ -362,15 +297,15 @@ def validate(report, head):
         if outcome == "unsupported" and kind == "smoke" and not (isinstance(observed, dict) and observed.get("stop_reason")):
             problems.append(("relabelled-outcome", row_id + ": unsupported without a stop reason"))
         if kind == "vectors" and isinstance(observed, dict):
-            if observed.get("total") != (VECTOR_SOURCES.get(row_id[len("vectors/"):], observed.get("total"))):
+            if observed.get("total") != vector_sources().get(row_id[len("vectors/"):], observed.get("total")):
                 problems.append(("denominator", row_id + ": source test count changed"))
     for row_id in expected:
         if row_id not in seen:
             problems.append(("missing-row", row_id))
     if report.get("denominator") != len(expected):
         problems.append(("denominator", "denominator %r, roster has %d" % (report.get("denominator"), len(expected))))
-    if report.get("vector_denominator") != VECTOR_TOTAL:
-        problems.append(("denominator", "vector denominator %r, expected %d" % (report.get("vector_denominator"), VECTOR_TOTAL)))
+    if report.get("vector_denominator") != vector_total():
+        problems.append(("denominator", "vector denominator %r, expected %d" % (report.get("vector_denominator"), vector_total())))
     if report.get("counts") != count(rows):
         problems.append(("counts", "counts do not match the rows"))
     return problems
@@ -444,7 +379,7 @@ def vector_rows(build, tmp):
     rows = []
     if not runner.is_file():
         reason = "no vector runner in this build (hooks-off)"
-        for source in VECTOR_SOURCES:
+        for source in vector_sources():
             rows.append(row("vectors/" + source, "skipped", CLASS_VECTORS, reason, False))
         rows.append(row("vectors/cpu_interrupt", "skipped", CLASS_TOY, reason, False))
         return rows
@@ -454,16 +389,17 @@ def vector_rows(build, tmp):
     if report_path.is_file():
         document = json.loads(report_path.read_text())
         for outcome in document["outcomes"]:
-            cell = cells.setdefault(outcome["source"], {"pass": 0, "fail": 0, "unsupported": 0, "total": 0})
+            cell = cells.setdefault(outcome["source"],
+                                    {"pass": 0, "fail": 0, "unsupported": 0, "excluded": 0, "total": 0})
             cell[outcome["status"]] = cell.get(outcome["status"], 0) + 1
             cell["total"] += 1
-    for source in VECTOR_SOURCES:
+    for source in vector_sources():
         cell = cells.get(source)
         row_id = "vectors/" + source
         if cell is None:
             rows.append(row(row_id, "infrastructure-error", CLASS_VECTORS, "no vector report row", True))
             continue
-        outcome = "fail" if cell["fail"] else "unsupported" if cell["unsupported"] else "pass"
+        outcome = "fail" if cell["fail"] else "unsupported" if (cell["unsupported"] or cell["excluded"]) else "pass"
         rows.append(row(row_id, outcome, CLASS_VECTORS, cell, True))
     interrupt = build / "tests/vectors/cpu_interrupt"
     rows.append(command_row("vectors/cpu_interrupt", CLASS_TOY, [str(interrupt)]))
@@ -533,7 +469,7 @@ def build_report(build):
     return {"schema": SCHEMA, "version": VERSION, "source_revision": head_revision(),
             "source_state": source_state(), "configuration": configuration(build),
             "profile": PROFILE, "api_version": api_version(), "rows": rows, "denominator": len(roster()),
-            "vector_denominator": VECTOR_TOTAL, "counts": count(rows)}
+            "vector_denominator": vector_total(), "counts": count(rows)}
 
 
 def main():

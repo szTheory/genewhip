@@ -12,7 +12,9 @@ the bus and the public API are in [core.md](core.md); video is in [video.md](vid
 | BRA | 8-bit and 16-bit displacement; original 68000 interpretation (see Bcc/BSR below) |
 | NOP, RESET | Supervisor execution; RESET continues and records external reset when counters enabled |
 | TRAP | Vectors 32–47, six-byte SR/PC supervisor stack frame |
-| RTE | Six-byte frame, supervisor non-trace return only |
+| TRAPV | V clear retires in four clocks; V set is a non-mutating stop (see Exception-path families) |
+| CHK.W | Signed compare of Dn against a word bound; in range retires, out of range is a non-mutating stop |
+| RTE | Six-byte frame, supervisor non-trace return only; an odd stacked return PC stops as an unsupported address |
 | STOP | Supervisor non-trace state; console reset or an accepted interrupt above the SR mask resumes (see STOP wake) |
 | PEA | Long effective address to the active stack; 68000 control addressing modes |
 
@@ -50,10 +52,12 @@ returns `GW_STOP_UNSUPPORTED_INSTRUCTION`.
 | CMP, CMPI | b/w/l | `<ea>,Dn`; immediate to data-alterable operand | N,Z,V,C; X kept |
 | CMPA | w/l | any source; compares the full 32-bit register | N,Z,V,C; X kept |
 
-Memory ADDX, SUBX, CMPM, MOVEP and every other
-encoding still stop as unsupported instructions with the opcode and address. The
-`ADD` and `SUB` encodings with modes 0-1 on the `Dn,<ea>` side belong to ADDX/SUBX
-and retain that distinction; memory ADDX and all SUBX forms are unsupported.
+Memory ADDX/SUBX and ABCD/SBCD predecrement pairs, CMPM and MOVEP word/long are
+implemented (Phase 25). Register SUBX (`Dx,Dy`) and every other encoding still
+stop as unsupported instructions with the opcode and address. The `ADD` and `SUB`
+encodings with modes 0-1 on the `Dn,<ea>` side belong to ADDX/SUBX and retain
+that distinction; memory ADDX/SUBX use the `-(Ay),-(Ax)` predecrement pair
+encoding.
 
 Register ADDX follows [M68000PRM pp4-13–4-14](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf):
 both operands and X are sampled before writing, so a self-alias such as
@@ -61,8 +65,36 @@ both operands and X are sampled before writing, so a self-alias such as
 N/V/C describe the result, and a zero result preserves old Z. Its original
 MC68000 register totals are four clocks byte/word and eight long, including
 opcode fetch ([MC68000UM §8.10, table8-11](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf)).
-Memory predecrement ADDX remains unsupported. Size11 in the neighboring encoding
+Memory ADDX/SUBX use `-(Ay),-(Ax)`: the source predecrement is resolved and read
+before the destination predecrement, and only the destination is written. When
+`Ay` equals `Ax` the one address register supplies both operands through two
+sequential predecrements — source at `A-step`, destination at `A-2*step`, write
+at `A-2*step` — so the result is deterministic without a shared read. The A7 byte
+step is two for both operands, and the pair totals are 18 clocks byte/word and 30
+long ([MC68000UM §8.10, table8-11](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf)).
+Register SUBX (`Dx,Dy`) remains unsupported. Size11 in the neighboring encoding
 belongs to ADDA.L and retains its existing behavior.
+
+CMPM uses `(Ay)+,(Ax)+`: the source postincrement is resolved and read before the
+destination postincrement, both address registers advance by the operand size (a
+byte step through A7 is two), and the comparison is destination minus source. It
+writes nothing — the ordered trace records exactly the operand reads (four word
+transfers for long) and no write — keeps X, and derives N/Z/V/C from the
+comparison. When `Ay` equals `Ax` the two postincrements are sequential, so the
+source and destination are consecutive addresses. The totals are 12 clocks
+byte/word and 20 long ([MC68000UM §8.10, table8-11](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf)).
+
+MOVEP word and long move alternating bytes in ascending address order, MSB
+first: the 16-bit displacement is fetched once, the base is `A[reg] + d16`, and
+the bytes are accessed at `base`, `base+2`, and for the long form `base+4` and
+`base+6`. Each access is a single byte, so **both even and odd base addresses
+are legal** — no parity rejection exists, and the pinned corpus exercises both
+parities about evenly with clean even-base records that must pass. Memory to
+register assembles the bytes MSB-first and writes the register once (the word
+form replaces the low 16 bits and preserves the upper 16; the long form replaces
+all 32), while register to memory writes the register bytes MSB-first. No
+address register is updated, and every CCR bit is unchanged. The totals are 16
+clocks word and 24 long ([MC68000UM §8.10, table8-13](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf)).
 
 ## Families added in GW-02-06
 
@@ -75,10 +107,10 @@ the BRA precedent; shifts add `2n` ticks) and unchecked.
 | Bcc, BRA | 8-bit and 16-bit displacement | all sixteen condition codes (`condition_true`); BRA is condition 0 | none |
 | BSR | 8-bit and 16-bit displacement | pushes the return address (`push32`) | none |
 | DBcc | word | counter decrement in the low word of Dn; branch while the condition is false and the counter is not -1 | none |
-| Scc | byte | Dn only; all sixteen conditions write `0xff` or `0x00` to the low byte, preserving its upper24 bits | none |
+| Scc | byte | Dn, and byte memory forms `(An)`, `(An)+`, `-(An)`, `d16(An)`, `d8(An,Xn)`, abs.w and abs.l; all sixteen conditions resolve the effective address once, read the destination byte, then write `0xff` or `0x00` | none |
 | JMP, JSR | none | control modes: (An), d16(An), d8(An,Xn), abs.w, abs.l, d16(PC), d8(PC,Xn) | none |
 | RTS | none | pops the return address (`pop32`) | none |
-| LINK, UNLK | LINK word displacement; long frame save/restore | A0–A6; active supervisor stack | none |
+| LINK, UNLK | LINK word displacement; long frame save/restore | A0–A7; active supervisor stack | none |
 | BTST, BSET, BCLR, BCHG | byte (memory, bit mod 8), long (Dn, bit mod 32) | bit number in Dn or an immediate word; BTST also allows PC-relative and immediate (register form) sources | Z = tested bit clear; others kept |
 | AND, OR | b/w/l | `<ea>,Dn` (data modes) and `Dn,<ea>` (memory-alterable) | N,Z set; V,C clear; X kept |
 | EOR | b/w/l | `Dn,<ea>` (data-alterable) | N,Z set; V,C clear; X kept |
@@ -134,37 +166,211 @@ switches stacks. All of this is supervisor-only, as is the rest of the subset.
 Scc Dn follows [M68000PRM pp4-172–4-173](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf)
 and [MC68000UM section8, table8-6](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf):
 four clocks for false, six for true, including opcode fetch. Its flags are
-unchanged. Memory Scc forms remain unsupported; their read-before-write bus
-cycle is not approximated by a write-only operation. The adjacent mode001
+unchanged. Byte memory Scc forms are implemented as an ordered read-then-write: the
+destination byte is read through the effective address resolved once, then `0xff`
+(true) or `0x00` (false) is written back at the same address, with every CCR bit
+unchanged. The model total is `8+EA`; the manifest records the measured timing class.
+The adjacent mode001
 encodings remain DBcc. The authored regression covers the entire register
 condition truth table, byte preservation, timing, reset and split execution.
 
 LINK.W saves the old full32 An at SP−4, copies that stack address into An,
 then adds the sign-extended16 displacement to SP. UNLK copies An to SP,
 reads the saved longword, advances SP by four, and restores An. Both preserve
-all condition codes. The supported registers are A0–A6; A7 alias forms stop
-as unsupported before consuming a displacement or changing registers because
-their alias ordering has no independently established oracle here. LINK.L,
-introduced after the original68000, remains unsupported. The contract follows
+all condition codes. All eight address registers are supported (A0–A7), with A7
+denoting the active supervisor stack. For the LINK A7 alias the old A7 is
+captured before the stack pre-decrement: A7 is decremented by four, the captured
+pre-decrement value is written at the new A7, A7 stays at old−4, and the
+sign-extended displacement is then added to A7. UNLK A7 is the documented
+move-then-pop: copying A7 to A7 is a no-op, the longword at A7 is read, A7
+advances by four, and A7 is then set to the popped value, so the final A7 is the
+saved frame pointer; a LINK A7 #0 followed by UNLK A7 round trip restores the
+original A7. LINK.L, introduced after the original68000, remains unsupported.
+The contract follows
 [M68000PRM LINK4-111 and UNLK4-194](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf);
 successful totals are16/12 CPU clocks respectively, including opcode fetch
 ([MC68000UM section8, table8-12](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf)).
-The existing bus transfers supply those totals without extra idle clocks.
+The existing bus transfers supply those totals without extra idle clocks. The
+manifest records the measured timing class for LINK.A7 and UNLINK.A7, which
+mirrors corpus agreement rather than claiming hardware cycle accuracy.
 
 Frame addresses retain full32 arithmetic while bus accesses mask to24 bits.
 In this diagnostic model, a LINK stack fault leaves SP decremented but An
 unchanged; an UNLK read fault leaves SP equal to the frame address and An
-unchanged. A completed first word transfer remains visible if the second
-fails. These are explicit partial-state policies, not physical68000 exception
-ordering claims; exception frames and prefetch remain unmodeled. The original
-regression covers signed displacement boundaries, saved bytes, flags, timing,
-unsupported aliases/encodings, fault states, reset and split execution.
+unchanged. For the A7 alias, where An and A7 are the same register, a LINK A7
+write fault leaves A7 decremented and an UNLK A7 read fault leaves A7 unchanged;
+neither rolls back the resolution-time update. A completed first word transfer
+remains visible if the second fails. These are explicit partial-state policies,
+not physical68000 exception ordering claims; exception frames and prefetch
+remain unmodeled. The original regression covers signed displacement boundaries,
+saved bytes, flags, timing, the still-rejected LINK.L and RTD encodings, fault
+states, reset and split execution.
 
-Still unsupported, stopping with `GW_STOP_UNSUPPORTED_INSTRUCTION`: ROXL/ROXR, MULS.L,
-DIVS, ABCD/SBCD/NBCD, NEGX, CHK, TAS, memory Scc, EXG, LINK/UNLK A7, LINK.L, RTR, RTE
-variants beyond the six-byte frame, and the bitfield-style shift encodings. The AND/OR
-encodings with modes 0-1 on the `Dn,<ea>` side belong to ABCD/SBCD/EXG and stay
-unsupported.
+## Register-result families (Phase 23)
+
+These families retire the register-result arithmetic and status restores the core
+previously stopped on. Each handler samples every operand before writing, applies
+its documented total through `instruction_clocks`, and lands a dispatch intercept
+ahead of the broad group catch; a removed-branch control restores
+`GW_STOP_UNSUPPORTED_INSTRUCTION` and fails the authored contract, proving the
+intercept is the only thing making the family retire.
+
+| Instruction | Forms | Semantics | Flags |
+|---|---|---|---|
+| NEGX | byte/word/long data-alterable | `0 - operand - X` through the shared X-aware ALU path; register and memory | X=C=borrow, Z sticky, N/V from the result |
+| ABCD, SBCD | register (`Dx,Dy`) and byte predecrement pair `-(Ay),-(Ax)` | Packed-BCD add/subtract with the old X carry; both operands sampled before the destination is written; the pair resolves and reads the source predecrement before the destination predecrement | X=C=decimal carry/borrow, sticky Z; N/V from the capture below |
+| NBCD | register and unary memory, byte | Packed-BCD negation of the operand plus X (`0 - operand - X`), same core as SBCD | As ABCD/SBCD |
+| EXG | `Dx,Dy`, `Ax,Ay`, `Dx,Ay` | Full 32-bit exchange; no other state changes | None |
+| ROXL, ROXR | register byte/word/long; word memory (count 1) | Rotate through X. At count 0, C = X, X unchanged, V cleared and N/Z from the unchanged operand; the plain shift count-0 clear-C path is not reused | X follows C for count > 0; N/Z from the result; V cleared |
+| DIVS.W | `<ea>,Dn`, word source | Signed 32-by-16 divide widened to int64; remainder in the upper word, quotient in the lower; an out-of-range quotient sets V and leaves the destination unchanged | X kept; N/Z from the quotient on success; V on overflow; C cleared |
+| RTR | none | Pops a CCR word and a long return address; restores CCR only through `ccr_write`, never the full SR | X,N,Z,V,C from the stacked word; S/T unchanged |
+
+NEGX totals are four clocks byte/word and six long for a register operand, and
+`8+EA` byte/word or `12+EA+4` long for memory. ABCD/SBCD register and NBCD
+register retire in six clocks; NBCD memory is `8+EA`. EXG is six clocks, ROX
+register is `6+2n` byte/word and `8+2n` long with `8+EA` for word memory, DIVS
+charges the manual maximum `158+EA`, and RTR is 20 clocks. The authorities are
+MC68000UM §8 Tables 8-6 (NEGX, NBCD), 8-7 (ROX), 8-11 (BCD register) and 8-12
+(EXG, RTR); DIVS used Table 8-4 and is classed `approximate` because the maximum
+does not describe an operand-dependent algorithm.
+
+### Packed-BCD N and V: hardware-captured, not manual-defined
+
+The manual leaves N and V undefined after ABCD, SBCD and NBCD. The core implements
+the hardware-captured rule from
+[flamewing/68k-bcd-verifier](https://github.com/flamewing/68k-bcd-verifier),
+commit `39a01be` (2018-08-31): hardware-captured evidence recorded on a Sega
+Genesis Model 1 and replicated on a Model 3 VA2. N is bit 7 of the corrected
+result. ABCD sets V when bit 7 of the uncorrected binary sum was 0 and bit 7 of
+the corrected result is 1; SBCD and NBCD set V on the inverse 1 to 0 transition.
+The capture's data is GPL-3.0; only the rule is cited here, the implementation is
+original C, and no table, corpus bytes or GPL code is copied. The pinned corpus
+agrees with the implemented result, X, Z and C on every applicable ABCD, SBCD and
+NBCD record. N and V are masked to `0xFFF5` because the manual leaves them
+undefined, so they are compared only through the mask and are not independently
+re-verified against the corpus; the rule itself stays labelled hardware-captured
+second-hand.
+
+### Undefined-bit comparison policy
+
+Undefined bits are compared only through each family's `defined_ccr` mask:
+`0xFFF5` for the packed-BCD forms (X, Z and C defined; N and V masked), `0xFFF3` for
+DIVS and DIVU (X, V and C defined; N and Z masked on overflow, re-enabled to
+`0xFFFF` when the expected V is clear) and `0xFFF8` for CHK (X and N defined; Z, V
+and C masked). The upper SR bits are always defined. An
+undefined-bit difference is reported in its own counted class and never changes a
+pass/fail status; a difference in a defined bit is a mismatch. The mask is
+generated family metadata checked against the family table, so it cannot be
+widened to hide a defined-bit failure, and the negative control does not use it.
+
+## Exception-path families (Phase 24)
+
+These families retire through a dispatch intercept ahead of the broad group catch;
+a removed-branch control restores `GW_STOP_UNSUPPORTED_INSTRUCTION` and fails the
+authored contract, proving the intercept is the only thing making them retire.
+Every would-be group-2 exception path shares one helper, `exception_unavailable`:
+it stops with `GW_STOP_UNSUPPORTED_STATE` **before** any result, flag, memory-write
+or instruction-total clock mutation, so the attempted instruction stays identifiable
+from its opcode and instruction address. Opcode and operand bus reads have already
+advanced the clock before the stop, and a CHK `(An)+`/`-(An)` source keeps its
+documented EA address-register update (as DIVS/DIVU already did); neither is a write
+to a result, flag or destination memory. There is **no group-2 exception frame**: the
+stop is a refusal, not a state transition.
+
+| Instruction | Forms | Semantics | Flags |
+|---|---|---|---|
+| CHK.W | `<ea>,Dn`, word bound over the data source modes | Signed compare of the low word of Dn against the sign-extended bound. In range (`0 <= Dn <= bound`) it retires in `10+EA` clocks and leaves Dn untouched, clearing N and updating no other flag; out of range is a non-mutating trap stop (no result, flag or memory write; any EA address-register update precedes the stop) | X and N defined; Z, V and C architecturally undefined and masked (`0xFFF8`) |
+| TRAPV | none | V clear retires in exactly four clocks with every flag unchanged; V set is a non-mutating trap stop | Unchanged in both paths |
+| DIVU.W divide-by-zero | word source | A zero divisor stops through the same helper before any destination or SR mutation; a nonzero divisor keeps the admitted word operation below | The stop changes no flag |
+| RTE odd stacked return PC | six-byte frame | Checked after the supervisor check and before any A7, SR or PC mutation; stops with `GW_STOP_UNSUPPORTED_ADDRESS` | The stop changes no flag |
+
+The CHK trap path, the TRAPV V-set path, the DIVS/DIVU divide-by-zero path and the
+line A/line F records are classified `exception-frame`: visible in the denominator,
+never counted as a pass. RTE's odd stacked return PC is classified
+`address-error-frame`, because those measured records expect a group-0 14-byte
+address-error frame; RTE variants beyond the six-byte frame remain unmodeled and are
+classified the same way. In every case the record is classified, never passed.
+
+CHK's `10+EA` total follows MC68000UM Table 8-12 and M68000PRM 4-69/4-70; TRAPV's
+four-clock retirement is M68000PRM p. 4-191. Neither adds a public cycle API,
+and neither changes `GW_API_VERSION` or the stop enum.
+
+## Memory and read-modify-write families (Phase 25)
+
+These families retire the memory-operand instructions the core previously stopped
+on. Every handler resolves each effective address exactly once, reads every
+operand before writing, and applies one documented total through
+`instruction_clocks`. The read-before-write claim is proven, not asserted: each
+family gets an authored control over the hooks-only ordered access trace that pins
+the exact `r`/`w` transaction sequence, so a write-only or read-after-write
+implementation fails the contract. A copied-tree clean-rebuild control removes the
+dispatch intercept and must fail with the family named.
+
+| Instruction | Forms | Semantics | Flags |
+|---|---|---|---|
+| Scc | byte memory | Resolve the effective address once, read the destination byte, then write `0xff` when the condition is true and `0x00` when it is false at the same address; the A7 byte step is two | None; every CCR bit unchanged |
+| TAS | Dn and byte memory | Read the byte, derive N and Z from that old byte, write `old \| 0x80` at the same address (or into the low byte of Dn with the upper 24 bits preserved); the A7 byte step is two; 4 clocks register, `10+EA` memory | X kept; N from bit 7 of the old byte; Z set when the old byte was zero; V and C cleared |
+| ADDX | byte/word/long memory `-(Ay),-(Ax)` | Resolve and read the source predecrement before the destination predecrement, then write only the destination; when `Ay == Ax` the two predecrements are sequential, source at `A-step` and destination at `A-2*step`; the A7 byte step is two for both operands; 18 clocks byte/word, 30 long | X is an input; X and C both take the carry; N and V from the result; Z stays set only when the old Z was set and the result is zero |
+| SUBX | byte/word/long memory `-(Ay),-(Ax)` | The same ordered pair with subtraction; register SUBX (`Dx,Dy`) remains unsupported | X is an input; X and C both take the borrow; N and V from the result; Z cumulative as for ADDX |
+| CMPM | byte/word/long memory `(Ay)+,(Ax)+` | Resolve and read the source postincrement before the destination postincrement, compare destination minus source and write nothing; when `Ay == Ax` the two postincrements are sequential, so the operands are consecutive addresses; the A7 byte step is two for both operands; 12 clocks byte/word, 20 long | X kept; N/Z/V/C from destination minus source |
+| MOVEP | word/long, `(d16,Ay),Dx` and `Dx,(d16,Ay)` | Fetch the displacement once, then transfer alternating bytes MSB-first at ascending addresses `base`, `base+2`, … ; the register is written only after every byte is read (word preserves the upper 16 bits, long replaces all 32); no address register is updated and both even and odd bases are legal; 16 clocks word, 24 long | None; every CCR bit unchanged |
+| ABCD, SBCD | byte memory `-(Ay),-(Ax)` | Resolve and read the source predecrement before the destination predecrement, reuse the packed-BCD core with the old X and Z, and write only the destination; when `Ay == Ax` the two predecrements are sequential (source at `A-step`, destination at `A-2*step`); the A7 byte step is two for both operands; 18 clocks | X is an input; X and C both take the decimal carry/borrow; N is `bcd_n(result)`, V follows the captured transition, Z stays set only when the old Z was set and the result is zero; upper SR bits 5-15 unchanged (defined mask 0xFFF5) |
+
+The measured in-phase full lane (127 files, 317,500 records) classes eight of the
+nine target forms `exact`: Scc.mem, ADDX.mem, SUBX.mem, CMPM, MOVEP.w, MOVEP.l,
+ABCD.mem and SBCD.mem were each compared over every applicable clean record with
+zero short or long deviation, and each carries its MC68000UM Table 8-6, 8-11 or
+8-13 citation below. TAS is `approximate` regardless of measurement, because the
+Genesis read-modify-write write completion UNKNOWN is unresolved; its measured
+model total also had zero deviation, but the class is fixed by that open hardware
+question, not by the measurement.
+
+The TAS timing class stays `approximate` and no completion claim is made: the
+Genesis read-modify-write write completion UNKNOWN stands. The
+semantics are implemented and proven by the ordered trace; only the write
+completion timing is unclaimed.
+
+The access rules are shared across the phase's families:
+
+- **Effective address once.** The address is resolved before the first access and
+  never re-resolved for the write; a second resolution would double-apply
+  `(An)+`/`-(An)` and break same-register aliasing.
+- **Read before write.** The read is the first operand access in the trace. For
+  Scc the result does not depend on the destination's old value, so only the trace
+  can distinguish a correct read-then-write from a write-only operation.
+- **A7 byte step.** A byte-sized access through A7 advances or decrements A7 by
+  two, not one, exactly as the shared effective-address helper already does.
+- **Fault partial state.** A bus fault follows the existing model policy: the
+  effective address is resolved once, any address-register update already applied
+  stays visible, no result is rolled back, and no operand write is recorded. The
+  fault stops with `GW_STOP_UNSUPPORTED_ADDRESS` and the fault address; no new
+  stop reason, cycle API or `GW_API_VERSION` change accompanies it. MOVEP updates
+  no address register: a memory-to-register fault leaves Dx unchanged because the
+  register is written only after every byte is read, while a register-to-memory
+  fault leaves earlier bytes written and Dx unchanged.
+
+Scc's `8+EA` total follows MC68000UM Table 8-6; the ADDX/SUBX pair totals of 18
+clocks byte/word and 30 long and CMPM's 12 clocks byte/word and 20 long follow
+MC68000UM Table 8-11; MOVEP's 16 clocks word and 24 long follow MC68000UM
+Table 8-13 (the 16-bit-bus section; the §7 8-bit-bus values do not apply). Each
+class is a measurement result recorded in `tests/vectors/manifest.json`; this
+prose state only mirrors that measured class, which remains a model claim rather
+than hardware cycle accuracy. Register SUBX (`Dx,Dy`) is a legal 68000 form that
+remains unsupported: CPU-11 scopes this phase to the memory pair forms, so the
+remaining gap is named here rather than silently carried.
+
+## Still unsupported
+
+Stopping with `GW_STOP_UNSUPPORTED_INSTRUCTION`: MULS.L, register SUBX,
+LINK.L, RTD, RTE variants beyond the six-byte frame, and the
+bitfield-style shift encodings. Register SUBX (`Dx,Dy`) is the only remaining
+legal 68000 form gap; LINK.L is a 68020+ form and RTD is a 68010 instruction, so
+neither belongs to the 68000 model. The ABCD/SBCD register and predecrement
+pair forms and the EXG opcodes are implemented (Phases 23 and 25). DIVU is admitted:
+its word operation and its `0xFFF3` overflow mask count in the vector lane, so
+there is no remaining lane-claim gap for it. CHK, TRAPV and RTE are likewise
+admitted for their implemented forms; their trap and frame paths stay classified
+as described above.
 
 ## MOVEM (GW-06-03)
 
@@ -272,8 +478,10 @@ dividend by the unsigned16-bit source, packs remainder in the upper word and
 quotient in the lower word. X is kept; N/Z describe the16-bit quotient; V/C
 clear. A quotient larger than65535 sets V and clears C without changing the
 destination; undefined N/Z are preserved as model policy. Division by zero
-stops with `GW_STOP_UNSUPPORTED_STATE`; the hardware's divide-zero exception
-frame is not implemented. The authority is NXP M68000PRM PDF pp199-200
+stops with `GW_STOP_UNSUPPORTED_STATE` through the same non-mutating
+`exception_unavailable` helper as CHK, TRAPV and DIVS, before any destination, SR
+or retirement mutation; the hardware's divide-zero exception frame is not
+implemented. The authority is NXP M68000PRM PDF pp199-200
 (4-96–97); its p200 signed-overflow note conflicts with the unsigned operation
 description, so the unsigned16-bit range is used and boundary-tested.
 
@@ -423,12 +631,94 @@ sparse-memory overlay (see `tests/vectors/README.md`). Sub-form denominators:
 | `v1/ORItoCCR.json.bin` | ORItoCCR: 2500 |
 | `v1/EORItoCCR.json.bin` | EORItoCCR: 2500 |
 
-The `CMP.*` files also hold 784 CMPM records (184 apply); CMPM is not
-implemented and is counted as an unsupported instruction form. Per-sub-form
+The `CMP.*` files also hold 784 CMPM records (184 apply); CMPM is implemented
+with the `(Ay)+,(Ax)+` operand order, two operand reads and no write, and its
+measured timing class is `exact` (MC68000UM Table 8-11, zero short or long
+deviation across every applicable full-lane record), recorded in
+`tests/vectors/manifest.json`. Per-sub-form
 pass/unsupported counts are in `tests/vectors/README.md`.
 Only supervisor, non-trace vectors apply; user/trace states and address-error
 vectors are counted as unsupported with their reason and never as passes.
-Cycle timing, the prefetch queue and bus-cycle order are unchecked: CLR does
-not model the 68000's read-before-write cycle, long writes to `-(An)` store the
-high word first, and an odd word or long access stops with
+Hardware cycle timing, the prefetch queue and bus-cycle order remain unchecked.
+The Genesis read-modify-write write completion question remains UNKNOWN: TAS is
+implemented for its semantics with an `approximate` timing class, never as a
+write-completion claim.
+The vector lane's separate `timing` object compares observed clocks with the
+MAME-derived test `length` only for sub-forms the manifest classes `exact`; the
+five excluded families (CLR, MOVEfromSR, TAS, DIVS, DIVU) record a reason and
+report `not_compared` instead (see Timing model and authority). CLR does not
+model the 68000's read-before-write cycle, long writes to `-(An)` store the high
+word first, and an odd word or long access stops with
 `GW_STOP_UNSUPPORTED_ADDRESS` instead of raising the address-error frame.
+
+## Timing model and authority
+
+`exact` is a claim about the deterministic model, not hardware cycle accuracy:
+an observed clock is the model's tick delta and the test length it is compared
+with is MAME-derived agreement, not a hardware measurement. Every sub-form
+carries exactly one class from the closed set `exact`, `approximate`,
+`unmodeled` and `excluded`, and only `exact` sub-forms are compared at all. CLR,
+MOVEfromSR, TAS, DIVS and DIVU are approximately timed, each with its reason in
+`tests/vectors/manifest.json`: CLR and MOVEfromSR omit the read-before-write bus
+cycle, TAS timing is disputed between authorities, and DIVS/DIVU charge the
+manual's maximum basic clock count rather than an operand-dependent
+microalgorithm. Nothing in this table promotes a family to `exact`, and no
+public cycle API or `GW_API_VERSION` change accompanies it.
+
+Phase 27 re-ran the full 127-file / 317,500-record lane on the exact phase
+source and re-calibrated every `exact` sub-form with zero short or long deviation,
+each keeping its cited MC68000UM table in the committed per-form record
+`tests/vectors/timing_calibration.json`. The same run measured 84.64 MiB peak
+RSS and 5.43 s wall against the declared 256 MiB and 120 s maxima in
+`tests/vectors/bounds.json`; those maxima bound the lane's resources, not a
+hardware-clock claim. This is a model result on the exact source, not a
+hardware-cycle measurement.
+
+Where the manual and the errata disagree, the manual total is the primary claim
+and the errata is recorded beside it. Where errata contradicts the manual's read
+count (RTR), only the clock total is asserted.
+
+| Family | Manual / primary | Errata / secondary | Recorded choice |
+|---|---|---|---|
+| TAS | MC68000UM Table 8-6: `4(1/0)` register, `14(2/1)+` memory; §4.1.3/5.1.3 indivisible 10-clock read-modify-write | Yacht: `10(1/1)+EA`, 10-clock read-modify-write; the upstream README notes the five-cycle read-modify-write is not modeled | Semantics only; timing class `approximate`; no exact TAS total is claimed and no five-cycle number is used; Genesis write completion remains UNKNOWN |
+| RTR | MC68000UM Table 8-12: `20(2/0)` | Yacht: `20(5/0)`, with the manual's read count wrong | The 20-clock total only; never a read count |
+| MOVEP | §7: 24 clocks word, 32 long (8-bit-bus section) | §8/Table 8-13 and Yacht: 16 clocks word, 24 long on a 16-bit bus | The §8 16-bit-bus values; the section difference is recorded. Both even and odd base addresses are legal, and the model accesses ascending addresses `base+2*i` with the register written once. Measured class `exact` (zero deviation, Table 8-13) |
+| ADDQ.W to An | MC68000UM Table 8-12: `4(1/0)` | Yacht uses 8; disputed | The dispute is recorded; the current model total is unchanged and the sub-form is `approximate` |
+| NEGX | MC68000UM Table 8-6: `4(1/0)` byte/word and `6(1/0)` long register; `8(1/1)+EA` byte/word and `12(1/2)+EA` long memory | — | Totals applied through `instruction_clocks`; the long-memory model target is `12+EA+4`, four clocks above the table total, recorded as a known model deviation (the zero-deviation timing class is corpus agreement, not manual equality) |
+| ABCD, SBCD, NBCD | MC68000UM Table 8-11 register `6(1/0)`; Table 8-6 NBCD register `6(1/0)` and memory `8(1/1)+EA` | Hardware capture for N/V (see above) | Register six clocks, NBCD memory `8+EA`; N/V are hardware-captured and compared only through the mask. The predecrement pair forms charge 18 clocks with measured class `exact` (zero deviation, Table 8-11) |
+| EXG | MC68000UM Table 8-12: `6(1/0)` | — | Six clocks, no flags |
+| ROXL, ROXR | MC68000UM Table 8-7: `6+2n` byte/word, `8+2n` long register, `8(1/1)+EA` word memory | — | Totals applied through `instruction_clocks` |
+| DIVS | MC68000UM Table 8-4: `158(1/0)+*` maximum | — | Class `approximate`; maximum plus EA time, never exact |
+
+The authoritative machine-readable form of these choices is the manifest's
+`timing_class`/`timing_reason` pair; the vector lane's `timing` object reports
+`exact`, `short`, `long` or `not_compared` per sub-form, and a timing deviation
+never changes a semantic pass or fail.
+
+## v0.6.0 evidence
+
+The v0.6.0 evidence denominator is 127 upstream files and 317,500 records: 60,530 pass, 0 fail, 16,916 unsupported and 240,054 excluded.
+
+The exclusion classes are state-user-trace 237,898, address-error-frame 13,949, state-supervisor-write 2,312, exception-frame 1,891 and instruction-form 920.
+
+The four timing classes are exact 54 unique sub-form names across 79 (file, sub-form) pairs, approximate 54 across 96 pairs, unmodeled 0 and excluded 3 across 5 pairs.
+
+3 sub-form names carry timing class excluded: LINEA, LINEF and SUBX.reg.
+
+Five families (CLR, MOVEfromSR, TAS, DIVS and DIVU) are excluded from timing comparison and report not_compared.
+
+The authored per-form contract tests/api/cpu_timing_contract.c carries 54 exact sub-forms across 40 family tokens.
+
+The Genesis read-modify-write write-completion behaviour of TAS remains UNKNOWN.
+
+No cycle-accuracy or whole-game-compatibility claim is made.
+
+The timing class `exact` is a model claim rather than hardware cycle accuracy:
+an observed clock is the deterministic model's tick delta, and the compared
+test length is MAME-derived agreement, not a hardware measurement. The two
+`excluded` vocabularies stay distinct and must not be conflated. The three
+sub-form names above carry timing class `excluded`; the five families listed
+separately are approximately timed and excluded only from comparison, report
+`not_compared`, and are never counted as `excluded` records. Every count in
+this section is recomputed from committed evidence by
+`tests/evidence/phase28_release_docs_contract.py`.

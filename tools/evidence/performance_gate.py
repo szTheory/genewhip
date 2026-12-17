@@ -38,9 +38,13 @@ REVIEW_BY = "2027-06-30"
 HOST_SYSTEM = "Darwin"
 HOST_MACHINE = "arm64"
 SKIP_RETURN_CODE = 77
+# Above this 1-minute load average per core, unrelated host work moves the
+# measured real-time factor by more than the gate's own relative-drop threshold,
+# so the live lane reports a visible skip instead of a false regression.
+HOST_LOAD_PER_CORE = 0.5
 REQUIRED_SAMPLE_COUNT = 5
-DEFAULT_BASELINE = ROOT / "evidence" / "phase12-rtf-baseline.json"
-DEFAULT_REPORT = ROOT / "evidence" / "phase12-rtf.json"
+DEFAULT_BASELINE = ROOT / "evidence" / "phase27-rtf-baseline.json"
+DEFAULT_REPORT = ROOT / "evidence" / "phase27-rtf-report.json"
 PLAYABLE_FIXTURES = ("genewhip-phase5-a", "genewhip-phase5-b",
                      "genewhip-independent-game-v2")
 
@@ -186,6 +190,10 @@ def publish_baseline(report_path, baseline_path, today=None):
             raise GateError(f"{row['fixture_id']}: role is not playable")
         if row.get("excluded_from_playable_denominator"):
             raise GateError(f"{row['fixture_id']}: playable row is excluded")
+        # The 1.0 floor is enforced against every later report, so a baseline that
+        # already sits below it could never be satisfied. Refuse it at publish time.
+        if not _finite_positive(row.get("median_rtf")) or row["median_rtf"] < FLOOR_RTF:
+            raise GateError(f"{row['fixture_id']}: median RTF is below the {FLOOR_RTF} floor")
     if any(row.get("role") != "supplementary"
            for row in report["rows"] if row["fixture_id"] not in PLAYABLE_FIXTURES):
         raise GateError("a non-playable report row is not labelled supplementary")
@@ -201,6 +209,17 @@ def publish_baseline(report_path, baseline_path, today=None):
     if not in_host_class(current_host):
         raise GateError("refusing to publish from a host outside the named "
                         f"{HOST_SYSTEM} {HOST_MACHINE} class")
+
+    # Refuse to publish a baseline measured from a build the live --measure lane
+    # does not produce. A non-Release or hooks-free build is slower, so recording
+    # it would make the relative-drop check far too permissive.
+    for row in playable:
+        build_cmake = (row.get("build_identity") or {}).get("cmake") or {}
+        if build_cmake.get("CMAKE_BUILD_TYPE") != "Release":
+            raise GateError(f"{row['fixture_id']}: measured build type is not Release")
+        if build_cmake.get("GENEWHIP_TEST_HOOKS") != "ON":
+            raise GateError(f"{row['fixture_id']}: measured build does not enable "
+                            "GENEWHIP_TEST_HOOKS")
 
     measurement_identity = corpus_rtf().measurement_identity_sha256()
     source_identity = corpus_rtf().source_identity_sha256()
@@ -286,6 +305,19 @@ def validate_baseline(baseline, today=None):
         raise GateError("baseline host is outside the named macOS arm64 class")
     if not in_host_class(host_identity()):
         raise GateError("this host is outside the named macOS arm64 class")
+    # The measured build must be the one the live --measure lane produces: CI
+    # configures build/ci/native with CMAKE_BUILD_TYPE=Release and private hooks
+    # enabled (scripts/ci/required-gate.sh). A baseline measured from an
+    # unoptimized or hooks-free tree is not comparable to that lane, and because
+    # it is slower it makes the relative-drop check far too permissive.
+    # Mirrors core_benchmark.validate_protocol_build.
+    build_cmake = (baseline.get("build_identity") or {}).get("cmake") or {}
+    if build_cmake.get("CMAKE_BUILD_TYPE") != "Release":
+        raise GateError("baseline build type is not Release: the measured build "
+                        "is not comparable to the Release --measure lane")
+    if build_cmake.get("GENEWHIP_TEST_HOOKS") != "ON":
+        raise GateError("baseline build does not enable GENEWHIP_TEST_HOOKS: the "
+                        "measured build is not the one the --measure lane builds")
     current_identity = corpus_rtf().measurement_identity_sha256()
     if baseline.get("measurement_identity_sha256") != current_identity:
         raise GateError("baseline measurement identity is stale: the scoped "
@@ -331,6 +363,25 @@ def check_report(report, baseline, today=None, out=None):
         raise GateError(f"report schema is not {REPORT_SCHEMA}")
     if report.get("playable_denominator") != PLAYABLE_DENOMINATOR:
         raise GateError("report playable denominator is not 3")
+    # Every playable row must describe the SAME measured set and build the baseline
+    # does. Without this, a report measured from a different source, fixture set or
+    # build configuration compares cleanly against the baseline and passes, because
+    # only the medians are ever read.
+    baseline_rows = {row["fixture_id"]: row for row in baseline["rows"]}
+    for row in report.get("rows", []):
+        if row.get("role") != "playable":
+            continue
+        fixture_id = row.get("fixture_id")
+        baseline_row = baseline_rows.get(fixture_id)
+        if baseline_row is None:
+            raise GateError(f"{fixture_id}: report row is not a baseline fixture")
+        for key in ("measurement_identity_sha256", "source_identity_sha256"):
+            if row.get(key) != baseline.get(key):
+                raise GateError(f"{fixture_id}: report {key} does not match the baseline")
+        if (row.get("build_identity") or {}).get("build_configuration_sha256") \
+                != (baseline.get("build_identity") or {}).get("build_configuration_sha256"):
+            raise GateError(f"{fixture_id}: report build configuration does not match "
+                            "the baseline")
     for row in report.get("rows", []):
         if row.get("role") not in ("playable", "supplementary"):
             raise GateError(f"{row.get('fixture_id')}: report role is invalid")
@@ -432,6 +483,19 @@ def measure(build, baseline_path, out, allow_host_skip=False):
         print(f"skipped: host-not-measured: this host is {host.get('system')} "
               f"{host.get('machine')}, not {HOST_SYSTEM} {HOST_MACHINE}")
         return SKIP_RETURN_CODE if not allow_host_skip else 0
+    # A real-time-factor measurement is only meaningful on a host that is not
+    # already busy. Unrelated load on the same machine moved the same source and
+    # build by 26 percent on 2026-12-16 (10.70 -> 9.48 -> 7.92), well beyond the
+    # 10 percent relative-drop threshold this gate enforces. Skip visibly rather
+    # than report contention as a regression; a dedicated CI runner stays under
+    # this budget and still runs the lane.
+    load1 = os.getloadavg()[0]
+    cores = os.cpu_count() or 1
+    load_budget = HOST_LOAD_PER_CORE * cores
+    if load1 > load_budget:
+        print(f"skipped: host-busy: 1-minute load average {load1:.2f} on {cores} "
+              f"cores exceeds the {load_budget:.2f} measurement budget")
+        return SKIP_RETURN_CODE if not allow_host_skip else 0
     baseline = load_baseline(baseline_path)
     validate_baseline(baseline)
     with tempfile.TemporaryDirectory(prefix="gw-performance-gate-") as temporary:
@@ -469,7 +533,7 @@ def _synthetic(identity, host=None):
             "measurement_identity_sha256": identity,
             "source_identity_sha256": identity,
             "source_revision": "0" * 40, "source_state": "clean",
-            "build_identity": {"cmake": {"CMAKE_BUILD_TYPE": "Release"}},
+            "build_identity": {"cmake": {"CMAKE_BUILD_TYPE": "Release", "GENEWHIP_TEST_HOOKS": "ON"}},
             "host_identity": host,
         })
     baseline = {
@@ -479,7 +543,7 @@ def _synthetic(identity, host=None):
         "source_identity_sha256": identity,
         "measured_source_identity_sha256": identity,
         "measurement_identity_sha256": identity,
-        "build_identity": {"cmake": {"CMAKE_BUILD_TYPE": "Release"}},
+        "build_identity": {"cmake": {"CMAKE_BUILD_TYPE": "Release", "GENEWHIP_TEST_HOOKS": "ON"}},
         "host_identity": host, "created": "2026-12-10", "review_by": REVIEW_BY,
         "rows": [{key: row[key] for key in
                   ("fixture_id", "role", "method", "measured_fields", "sample_count",
@@ -536,6 +600,11 @@ def run_self_test(baseline_path=None, report_path=None):
     baseline["measurement_identity_sha256"] = corpus_rtf().measurement_identity_sha256()
     baseline["source_identity_sha256"] = baseline["measurement_identity_sha256"]
     baseline["measured_source_identity_sha256"] = baseline["measurement_identity_sha256"]
+    # The synthetic REPORT must describe the same measured set and build as the
+    # synthetic baseline it is compared against, exactly as a real pair does.
+    for row in report["rows"]:
+        row["measurement_identity_sha256"] = baseline["measurement_identity_sha256"]
+        row["source_identity_sha256"] = baseline["measurement_identity_sha256"]
     validated()
 
     _expect_failure("missing identity", lambda: validated(measurement_identity_sha256=""))

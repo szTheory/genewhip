@@ -228,22 +228,22 @@ jobs:
           python3 -I scripts/package_libretro.py
           --self-test --tracer
           --library build/libretro/genewhip_libretro.so
-      - name: Package tested Linux x86_64 core (v0.5.0)
+      - name: Package tested Linux x86_64 core (v0.6.0)
         if: github.event_name != 'workflow_dispatch'
         run: >-
           python3 -I scripts/package_libretro.py
           --library build/libretro/genewhip_libretro.so
           --source-sha "$GITHUB_SHA"
-          --version 0.5.0
-          --output-dir build/libretro-release-v05
+          --version 0.6.0
+          --output-dir build/libretro-release-v06
           --run-id "$GITHUB_RUN_ID"
           --run-attempt "$GITHUB_RUN_ATTEMPT"
       - name: Export immutable Linux core package for this run attempt
         if: github.event_name != 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: libretro-input-v05-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/libretro-release-v05/*
+          name: libretro-input-v06-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/libretro-release-v06/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -479,7 +479,7 @@ jobs:
       - name: Use qualified v0.2 release inputs on dispatch
         if: github.event_name == 'workflow_dispatch'
         run: test -n "$GITHUB_SHA"
-  v05-package:
+  v06-package:
     if: (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
     needs: [libretro]
     runs-on: macos-26
@@ -505,23 +505,23 @@ jobs:
         with: {phase: package}
       - name: Verify event integration checkout
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Run v0.5 package and inventory contracts
+      - name: Run v0.6 package and inventory contracts
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: |
-          python3 -I tests/evidence/v05_package_contract.py
-          python3 -I tests/evidence/v05_inventory_contract.py
+          python3 -I tests/evidence/v06_package_contract.py
+          python3 -I tests/evidence/v06_inventory_contract.py
       - name: Download exact Linux Libretro input from this run attempt
         if: github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
-          name: libretro-input-v05-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v05/libretro-input
-      - name: Acquire the pinned SDL archive for offline 0.5.0 package builds
+          name: libretro-input-v06-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v06/libretro-input
+      - name: Acquire the pinned SDL archive for offline 0.6.0 package builds
         if: github.event_name == 'push'
         timeout-minutes: 3
         env:
-          GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v05-package-SDL3.tar.gz
+          GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v06-package-SDL3.tar.gz
         run: |
           python3 -I - <<'PY'
           import hashlib, json, os, pathlib, urllib.request
@@ -536,48 +536,83 @@ jobs:
           with pathlib.Path(os.environ["GENEWHIP_SDL3_ARCHIVE"]).open("xb") as output:
               output.write(raw)
           PY
-      - name: Build and assemble the combined 0.5.0 bundle
+      - name: Build and assemble the combined 0.6.0 bundle
         if: github.event_name == 'push'
         env:
-          GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v05-package-SDL3.tar.gz
+          GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v06-package-SDL3.tar.gz
         run: |
-          mkdir -p build/v05-staging build/v05-release-assets
-          python3 -I scripts/package_sdk.py --release-version 0.5.0 --source-sha "$GITHUB_SHA" --output-dir build/v05-staging
-          python3 -I scripts/package_desktop.py --release-version 0.5.0 --source-sha "$GITHUB_SHA" --output-dir build/v05-staging
-          cp build/v05/libretro-input/*.tar.gz build/v05/libretro-input/*.tar.gz.sha256 build/v05/libretro-input/*.tar.gz.qualification.json build/v05-staging/
-          python3 -I scripts/release/promote.py prepare --release-version 0.5.0 --input-dir build/v05-staging --output-dir build/v05-release-assets --source-sha "$GITHUB_SHA"
-      - name: Scan the assembled v05 release staging set for privacy and hygiene findings
+          mkdir -p build/v06-staging build/v06-release-assets
+          python3 -I scripts/package_sdk.py --release-version 0.6.0 --source-sha "$GITHUB_SHA" --output-dir build/v06-staging
+          python3 -I scripts/package_desktop.py --release-version 0.6.0 --source-sha "$GITHUB_SHA" --output-dir build/v06-staging
+          cp build/v06/libretro-input/*.tar.gz build/v06/libretro-input/*.tar.gz.sha256 build/v06/libretro-input/*.tar.gz.qualification.json build/v06-staging/
+          python3 -I scripts/release/promote.py prepare --release-version 0.6.0 --input-dir build/v06-staging --output-dir build/v06-release-assets --source-sha "$GITHUB_SHA"
+      - name: Scan the assembled v06 release staging set for privacy and hygiene findings
         if: github.event_name == 'push'
-        run: python3 -I tests/evidence/release_staging_hygiene_contract.py --root . --staging build/v05-release-assets
-      - name: Bind v05 package inputs to this workflow run
+        run: python3 -I tests/evidence/release_staging_hygiene_contract.py --root . --staging build/v06-release-assets
+      - name: Bind v06 package inputs to this workflow run
         if: github.event_name == 'push'
-        run: python3 scripts/ci/verify_attestation_inputs.py write-identity --directory build/v05-identity
-      - name: Export immutable v05 combined bundle for this run attempt
+        run: python3 scripts/ci/verify_attestation_inputs.py write-identity --directory build/v06-identity
+      - name: Export immutable v06 combined bundle for this run attempt
         if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: v05-release-input-${{ github.run_id }}-${{ github.run_attempt }}
+          name: v06-release-input-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            build/v05-release-assets/*.tar.gz
-            build/v05-release-assets/*.tar.gz.sha256
-            build/v05-release-assets/*.tar.gz.qualification.json
-            build/v05-release-assets/inventory.json
-            build/v05-release-assets/SHA256SUMS
+            build/v06-release-assets/*.tar.gz
+            build/v06-release-assets/*.tar.gz.sha256
+            build/v06-release-assets/*.tar.gz.qualification.json
+            build/v06-release-assets/inventory.json
+            build/v06-release-assets/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      - name: Export v05 run identity separately from release files
+      - name: Export v06 run identity separately from release files
         if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: v05-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v05-identity/_ci-identity.json
+          name: v06-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v06-identity/_ci-identity.json
           if-no-files-found: error
           retention-days: 30
+  release-source:
+    if: (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source_sha: ${{ github.sha }}
+      head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
+      run_id: ${{ github.run_id }}
+      run_attempt: ${{ github.run_attempt }}
+      event_name: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/qualification-clock
+        with: {phase: preparation}
+      - name: Verify event integration checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Configure release-source tools
+        run: >-
+          cmake -S . -B build/release-source
+          -DGENEWHIP_BUILD_TOOLS=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build headless session tool
+        run: cmake --build build/release-source --target gw_headless --parallel 2
+      - name: Prove the sanitized release source runs the triage contracts
+        run: >-
+          python3 -I tests/evidence/release_source_contract.py
+          --root . --headless build/release-source/tools/session/gw_headless
+          --bootcheck scripts/evidence/bootcheck.py
+          --policy scripts/evidence/boot_policy.py
   attestation:
     name: attestation
-    if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.libretro.result == 'success' && needs.v05-package.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.v02-release-qualification.result == 'success')) && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
-    needs: [package, v05-package, v02-package, v02-release-qualification, libretro]
+    if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.libretro.result == 'success' && needs.v06-package.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.v02-release-qualification.result == 'success')) && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
+    needs: [package, v06-package, v02-package, v02-release-qualification, libretro]
     runs-on: macos-26
     timeout-minutes: 15
     permissions:
@@ -629,31 +664,31 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: 'build/release-assets/*.tar.gz,build/release-assets/inventory.json'
-      - name: Download immutable v05 combined bundle from this run attempt
+      - name: Download immutable v06 combined bundle from this run attempt
         if: github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
-          name: v05-release-input-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v05-release-assets
-      - name: Download matching v05 run identity from this attempt
+          name: v06-release-input-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v06-release-assets
+      - name: Download matching v06 run identity from this attempt
         if: github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
-          name: v05-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v05-identity
-      - name: Verify exact v05 source and run attempt before attesting
+          name: v06-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v06-identity
+      - name: Verify exact v06 source and run attempt before attesting
         if: github.event_name == 'push'
         run: >-
-          python3 scripts/ci/verify_attestation_inputs.py verify --version 0.5.0
-          --directory build/v05-release-assets --identity-directory build/v05-identity
-      - name: Attest exact v05 SDK, Desktop, Linux archives and combined inventory
+          python3 scripts/ci/verify_attestation_inputs.py verify --version 0.6.0
+          --directory build/v06-release-assets --identity-directory build/v06-identity
+      - name: Attest exact v06 SDK, Desktop, Linux archives and combined inventory
         if: github.event_name == 'push'
         timeout-minutes: 5
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: 'build/v05-release-assets/*.tar.gz,build/v05-release-assets/inventory.json'
+          subject-path: 'build/v06-release-assets/*.tar.gz,build/v06-release-assets/inventory.json'
   performance:
     if: github.event_name != 'schedule' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
     runs-on: macos-26
@@ -1352,7 +1387,7 @@ jobs:
   required-aggregate:
     name: required-ci
     if: always() && github.event_name != 'schedule' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
-    needs: [safety, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v05-package, attestation, libretro]
+    needs: [safety, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v06-package, release-source, attestation, libretro]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
