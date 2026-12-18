@@ -93,6 +93,16 @@ only, so its version string and other frontend edits cannot stale the baseline.
 The baseline is re-published after the plan's own tracked-source edits so it
 validates its own final tree, with `review_by: 2027-06-30`.
 
+A changed measured input still changes `measurement_identity_sha256`, but the
+deterministic `--validate-only` and `--check-report` checks print a stable
+`performance-gate: FINDING: baseline-stale: ...` line while still enforcing
+every structural check, instead of failing the required lane on freshness alone.
+`--check-freshness` fails closed on the same staleness for release qualification
+and human review. The reason for the split is that the identity binds exact
+`src/` and fixture bytes, so an ordinary phase edit would otherwise block the
+required lane until a contended macOS CI measurement is rerun; the named finding
+keeps the mismatch visible without pretending the baseline is current.
+
 `evidence/phase27-rtf-rebaseline.json` preserves the Phase 12 measured identity
 and medians beside the Phase 27 ones. Every playable row measured above its
 Phase 12 median and none is a named finding; no allowance was added. The two
@@ -113,12 +123,17 @@ enforces. The deterministic `--validate-only` and `--check-report` checks are
 the required gate; the live measurement is advisory. A drop beyond the
 threshold remains a named finding rather than a silent acceptance.
 
-A missing, malformed, stale or review-expired baseline fails closed. The
-1.0 floor cannot be waived. An allowance may relax only the 10 percent
+A missing, malformed or review-expired baseline fails closed in every mode. A
+well-formed identity that is merely older than the tree is the exception
+described above: `--validate-only` and `--check-report` print the
+`performance-gate: FINDING: baseline-stale: ...` line while every other
+structural check keeps blocking, and `--check-freshness` fails closed on it.
+The 1.0 floor cannot be waived. An allowance may relax only the 10 percent
 relative-drop check for its named row, and only when it carries a reason and an
 expiry or review condition; every applied allowance is printed and recorded as
 `allowance_applied`. An allowance can never waive the floor, a missing row, an
-unmeasured row, a host mismatch or a missing/stale baseline. On a host outside
+unmeasured row, a host mismatch, a missing baseline or a stale measurement
+identity. On a host outside
 the named macOS arm64 class the measurement lane records a visible
 `skipped: host-not-measured` rather than a false pass.
 
@@ -128,7 +143,9 @@ load-sensitive — a busy host can fail its relative-drop check without any
 measured-source change — so it is labelled `performance-live`, excluded from the
 required CTest run, and run as an advisory lane that logs the result without
 blocking the gate. Re-run it on an idle named host to refresh the committed
-report and baseline; a changed `measurement_identity_sha256` still fails closed.
+report and baseline. A changed `measurement_identity_sha256` prints the named
+`performance-gate: FINDING: baseline-stale: ...` finding in the deterministic
+checks and fails closed under `--check-freshness`.
 
 ## v0.6.0 timing and resource evidence
 

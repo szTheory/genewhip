@@ -4,14 +4,19 @@
 The gate binds a committed baseline to the scoped measured core/fixture
 identity (``measurement_identity_sha256``) plus a host class, compares each
 playable row against the 1.0 absolute floor and the 10 percent relative-drop
-threshold, and refuses to pass on a missing, malformed, stale or review-expired
-baseline. An explicit, unexpired, reasoned allowance may relax only the
-relative-drop check for its named row; it can never waive the floor, a missing
-row, an unmeasured row, a host mismatch or a missing/stale baseline.
+threshold, and refuses to pass on a missing, malformed, review-expired or
+structurally invalid baseline. The deterministic modes (``--validate-only`` and
+``--check-report``) treat a well-formed identity that merely predates the
+current tree as a named ``performance-gate: FINDING: baseline-stale: ...``
+line; ``--check-freshness`` fails closed on the same condition for release
+qualification and human review. An explicit, unexpired, reasoned allowance may
+relax only the relative-drop check for its named row; it can never waive the
+floor, a missing row, an unmeasured row, a host mismatch or a missing baseline.
 
 ``--publish-baseline`` records a baseline from a measured report without
 re-measuring. ``--measure`` runs the focused playable measurement through
-``corpus_rtf.py`` and then applies ``--check-report``.
+``corpus_rtf.py`` and then applies ``--check-report``; both stay strict on
+freshness.
 
 Records carry repository-relative paths and digests only: no ROM/save bytes,
 absolute home paths, emails or personal names.
@@ -282,7 +287,30 @@ def validate_allowance(allowance, today):
         raise GateError(f"allowance {allowance['id']} expired on {expires.isoformat()}")
 
 
-def validate_baseline(baseline, today=None):
+def freshness_findings(baseline):
+    """Name a stale measurement identity instead of failing closed on it.
+
+    ``measurement_identity_sha256`` binds the baseline to the exact bytes under
+    the measured scope, so an ordinary measured-source edit makes it stale even
+    though no regression signal is involved. The deterministic required lane
+    keeps that visible as a stable, greppable finding; ``--check-freshness`` is
+    the mode that refuses it.
+    """
+    recorded = str(baseline.get("measurement_identity_sha256") or "")
+    current = corpus_rtf().measurement_identity_sha256()
+    if recorded == current:
+        return []
+    return [f"baseline-stale: measurement identity {recorded[:12]} does not "
+            f"match the current measured-input set {current[:12]}; re-measure "
+            "on a quiet macOS arm64 host or run --check-freshness to enforce"]
+
+
+def emit_findings(findings):
+    for finding in findings:
+        print(f"performance-gate: FINDING: {finding}")
+
+
+def validate_baseline(baseline, today=None, require_fresh_identity=True):
     if not isinstance(baseline, dict):
         raise GateError("baseline is not an object")
     if baseline.get("schema") != BASELINE_SCHEMA:
@@ -318,12 +346,15 @@ def validate_baseline(baseline, today=None):
     if build_cmake.get("GENEWHIP_TEST_HOOKS") != "ON":
         raise GateError("baseline build does not enable GENEWHIP_TEST_HOOKS: the "
                         "measured build is not the one the --measure lane builds")
-    current_identity = corpus_rtf().measurement_identity_sha256()
-    if baseline.get("measurement_identity_sha256") != current_identity:
-        raise GateError("baseline measurement identity is stale: the scoped "
-                        "measured-input set changed")
+    # A malformed digest is a structural defect and fails closed in every mode,
+    # so the shape check precedes the freshness comparison.
     if len(str(baseline["measurement_identity_sha256"])) != 64:
         raise GateError("baseline measurement identity is not a SHA-256 digest")
+    current_identity = corpus_rtf().measurement_identity_sha256()
+    if baseline.get("measurement_identity_sha256") != current_identity \
+            and require_fresh_identity:
+        raise GateError("baseline measurement identity is stale: the scoped "
+                        "measured-input set changed")
     rows = baseline.get("rows") or []
     if len(rows) != PLAYABLE_DENOMINATOR:
         raise GateError("baseline does not contain exactly three playable rows")
@@ -356,8 +387,12 @@ def matching_allowance(baseline, fixture_id, today):
     return None
 
 
-def check_report(report, baseline, today=None, out=None):
-    validate_baseline(baseline, today=today)
+def check_report(report, baseline, today=None, out=None,
+                 require_fresh_identity=True):
+    validate_baseline(baseline, today=today,
+                      require_fresh_identity=require_fresh_identity)
+    if not require_fresh_identity:
+        emit_findings(freshness_findings(baseline))
     reference = today_value(today)
     if report.get("schema") != REPORT_SCHEMA:
         raise GateError(f"report schema is not {REPORT_SCHEMA}")
@@ -582,11 +617,15 @@ def run_self_test(baseline_path=None, report_path=None):
         validate_baseline(candidate)
         return candidate
 
-    # A committed baseline must validate against the real measured-input set.
+    # A committed baseline must validate against the real measured-input set in
+    # every structural respect. A merely stale identity is a named finding in
+    # the deterministic modes rather than a failure.
     if baseline_path is not None:
         committed = load_baseline(baseline_path)
-        validate_baseline(committed)
-        check_report(load_report(report_path), committed)
+        validate_baseline(committed, require_fresh_identity=False)
+        emit_findings(freshness_findings(committed))
+        check_report(load_report(report_path), committed,
+                     require_fresh_identity=False)
         for key in ("source_revision", "source_state", "source_identity_sha256",
                     "measured_source_identity_sha256", "measurement_identity_sha256",
                     "build_identity", "host_identity", "review_by", "created"):
@@ -612,6 +651,30 @@ def run_self_test(baseline_path=None, report_path=None):
                     lambda: validated(measurement_identity_sha256="deadbeef"))
     _expect_failure("stale identity",
                     lambda: validated(measurement_identity_sha256="b" * 64))
+
+    # Relaxed freshness: a well-formed but different identity passes as a named
+    # finding, while every structural check keeps failing closed.
+    relaxed = copy.deepcopy(baseline)
+    relaxed["measurement_identity_sha256"] = "b" * 64
+    validate_baseline(relaxed, require_fresh_identity=False)
+    _expect_failure("missing identity in relaxed mode",
+                    lambda: validate_baseline(
+                        {**baseline, "measurement_identity_sha256": ""},
+                        require_fresh_identity=False))
+    _expect_failure("malformed identity in relaxed mode",
+                    lambda: validate_baseline(
+                        {**baseline, "measurement_identity_sha256": "deadbeef"},
+                        require_fresh_identity=False))
+    _expect_failure("wrong drop threshold in relaxed mode",
+                    lambda: validate_baseline(
+                        {**baseline, "max_relative_drop": 0.5},
+                        require_fresh_identity=False))
+    _expect_failure("host class mismatch in relaxed mode",
+                    lambda: validate_baseline(
+                        {**baseline,
+                         "host_identity": {"system": "Linux", "release": "6",
+                                           "machine": "x86_64"}},
+                        require_fresh_identity=False))
     _expect_failure("host class mismatch",
                     lambda: validated(host_identity={"system": "Linux",
                                                      "release": "6", "machine": "x86_64"}))
@@ -717,6 +780,7 @@ def main(argv=None):
     mode.add_argument("--publish-baseline", action="store_true")
     mode.add_argument("--validate-only", action="store_true")
     mode.add_argument("--check-report", action="store_true")
+    mode.add_argument("--check-freshness", action="store_true")
     mode.add_argument("--measure", action="store_true")
     mode.add_argument("--self-test", action="store_true")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
@@ -734,13 +798,23 @@ def main(argv=None):
             publish_baseline(args.report, args.baseline, today=args.today)
             return 0
         if args.validate_only:
-            validate_baseline(load_baseline(args.baseline), today=args.today)
+            baseline = load_baseline(args.baseline)
+            validate_baseline(baseline, today=args.today,
+                              require_fresh_identity=False)
+            emit_findings(freshness_findings(baseline))
             print(f"baseline valid: {_display(args.baseline)}")
+            return 0
+        if args.check_freshness:
+            baseline = validate_baseline(load_baseline(args.baseline),
+                                         today=args.today)
+            print(f"baseline fresh: {_display(args.baseline)} "
+                  f"measurement={baseline['measurement_identity_sha256'][:12]}")
             return 0
         if args.check_report:
             payload = check_report(load_report(args.report),
                                    load_baseline(args.baseline),
-                                   today=args.today, out=args.out)
+                                   today=args.today, out=args.out,
+                                   require_fresh_identity=False)
             return 0 if payload["status"] == "pass" else 1
         if args.measure:
             if args.build is None:

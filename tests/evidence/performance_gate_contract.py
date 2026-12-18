@@ -10,13 +10,26 @@ an empty build directory before it could start a child.
 ``--self-test --baseline PATH --report PATH`` also validates the committed
 baseline and report so the contract cannot pass while the published pair is
 broken.
+
+The freshness split is exercised through real subprocess runs: a stale but
+well-formed measurement identity must be a zero-exit named finding under
+``--validate-only`` and ``--check-report``, a non-zero failure under
+``--check-freshness``, and a malformed identity or a structural mutation must
+still fail closed in the relaxed mode.
 """
 import argparse
 import importlib.util
+import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+GATE = ROOT / "tools/evidence/performance_gate.py"
+DEFAULT_BASELINE = ROOT / "evidence" / "phase27-rtf-baseline.json"
+DEFAULT_REPORT = ROOT / "evidence" / "phase27-rtf-report.json"
+STALE_FINDING = "FINDING: baseline-stale"
 
 
 def load_gate():
@@ -25,6 +38,71 @@ def load_gate():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def run_gate(*arguments):
+    return subprocess.run(
+        [sys.executable, "-I", str(GATE), *arguments],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def stale_digest(recorded):
+    """A well-formed 64-hex digest that always differs from ``recorded``."""
+    replacement = "0" if recorded[0] != "0" else "1"
+    return replacement + recorded[1:]
+
+
+def write_document(directory, name, document):
+    path = Path(directory) / name
+    path.write_text(json.dumps(document))
+    return path
+
+
+def check_freshness_split(baseline_path):
+    baseline = json.loads(Path(baseline_path).read_text())
+    digest = stale_digest(baseline["measurement_identity_sha256"])
+    stale_baseline = dict(baseline, measurement_identity_sha256=digest)
+    report = json.loads(DEFAULT_REPORT.read_text())
+    for row in report.get("rows", []):
+        row["measurement_identity_sha256"] = digest
+
+    with tempfile.TemporaryDirectory(prefix="gw-gate-stale-") as temporary:
+        baseline_file = write_document(temporary, "baseline.json", stale_baseline)
+        report_file = write_document(temporary, "report.json", report)
+
+        relaxed = run_gate("--validate-only", "--baseline", str(baseline_file))
+        assert relaxed.returncode == 0, relaxed.stdout + relaxed.stderr
+        assert STALE_FINDING in relaxed.stdout, relaxed.stdout + relaxed.stderr
+
+        strict = run_gate("--check-freshness", "--baseline", str(baseline_file))
+        assert strict.returncode != 0, strict.stdout + strict.stderr
+        assert "stale" in strict.stderr, strict.stdout + strict.stderr
+
+        stale_report = run_gate("--check-report", "--report", str(report_file),
+                                "--baseline", str(baseline_file))
+        assert stale_report.returncode == 0, stale_report.stdout + stale_report.stderr
+        assert STALE_FINDING in stale_report.stdout, \
+            stale_report.stdout + stale_report.stderr
+
+        malformed = run_gate("--validate-only", "--baseline", str(write_document(
+            temporary, "malformed.json",
+            dict(stale_baseline, measurement_identity_sha256="deadbeef"))))
+        assert malformed.returncode != 0, malformed.stdout + malformed.stderr
+
+        wrong_drop = run_gate("--validate-only", "--baseline", str(write_document(
+            temporary, "wrong-drop.json",
+            dict(stale_baseline, max_relative_drop=0.5))))
+        assert wrong_drop.returncode != 0, wrong_drop.stdout + wrong_drop.stderr
+
+        wrong_host = run_gate("--validate-only", "--baseline", str(write_document(
+            temporary, "wrong-host.json",
+            dict(stale_baseline,
+                 host_identity={"system": "Linux", "release": "6",
+                                "machine": "x86_64"}))))
+        assert wrong_host.returncode != 0, wrong_host.stdout + wrong_host.stderr
+
+    print("performance-gate-contract: freshness split: PASS")
+    return 0
 
 
 def main():
@@ -37,7 +115,9 @@ def main():
     args = parser.parse_args()
     gate = load_gate()
     try:
-        return gate.run_self_test(args.baseline, args.report)
+        result = gate.run_self_test(args.baseline, args.report)
+        check_freshness_split(args.baseline)
+        return result
     except gate.GateError as error:
         print(f"performance-gate-contract: FAIL: {error}", file=sys.stderr)
         return 1
