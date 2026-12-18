@@ -229,6 +229,23 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(window_matrix_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Interlace mode 2 geometry model conformance (plan GW-32-06): hooks-gated; proves
+# the 448 source lines across two 224-line fields, the two-cell-tall sprite source
+# row and whole-sprite flip, sprite Y bits 9-1, VSRAM bit 0 ignored, the two-field
+# hscroll pair and the ODD status bit. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(interlace_mode2_contract interlace_mode2_contract.c)
+  target_include_directories(interlace_mode2_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(interlace_mode2_contract PRIVATE Genewhip::core)
+  target_compile_definitions(interlace_mode2_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(interlace_mode2_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(interlace_mode2_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME interlace_mode2_contract COMMAND interlace_mode2_contract)
+  set_tests_properties(interlace_mode2_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
