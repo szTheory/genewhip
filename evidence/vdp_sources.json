@@ -1341,20 +1341,20 @@
         "reg[0] bit 5"
       ],
       "authority_class": "measured-secondary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "gendev t=740, Charles MacDonald, inferred line-buffer behaviour",
       "citation_ids": [
         "gendev-t740"
       ],
       "page": "quote:1",
       "source_sha256": "c191e19cf0b2d30881e5d583125e1ca9cf81519e05a168432a25b6c8dbd5acb0",
-      "fixture": "",
-      "fixture_digest": "",
+      "fixture": "tests/devices/display_contract.c",
+      "fixture_digest": "2f8de4e1a4d48581e3cd0d2aa0b53b8558bb84429b17c698b60cd86ba2ce971b",
       "control": {
-        "failing_before": "",
-        "passing_after": ""
+        "failing_before": "A fixture that expects a counter to change when reg[0] bit 5 is set fails.",
+        "passing_after": "tests/devices/display_contract.c asserts identical counters and sprite_flags with x=0..7 backdrop and x=8..end unchanged."
       },
-      "note": "Not implemented until Phase 32/33. The stale-line explanation is inferred, not measured."
+      "note": "Modeled as an output-only mask applied after compose_line: eight pixels in both H32 and H40, filled with the line's backdrop intensity (shadow under S/TE). The stale-line explanation is inferred rather than measured."
     },
     {
       "behavior": "sprite-cache",

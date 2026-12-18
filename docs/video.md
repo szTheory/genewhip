@@ -168,6 +168,7 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `line-224-race` | unknown | declared-unknown | The line-224 HINT/VINT hardware race is authored; the hardware outcome is unknown |
 | `line-event-order` | unknown | declared-unknown | The per-line event order is an authored model order, not hardware evidence |
 | `hblank-window` | unknown | declared-unknown | The linear HBLANK map is model-scoped |
+| `lcb` | measured-secondary | modeled | Register 0 bit 5 blanks x=0..7 after composition; the stale-line explanation is inferred and the eight-pixel width is a Genewhip convention |
 | `vsram-past-40` | unknown | declared-unknown | Entries 40 and above read 0 by Genewhip convention; not hardware evidence |
 
 ## Timing model
@@ -549,6 +550,16 @@ display disabled (register 1 bit 6 clear) the line is the backdrop only.
   backdrop (CRAM entry `reg7 & 0x3f`); a transparent pixel falls through. Sprites join the
   order as sprite high above everything and sprite low between plane B high and plane A low
   (see Sprites). Shadow and highlight (register 12 bit 3) are resolved in the core; see Shadow and highlight.
+- **Left-column blanking.** Register 0 bit 5 blanks the first eight composed pixels of
+  every active line with that line's backdrop intensity, in H32 and H40 identically. It is
+  applied after every layer, sprite and counter path has run, so it is output-only: no
+  pixel counter, collision or overflow flag and no status bit can observe the mask, and
+  pixels from x = 8 onward are unchanged. With S/TE set the fill resolves at shadow
+  intensity, matching a backdrop pixel on the same line. The rule is backed by the
+  measured-secondary gendev t=740 inference (ledger row `lcb`); the eight-pixel mask width
+  and the exact hardware stale-line cause stay model-scoped, and
+  `tests/devices/display_contract.c` proves the set/clear equality for plane, window and
+  sprite pixels in both widths.
 
 **Assumption A4** (name-table, tile and priority layouts): the formats above are exercised
 only through the raster toy (`fixtures/raster-toy`), whose expectations come from
@@ -651,7 +662,7 @@ needs two entries other than 0 that link to each other.
 - Planes, window, scroll and priority are implemented (see above); mid-line register changes
   appear on the next line, so per-line effects need a line boundary; window edge cases beyond
   the toy are untested; the H40 window base rule is as stated above, not independently verified.
-- Not implemented: left-column blanking; HV latch (register 0 bit 1) and register 6/8/9/14
+- Not implemented: HV latch (register 0 bit 1) and register 6/8/9/14
   semantics. Shadow/highlight is a Genewhip convention (see above); its S/TE effect applies per
   line from the register value at that line.
 - Sprites: the sprite attribute cache and its stale-entry behaviour, sprite evaluation one
