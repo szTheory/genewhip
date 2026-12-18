@@ -747,8 +747,8 @@ the source-bound Phase 4 reports described in `evidence/README.md`.
   due tick, the HV counter anchors and between-anchor map, and sprite
   limits are model-scoped; the exact VINT tick, the line-224 interrupt race and the exact
   interlace V sequence are `unknown`; shadow/highlight is a Genewhip convention; several
-  status bits and edge cases are class unknown in the seams; no left-column blanking,
-  interlace or mid-line effects.
+  status bits and edge cases are class unknown in the seams; left-column blanking and
+  interlace mode 2 are model-scoped, while mid-line effects are not implemented.
 - Input ([docs/input.md](input.md)): only the three-button pad; no six-button protocol or other
   peripherals; no controller settling delay; TH does not raise an interrupt.
 - Desktop ([docs/desktop.md](desktop.md)): PSG playback is automated through the SDL stream; keyboard and gamepad paths are covered by
