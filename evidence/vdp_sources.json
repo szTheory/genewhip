@@ -1366,20 +1366,134 @@
         "field parity"
       ],
       "authority_class": "primary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "Sega Technical Overview 1.00 p.69-70 and p.54, interlace 2",
       "citation_ids": [
         "technical-overview-1.00"
       ],
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that renders the same 8 source rows in both fields, or that keeps a 448-line descriptor, fails before the two-tile cell is sampled by field parity.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c renders two 224-line fields that sample disjoint source rows (448 distinct lines), keeps height 224 and width 320, and asserts GW_FIELD_TICKS 896040."
+      },
+      "note": "Two 224-line fields sample 16 source rows per 8x16 cell, 448 distinct source lines in total, and there is no 448-line descriptor. The mode-2 window mapping is model-scoped and has no separate fixture; the window matrix stays non-interlaced."
+    },
+    {
+      "behavior": "interlace-mode2-status-odd",
+      "constant": "gw_vdp_status_odd",
+      "symbols": [
+        "status bit 4",
+        "ODD"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.19, ODD",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that expects ODD set in field 0, clear in field 1, or set outside interlace mode 2 fails.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c asserts status bit 4 clear in field 0, set in field 1 only in mode 2, and clear in a non-interlaced machine at the same field-1 tick."
+      },
+      "note": "Status bit 4 is set only while the latched mode is interlace 2 and the field being read is odd; it is not exposed in the observation struct."
+    },
+    {
+      "behavior": "interlace-mode2-sprite-y",
+      "constant": "gw_vdp_interlace_mode2_sprite_y",
+      "symbols": [
+        "sprite Y bits 9-1",
+        "sprite top"
+      ],
+      "authority_class": "emulator-derived",
+      "status": "declared-unknown",
+      "citation": "SpritesMind t=721 and t=2693, community/emulator reports; no hardware measurement recorded; Sega Technical Overview 1.00 p.69-70 documents the 8x16 cell but not the sprite Y encoding",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 69,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that expects Y+1 to move the sprite, or Y+2 to stay on the same line, fails.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c asserts Y=256 is the top, Y+2 moves one field line and Y+1 does not, with a non-interlaced Y+1 control."
+      },
+      "note": "Bits 9-1 are used and bit 0 is ignored (SpritesMind t=721, t=2693). The absolute origin and the 11-bit pattern base remain model choices; no hardware measurement is recorded."
+    },
+    {
+      "behavior": "interlace-mode2-vsram-bit0",
+      "constant": "gw_vdp_interlace_mode2_vsram_bit0",
+      "symbols": [
+        "VSRAM bit 0",
+        "effective vertical scroll"
+      ],
+      "authority_class": "emulator-derived",
+      "status": "declared-unknown",
+      "citation": "SpritesMind t=2693; conflicts with Sega Technical Overview 1.00 p.50",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 50,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that expects a VSRAM bit-0 difference to move the mode-2 plane fails.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c asserts identical mode-2 plane pixels for a bit-0 difference and movement in the non-interlaced control."
+      },
+      "note": "Genewhip ignores bit 0 under the locked decision (effective = vsram >> 1). Technical Overview p.50 describes an 11-bit effective V scroll in interlace 2, so this stays declared-unknown."
+    },
+    {
+      "behavior": "interlace-mode2-hscroll",
+      "constant": "gw_vdp_interlace_mode2_hscroll",
+      "symbols": [
+        "one entry per two screen lines",
+        "per-line hscroll"
+      ],
+      "authority_class": "emulator-derived",
+      "status": "declared-unknown",
+      "citation": "SpritesMind t=721, one entry per two screen lines",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 54,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that expects field 1 line 0 to use hscroll entry 1 fails.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c asserts field 1 line 0 uses entry 0, field 1 line 1 uses entry 1, and field 1 line 0 does not match field 0 line 1."
+      },
+      "note": "The per-field hscroll index is unchanged: line 0 of both fields uses entry 0 and line 1 of both uses entry 1, so one entry covers a frame-line pair. Cell-mode grouping is model-scoped."
+    },
+    {
+      "behavior": "interlace-mode2-midframe",
+      "constant": "gw_vdp_interlace_mode2_midframe",
+      "symbols": [
+        "mid-field LSM change"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "not documented; Genewhip latches at line 0",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
       "fixture": "",
       "fixture_digest": "",
       "control": {
         "failing_before": "",
         "passing_after": ""
       },
-      "note": "Not implemented until Phase 32 (ILACE-02). Each field is a frame at 224 lines with a parity flag; there is no 448-line descriptor."
+      "note": "A mid-field LSM change keeps the mode latched at line 0; the hardware outcome is unknown."
     },
     {
       "behavior": "lcb",

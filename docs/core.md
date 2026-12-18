@@ -694,7 +694,7 @@ The raw digest includes all 24 VDP registers, so writes to registers 6, 8, 9 and
 contract compares a four-byte-normalized copy and the rendered behavior, and the
 digest is not weakened.
 
-The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `slot-spacing`, `dma-fill-rate-current`, `dma-copy-rate-current`, `dma-contention`, `dma-length-zero`, `vint-band`, `vint-tick`, `hint-tick`, `hv-v-interlace-field`, `line-224-race`, `line-event-order`, `hv-h-map-between-anchors`, `hblank-window` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
+The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `slot-spacing`, `dma-fill-rate-current`, `dma-copy-rate-current`, `dma-contention`, `dma-length-zero`, `vint-band`, `vint-tick`, `hint-tick`, `hv-v-interlace-field`, `line-224-race`, `line-event-order`, `hv-h-map-between-anchors`, `hblank-window`, `interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`, `interlace-mode2-midframe` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
 
 Guest `RESET` resets neither the VDP, I/O devices nor PSG, and preserves the save
 buffer, enable latch and save profile. A successful load zeroes the save buffer,

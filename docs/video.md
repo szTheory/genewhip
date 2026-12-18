@@ -180,6 +180,12 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `reg6-8-9-14-inert` | primary | modeled | Registers 6, 8, 9 and 14 are documented all-zero and have no reader in the renderer or execution path; the raw digest still hashes them |
 | `window-matrix` | primary | modeled | The left/right and top/bottom regions and the union are documented; the matrix is proved from rendered pixels |
 | `window-h40-base-bit1` | primary | modeled | WD11 is ignored in H40 and kept in H32, as the register description states |
+| `interlace-mode-2` | primary | modeled | Two 224-line fields sample 16 source rows per 8x16 cell (448 distinct source lines); there is no 448-line descriptor, and the mode-2 window mapping is model-scoped |
+| `interlace-mode2-status-odd` | primary | modeled | Status bit 4 (ODD) is documented; it is set only in the latched interlace-2 mode on an odd field |
+| `interlace-mode2-sprite-y` | emulator-derived | declared-unknown | Bits 9-1 (Y+2 is one field line) come from community/emulator reports; the absolute origin and the pattern base are model choices |
+| `interlace-mode2-vsram-bit0` | emulator-derived | declared-unknown | Bit 0 is ignored under the locked decision; Technical Overview p.50 describes an 11-bit effective V scroll, so the conflict stays open |
+| `interlace-mode2-hscroll` | emulator-derived | declared-unknown | One entry per frame-line pair is community-derived; the per-field index is unchanged and cell-mode grouping is model-scoped |
+| `interlace-mode2-midframe` | unknown | declared-unknown | A mid-field LSM change keeps the latched mode; the hardware outcome is unknown |
 | `vsram-past-40` | unknown | declared-unknown | Entries 40 and above read 0 by Genewhip convention; not hardware evidence |
 
 ## Timing model
@@ -368,13 +374,21 @@ field, and all other flag bits stay zero. `gw_vdp_observation.field_parity` and
 needs a 448-line allocation.
 
 Scope: the `mode_ok` gate now admits interlace mode 2, and interlace mode 2 runs as
-two 224-line fields with an explicit parity flag. Phase 32 implements interlace mode 2
-geometry (8x16 cells, 448 lines of source data across two fields, sprite Y bits 9-1,
-VSRAM bit 0 ignored, two-line hscroll entries and the ODD status bit); interlace mode 1
-is a follow-on rather than part of ILACE-02. The geometry, sprite-Y, VSRAM and hscroll
-sub-behaviours are implemented and recorded in the following plan's evidence. Ledger
-behavior ids `interlace-stop` and `interlace-mode-2`; sources Technical Overview p.24,
-p.69-70, p.54, p.50, p.19 and p.35.
+two 224-line fields with an explicit parity flag. Each 8x16 cell is two 8-row tiles,
+and a field line samples source row `2*(field_row & 7) + parity`, so the two fields
+read complementary rows of the same 64-byte cell for 448 distinct source lines. Sprite
+Y uses bits 9-1 (Y+2 is one field line, Y+1 does not move), a two-cell-tall sprite
+reads every tile through the source row including the whole-sprite V-flip, VSRAM bit 0
+is ignored, status bit 4 (ODD) is set on an odd field, and each per-line hscroll entry
+covers the two field lines of a frame-line pair (the per-field index is unchanged).
+VSRAM bit 0 conflicts with Technical Overview p.50, which describes an 11-bit effective
+V scroll; the ignored bit is the locked model rule and stays declared-unknown. The
+window matrix stays non-interlaced and the mode-2 window mapping is model-scoped.
+Interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior ids
+`interlace-stop`, `interlace-mode-2`, `interlace-mode2-status-odd`,
+`interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`
+and `interlace-mode2-midframe`; sources Technical Overview p.24, p.69-70, p.54, p.50,
+p.19 and p.35.
 
 ## Ports (plan GW-02-03)
 
@@ -738,10 +752,14 @@ needs two entries other than 0 that link to each other.
   S/TE effect applies per line from the register value at that line.
 - Sprites: the sprite attribute cache and its stale-entry behaviour, sprite evaluation one
   line ahead, dot-overflow edge cases (the flag source for the pixel limit, how a crossing
-  sprite is cut), X = 0 masking, interlaced sprites, mid-line effects, sprite-table reads
+  sprite is cut), X = 0 masking, mid-line effects, sprite-table reads
   during DMA and the exact sources of SOVR/SCOL are unmodeled or unknown. The raster toy
   (sprite 0 follows port 1, sprite 1 follows port 2) and the seam ROM cover only the cases
   tabulated above.
+- Interlace mode 2 renders as two 224-line fields; the sprite-Y encoding, VSRAM bit 0,
+  two-line hscroll and mid-field LSM behaviour stay declared-unknown
+  (`interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`,
+  `interlace-mode2-midframe`), with the Technical Overview p.50 V-scroll conflict recorded.
 - Interrupts: the VINT sub-line tick and the HINT line range are model-scoped or
   community-observed (see Interrupts); no per-tick H table and no cycle-accuracy claim is
   made; the line-224 HINT/VINT hardware race is `unknown`; the Z80 interrupt line, external
