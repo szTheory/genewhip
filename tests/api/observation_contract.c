@@ -429,6 +429,18 @@ int main(void)
             m->vdp.hint_counter ^= 1u;
             CHECK(gw_test_state_digest(m) != before, "execution state is hashed");
             m->vdp.hint_counter ^= 1u;
+            m->vdp.hint_tick ^= 1u;
+            CHECK(gw_test_state_digest(m) != before, "the HINT due tick is hashed");
+            m->vdp.hint_tick ^= 1u;
+            CHECK(gw_test_state_digest(m) == before, "restoring the HINT due tick matches");
+            m->vdp.hint_scheduled ^= 1u;
+            CHECK(gw_test_state_digest(m) != before, "the HINT waiting flag is hashed");
+            m->vdp.hint_scheduled ^= 1u;
+            CHECK(gw_test_state_digest(m) == before, "restoring the HINT waiting flag matches");
+            m->vdp.hint_reload ^= 1u;
+            CHECK(gw_test_state_digest(m) != before, "the pending HINT reload is hashed");
+            m->vdp.hint_reload ^= 1u;
+            CHECK(gw_test_state_digest(m) == before, "restoring the pending HINT reload matches");
             m->observation.last.sprite_overflow_entries = 123u;
             CHECK(gw_test_state_digest(m) == before,
                 "observation-only field leaves the digest");
@@ -510,6 +522,14 @@ int main(void)
         CHECK(memcmp(&ofs, &ost, sizeof(ofs)) == 0,
             "fast-forward observation matches field-by-field at the same tick");
         CHECK(pfs == pst, "fast-forward pixels match field-by-field at the same tick");
+        /* The shared zero-register ROM leaves register 10 in the active range, so the
+         * skip synthesizes only the per-field pending effects and the mandatory trailing
+         * full field re-derives hint_tick, hint_reload and hint_counter line by line. An
+         * equal execution digest proves the trailing schedule state matches the stepped
+         * run rather than being unreachable. */
+        CHECK(m->vdp.reg[10] <= GW_ACTIVE_LINES, "register 10 stays in the active range");
+        CHECK(gw_test_state_digest(fast) == gw_test_state_digest(stepped),
+            "fast-forward and stepped runs reach the same execution digest");
 
         gw_destroy(single);
         gw_destroy(fielded);
