@@ -581,7 +581,7 @@
     "src/state_digest.h": "6ec915654439ac66c81ffc29db6f65da15f453ccf59cfab33733e7782d3516ff",
     "src/vdp.c": "f3d969a9ec95e4fe7d259201f3fb0c2afc4c5d57048286f53df4a54fb5567c1e",
     "src/vdp.h": "99a5808625cf543419b6e02c2cbd72c0491a1104faa6dbfbb9b8c75d8b33683a",
-    "tests/api/observation_contract.c": "dcfb06fafdc15aa41a3e46c91fa1e834747c20c55390bf1867b633ab04cc00f6",
+    "tests/api/observation_contract.c": "35cb3fd6a772fe5b265d675db6fa210664b44ea6fbc619373f4fb72e2dd4a2e0",
     "tests/devices/backdrop_field.c": "188a0cc9bee06852bca9fddbd90fb2dfc0d5f869a0deb8d903ec3b70ad154e2a",
     "tests/devices/cram_expansion.c": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
     "tests/devices/vdp_modes_contract.c": "8d3d557385d674d302f621a47b5df09b110c037930cc700430f95041280b4396",
@@ -589,6 +589,6 @@
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "b32ffa244579b0368b66f0648e80c3c7f63d468c",
+  "recorded_from_commit": "6cd648f646057d185221193257fa19ef04cf8942",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }

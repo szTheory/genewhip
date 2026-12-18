@@ -91,8 +91,8 @@ def check(root):
         if phrase not in document:
             failures.append("document lacks capture phrase %r" % phrase)
 
-    if "#define GW_API_VERSION UINT32_C(7)" not in header:
-        failures.append("GW_API_VERSION is not UINT32_C(7)")
+    if "#define GW_API_VERSION UINT32_C(8)" not in header:
+        failures.append("GW_API_VERSION is not UINT32_C(8)")
     stops = re.findall(r"(GW_STOP_[A-Z_]+) = (\d+)", header)
     if stops != EXPECTED_STOPS:
         failures.append("stop enum is not the six values ending GW_STOP_FIELD_COMPLETE = 5")
@@ -171,10 +171,10 @@ def mutation_controls(root):
              text, "`exact` is a claim about the deterministic model"))),
         ("remove the Yacht citation",
          mutate_docs(lambda text: text.replace("Yacht", "the errata author"))),
-        ("bump GW_API_VERSION to 8",
+        ("bump GW_API_VERSION to 9",
          mutate_header(lambda text: text.replace(
-             "#define GW_API_VERSION UINT32_C(7)",
-             "#define GW_API_VERSION UINT32_C(8)"))),
+             "#define GW_API_VERSION UINT32_C(8)",
+             "#define GW_API_VERSION UINT32_C(9)"))),
         ("add a seventh stop value",
          mutate_header(lambda text: text.replace(
              "GW_STOP_FIELD_COMPLETE = 5",
@@ -223,7 +223,7 @@ def main(argv=None):
         print("vector_timing_docs: FAIL (" + "; ".join(failures) + ")", file=sys.stderr)
         return 2
     print("vector_timing_docs: PASS (boundary, four authorities, five exclusions, "
-          "API 7, no prefetch constant)")
+          "API 8, no prefetch constant)")
 
     rejected = mutation_controls(arguments.root)
     if rejected != 0:

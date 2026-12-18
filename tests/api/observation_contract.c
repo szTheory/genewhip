@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: MIT
- * Observation contract: the bounded copy-out VDP snapshot (API 7). Built with
+ * Observation contract: the bounded copy-out VDP snapshot (API 8). Built with
  * GW_TEST_HOOKS so it can set private registers/memory directly and use
  * gw_test_state_digest to prove the query never changes execution state. */
 #include "contract.h"
+#include <stddef.h>
 #ifdef GW_TEST_HOOKS
 #include "internal.h"
 #include "state_digest.h"
@@ -40,6 +41,35 @@ static void query(gw_machine *m, gw_vdp_observation *o)
           o->reserved[3] == 0 && o->reserved[4] == 0 && o->reserved[5] == 0 &&
           o->reserved[6] == 0 && o->reserved[7] == 0, "reserved tail is zero");
 #endif
+}
+
+/* FNV-1a 64 over a run of XRGB words, so "identical pixels" is asserted, not
+ * only an observation-struct memcmp. Public API only: available in every lane. */
+static uint64_t pixels_hash(const uint32_t *pixels, size_t words)
+{
+    uint64_t h = UINT64_C(14695981039346656037);
+    size_t i;
+    for (i = 0; i < words; ++i) {
+        uint32_t v = pixels[i];
+        unsigned b;
+        for (b = 0; b < 4; ++b) {
+            h ^= (v >> (8u * b)) & 0xffu;
+            h *= UINT64_C(1099511628211);
+        }
+    }
+    return h;
+}
+
+/* Hash the newest completed field's defined pixels. */
+static uint64_t field_pixels_hash(gw_machine *m)
+{
+    gw_video_field f;
+    const uint32_t *p = NULL;
+    memset(&f, 0, sizeof(f));
+    f.struct_size = (uint32_t)sizeof(f);
+    f.version = GW_API_VERSION;
+    CHECK(gw_get_video_field(m, &f, &p) == GW_OK, "video field available");
+    return pixels_hash(p, (size_t)f.width * f.height);
 }
 
 #ifdef GW_TEST_HOOKS
@@ -96,6 +126,8 @@ static void check_counter_bounds(const gw_vdp_observation *o)
     CHECK(o->sprite_drawn <= (uint64_t)GW_ACTIVE_LINES * 80u, "drawn bounded");
     CHECK(o->sprite_clipped <= (uint64_t)GW_ACTIVE_LINES * 80u, "clipped bounded");
     CHECK(o->sprite_overflow_lines <= GW_ACTIVE_LINES, "overflow lines bounded");
+    CHECK(o->sprite_overflow_entries <= (uint64_t)GW_ACTIVE_LINES * 80u,
+        "overflow entries bounded");
     CHECK(o->sprite_collision_pixels <= pixels, "collision pixels bounded");
     CHECK(o->plane_a_pixels <= pixels, "plane A pixels bounded");
     CHECK(o->plane_b_pixels <= pixels, "plane B pixels bounded");
@@ -113,7 +145,20 @@ int main(void)
     uint64_t d;
     unsigned i;
 
-    CHECK(sizeof(gw_vdp_observation) == 440, "gw_vdp_observation is 440 bytes");
+    CHECK(sizeof(gw_vdp_observation) == 480, "gw_vdp_observation is 480 bytes");
+    CHECK(offsetof(gw_vdp_observation, field_parity) == 408, "field_parity at 408");
+    CHECK(offsetof(gw_vdp_observation, display_height) == 412, "display_height at 412");
+    CHECK(offsetof(gw_vdp_observation, vint_pending) == 416, "vint_pending at 416");
+    CHECK(offsetof(gw_vdp_observation, vint_counter) == 420, "vint_counter at 420");
+    CHECK(offsetof(gw_vdp_observation, hint_pending) == 424, "hint_pending at 424");
+    CHECK(offsetof(gw_vdp_observation, hint_counter) == 428, "hint_counter at 428");
+    CHECK(offsetof(gw_vdp_observation, hv_h) == 432, "hv_h at 432");
+    CHECK(offsetof(gw_vdp_observation, hv_v) == 436, "hv_v at 436");
+    CHECK(offsetof(gw_vdp_observation, sprite_overflow_entries) == 440,
+        "sprite_overflow_entries at 440");
+    CHECK(offsetof(gw_vdp_observation, dma_bytes_remaining) == 444,
+        "dma_bytes_remaining at 444");
+    CHECK(offsetof(gw_vdp_observation, reserved) == 448, "reserved tail at 448");
     rom_init(rom, sizeof(rom));
     m = machine();
 
@@ -147,6 +192,15 @@ int main(void)
     expect = sentinel;
     CHECK(gw_get_observation(m, &sentinel) == GW_ERROR_VERSION, "wrong size is VERSION");
     CHECK(memcmp(&sentinel, &expect, sizeof(sentinel)) == 0, "wrong size leaves output unchanged");
+    /* A caller still built against the literal API 7 shape fails closed with the
+     * output byte-unchanged, before any field write. */
+    memset(&sentinel, 0xa5, sizeof(sentinel));
+    sentinel.struct_size = 440u;
+    sentinel.version = 7u;
+    expect = sentinel;
+    CHECK(gw_get_observation(m, &sentinel) == GW_ERROR_VERSION, "old API 7 shape is VERSION");
+    CHECK(memcmp(&sentinel, &expect, sizeof(sentinel)) == 0,
+        "old API 7 shape leaves output unchanged");
 
 #ifdef GW_TEST_HOOKS
     /* Representative register values: the reported bases are exactly the masks
@@ -193,6 +247,21 @@ int main(void)
     CHECK(o.field_sequence >= 1, "field sequence advanced");
     CHECK(o.display_enabled == 1, "display enabled reported");
     CHECK(o.mode == GW_OBSERVATION_MODE_H32, "mode reported H32");
+    /* The new API-8 fields are live or latched exactly as documented. */
+    CHECK(o.field_parity == (o.field_sequence & 1u), "field parity derived from sequence");
+    CHECK(o.display_height == GW_ACTIVE_LINES, "display height is 224");
+    CHECK(o.vint_pending ==
+        ((o.status_flags & GW_OBSERVATION_STATUS_VINT_PENDING) ? 1u : 0u),
+        "VINT pending mirrors the status flag");
+    CHECK(o.hint_pending ==
+        ((o.status_flags & GW_OBSERVATION_STATUS_HINT_PENDING) ? 1u : 0u),
+        "HINT pending mirrors the status flag");
+    CHECK(o.hint_counter <= GW_ACTIVE_LINES, "hint counter bounded");
+    CHECK(o.hv_v <= 0xffu && o.hv_h <= 0xffu, "HV bytes are byte-sized");
+    CHECK(o.sprite_overflow_entries <= (uint64_t)GW_ACTIVE_LINES * 80u,
+        "sprite overflow entries bounded");
+    CHECK(o.dma_mode != 0u || o.dma_bytes_remaining == 0u,
+        "DMA bytes remaining is zero when idle");
 #ifdef GW_TEST_HOOKS
     for (i = 0; i < GW_OBSERVATION_VDP_REGISTERS; ++i)
         CHECK(o.registers[i] == m->vdp.reg[i], "register copy matches");
@@ -311,6 +380,20 @@ int main(void)
         query(m, &o);
         CHECK(o.display_enabled_lines == 0 && o.sprite_visited == 0 && o.plane_a_pixels == 0,
             "cold init clears counters");
+
+        /* Digest sensitivity: an execution-affecting field is hashed, an
+         * observation-only field is excluded. */
+        {
+            uint64_t before = gw_test_state_digest(m);
+            m->vdp.hint_counter ^= 1u;
+            CHECK(gw_test_state_digest(m) != before, "execution state is hashed");
+            m->vdp.hint_counter ^= 1u;
+            m->observation.last.sprite_overflow_entries = 123u;
+            CHECK(gw_test_state_digest(m) == before,
+                "observation-only field leaves the digest");
+            m->observation.last.sprite_overflow_entries = 0u;
+            CHECK(gw_test_state_digest(m) == before, "restoring observation state matches");
+        }
     }
 #endif
 
@@ -322,6 +405,7 @@ int main(void)
         gw_vdp_observation os, of, ol, ofs, ost;
         gw_run_result r, rf;
         uint64_t target = 2u * (uint64_t)GW_FIELD_TICKS, actual, tick, chunk;
+        uint64_t ps, pf, pl, pfs, pst;
 
         CHECK(gw_load_rom(single, rom, sizeof(rom)) == GW_OK, "single load");
         CHECK(gw_load_rom(fielded, rom, sizeof(rom)) == GW_OK, "field load");
@@ -331,6 +415,7 @@ int main(void)
         actual = r.actual_tick;
         obs_init(&os);
         query(single, &os);
+        ps = field_pixels_hash(single);
 
         rf = run_field(fielded, (uint64_t)GW_FIELD_TICKS);
         CHECK(rf.stop_reason == GW_STOP_FIELD_COMPLETE, "first field step completes a field");
@@ -340,6 +425,7 @@ int main(void)
         CHECK(r.actual_tick == actual, "field-chunked run reaches the single-target tick");
         obs_init(&of);
         query(fielded, &of);
+        pf = field_pixels_hash(fielded);
 
         tick = 0;
         for (;;) {
@@ -352,9 +438,12 @@ int main(void)
         CHECK(r.actual_tick == actual, "line-chunked run reaches the single-target tick");
         obs_init(&ol);
         query(lined, &ol);
+        pl = field_pixels_hash(lined);
 
         CHECK(memcmp(&os, &of, sizeof(os)) == 0, "field-chunked observation is byte-identical");
         CHECK(memcmp(&os, &ol, sizeof(os)) == 0, "line-chunked observation is byte-identical");
+        CHECK(ps == pf, "field-chunked pixels match the single-target field");
+        CHECK(ps == pl, "line-chunked pixels match the single-target field");
 
         /* Fast-forward: a large idle target in one call against field-by-field
          * stepping, compared at the same exact actual tick. */
@@ -364,6 +453,7 @@ int main(void)
         actual = r.actual_tick;
         obs_init(&ofs);
         query(fast, &ofs);
+        pfs = field_pixels_hash(fast);
         tick = 0;
         for (;;) {
             if (tick + (uint64_t)GW_FIELD_TICKS > actual) break;
@@ -375,8 +465,10 @@ int main(void)
         CHECK(r.actual_tick == actual, "field-by-field run reaches the idle tick");
         obs_init(&ost);
         query(stepped, &ost);
+        pst = field_pixels_hash(stepped);
         CHECK(memcmp(&ofs, &ost, sizeof(ofs)) == 0,
             "fast-forward observation matches field-by-field at the same tick");
+        CHECK(pfs == pst, "fast-forward pixels match field-by-field at the same tick");
 
         gw_destroy(single);
         gw_destroy(fielded);

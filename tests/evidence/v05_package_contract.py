@@ -160,8 +160,8 @@ def main() -> int:
           f"version literals drift: {literals!r}")
 
     header = (ROOT / "include/genewhip/genewhip.h").read_text(encoding="utf-8")
-    check("#define GW_API_VERSION UINT32_C(7)" in header,
-          "public C API version is not 7; the version bump must not change GW_API_VERSION")
+    check("#define GW_API_VERSION UINT32_C(8)" in header,
+          "live development header is not API 8 (the v0.5 release source is frozen in its own artifact)")
 
     check_roster()
     check_packagers()
