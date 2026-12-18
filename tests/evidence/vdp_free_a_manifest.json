@@ -574,7 +574,7 @@
     }
   },
   "protected": {
-    "include/genewhip/genewhip.h": "a5e263a0310cb115267dbc30bdeadc0a069278d01a8ddb0cc324378cf9fee51f",
+    "include/genewhip/genewhip.h": "d7a9aa9e428f4926d8ac128c12c1259849f959177628a2ccdb34201038d923c9",
     "src/internal.h": "3d58cc70854754be700cabaed3d5b6c10c795d029a6211d5a47c3a2076c0ba0c",
     "src/render.c": "4648beb2b8261c41914624b37c1939c8422e47b6f862054319489a8896e22c88",
     "src/state_digest.c": "e31ea8fa7249dd6d10d666fe65b68d23aa6e956171f600a82fc993bd5373466c",
@@ -589,6 +589,6 @@
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "a6e48f1f738768d876d6d48d423c80ba1f63753f",
+  "recorded_from_commit": "b32ffa244579b0368b66f0648e80c3c7f63d468c",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }

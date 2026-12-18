@@ -483,7 +483,7 @@ gw_status gw_get_video_field(const gw_machine *m, gw_video_field *field, const u
 gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
 {
     const gw_vdp *v;
-    unsigned i;
+    unsigned i, hv;
     /* Size/version are validated before any field write, so a rejected output is
      * completely unchanged. The query is valid before a load. */
     if (!m || !o) return GW_ERROR_ARGUMENT;
@@ -519,6 +519,21 @@ gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
     o->dma_mode = v->dma.mode;
     for (i = 0; i < GW_OBSERVATION_CRAM_WORDS; ++i) o->cram[i] = v->cram[i];
     for (i = 0; i < GW_OBSERVATION_VSRAM_WORDS; ++i) o->vsram[i] = v->vsram[i];
+    /* Live mirrors and derived values read from already-hashed state: the query
+     * mutates nothing. */
+    hv = gw_vdp_hv_word(m);
+    o->field_parity = (uint32_t)(m->video.front_sequence & 1u);
+    o->display_height = GW_ACTIVE_LINES;
+    o->vint_pending = v->vint_pending ? 1u : 0u;
+    o->vint_counter = v->vint_scheduled && v->vint_tick > m->tick
+        ? (uint32_t)(v->vint_tick - m->tick) : 0u;
+    o->hint_pending = v->hint_pending ? 1u : 0u;
+    o->hint_counter = v->hint_counter;
+    o->hv_v = (uint32_t)((hv >> 8) & 0xffu);
+    o->hv_h = (uint32_t)(hv & 0xffu);
+    o->sprite_overflow_entries = m->observation.last.sprite_overflow_entries;
+    o->dma_bytes_remaining = v->dma.mode == GW_VDP_DMA_68K
+        ? v->dma.remaining * 2u : v->dma.remaining;
     memset(o->reserved, 0, sizeof(o->reserved));
     return GW_OK;
 }

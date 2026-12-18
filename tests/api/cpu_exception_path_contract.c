@@ -12,7 +12,7 @@
 
 /* Public-surface pin (EXCP-03): the exception path reuses the existing stop
  * reason and adds no enum value or API-version change. */
-_Static_assert(GW_API_VERSION == UINT32_C(7), "GW_API_VERSION must remain 7");
+_Static_assert(GW_API_VERSION == UINT32_C(8), "GW_API_VERSION must remain 8");
 _Static_assert(GW_STOP_TARGET == 0, "stop enum value 0");
 _Static_assert(GW_STOP_CPU_STOPPED == 1, "stop enum value 1");
 _Static_assert(GW_STOP_UNSUPPORTED_INSTRUCTION == 2, "stop enum value 2");
