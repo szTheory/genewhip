@@ -38,6 +38,7 @@ void gw_vdp_console_reset(gw_machine *m)
     m->vdp.address = 0;
     m->vdp.fifo_count = 0;
     m->vdp.vint_pending = m->vdp.hint_pending = m->vdp.vint_scheduled = 0; /* Registers cleared: IE bits too. */
+    m->vdp.vint_tick = 0;
     m->vdp.hint_counter = 0;
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
 }
@@ -80,13 +81,22 @@ static void hint_line(gw_vdp *v, uint32_t phase)
     }
 }
 
-/* VINT is raised once per field at the start of line 224 plus GW_VDP_VINT_OFFSET_TICKS. */
+/* VINT is raised once per field at the start of line 224 plus the per-width
+ * GW_VDP_VINT_OFFSET_TICKS_H32/H40 schedule. */
 static void vint_due(gw_vdp *v, uint64_t tick)
 {
     if (v->vint_scheduled && v->vint_tick <= tick) {
         v->vint_pending = 1;
         v->vint_scheduled = 0;
     }
+}
+
+/* Phase 33 implements one-line-ahead sprite evaluation here; the call is the explicit
+ * evaluate stage of the per-line order and does no work yet. */
+static void evaluate_line(gw_machine *m, uint32_t phase)
+{
+    (void)m;
+    (void)phase;
 }
 
 int gw_vdp_irq_level(const gw_machine *m)
@@ -189,6 +199,35 @@ static int mode_ok(gw_machine *m)
     return 0;
 }
 
+/* One line of the raster, in the one reviewable order: drain the write FIFO, step DMA,
+ * evaluate the line events (HINT counter decision and, on line 224, the VINT schedule),
+ * assert any scheduled interrupt that is due, render the active line, run the evaluate
+ * stage, then publish at line 224. The order is contract-enforced by
+ * tests/evidence/vdp_event_order_contract.py. Returns 0 when a render point sets the
+ * unsupported-state stop, so the caller stops at the same tick as before. */
+static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
+{
+    gw_vdp *v = &m->vdp;
+    gw_video_out *o = &m->video;
+    drain(v, line_tick);
+    dma_step(m, line_tick);
+    hint_line(v, phase);
+    if (phase == GW_ACTIVE_LINES) {
+        v->vint_scheduled = 1;
+        v->vint_tick = line_tick +
+            (gw_vdp_h40(v) ? GW_VDP_VINT_OFFSET_TICKS_H40 : GW_VDP_VINT_OFFSET_TICKS_H32);
+    }
+    vint_due(v, line_tick);
+    if (phase < GW_ACTIVE_LINES) {
+        if (!mode_ok(m)) return 0;
+        gw_render_line(m, phase);
+    }
+    evaluate_line(m, phase);
+    if (phase == GW_ACTIVE_LINES)
+        gw_render_publish(m, o->next_line / GW_LINES_PER_FIELD);
+    return 1;
+}
+
 void gw_vdp_advance(gw_machine *m, uint64_t tick)
 {
     gw_vdp *v = &m->vdp;
@@ -197,13 +236,12 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
         uint32_t phase = (uint32_t)(o->next_line % GW_LINES_PER_FIELD);
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) return;
         if (phase == 0 && v->fifo_count == 0 && v->dma.mode == GW_VDP_DMA_IDLE &&
-            v->hint_counter == v->reg[10]) {
-            /* Fast-forward whole fields: with no writes pending and no guest access
-             * possible inside this call, every skipped field renders identically
-             * to the fully simulated field that follows. Phase is preserved. With
-             * GW_VDP_VINT_OFFSET_TICKS == 0 a scheduled VINT cannot be pending at
-             * a field boundary (it is asserted in the same advance that schedules
-             * it), so no vint_scheduled guard is needed here. */
+            v->hint_counter == v->reg[10] && v->vint_scheduled == 0) {
+            /* Fast-forward whole fields: with no writes pending, no scheduled interrupt
+             * and no guest access possible inside this call, every skipped field renders
+             * identically to the fully simulated field that follows. Phase is preserved.
+             * The vint_scheduled guard is required so a stored VINT due tick cannot be
+             * skipped over between field boundaries. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
             if (pending >= 3u * GW_LINES_PER_FIELD) {
                 uint64_t skip;
@@ -221,21 +259,7 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
                 continue;
             }
         }
-        drain(v, o->next_line_tick);
-        dma_step(m, o->next_line_tick);
-        vint_due(v, o->next_line_tick);
-        hint_line(v, phase);
-        if (phase == GW_ACTIVE_LINES) {
-            v->vint_scheduled = 1;
-            v->vint_tick = o->next_line_tick + GW_VDP_VINT_OFFSET_TICKS;
-            vint_due(v, o->next_line_tick);
-        }
-        if (phase < GW_ACTIVE_LINES) {
-            if (!mode_ok(m)) return;
-            gw_render_line(m, phase);
-        } else if (phase == GW_ACTIVE_LINES) {
-            gw_render_publish(m, o->next_line / GW_LINES_PER_FIELD);
-        }
+        if (!gw_vdp_line_step(m, phase, o->next_line_tick)) return;
         ++o->next_line;
         o->next_line_tick += GW_LINE_TICKS;
     }

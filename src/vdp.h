@@ -47,12 +47,16 @@ enum {
     GW_VDP_DMA_COST_COPY_BYTE = 2,
 };
 
-/* VINT assertion offset inside line 224, in master ticks. Model-scoped: the documented fact
- * is only that VINT is raised once per field at the start of vertical blanking (line 224).
- * No independent primary or hardware-observation figure for the sub-line offset was found,
- * so the true value is classed unknown (docs/video.md) and no reference-emulator figure is
- * attributed. Applies to H32 and H40 alike. */
-#define GW_VDP_VINT_OFFSET_TICKS 0u
+/* VINT assertion offset inside line 224, in master ticks, per display width. The
+ * documented fact is only that VINT is raised once per field in a 14.7 microsecond band
+ * at the start of vertical blanking (Software Development Manual v2 p.15); that
+ * interval converts to about 789 master ticks at the NTSC master clock. The chosen tick
+ * is the start of that band as an emulator-derived hypothesis (Genesis Plus GX
+ * VINT_H32_MCYCLE 770 / VINT_H40_MCYCLE 788, with Eke at HC 0x02 and MacDonald near
+ * HC 0x08 disagreeing). It is model-scoped: the exact hardware tick is unknown and no
+ * cycle-accuracy is claimed (docs/video.md). */
+#define GW_VDP_VINT_OFFSET_TICKS_H32 770u
+#define GW_VDP_VINT_OFFSET_TICKS_H40 788u
 
 enum { GW_VDP_DMA_IDLE = 0, GW_VDP_DMA_68K, GW_VDP_DMA_FILL, GW_VDP_DMA_COPY };
 

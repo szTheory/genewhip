@@ -275,7 +275,17 @@ int main(void)
         CHECK(o.hv_h == (hv & 0xffu), "hv_h matches gw_vdp_hv_word");
         CHECK(o.hv_v == ((hv >> 8) & 0xffu), "hv_v matches gw_vdp_hv_word");
     }
-    CHECK(o.vint_counter == 0u, "VINT counter is 0 with a zero sub-line offset");
+    /* vint_counter is the live ticks-to-VINT countdown while one is scheduled. */
+    m->vdp.vint_scheduled = 1;
+    m->vdp.vint_tick = m->tick + 500u;
+    obs_init(&o);
+    query(m, &o);
+    CHECK(o.vint_counter == 500u, "VINT counter counts down to the scheduled due tick");
+    m->vdp.vint_scheduled = 0;
+    m->vdp.vint_tick = 0;
+    obs_init(&o);
+    query(m, &o);
+    CHECK(o.vint_counter == 0u, "VINT counter is 0 with no scheduled VINT");
     /* Pending mirrors track the private flags, not another derived field. */
     m->vdp.vint_pending = 1;
     m->vdp.hint_pending = 1;
