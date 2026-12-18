@@ -457,6 +457,7 @@ int main(void)
         gw_machine *fast = machine(), *stepped = machine();
         gw_vdp_observation os, of, ol, ofs, ost;
         gw_run_result r, rf;
+        uint8_t stop_rom[1024];
         uint64_t target = 2u * (uint64_t)GW_FIELD_TICKS, actual, tick, chunk;
         uint64_t ps, pf, pl, pfs, pst;
 
@@ -498,38 +499,64 @@ int main(void)
         CHECK(ps == pf, "field-chunked pixels match the single-target field");
         CHECK(ps == pl, "line-chunked pixels match the single-target field");
 
-        /* Fast-forward: a large idle target in one call against field-by-field
-         * stepping, compared at the same exact actual tick. */
-        CHECK(gw_load_rom(fast, rom, sizeof(rom)) == GW_OK, "fast load");
-        CHECK(gw_load_rom(stepped, rom, sizeof(rom)) == GW_OK, "stepped load");
-        r = run(fast, 10u * (uint64_t)GW_FIELD_TICKS);
-        actual = r.actual_tick;
-        obs_init(&ofs);
-        query(fast, &ofs);
-        pfs = field_pixels_hash(fast);
-        tick = 0;
-        for (;;) {
-            if (tick + (uint64_t)GW_FIELD_TICKS > actual) break;
-            rf = run_field(stepped, tick + (uint64_t)GW_FIELD_TICKS);
-            tick = rf.actual_tick;
-            if (tick >= actual) break;
+        /* Fast-forward: one large idle target in one call against line-by-line stepping,
+         * compared at the same exact actual tick. A BRA.S -2 ROM never stops the CPU, so
+         * gw_run_until advances the VDP a few cycles at a time and an earlier version of
+         * this block never spanned the GW_LINES_PER_FIELD threshold in gw_vdp_advance. A
+         * STOP-ROM run with no wake source parks the CPU and lets one advance call span
+         * many fields, which fires the whole-field skip branch (asserted below through the
+         * test-only counter). Two register-10 values cover both sides of the skip's
+         * hint_pending condition. */
+        {
+            static const struct { uint8_t reg10; const char *name; } cases[] = {
+                { 0u, "HINT period 0 is inside the active range" },
+                { 225u, "HINT period 225 is outside the active range" },
+            };
+            unsigned ff;
+            for (ff = 0; ff < sizeof(cases) / sizeof(cases[0]); ++ff) {
+                rom_init(stop_rom, sizeof(stop_rom));
+                /* STOP #$2700: supervisor set, interrupt mask 7, so the CPU parks
+                 * instead of taking the unsupported user/trace-state stop. */
+                stop_rom[512] = 0x4e; stop_rom[513] = 0x72;
+                stop_rom[514] = 0x27; stop_rom[515] = 0x00;
+                CHECK(gw_load_rom(fast, stop_rom, sizeof(stop_rom)) == GW_OK, "fast load");
+                CHECK(gw_load_rom(stepped, stop_rom, sizeof(stop_rom)) == GW_OK, "stepped load");
+                /* At phase 0 the skip branch requires hint_counter == register 10. */
+                fast->vdp.reg[10] = cases[ff].reg10;
+                fast->vdp.hint_counter = cases[ff].reg10;
+                stepped->vdp.reg[10] = cases[ff].reg10;
+                stepped->vdp.hint_counter = cases[ff].reg10;
+
+                r = run(fast, 10u * (uint64_t)GW_FIELD_TICKS);
+                actual = r.actual_tick;
+                CHECK(fast->vdp.fast_forward_fields > 0, cases[ff].name);
+                obs_init(&ofs);
+                query(fast, &ofs);
+                pfs = field_pixels_hash(fast);
+                for (tick = (uint64_t)GW_LINE_TICKS; tick < actual;
+                     tick += (uint64_t)GW_LINE_TICKS) {
+                    r = run(stepped, tick);
+                    CHECK(r.actual_tick == tick, "line-by-line run reaches each line tick");
+                }
+                r = run(stepped, actual);
+                CHECK(r.actual_tick == actual, "line-by-line run reaches the idle tick");
+                CHECK(stepped->vdp.fast_forward_fields == 0,
+                    "line-by-line stepping never enters the fast-forward branch");
+                obs_init(&ost);
+                query(stepped, &ost);
+                pst = field_pixels_hash(stepped);
+                CHECK(memcmp(&ofs, &ost, sizeof(ofs)) == 0,
+                    "fast-forward observation matches line-by-line at the same tick");
+                CHECK(pfs == pst, "fast-forward pixels match line-by-line at the same tick");
+                /* The skipped fields are equivalent by construction: no guest access can
+                 * occur inside one advance call, so the mandatory trailing full field
+                 * re-derives hint_tick, hint_reload and hint_counter line by line and
+                 * reproduces the synthesized VINT/HINT pending flags. Equal execution
+                 * digests prove that equivalence for the branch just executed. */
+                CHECK(gw_test_state_digest(fast) == gw_test_state_digest(stepped),
+                    "fast-forward and line-by-line runs reach the same execution digest");
+            }
         }
-        r = run(stepped, actual);
-        CHECK(r.actual_tick == actual, "field-by-field run reaches the idle tick");
-        obs_init(&ost);
-        query(stepped, &ost);
-        pst = field_pixels_hash(stepped);
-        CHECK(memcmp(&ofs, &ost, sizeof(ofs)) == 0,
-            "fast-forward observation matches field-by-field at the same tick");
-        CHECK(pfs == pst, "fast-forward pixels match field-by-field at the same tick");
-        /* The shared zero-register ROM leaves register 10 in the active range, so the
-         * skip synthesizes only the per-field pending effects and the mandatory trailing
-         * full field re-derives hint_tick, hint_reload and hint_counter line by line. An
-         * equal execution digest proves the trailing schedule state matches the stepped
-         * run rather than being unreachable. */
-        CHECK(m->vdp.reg[10] <= GW_ACTIVE_LINES, "register 10 stays in the active range");
-        CHECK(gw_test_state_digest(fast) == gw_test_state_digest(stepped),
-            "fast-forward and stepped runs reach the same execution digest");
 
         gw_destroy(single);
         gw_destroy(fielded);
