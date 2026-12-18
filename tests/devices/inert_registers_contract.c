@@ -96,6 +96,7 @@ static gw_machine *scene(int h40)
     put_word(v, base + 4u, 0x8481u);    /* Priority 1, palette 0, tile 0x481. */
     put_word(v, base + 6u, 136u);       /* X word 136 -> x = 8..15. */
     put_tile(v, 0x481u, 0x33u);         /* Sprite pixels resolve to CRAM index 3. */
+    gw_test_sat_cache_rebuild(m);
     return m;
 }
 

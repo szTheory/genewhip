@@ -6,6 +6,17 @@
 #define GW_VDP_REGISTERS 24u
 #define GW_VDP_FIFO_DEPTH 4u
 #define GW_VDP_MAX_WIDTH 320u
+/* Sprite attribute table capacity in entries: the widest H40 traversal the model
+ * performs. Each entry keeps the first four bytes only (Y, size, link). */
+#define GW_VDP_SAT_ENTRIES 80u
+
+/* One cached sprite attribute. Y is the raw 16-bit Y word; size is the raw size
+ * byte; link is the 7-bit link field. X and the pattern word stay live in VRAM. */
+typedef struct gw_vdp_sat_entry {
+    uint16_t y;
+    uint8_t size;
+    uint8_t link;
+} gw_vdp_sat_entry;
 
 typedef struct gw_vdp_fifo_entry {
     uint64_t commit_tick; /* Modeled access-slot tick at which the write lands. */
@@ -89,6 +100,15 @@ typedef struct gw_vdp {
     uint8_t vram[65536];
     uint16_t cram[64];
     uint16_t vsram[40];
+    /* Write-through sprite attribute cache: the Y/size/link fields (first four bytes)
+     * of the entries inside the current register-5 window. Every VRAM byte write that
+     * can reach the window updates it through gw_vdp_vram_write; a register-5 change
+     * does not reload it, so a base change keeps the old cached fields. Execution-
+     * affecting and hashed entry by entry in src/state_digest.c. Deliberately NOT
+     * conditional on GW_TEST_HOOKS: several test targets include this header without
+     * that define while linking a core built with it, and a conditional field would
+     * change the struct layout. */
+    gw_vdp_sat_entry sat_cache[GW_VDP_SAT_ENTRIES];
     uint16_t latch_first; /* First command word while latch_pending. */
     uint8_t latch_pending;
     uint8_t code;     /* Active access code (CD3..CD0 subset). */

@@ -198,6 +198,7 @@ static gw_machine *sprite_scene(int interlace, unsigned y_word)
     v->vram[(at + 3u) & 0xffffu] = 0x00u; /* Link 0 ends the list after entry 0. */
     put_word(v, at + 4u, 0x0480u);        /* Palette 0, no flip, tile 0x480. */
     put_word(v, at + 6u, 128u);           /* X word 128 -> left 0. */
+    gw_test_sat_cache_rebuild(m);
     return m;
 }
 
@@ -247,6 +248,7 @@ static void sprite_two_cell(int vflip)
     v->vram[(at + 3u) & 0xffffu] = 0x00u;
     put_word(v, at + 4u, 0x0480u | (vflip ? 0x1000u : 0u));
     put_word(v, at + 6u, 128u);
+    gw_test_sat_cache_rebuild(m);
     gw_render_line(m, 0u); /* Latch interlace2. */
     if (vflip) {
         gw_render_line(m, 0u);

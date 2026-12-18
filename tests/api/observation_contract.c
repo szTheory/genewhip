@@ -86,6 +86,7 @@ static void render_reset(gw_machine *m)
     memset(m->vdp.vram, 0, sizeof(m->vdp.vram));
     memset(m->vdp.cram, 0, sizeof(m->vdp.cram));
     memset(m->vdp.vsram, 0, sizeof(m->vdp.vsram));
+    memset(m->vdp.sat_cache, 0, sizeof(m->vdp.sat_cache));
     memset(m->vdp.reg, 0, sizeof(m->vdp.reg));
     memset(&m->observation, 0, sizeof(m->observation));
     m->video.back_width = 256;
@@ -110,6 +111,7 @@ static void sprite_entry(gw_machine *m, unsigned index, int y, int x,
     m->vdp.vram[(at + 3u) & 0xffffu] = (uint8_t)(link & 0x7fu);
     put_word(m->vdp.vram, at + 4u, pattern);
     put_word(m->vdp.vram, at + 6u, (unsigned)(x + 128) & 0x1ffu);
+    gw_test_sat_cache_rebuild(m);
 }
 
 static void render_full_field(gw_machine *m, uint64_t sequence)

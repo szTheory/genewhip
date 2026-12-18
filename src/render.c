@@ -198,6 +198,24 @@ static int sprite_top(const gw_machine *m, unsigned y_word)
                              : (int)(y_word & 0x3ffu) - 128;
 }
 
+#ifdef GW_TEST_HOOKS
+/* Hooks-only coherence helper: rebuild the attribute cache from the SAT window that
+ * register 5 currently selects. It reads VRAM and writes only sat_cache; it is never
+ * called by a core path, so it cannot become a live-VRAM fallback for the renderer. */
+void gw_test_sat_cache_rebuild(gw_machine *m)
+{
+    gw_vdp *v = &m->vdp;
+    unsigned slot;
+    for (slot = 0; slot < GW_VDP_SAT_ENTRIES; ++slot) {
+        unsigned at = (unsigned)((gw_vdp_sat_base(v) + slot * 8u) & 0xffffu);
+        v->sat_cache[slot].y =
+            (uint16_t)(((unsigned)v->vram[at] << 8) | v->vram[(at + 1u) & 0xffffu]);
+        v->sat_cache[slot].size = v->vram[(at + 2u) & 0xffffu];
+        v->sat_cache[slot].link = (uint8_t)(v->vram[(at + 3u) & 0xffffu] & 0x7fu);
+    }
+}
+#endif
+
 static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint8_t *index)
 {
     gw_vdp *v = &m->vdp;

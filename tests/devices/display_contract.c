@@ -163,6 +163,7 @@ static void add_sprites(gw_machine *m)
     put_word(v, base + 14u, 136u);      /* X word 136 -> x = 8. */
     put_tile(v, 0x482u, 0x44u);         /* Sprite 0 pixels resolve to CRAM index 4. */
     put_tile(v, 0x483u, 0x55u);         /* Sprite 1 pixels resolve to CRAM index 5. */
+    gw_test_sat_cache_rebuild(m);
 }
 
 /* A third sprite over x = 0..7 with an opaque pixel on the position sprite 0 already
@@ -178,6 +179,7 @@ static void add_collision_sprite(gw_machine *m)
     put_word(v, base + 20u, 0x8484u);
     put_word(v, base + 22u, 128u);
     put_tile(v, 0x484u, 0x66u);         /* Opaque over sprite 0; the collision path. */
+    gw_test_sat_cache_rebuild(m);
 }
 
 static uint32_t line_pixel(const gw_machine *m, unsigned line, unsigned x)
