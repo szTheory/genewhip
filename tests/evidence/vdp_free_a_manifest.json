@@ -574,7 +574,7 @@
     }
   },
   "protected": {
-    "include/genewhip/genewhip.h": "d7a9aa9e428f4926d8ac128c12c1259849f959177628a2ccdb34201038d923c9",
+    "include/genewhip/genewhip.h": "6829c68bf236fbda69f3977aad607a732724e809b9739a1e9c53d3e4c2e1cdff",
     "src/internal.h": "3d58cc70854754be700cabaed3d5b6c10c795d029a6211d5a47c3a2076c0ba0c",
     "src/render.c": "4648beb2b8261c41914624b37c1939c8422e47b6f862054319489a8896e22c88",
     "src/state_digest.c": "e31ea8fa7249dd6d10d666fe65b68d23aa6e956171f600a82fc993bd5373466c",
@@ -582,13 +582,13 @@
     "src/vdp.c": "f3d969a9ec95e4fe7d259201f3fb0c2afc4c5d57048286f53df4a54fb5567c1e",
     "src/vdp.h": "99a5808625cf543419b6e02c2cbd72c0491a1104faa6dbfbb9b8c75d8b33683a",
     "tests/api/observation_contract.c": "35cb3fd6a772fe5b265d675db6fa210664b44ea6fbc619373f4fb72e2dd4a2e0",
-    "tests/devices/backdrop_field.c": "188a0cc9bee06852bca9fddbd90fb2dfc0d5f869a0deb8d903ec3b70ad154e2a",
+    "tests/devices/backdrop_field.c": "856069e5ed52b4affad6977dab8aeea60ad9c167b9652ed7b698a89741a3ad54",
     "tests/devices/cram_expansion.c": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
-    "tests/devices/vdp_modes_contract.c": "8d3d557385d674d302f621a47b5df09b110c037930cc700430f95041280b4396",
+    "tests/devices/vdp_modes_contract.c": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
     "tests/devices/vdp_timing_contract.c": "1be6e44ff581594a32c038569c5195b30282c4cb0011527dea59ea2300f146c1",
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "6cd648f646057d185221193257fa19ef04cf8942",
+  "recorded_from_commit": "08d0e78a729de9cd6c64655bb890042d0c25efeb",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }

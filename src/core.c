@@ -474,7 +474,7 @@ gw_status gw_get_video_field(const gw_machine *m, gw_video_field *field, const u
     field->end_tick = field->start_tick + (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
     field->sequence = o->front_sequence;
     field->dropped = o->dropped;
-    field->flags = 0;
+    field->flags = (o->front_sequence & 1u) ? GW_VIDEO_FIELD_FLAG_ODD : 0u;
     memset(field->reserved, 0, sizeof(field->reserved));
     *pixels = &o->buffers[o->back ^ 1u][0][0];
     return GW_OK;

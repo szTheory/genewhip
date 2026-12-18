@@ -148,6 +148,8 @@ enum {
  * so the four bytes in memory are B, G, R, 0x00 on little-endian hosts and
  * 0x00, R, G, B on big-endian hosts. */
 enum { GW_PIXEL_XRGB8888 = 1 };
+/* gw_video_field.flags bit 0: 1 = odd field, 0 = even or first field. */
+#define GW_VIDEO_FIELD_FLAG_ODD UINT32_C(0x01)
 
 typedef struct gw_config {
     uint32_t struct_size;
@@ -355,7 +357,7 @@ typedef struct gw_video_field {
     uint64_t end_tick;
     uint64_t sequence;
     uint64_t dropped;
-    uint32_t flags;        /* Zero. */
+    uint32_t flags;        /* Bit 0 = GW_VIDEO_FIELD_FLAG_ODD; other bits are zero. */
     uint32_t reserved[3];  /* Zero. */
 } gw_video_field;
 

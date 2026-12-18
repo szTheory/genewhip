@@ -43,6 +43,11 @@ int main(int argc, char **argv)
         CHECK(gw_run_until(m, 3 * (uint64_t)GW_FIELD_TICKS, &r) == GW_OK, "run");
         CHECK(r.stop_reason == GW_STOP_FIELD_COMPLETE, "zero-flag call stops at field end");
         ++fields;
+        CHECK(gw_get_video_field(m, &f, &pixels) == GW_OK && pixels != NULL, "pull field");
+        CHECK(f.sequence == fields - 1, "field sequence counts completed fields");
+        CHECK(f.dropped == 0 &&
+              f.flags == ((f.sequence & 1u) ? GW_VIDEO_FIELD_FLAG_ODD : 0u),
+              "field parity matches sequence bit 0");
     }
     CHECK(gw_get_video_field(m, &f, &pixels) == GW_OK && pixels != NULL, "pull field");
     CHECK(f.width == 320 && f.height == 224, "H40 V28 geometry");
@@ -51,7 +56,7 @@ int main(int argc, char **argv)
     CHECK(f.sequence == 1, "second field");
     CHECK(f.start_tick == GW_FIELD_TICKS, "start_tick is line 0 of the field");
     CHECK(f.end_tick == GW_FIELD_TICKS + 224 * GW_LINE_TICKS, "end_tick is line 224");
-    CHECK(f.dropped == 0 && f.flags == 0, "no drops with field stops");
+    CHECK(f.dropped == 0 && f.flags == GW_VIDEO_FIELD_FLAG_ODD, "second field is odd");
     for (y = 0; y < f.height; ++y) {
         const uint32_t *row = (const uint32_t *)((const unsigned char *)pixels + (size_t)y * f.pitch_bytes);
         for (x = 0; x < f.width; ++x) CHECK(row[x] == expected, "backdrop pixel from authored CRAM word");
