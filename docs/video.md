@@ -209,9 +209,17 @@ emulator, and Genewhip's table is authored independently.
   DMA kind chosen by register 23 bits 7-6: `0x` 68000-to-VDP transfer (VRAM code `0x21`,
   CRAM `0x23`, VSRAM `0x25`), `10` VRAM fill (code `0x21`), `11` VRAM copy (code `0x30`).
   Length is registers 19/20; a 68000 source is registers 21/22/23 (bit 6 of register 23 is
-  source word-address bit 22). A mismatch between register 23 and the command code, a DMA
-  command with M1 clear, and DMA with a read code stop with `GW_STOP_UNSUPPORTED_ADDRESS`
-  and the control-port address as `fault_address`.
+  source word-address bit 22). A mismatch between register 23 and the command code and DMA
+  with a read code stop with `GW_STOP_UNSUPPORTED_ADDRESS` and the control-port address as
+  `fault_address`. With M1 clear a CD5 command starts no transfer but still updates the
+  address and code registers; the access code keeps CD4..CD0 (only CD5 is gated), so normal
+  transfer codes become their VRAM/CRAM/VSRAM access and CD4-bearing copy codes remain
+  unmodeled and stop (Charles
+  MacDonald, genvdp.txt §11: nothing happens when a DMA command is sent with M1 clear;
+  SpritesMind VDP internals t=1291: control-port writes still update the command and
+  address registers, only CD5 is gated; Genesis Plus GX is a behavioural check). Games use
+  this to re-point the VDP after a transfer: Alisia Dragoon re-issues its VRAM DMA command
+  with M1 clear and then writes one data word (v0.7 alisia-vdp-control-latch).
 - **68000-to-VDP transfer.** The CPU is halted for the whole transfer: words are delivered
   at consecutive access slots (two per VRAM word, one per CRAM or VSRAM word), every line
   elapsing during the halt still renders from the VRAM contents at its start tick, and
@@ -345,7 +353,8 @@ p.54, p.50, p.19 and p.35.
 
 ## Unmodeled VDP accesses
 
-Byte accesses, malformed or M1-less DMA commands, data reads under a write code, data
+Byte accesses, malformed DMA commands (register 23 disagreeing with a CD5 code, or a
+read code with M1 set), undefined command codes, data reads under a write code, data
 writes under a read code, odd-address VRAM word accesses and writes to the HV range stop with
 `GW_STOP_UNSUPPORTED_ADDRESS` and the bus address as `fault_address`. A long access at
 `0xC00006` also touches `0xC00008`, so it behaves as the hardware address map implies.

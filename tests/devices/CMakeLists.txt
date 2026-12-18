@@ -152,6 +152,19 @@ if(GENEWHIP_TEST_HOOKS)
   endif()
   add_test(NAME vdp_hv_anchor_contract COMMAND vdp_hv_anchor_contract)
   set_tests_properties(vdp_hv_anchor_contract PROPERTIES TIMEOUT 30)
+
+  # CD5 command with register 1 M1 clear (alisia-vdp-control-latch): the command/address
+  # registers update and no DMA starts; M1-set validation stays fail-closed.
+  add_executable(vdp_dma_m1_contract vdp_dma_m1_contract.c)
+  target_include_directories(vdp_dma_m1_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(vdp_dma_m1_contract PRIVATE Genewhip::core)
+  target_compile_definitions(vdp_dma_m1_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(vdp_dma_m1_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(vdp_dma_m1_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+  endif()
+  add_test(NAME vdp_dma_m1_contract COMMAND vdp_dma_m1_contract)
+  set_tests_properties(vdp_dma_m1_contract PROPERTIES TIMEOUT 30)
 endif()
 
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.

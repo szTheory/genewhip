@@ -609,16 +609,17 @@ static void dma_copy_start(gw_machine *m)
     d->next_tick = dma_take_slots(m, &cursor, GW_VDP_DMA_COST_COPY_BYTE);
 }
 
-/* A completed control-port command with CD5 set. `code` is the 6-bit CD5..CD0 value. The
- * DMA mode comes from register 23 and must agree with the code; mismatches, DMA with
- * register 1 M1 clear and read-direction DMA are unmodeled and stop fail-closed. */
+/* A completed control-port command with CD5 set and register 1 M1 set. `code` is the 6-bit
+ * CD5..CD0 value. The DMA mode comes from register 23 and must agree with the code;
+ * mismatches and read-direction DMA are unmodeled and stop fail-closed. M1-free commands
+ * never reach here: hardware still updates the command/address registers, but only the M1
+ * bit gates the transfer itself, so `write_control` runs them as their CD3..CD0 access. */
 static int vdp_dma_command(gw_machine *m, uint32_t fault, unsigned code, uint16_t address)
 {
     gw_vdp *v = &m->vdp;
     unsigned dmd = (unsigned)v->reg[23] >> 6;
     int is_write_target = code == (0x20u | CODE_VRAM_WRITE) || code == (0x20u | CODE_CRAM_WRITE) ||
                           code == (0x20u | CODE_VSRAM_WRITE);
-    if (!(v->reg[1] & 0x10u)) return unsupported_access(m, fault);
     if (dmd < 2u ? !is_write_target : dmd == 2u ? code != (0x20u | CODE_VRAM_WRITE) : code != 0x30u)
         return unsupported_access(m, fault);
     if (!vdp_dma_wait_idle(m)) return 0;
@@ -656,9 +657,17 @@ static int write_control(gw_machine *m, uint32_t address, uint16_t word)
     v->latch_pending = 0;
     code = (unsigned)(v->latch_first >> 14) | (((unsigned)(word >> 4) & 0xfu) << 2);
     v->dma.fill_pending = 0; /* Any new command disarms an unstarted fill. */
-    if (code & 0x20u)
-        return vdp_dma_command(m, address, code,
-            (uint16_t)((v->latch_first & 0x3fffu) | (((unsigned)word & 3u) << 14)));
+    if (code & 0x20u) {
+        if (v->reg[1] & 0x10u)
+            return vdp_dma_command(m, address, code,
+                (uint16_t)((v->latch_first & 0x3fffu) | (((unsigned)word & 3u) << 14)));
+        /* M1 clear: only CD5 is gated, so the command/address registers still update
+         * but no DMA starts (Charles MacDonald, genvdp.txt; SpritesMind t=1291). The
+         * following data accesses use CD4..CD0; CD4-bearing copy codes stay unmodeled
+         * and fail closed below. Some games rely on this to re-point the VDP after a
+         * transfer. */
+        code &= 0x1fu;
+    }
     if (code != CODE_VRAM_READ && code != CODE_VRAM_WRITE && code != CODE_CRAM_WRITE &&
         code != CODE_VSRAM_READ && code != CODE_VSRAM_WRITE && code != CODE_CRAM_READ)
         return unsupported_access(m, address); /* Undefined codes. */
