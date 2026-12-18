@@ -5,7 +5,7 @@ work-RAM window against authored expectations (NAME.expect.json). Standard libra
 
 Outcomes per case: pass, fail (reason mismatch), unknown, unsupported,
 infrastructure-error. Oracle classes: documented, documented-conflicted, REF-derived,
-unknown. All except unknown are judged; unknown cases report the observed bytes.
+unknown. All except unknown are judged; unknown cases report the observation.
 The exit status is 0 only when every judged case passes. REF-derived passes are
 reported separately and are never counted as documented hardware evidence.
 Documented-conflicted passes establish selected-model conformance while retaining
@@ -70,6 +70,18 @@ def guard_self_check():
         judged = {"id": "self-check", "oracle_class": "documented", key: None}
         if unknown_expectation_violation(judged) is not None:
             reject("unknown-guard-self-check: judged case carrying " + key + " was refused")
+    # A keyless PCM kind is judged from the samples alone, so the expectation
+    # guard cannot refuse it. evaluate() must still report an unknown case as
+    # unknown rather than borrowing the sample-derived verdict.
+    spec = {"cases": [{"id": "self-check-pcm", "kind": "pcm_nonsilent",
+                       "oracle_class": "unknown", "citation": "self-check",
+                       "run": "default", "start_write": 0, "end_write": 1}],
+            "runs": [{"id": "default"}], "audio_rate": 48000}
+    observation = {"stop_reason": 0, "trace": [{"tick": 0}, {"tick": 1}],
+                   "audio": b"\x01\x00\x00\x00" * 4}
+    row = evaluate(spec, {"default": (observation, None)})[0]
+    if row["outcome"] != "unknown":
+        reject("unknown-pcm-self-check: keyless unknown PCM case judged " + row["outcome"])
 
 
 def load_runs(spec):
@@ -271,21 +283,30 @@ def evaluate(spec, results):
                 samples = [int.from_bytes(observation["audio"][i * 4 + case.get("channel", 0) * 2:
                     i * 4 + case.get("channel", 0) * 2 + 2], "little", signed=True)
                     for i in range(first, last)]
-                if kind == "pcm_frequency":
-                    settle = 16
-                    samples = samples[settle:]
-                    crossings = [i for i in range(1, len(samples)) if samples[i - 1] < 0 <= samples[i]]
-                    observed_hz = rate * (len(crossings) - 1) / (crossings[-1] - crossings[0]) if len(crossings) > 1 else 0.0
-                    row["observed_hz"] = observed_hz
-                    good = abs(observed_hz - case["expected_hz"]) <= case["expected_hz"] * case["tolerance_pct"] / 100
-                elif kind == "pcm_silence":
-                    samples = samples[case.get("settle_frames", 16):]
-                    good = len(samples) > 0 and all(value == samples[0] for value in samples)
+                if case["oracle_class"] == "unknown":
+                    # pcm_silence/pcm_nonsilent are keyless, so the loader's
+                    # expectation guard cannot refuse them. An unknown case must
+                    # still report its observation instead of a pass/fail verdict.
+                    # pcm_frequency carries expected_hz/tolerance_pct, so it can
+                    # never reach this branch (the guard refuses it).
+                    row["observed"] = samples
+                    row.update(outcome="unknown", reason="no independent expected value")
                 else:
-                    good = any(value != 0 for value in samples)
-                row.update(outcome="pass" if good else "fail")
-                if not good:
-                    row["reason"] = "pcm expectation mismatch"
+                    if kind == "pcm_frequency":
+                        settle = 16
+                        samples = samples[settle:]
+                        crossings = [i for i in range(1, len(samples)) if samples[i - 1] < 0 <= samples[i]]
+                        observed_hz = rate * (len(crossings) - 1) / (crossings[-1] - crossings[0]) if len(crossings) > 1 else 0.0
+                        row["observed_hz"] = observed_hz
+                        good = abs(observed_hz - case["expected_hz"]) <= case["expected_hz"] * case["tolerance_pct"] / 100
+                    elif kind == "pcm_silence":
+                        samples = samples[case.get("settle_frames", 16):]
+                        good = len(samples) > 0 and all(value == samples[0] for value in samples)
+                    else:
+                        good = any(value != 0 for value in samples)
+                    row.update(outcome="pass" if good else "fail")
+                    if not good:
+                        row["reason"] = "pcm expectation mismatch"
             except (IndexError, KeyError, ZeroDivisionError):
                 row.update(outcome="infrastructure-error", reason="invalid PCM trace window")
         elif kind == "trace":
@@ -410,9 +431,9 @@ def summarize(spec, results, rows):
 
 
 def judged_ok(rows):
-    allowed = {"pass", "unknown"}
-    return all(r["outcome"] in allowed and
-               (r["oracle_class"] == "unknown" or r["outcome"] == "pass")
+    """A judged case passes; an unknown case reports unknown and never prints pass."""
+    return all((r["oracle_class"] == "unknown" and r["outcome"] == "unknown") or
+               (r["oracle_class"] != "unknown" and r["outcome"] == "pass")
                for r in rows)
 
 
