@@ -169,6 +169,7 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `line-event-order` | unknown | declared-unknown | The per-line event order is an authored model order, not hardware evidence |
 | `hblank-window` | unknown | declared-unknown | The linear HBLANK map is model-scoped |
 | `lcb` | measured-secondary | modeled | Register 0 bit 5 blanks x=0..7 after composition; the stale-line explanation is inferred and the eight-pixel width is a Genewhip convention |
+| `display-edges` | primary | modeled | The 224/262 field structure is documented; the linear tick map and the exact HBLANK tick stay model-scoped |
 | `vsram-past-40` | unknown | declared-unknown | Entries 40 and above read 0 by Genewhip convention; not hardware evidence |
 
 ## Timing model
@@ -276,6 +277,27 @@ emulator, and Genewhip's table is authored independently.
 The 770/788 VINT tick is recorded `emulator-derived` and declared `unknown`, so it is
 never a pass oracle; otherwise no constant is attributed to a reference emulator and
 Genesis Plus GX is a behavioural reference only.
+
+### Display-edge regions
+
+One private helper, `gw_vdp_region`, is the single source of the display-edge
+arithmetic behind `slots_for_line`, `status_word` and the render/publish
+classification in `gw_vdp_line_step`. Every span is field-relative, in master ticks,
+and inclusive at both endpoints. The vertical spans repeat every field; the horizontal
+spans repeat identically in the next field.
+
+| Region | Start (inclusive) | End (inclusive) |
+|---|---|---|
+| `GW_VDP_REGION_ACTIVE_LINES` | 0 | `GW_ACTIVE_LINES * GW_LINE_TICKS - 1` = 766079 |
+| `GW_VDP_REGION_VBLANK` | `GW_ACTIVE_LINES * GW_LINE_TICKS` = 766080 | `GW_FIELD_TICKS - 1` = 896039 |
+| `GW_VDP_REGION_ACTIVE_DOTS` (line `f`) | `f * 3420` | last offset whose `offset * total < active * 3420`; H32 line 0 ends at 2559, H40 at 2605 |
+| `GW_VDP_REGION_HBLANK` (line `f`) | first offset whose `offset * total >= active * 3420`; H32 line 0 starts at 2560, H40 at 2606 | `f * 3420 + 3419` |
+
+`total`/`active` are the H32 342/256 and H40 420/320 pixel counts and the line-to-tick
+mapping is linear. The exact HBLANK tick therefore remains model-scoped
+(`hblank-window`); this table does not promote pixel-level HBLANK timing.
+`tests/devices/display_region_contract.c` pins the endpoints and the line-223/224/225
+classification from independent literals.
 
 ### CRAM to XRGB8888
 

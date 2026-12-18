@@ -1357,6 +1357,31 @@
       "note": "Modeled as an output-only mask applied after compose_line: eight pixels in both H32 and H40, filled with the line's backdrop intensity (shadow under S/TE). The stale-line explanation is inferred rather than measured."
     },
     {
+      "behavior": "display-edges",
+      "constant": "gw_vdp_region",
+      "symbols": [
+        "gw_vdp_region",
+        "GW_VDP_REGION_ACTIVE_LINES",
+        "GW_VDP_REGION_ACTIVE_DOTS"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.19 and p.22, 224 display lines in a 262-line NTSC field; gendev t=519 line length",
+      "citation_ids": [
+        "technical-overview-1.00",
+        "gendev-t519"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/display_region_contract.c",
+      "fixture_digest": "c136388a09de0491630499323316c390bc6d423fb21d6af6434c41a305f57a6f",
+      "control": {
+        "failing_before": "A fixture that accepts an off-by-one at the last active tick, or that treats line 224 as active, fails before the inclusive-span helper is used.",
+        "passing_after": "tests/devices/display_region_contract.c asserts the exact span endpoints (H32 active dots end at 2559, H40 at 2605) and the 223/224/225 classification."
+      },
+      "note": "The 3420-tick line and the linear tick map are model-scoped. hblank-window remains the declared-unknown id for the exact HBLANK tick, so this row does not promote pixel-level HBLANK timing."
+    },
+    {
       "behavior": "sprite-cache",
       "constant": "gw_vdp_sprite_cache",
       "symbols": [
