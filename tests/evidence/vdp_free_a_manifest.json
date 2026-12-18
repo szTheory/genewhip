@@ -576,7 +576,7 @@
   "protected": {
     "include/genewhip/genewhip.h": "a44b2b5fa6b5fcc8465cdee5f4932383070b6b487aefb355b162f8730557ef52",
     "src/internal.h": "50d2d1b7ab6a3ddd21104f34b82e144c98e1f99edf0408741fdb071def406992",
-    "src/render.c": "1efd37d121c907fbe173291ce3395b20e924731bcc8b68ed102a0a31469696d9",
+    "src/render.c": "9e7f7b40bc4c0b7d3f0fa8c9808ec37918707e1a87bf246c363680d05f259abf",
     "src/state_digest.c": "af4c3de3b73bc85a70054494c4d5353d09af49ae925ae4e67ecb9b32e828e684",
     "src/state_digest.h": "6ec915654439ac66c81ffc29db6f65da15f453ccf59cfab33733e7782d3516ff",
     "src/vdp.c": "370cb4a390459828cf7d750300e1c943c96bc068fe7af02a956ae12b7edb3eec",
@@ -589,6 +589,6 @@
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "7a46a4d9f55bbe8b5bd7dadb9e6248b7d70db2aa",
+  "recorded_from_commit": "a48aa0a721f5a8dd100c95939ebecb792b4a518d",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }
