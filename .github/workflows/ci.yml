@@ -72,7 +72,12 @@ env:
   GITHUB_BASE_SHA: ${{ inputs.qualification_base_sha || github.event.before || github.sha }}
 concurrency:
   group: preview-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A superseded pull_request run is safe to cancel: the newer commit is the one
+  # that will merge. A push run is NOT safe to cancel — it is the only run that
+  # proves the commit which already landed on the default branch is green. Two
+  # squash merges inside the macOS gate window would otherwise leave the first
+  # merged commit with a `cancelled` result and no green record at all.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 jobs:
   safety:
     if: github.event_name != 'schedule' && github.event_name != 'pull_request' && github.event_name != 'merge_group' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
@@ -253,6 +258,9 @@ jobs:
           -R '^(libretro_.*|ci_baseline_contract)$'
           -E '^(libretro_admission|libretro_fixture_route|libretro_route_contract)$'
           --output-on-failure --no-tests=error
+          --output-junit ctest-junit.xml
+      - name: Reject unapproved CTest skips
+        run: python3 scripts/ci/check_ctest_skips.py build/libretro/ctest-junit.xml
       - name: Configure address and undefined sanitizer build
         run: >-
           cmake -S . -B build/libretro-sanitized
