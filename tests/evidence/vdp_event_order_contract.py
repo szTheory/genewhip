@@ -4,7 +4,8 @@
 
 Phase 31 (IRQ-01, IRQ-03) makes the raster order reviewable as one sequence: drain, DMA
 step, line events (HINT counter and the line-224 VINT schedule), scheduled interrupts with
-HINT asserted before VINT, render, evaluate, publish. This contract reads only that
+HINT asserted before VINT, the head-of-line sprite fetch tap, render, the tail-of-line select
+tap, publish. This contract reads only that
 helper's brace-balanced body from ``src/vdp.c``, strips comments, and requires each stage
 call to appear at a strictly later position than the previous one. It also extracts
 ``gw_vdp_advance`` and requires its trailing ``hint_due`` call before its trailing
@@ -37,6 +38,7 @@ ORDER = (
     "hint_line",
     "hint_due",
     "vint_due",
+    "sprite_fetch_line",
     "gw_render_line",
     "evaluate_line",
     "gw_render_publish",
@@ -157,6 +159,11 @@ def swap_drain_and_dma(body):
     return re.sub(r"__DRAIN__", "dma_step", text, count=1)
 
 
+def swap_fetch_and_render(body):
+    """An in-memory copy with sprite_fetch_line and gw_render_line transposed."""
+    return swap_pair(body, "sprite_fetch_line", "gw_render_line")
+
+
 def remove_publish(body):
     """An in-memory copy whose publish stage is renamed away."""
     return normalized(body).replace("gw_render_publish", "gw_render_emit", 1)
@@ -185,6 +192,7 @@ def run_controls(root):
     reject("swapped drain and dma_step", MISMATCH, check_order, swap_drain_and_dma(body))
     reject("removed publish stage", MISMATCH, check_order, remove_publish(body))
     reject("swapped hint_due and vint_due", MISMATCH, check_order, swap_hint_and_vint(body))
+    reject("swapped fetch and render", MISMATCH, check_order, swap_fetch_and_render(body))
     reject("swapped trailing hint_due and vint_due", MISMATCH,
            check_advance_order, swap_hint_and_vint(advance))
     reject("missing helper", MISMATCH, check_source, "int main(void) { return 0; }\n")
@@ -199,7 +207,7 @@ def main(argv=None):
         stages = check_tree(ROOT)
         run_controls(ROOT)
         print("PASS: vdp_event_order_contract (%d ordered stages in %s, trailing "
-              "hint_due before vint_due in %s, 5 controls)"
+              "hint_due before vint_due in %s, 6 controls)"
               % (stages, HELPER, ADVANCE))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:

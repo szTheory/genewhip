@@ -149,28 +149,28 @@
       "oracle_class": "unknown",
       "offset": 44,
       "length": 2,
-      "citation": "undocumented: h40-pixel-limit-status; observed value reported, not judged"
+      "citation": "undocumented: h40-pixel-limit-status; the count-only model convention leaves SOVR clear when only the pixel budget is exceeded, and the observed value is reported, not judged"
     },
     {
       "id": "status-phase9-read1-h32-pixel-limit-status",
       "oracle_class": "unknown",
       "offset": 48,
       "length": 2,
-      "citation": "undocumented: h32-pixel-limit-status; observed value reported, not judged"
+      "citation": "undocumented: h32-pixel-limit-status; the count-only model convention leaves SOVR clear when only the pixel budget is exceeded, and the observed value is reported, not judged"
     },
     {
       "id": "status-phase10-read1-partial-sprite-status",
       "oracle_class": "unknown",
       "offset": 52,
       "length": 2,
-      "citation": "undocumented: partial-sprite-status; observed value reported, not judged"
+      "citation": "undocumented: partial-sprite-status; the count-only model convention leaves SOVR clear for a sprite cut by the pixel budget, and the observed value is reported, not judged"
     },
     {
       "id": "status-phase11-read1-x0-masking-status",
       "oracle_class": "unknown",
       "offset": 56,
       "length": 2,
-      "citation": "undocumented: x0-masking-status; observed value reported, not judged"
+      "citation": "undocumented: x0-masking-status; masking is modeled as a model-conformance rule (lower entries suppressed after a non-first X=0), so the case stays unknown and the observed value is reported, not judged"
     },
     {
       "id": "status-phase12-read1-cyclic-list-status",
@@ -425,7 +425,7 @@
     {
       "id": "p11-after-x0-sprite",
       "oracle_class": "unknown",
-      "citation": "undocumented: sprites after an X = 0 entry are masked on reference hardware behaviour; Genewhip does not model masking, observed value reported",
+      "citation": "undocumented: sprites after an X = 0 entry are masked by the modeled masking rule (lower entries suppressed after a non-first X=0); the case remains unknown and the observed value is reported",
       "run": "phase-11",
       "x": 70,
       "y": 63

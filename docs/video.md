@@ -99,7 +99,7 @@ output byte-unchanged.
 | `fifo_count`, `dma_mode` | Diagnostic extras: current FIFO occupancy and `GW_VDP_DMA_IDLE`/`68K`/`FILL`/`COPY` |
 | `sprite_visited` | Sprite entries examined by the traversal loop (bounded to 64 H32 / 80 H40 per line) |
 | `sprite_drawn` | Sprites that wrote at least one opaque pixel |
-| `sprite_clipped` | Sprites affected by the per-line entry limit, the pixel budget, or horizontal off-screen clipping; counted once per sprite even when several causes apply |
+| `sprite_clipped` | Sprites affected by the per-line entry limit, the pixel budget, horizontal off-screen clipping, or an X = 0 entry; counted once per sprite even when several causes apply |
 | `sprite_overflow_lines` | Lines on which the entry limit or pixel budget was exceeded (once per line) |
 | `sprite_collision_pixels` | Opaque sprite pixels that landed on an already-owned pixel |
 | `plane_a_pixels`, `plane_b_pixels` | Pixels whose plane A or plane B layer index is nonzero (the window replaces plane A where it covers) |
@@ -160,6 +160,12 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `sprite-line-limit` | primary | declared-approximate | The manual's status text conflicts (16/20 versus 17/21), so the line limit stays approximate |
 | `sprite-pixel-budget` | measured-secondary | declared-approximate | A community summary states the budget; the exact dot-overflow cut is not measured |
 | `sprite-partial-pixel-budget` | unknown | declared-unknown | The leftmost-columns clipping rule is authored |
+| `sprite-cache` | measured-secondary | modeled | Y/size/link are cached write-through, X and pattern stay live, a register-5 change does not reload the cache and a copy bypasses it (gendev t=1291) |
+| `sprite-evaluation-order` | unknown | declared-unknown | Select-at-tail and fetch-at-head is an authored Genewhip model order; no retrieved source measures traversal phase order and the exact H-border positions of both taps are unknown |
+| `sprite-x0-masking` | unknown | declared-unknown | The X = 0 rule is community-measured, but no admitted pixel oracle backs the drawable-count reading of "first" |
+| `sprite-cache-copy-mechanism` | unknown | declared-unknown | Only the coarse copy-bypasses-cache rule is modeled; the per-entry corruption mechanism is unknown |
+| `sprite-overflow-pixel-source` | unknown | declared-unknown | The pixel limit does not set SOVR in Genewhip; whether hardware's pixel limit does is unresolved, with both candidates recorded |
+| `sprite-cache-erratic` | unknown | declared-unknown | H32 entries 64-79 and lists of 80 or more entries stay unresolved; the 64/80 bound is what Genewhip does, not measured behaviour |
 | `access-slots` | measured-secondary | declared-approximate | The model's 166/204 external-access slots differ by definition from the cited 167/205 VBlank access counts; Phase 34 reconciles them |
 | `slot-spacing` | unknown | declared-unknown | Even slot spacing is a model-scoped choice, not a measured schedule |
 | `dma-fill-rate-current` | unknown | declared-unknown | One slot per fill byte is authored; Phase 34 reconciles it against the manual |
@@ -384,7 +390,9 @@ covers the two field lines of a frame-line pair (the per-field index is unchange
 VSRAM bit 0 conflicts with Technical Overview p.50, which describes an 11-bit effective
 V scroll; the ignored bit is the locked model rule and stays declared-unknown. The
 window matrix stays non-interlaced and the mode-2 window mapping is model-scoped.
-Interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior ids
+The field's interlace mode is latched with the line-0 selection at the tail of line 261,
+so the select and draw taps share one mode for the field; a change during vblank takes
+effect on that field's line 0. Interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior ids
 `interlace-stop`, `interlace-mode-2`, `interlace-mode2-status-odd`,
 `interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`
 and `interlace-mode2-midframe`; sources Technical Overview p.24, p.69-70, p.54, p.50,
@@ -684,14 +692,47 @@ counts visits, a cyclic list (for example 0 -> 1 -> 2 -> 1) ends at the bound, t
 publishes, and the repeated entries are simply drawn again. Entries past the bound are never
 drawn.
 
-**Per-line limits.** A line draws at most 20 (H40) or 16 (H32) sprites, in traversal order;
-the next sprite that touches the line sets the overflow flag (`sprite_overflow`, status bit
-`0x40`) and ends the walk for that line. A line spends at most 320 (H40) or 256 (H32) sprite
-pixel columns, counted per sprite width including clipped columns; a sprite that does not
-fit draws only its leftmost columns that still do, and sets the overflow flag. The first
-sprite drawn owns a pixel; an opaque pixel of a later sprite on an already owned position
-sets the collision flag (`sprite_collision`, status bit `0x20`). Both flags are set while the
-field renders and cleared by a status read.
+**Attribute cache and evaluation order.** An 80-entry attribute cache holds each entry's Y,
+size and link (the first four bytes). X and pattern stay live from VRAM at the current base, so
+a register-5 base change does not reload the cache: cached Y/size/link from the old window mix
+with X and pattern from the new one. Every VRAM byte enters through one source-tagged write:
+FIFO, 68k DMA and fill writes update the cache, while a VRAM copy writes VRAM only and leaves
+the cache untouched, so a copy-filled sprite table renders the pre-copy sprites until a
+rebuild. Evaluation runs one line ahead in two taps: select binds cached Y/size at the tail of
+line N, fetch reads live pattern/X at the head of N+1. The commit tick therefore splits
+into three buckets. A write committed before N+1's select is visible on N+1 in both the
+cached and the live fields. A write committed between the taps leaves N+1's bound cached
+Y/size/link stale but is visible to its live X/pattern, so the cached fields first take
+effect on N+2. A write committed after N+1's fetch first affects N+2. The exact H-border
+positions of both taps are unknown and no retrieved source measures traversal phase order,
+so the order is recorded as declared-unknown: it is an authored Genewhip model convention. H32 entries 64-79
+and lists of 80 or more entries stay declared-unknown: Genewhip keeps the 64/80 traversal
+bound, updates all 80 slots on writes and never selects entries 64-79 in H32. The per-entry
+copy-corruption mechanism is unknown; only the coarse copy-bypasses-cache rule is modeled.
+
+**Per-line limits.** A line admits at most 20 (H40) or 16 (H32) touching entries, in
+traversal order and counting X = 0 entries; the next touching entry sets the overflow flag
+(`sprite_overflow`, status bit `0x40`) and ends the walk for that line. That count is the only
+source of the overflow flag. A line also spends at most 320 (H40) or 256 (H32) sprite pixel
+columns, counted per sprite width including clipped columns; a sprite that does not fit draws
+only its leftmost columns that still do, is charged to `sprite_clipped` and increments
+`sprite_overflow_lines`, but does not set the overflow flag. The pixel budget and the
+leftmost-columns cut are Genewhip conventions, not hardware evidence: the exact pixel-limit cut
+and whether the pixel limit raises SOVR remain unknown. The first sprite drawn owns a pixel; an
+opaque pixel of a later sprite on an already owned position sets the collision flag
+(`sprite_collision`, status bit `0x20`). Both flags are set while the field renders and cleared
+by a status read.
+
+**X = 0 masking.** An X word of 0 (screen column -128) is parsed and counted toward the
+per-line and per-frame limits and in `sprite_visited`, but it is never drawn, never sets
+`sprite_collision` and never consumes the pixel budget. When it follows a drawable entry it
+also suppresses every lower entry on that line and re-enables on the next line; an X = 0 entry
+that precedes any drawable entry masks nothing. "First" is therefore the drawable-count
+reading, so consecutive leading X = 0 entries all mask nothing. That reading is a model
+convention: the community description is positional ("after a sprite") while its trigger is
+"read after a sprite with X != 0". Select owns the masking decision with the X read at select
+time, so a guest write that changes X between the select and fetch taps masks with the
+select-time X while the draw stage uses the X fetched at the head of the line.
 
 **Priority.** A sprite pixel layers by its pattern priority bit: high above plane A high,
 low between plane B high and plane A low (see Planes). Shadow and highlight operator sprites are
@@ -703,7 +744,8 @@ RAM, and the checker also samples pixels of the field published at the end of ea
 (`gw_seam_runner --dump-field`, expectation key `field_samples`; the expected pixel is the
 conversion of a stated CRAM word). 46 cases: 36 pass, 10 report `unknown`.
 `vdp_sprites_seam_negative_control` flips one expected byte of the first documented case
-and requires only that case to fail.
+and requires only that case to fail. The sprite cache and evaluation work added no expected
+value to any `unknown` case; the loader rejects an unknown case that carries an expectation.
 
 | Phase / case | Class | Basis |
 |---|---|---|
@@ -716,9 +758,9 @@ and requires only that case to fail.
 | 9 H32 eight 32-pixel sprites drawn, the ninth is not | documented | plutiedev sprites: 256 sprite pixels per line |
 | 12 cyclic list 0 -> 1 -> 2 -> 1 terminates, all three drawn, ROM finishes | documented | plutiedev sprites: at most 80 sprites per frame |
 | status: collision (phase 1), overflow at 21 and 17 sprites, no flag at exactly 20 and 16, flags cleared by the read | REF-derived | reference-emulator behaviour recorded in 02-RESEARCH.md; plutiedev is silent on the status bits; no reference trace was captured in this plan |
-| status flags after the frame bound, pixel limit, partial sprite, X = 0 and cyclic phases | unknown | no independent expectation; observed values reported |
-| partial sprite at the pixel limit (leftmost columns drawn) | unknown | undocumented; Genewhip-defined |
-| sprite after an X = 0 entry | unknown | masking is not modeled; observed value reported |
+| status flags after the frame bound, pixel limit, partial sprite, X = 0 and cyclic phases | unknown | no independent expectation; the pixel-limit and partial-sprite cases report their observed value under the count-only SOVR convention and the X = 0 case under the modeled masking rule |
+| partial sprite at the pixel limit (leftmost columns drawn) | unknown | undocumented; the count-only model convention leaves SOVR clear and the leftmost-columns cut is Genewhip-defined; observed value reported |
+| sprite after an X = 0 entry | unknown | modeled masking rule (lower entries suppressed after a non-first X = 0); observed value reported |
 
 **Port-2 toy sprite (plan GW-02-19, INP-01).** The toy keeps two linked 8x8 sprites at VRAM
 `0xF000` and `0xF008`: sprite 0 (palette 0, 2 pixels per pressed run) follows port 1, sprite 1
@@ -750,12 +792,13 @@ needs two entries other than 0 that link to each other.
   hashed but behaviorally inert, with no reader in the renderer or execution path (see the
   `reg6-8-9-14-inert` ledger row). Shadow/highlight is a Genewhip convention (see above); its
   S/TE effect applies per line from the register value at that line.
-- Sprites: the sprite attribute cache and its stale-entry behaviour, sprite evaluation one
-  line ahead, dot-overflow edge cases (the flag source for the pixel limit, how a crossing
-  sprite is cut), X = 0 masking, mid-line effects, sprite-table reads
-  during DMA and the exact sources of SOVR/SCOL are unmodeled or unknown. The raster toy
-  (sprite 0 follows port 1, sprite 1 follows port 2) and the seam ROM cover only the cases
-  tabulated above.
+- Sprites: the attribute cache and one-line-ahead evaluation are implemented with the
+  boundaries stated above. Still unknown: the per-entry cache corruption a VRAM copy causes,
+  H32 entries 64-79 and lists of 80 or more entries, whether the pixel limit sets SOVR (the
+  count source is the only modeled one), how a sprite crossing the pixel limit is cut, and
+  sprite-table reads during DMA beyond the pinned borrow point. The X = 0 masking rule is a
+  community-measured convention, not hardware truth. The raster toy (sprite 0 follows port 1,
+  sprite 1 follows port 2) and the seam ROM cover only the cases tabulated above.
 - Interlace mode 2 renders as two 224-line fields; the sprite-Y encoding, VSRAM bit 0,
   two-line hscroll and mid-field LSM behaviour stay declared-unknown
   (`interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`,

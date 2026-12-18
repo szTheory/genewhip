@@ -198,6 +198,7 @@ static gw_machine *sprite_scene(int interlace, unsigned y_word)
     v->vram[(at + 3u) & 0xffffu] = 0x00u; /* Link 0 ends the list after entry 0. */
     put_word(v, at + 4u, 0x0480u);        /* Palette 0, no flip, tile 0x480. */
     put_word(v, at + 6u, 128u);           /* X word 128 -> left 0. */
+    gw_test_sat_cache_rebuild(m);
     return m;
 }
 
@@ -228,6 +229,146 @@ static void sprite_y(void)
     gw_destroy(e);
 }
 
+/* A guest LSM change during vblank must not split the line-0 taps. The select
+ * for line 0 runs at the tail of line 261 and must use the same latched mode
+ * that line 0's draw will use; otherwise the select binds candidates under the
+ * previous field's geometry and the draw renders them under the new one. Each
+ * direction changes LSM after line 229 and asserts the selection for line 0 is
+ * empty under the new mode, then that line 0 renders backdrop. */
+static void field_latch_consistency(void)
+{
+    gw_machine *m = plain_scene(0); /* Non-interlaced first: Y=128 covers line 0. */
+    gw_vdp *v = &m->vdp;
+    unsigned at = gw_vdp_sat_base(v);
+    set_sprite_cram(v);
+    put_tile(v, 0x480u, 0x11u);
+    put_tile(v, 0x488u, 0x22u); /* A stale line-0 draw would read this tile. */
+    put_word(v, at, 128u);
+    v->vram[(at + 2u) & 0xffffu] = 0x00u; /* 1x1 cell: 8x8. */
+    v->vram[(at + 3u) & 0xffffu] = 0x00u; /* End of list. */
+    put_word(v, at + 4u, 0x0480u);
+    put_word(v, at + 6u, 128u);
+    gw_test_sat_cache_rebuild(m);
+    m->tick = (uint64_t)(FIELD_LINES + 5u) * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);            /* Through the first field's vblank. */
+    v->reg[12] = 0x87u;                    /* LSM 11 during vblank: mode 2. */
+    m->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS - 1u;
+    gw_vdp_advance(m, m->tick);            /* Runs the line-261 select for line 0. */
+    CHECK(m->vdp.sprite_eval.valid == 1u && m->vdp.sprite_eval.line == 0u,
+          "the line-0 selection exists before its draw");
+    CHECK(m->vdp.sprite_eval.count == 0u,
+          "non-interlaced -> mode 2: the line-0 select uses the new mode (Y=128 is off-screen)");
+    m->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);            /* Draws line 0 of the second field. */
+    CHECK(m->video.buffers[m->video.back][0][0] == BACKDROP_COLOUR,
+          "non-interlaced -> mode 2: line 0 does not keep the old mode's sprite");
+    gw_destroy(m);
+
+    m = plain_scene(1); /* Mode 2 first: Y=256 covers line 0. */
+    v = &m->vdp;
+    at = gw_vdp_sat_base(v);
+    set_sprite_cram(v);
+    put_tile(v, 0x480u, 0x11u);
+    put_word(v, at, 256u);
+    v->vram[(at + 2u) & 0xffffu] = 0x00u;
+    v->vram[(at + 3u) & 0xffffu] = 0x00u;
+    put_word(v, at + 4u, 0x0480u);
+    put_word(v, at + 6u, 128u);
+    gw_test_sat_cache_rebuild(m);
+    m->tick = (uint64_t)(FIELD_LINES + 5u) * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);
+    v->reg[12] = 0x81u;                    /* Back to non-interlaced: Y=256 is off-screen. */
+    m->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS - 1u;
+    gw_vdp_advance(m, m->tick);
+    CHECK(m->vdp.sprite_eval.valid == 1u && m->vdp.sprite_eval.line == 0u,
+          "the second field's line-0 selection exists before its draw");
+    CHECK(m->vdp.sprite_eval.count == 0u,
+          "mode 2 -> non-interlaced: the line-0 select uses the new mode (Y=256 is off-screen)");
+    m->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);
+    CHECK(m->video.buffers[m->video.back][0][0] == BACKDROP_COLOUR,
+          "mode 2 -> non-interlaced: line 0 drops the sprite the new mode does not cover");
+    gw_destroy(m);
+}
+
+/* A whole-field fast-forward must discard the selection it skipped past. The
+ * select for the next field's line 0 runs at the tail of line 261; a guest LSM
+ * change after that select and a multi-field skip must not carry the old
+ * selection (and its latch) into the trailing field. The trailing field must
+ * render exactly as the same window advanced one line at a time: its line-0
+ * select re-latches the new mode, so the non-interlaced Y=128 sprite is
+ * off-screen and line 0 is backdrop. Before the fast-forward branch invalidates
+ * the carried selection, the trailing field keeps the stale non-interlaced
+ * latch and draws the sprite (0xff0000, 64 sprite pixels) while the line-by-line
+ * path draws backdrop (0xae31ff, 0 sprite pixels). */
+static gw_machine *fast_forward_scene(void)
+{
+    gw_machine *m = plain_scene(0); /* Non-interlaced: Y=128 covers line 0. */
+    gw_vdp *v = &m->vdp;
+    unsigned at = gw_vdp_sat_base(v);
+    set_sprite_cram(v);
+    put_tile(v, 0x480u, 0x11u);
+    put_word(v, at, 128u);                /* Non-interlaced top 0; mode-2 top -64. */
+    v->vram[(at + 2u) & 0xffffu] = 0x00u; /* 1x1 cell: 8x8. */
+    v->vram[(at + 3u) & 0xffffu] = 0x00u; /* End of list. */
+    put_word(v, at + 4u, 0x0480u);
+    put_word(v, at + 6u, 128u);
+    gw_test_sat_cache_rebuild(m);
+    return m;
+}
+
+static void fast_forward_latch(void)
+{
+    gw_machine *fast = fast_forward_scene();
+    gw_machine *stepped = fast_forward_scene();
+    uint64_t end = (uint64_t)(4u * FRAME_LINES - 1u) * GW_LINE_TICKS;
+    uint64_t line;
+
+    /* Run out field 0 so its line-261 select for line 0 is bound under the
+     * non-interlaced latch, then change LSM during vblank. */
+    fast->tick = stepped->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS - 1u;
+    gw_vdp_advance(fast, fast->tick);
+    gw_vdp_advance(stepped, stepped->tick);
+    CHECK(fast->vdp.sprite_eval.valid == 1u && fast->vdp.sprite_eval.line == 0u,
+          "the pre-skip line-0 selection exists before the register change");
+    fast->vdp.reg[12] = 0x87u;            /* LSM 11: Y=128 is off-screen. */
+    stepped->vdp.reg[12] = 0x87u;
+
+    /* One idle call spans fields 1 and 2 (the skip) and processes the trailing
+     * field 3 line by line. */
+    fast->tick = end;
+    gw_vdp_advance(fast, end);
+    CHECK(fast->vdp.fast_forward_fields == 2u,
+          "the probe skips two whole fields before the trailing field");
+    CHECK(!gw_stop_is_unsupported(fast->cpu.stop_reason),
+          "the fast-forward probe runs without an unsupported stop");
+
+    /* The identical window advanced one line at a time never fast-forwards. */
+    for (line = FRAME_LINES; line <= 4u * FRAME_LINES - 1u; ++line) {
+        stepped->tick = line * GW_LINE_TICKS;
+        gw_vdp_advance(stepped, stepped->tick);
+    }
+    CHECK(stepped->vdp.fast_forward_fields == 0u,
+          "line-by-line stepping never enters the fast-forward branch");
+
+    CHECK(fast->video.front_sequence == 3u && stepped->video.front_sequence == 3u,
+          "both paths publish the trailing field 3");
+    /* The published field's line 0 is in the buffer that is no longer back. */
+    CHECK(fast->video.buffers[fast->video.back ^ 1u][0][0] == BACKDROP_COLOUR,
+          "fast-forward trailing line 0 re-latches mode 2 (Y=128 is off-screen)");
+    CHECK(stepped->video.buffers[stepped->video.back ^ 1u][0][0] == BACKDROP_COLOUR,
+          "line-by-line trailing line 0 renders the same backdrop");
+    CHECK(fast->video.buffers[fast->video.back ^ 1u][0][0] ==
+          stepped->video.buffers[stepped->video.back ^ 1u][0][0],
+          "fast-forward and line-by-line trailing line 0 agree");
+    CHECK(fast->observation.last.sprite_pixels == stepped->observation.last.sprite_pixels,
+          "fast-forward and line-by-line publish the same sprite-pixel counter");
+    CHECK(fast->observation.last.sprite_pixels == 0u,
+          "neither path draws the mode-2 Y=128 sprite");
+    gw_destroy(fast);
+    gw_destroy(stepped);
+}
+
 /* A 1-cell-wide, 2-cell-tall sprite: four distinct tiles run column-major, so
  * line 8 must read the second cell's first tile and a whole-sprite V-flip must
  * read the last source row of the second cell. Without the vertical term rows
@@ -247,6 +388,7 @@ static void sprite_two_cell(int vflip)
     v->vram[(at + 3u) & 0xffffu] = 0x00u;
     put_word(v, at + 4u, 0x0480u | (vflip ? 0x1000u : 0u));
     put_word(v, at + 6u, 128u);
+    gw_test_sat_cache_rebuild(m);
     gw_render_line(m, 0u); /* Latch interlace2. */
     if (vflip) {
         gw_render_line(m, 0u);
@@ -378,6 +520,8 @@ int main(void)
 {
     geometry_448();
     sprite_y();
+    field_latch_consistency();
+    fast_forward_latch();
     sprite_two_cell(0);
     sprite_two_cell(1);
     vsram_bit0();

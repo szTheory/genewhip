@@ -190,7 +190,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "An observation fixture that expects the plane A base to move when reg[2] bits 7-6 change fails before the 0x38 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_a_base == ((0x28 & 0x38) << 10) and the renderer shares the mask."
@@ -213,7 +213,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "An observation fixture that expects a reg[4] bit outside 2-0 to move the plane B base fails before the 0x07 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_b_base == ((0x05 & 0x07) << 13)."
@@ -236,7 +236,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "A fixture that expects the window base to depend on a masked-out reg[3] bit fails before the H32/H40 masks are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x3e and H40 0x3c window-base masks."
@@ -259,7 +259,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[5] bit to move the SAT base fails before the 0x7f/0x7e mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x7f and H40 0x7e SAT-base masks."
@@ -282,7 +282,7 @@
       "page": 24,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[13] bit to move the hscroll base fails before the 0x3f mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts hscroll_base == ((0x15 & 0x3f) << 10)."
@@ -596,7 +596,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A sprite fixture that expects Y/X to be unsigned fails before the +128 bias is applied.",
         "passing_after": "tests/devices/roms/sprites.expect.json records sprite positions and link/order cases produced by the sprite ROM."
@@ -618,7 +618,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture that traverses a 65th H32 entry fails before the 64-entry cap.",
         "passing_after": "tests/devices/roms/sprites.expect.json exercises the 64/80 entry limits through status reads."
@@ -640,7 +640,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture that expects 16 H32 sprites on one line to overflow fails before the 17th-entry overflow rule.",
         "passing_after": "tests/devices/roms/sprites.expect.json observes no overflow at 16/20 and overflow at 17/21."
@@ -662,12 +662,12 @@
       "page": "quote:2",
       "source_sha256": "85122e54f8efc1362dbfa407f169647ab955e0ed5f2de4e92cece021390aefe8",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture that expects a 257th H32 sprite pixel to be drawn fails before the pixel budget clips it.",
         "passing_after": "tests/devices/roms/sprites.expect.json exercises the pixel-limit phases and records the observed status."
       },
-      "note": "The community summary states the budget; the exact dot-overflow cut is not measured."
+      "note": "The community summary states the budget; the exact dot-overflow cut is not measured. The pixel path no longer sets SOVR: exceeding only the budget charges sprite_clipped and sprite_overflow_lines. The row stays declared-approximate."
     },
     {
       "behavior": "sprite-overflow-source",
@@ -684,12 +684,12 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture that expects SOVR to stay clear on the 17th H32 entry fails before the overflow source is set.",
         "passing_after": "tests/devices/roms/sprites.expect.json observes SOVR on the 17th H32 and 21st H40 entry."
       },
-      "note": "The manual says over 17 in 32-cell and over 21 in 40-cell mode."
+      "note": "The manual says over 17 in 32-cell and over 21 in 40-cell mode. The count source is now the only contributor to SOVR."
     },
     {
       "behavior": "sprite-collision-source",
@@ -706,7 +706,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture with two transparent overlapping sprites that expects SCOL fails before opacity is checked.",
         "passing_after": "tests/devices/roms/sprites.expect.json observes SCOL only on opaque overlap."
@@ -734,6 +734,94 @@
         "passing_after": ""
       },
       "note": "Implemented Genewhip convention; not hardware evidence. The partial-budget clipping rule is authored."
+    },
+    {
+      "behavior": "sprite-evaluation-order",
+      "constant": "gw_vdp_sprite_evaluation_order",
+      "symbols": [
+        "select-at-tail, fetch-at-head"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, two-tap sprite evaluation order",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "The two-tap order (select-at-tail, fetch-at-head) is a Genewhip model convention and the H-border positions of both taps are unknown. No retrieved source measures sprite traversal phase order: gendev t=1291, the cache row's source, records only the SAT cache and states that traversal timing, VSRAM latching and the precise VBlank boundary remain inferred."
+    },
+    {
+      "behavior": "sprite-x0-masking",
+      "constant": "gw_vdp_sprite_x0_masking",
+      "symbols": [
+        "X = 0 suppression"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, X = 0 masking",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "The X=0 rule is community-measured, but no admitted pixel oracle backs it; the drawable-count reading of 'first' is an authored Genewhip convention."
+    },
+    {
+      "behavior": "sprite-cache-copy-mechanism",
+      "constant": "gw_vdp_sprite_cache_copy_mechanism",
+      "symbols": [
+        "per-entry copy corruption"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, copy and the sprite cache",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "The per-entry cache corruption a VRAM copy causes is unknown; only the coarse rule that a copy bypasses the cache is modeled (sprite-cache)."
+    },
+    {
+      "behavior": "sprite-overflow-pixel-source",
+      "constant": "gw_vdp_sprite_overflow_pixel_source",
+      "symbols": [
+        "SOVR from the pixel limit"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, pixel-limit SOVR source",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Two candidate outcomes stay recorded and unresolved: the count-only model convention (Genewhip, sprite-overflow-source) and the SpritesMind post stating that either outstanding limit sets SOVR. No admitted source chooses between them."
     },
     {
       "behavior": "line-length",
@@ -1374,7 +1462,7 @@
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that renders the same 8 source rows in both fields, or that keeps a 448-line descriptor, fails before the two-tile cell is sampled by field parity.",
         "passing_after": "tests/devices/interlace_mode2_contract.c renders two 224-line fields that sample disjoint source rows (448 distinct lines), keeps height 224 and width 320, and asserts GW_FIELD_TICKS 896040."
@@ -1397,7 +1485,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that expects ODD set in field 0, clear in field 1, or set outside interlace mode 2 fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts status bit 4 clear in field 0, set in field 1 only in mode 2, and clear in a non-interlaced machine at the same field-1 tick."
@@ -1420,7 +1508,7 @@
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that expects Y+1 to move the sprite, or Y+2 to stay on the same line, fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts Y=256 is the top, Y+2 moves one field line and Y+1 does not, with a non-interlaced Y+1 control."
@@ -1443,7 +1531,7 @@
       "page": 50,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that expects a VSRAM bit-0 difference to move the mode-2 plane fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts identical mode-2 plane pixels for a bit-0 difference and movement in the non-interlaced control."
@@ -1466,7 +1554,7 @@
       "page": 54,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that expects field 1 line 0 to use hscroll entry 1 fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts field 1 line 0 uses entry 0, field 1 line 1 uses entry 1, and field 1 line 0 does not match field 0 line 1."
@@ -1510,7 +1598,7 @@
       "page": "quote:1",
       "source_sha256": "c191e19cf0b2d30881e5d583125e1ca9cf81519e05a168432a25b6c8dbd5acb0",
       "fixture": "tests/devices/display_contract.c",
-      "fixture_digest": "2f8de4e1a4d48581e3cd0d2aa0b53b8558bb84429b17c698b60cd86ba2ce971b",
+      "fixture_digest": "6ae0a05a2689572a19cd0243c727e5bd18d9fbf0f573518a141f2ace35234145",
       "control": {
         "failing_before": "A fixture that expects a counter to change when reg[0] bit 5 is set fails.",
         "passing_after": "tests/devices/display_contract.c asserts identical counters and sprite_flags with x=0..7 backdrop and x=8..end unchanged."
@@ -1549,20 +1637,42 @@
         "SAT cache"
       ],
       "authority_class": "measured-secondary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "gendev t=1291, Mask of Destiny et al., VDP Internals",
       "citation_ids": [
         "gendev-t1291"
       ],
       "page": "quote:1",
       "source_sha256": "e53f13bddd38251dbbd36a2397a42e9f4633645c0fccd558810e0a7b90db4c2e",
+      "fixture": "tests/devices/sprite_cache_contract.c",
+      "fixture_digest": "838d080ab1f9b2f1569c2241f552cd4a117634408988c0b51dbc4f50c3ef6ad2",
+      "control": {
+        "failing_before": "A fixture that expects a copy-filled SAT to render like a 68k-DMA-filled SAT fails before the copy bypasses the cache.",
+        "passing_after": "tests/devices/sprite_cache_contract.c asserts that byte-identical VRAM renders differently after a copy than after a 68k DMA and that a rebuild reconciles them."
+      },
+      "note": "Y, size and link are cached; X and pattern stay live from VRAM. A register-5 base change does not reload the cache, and a VRAM copy bypasses it while FIFO, 68k DMA and fill writes update it. The H32 entries 64-79 and lists of 80 or more entries stay declared-unknown under sprite-cache-erratic: Genewhip keeps the 64/80 traversal bound, updates all 80 slots on writes, and never selects 64-79 in H32."
+    },
+    {
+      "behavior": "sprite-cache-erratic",
+      "constant": "gw_vdp_sprite_cache_erratic",
+      "symbols": [
+        "H32 entries 64-79, 80-plus-entry lists"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, sprite cache boundary",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
       "fixture": "",
       "fixture_digest": "",
       "control": {
         "failing_before": "",
         "passing_after": ""
       },
-      "note": "Not implemented until Phase 33. The SAT cache retains Y/size/order and is invalidated only by writes inside the register-5 window."
+      "note": "H32 entries 64-79 mixing cached and fresh fields, and lists of 80 or more entries, stay unresolved. Genewhip keeps the 64/80 traversal bound, updates all 80 slots on writes, and never selects 64-79 in H32. Separate from the modeled sprite-cache row so the erratic cases keep their own ledger id."
     },
     {
       "behavior": "hv-latch",
@@ -1604,7 +1714,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/inert_registers_contract.c",
-      "fixture_digest": "399743b78af8a62765cd5ff840d1d2986b7c26ba85914d0157157d75b570dde5",
+      "fixture_digest": "33d7ab1ce0da37978923a15761e7353b02a59021c09cc161cba8af0144e5f8ad",
       "control": {
         "failing_before": "A fixture that expects a reg[6] write to change a pixel, a counter, the status word or the HV word fails before the four registers are stored and hashed as inert bytes.",
         "passing_after": "tests/devices/inert_registers_contract.c asserts identical pixels, counters, sprite flags, status and HV under an all-ones write, with a reg[7] control that does change the backdrop literal."
@@ -1670,7 +1780,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "An observation fixture that expects a table base outside VRAM fails before the masking helpers are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the base masks that map registers to VRAM addresses."

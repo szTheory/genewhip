@@ -246,6 +246,88 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(interlace_mode2_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Unified VRAM write path and attribute cache conformance (plan GW-33-01, SPR-01):
+# hooks-gated; proves FIFO/68k-DMA/fill update the cache, a copy does not, and a
+# register-5 change does not reload it. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(vdp_vram_write_path_contract vdp_vram_write_path_contract.c)
+  target_include_directories(vdp_vram_write_path_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(vdp_vram_write_path_contract PRIVATE Genewhip::core)
+  target_compile_definitions(vdp_vram_write_path_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(vdp_vram_write_path_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(vdp_vram_write_path_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME vdp_vram_write_path_contract COMMAND vdp_vram_write_path_contract)
+  set_tests_properties(vdp_vram_write_path_contract PROPERTIES TIMEOUT 30)
+endif()
+
+# Sprite attribute cache behaviour conformance (plan GW-33-01, SPR-02): hooks-gated;
+# proves digest sensitivity and observation exclusion, the current-window bounds
+# including the uint16 wrap, traversal bounds and cyclic termination, base-change
+# no-reload and rebuild coherence. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(sprite_cache_contract sprite_cache_contract.c)
+  target_include_directories(sprite_cache_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(sprite_cache_contract PRIVATE Genewhip::core)
+  target_compile_definitions(sprite_cache_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(sprite_cache_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(sprite_cache_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME sprite_cache_contract COMMAND sprite_cache_contract)
+  set_tests_properties(sprite_cache_contract PROPERTIES TIMEOUT 30)
+endif()
+
+# Two-tap sprite evaluation order conformance (plan GW-33-02, SPR-04): hooks-gated;
+# proves the three FIFO commit-tick buckets around a line, the eval buffer's digest
+# sensitivity, and that console reset clears a pre-reset selection.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(sprite_evaluation_order_contract sprite_evaluation_order_contract.c)
+  target_include_directories(sprite_evaluation_order_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(sprite_evaluation_order_contract PRIVATE Genewhip::core)
+  target_compile_definitions(sprite_evaluation_order_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(sprite_evaluation_order_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(sprite_evaluation_order_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME sprite_evaluation_order_contract COMMAND sprite_evaluation_order_contract)
+  set_tests_properties(sprite_evaluation_order_contract PROPERTIES TIMEOUT 30)
+endif()
+
+# Sprite limit rules conformance (plan GW-33-04, SPR-05): hooks-gated; proves SOVR
+# is count-only, SCOL is opaque-overlap only, the X=0 masking matrix, the pixel
+# budget convention and the select-owned between-taps X decision. Not hardware
+# evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(sprite_limits_contract sprite_limits_contract.c)
+  target_include_directories(sprite_limits_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(sprite_limits_contract PRIVATE Genewhip::core)
+  target_compile_definitions(sprite_limits_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(sprite_limits_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(sprite_limits_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME sprite_limits_contract COMMAND sprite_limits_contract)
+  set_tests_properties(sprite_limits_contract PROPERTIES TIMEOUT 30)
+endif()
+
+# Console-reset clearing of the sprite attribute cache and the evaluation buffer
+# (plans GW-33-01/GW-33-02, SPR-02/SPR-04): hooks-gated; proves a pre-reset entry
+# and selection cannot survive the reset. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(sprite_reset_contract sprite_reset_contract.c)
+  target_include_directories(sprite_reset_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(sprite_reset_contract PRIVATE Genewhip::core)
+  target_compile_definitions(sprite_reset_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(sprite_reset_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(sprite_reset_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME sprite_reset_contract COMMAND sprite_reset_contract)
+  set_tests_properties(sprite_reset_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})

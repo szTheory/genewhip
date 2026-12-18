@@ -44,6 +44,14 @@ void gw_vdp_console_reset(gw_machine *m)
     m->vdp.hint_reload = 0;
     m->vdp.hint_tick = 0;
     m->vdp.interlace2 = 0; /* Registers cleared: the latch clears with them. */
+    /* Console reset clears register 5, moving the SAT base; a retained cache would
+     * render entries the reset state never asked for. Cold init clears it through
+     * the whole-struct memset. */
+    memset(m->vdp.sat_cache, 0, sizeof(m->vdp.sat_cache));
+    /* Console reset also clears the one-line evaluation buffer: a selection made
+     * before the reset would otherwise render after the reg[5] base moved. Cold
+     * init clears it through the whole-struct memset. */
+    memset(&m->vdp.sprite_eval, 0, sizeof(m->vdp.sprite_eval));
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
 }
 
@@ -156,12 +164,24 @@ static void vint_due(gw_vdp *v, uint64_t tick)
     }
 }
 
-/* Phase 33 implements one-line-ahead sprite evaluation here; the call is the explicit
- * evaluate stage of the per-line order and does no work yet. */
+/* Phase 2 (fetch) tap: line N's live pattern/X are read from the current SAT base
+ * at the head of line N, after the selection made at the tail of line N-1. Lines
+ * 224-261 never render, so they are never fetched (and cannot inflate the
+ * traversal counters). */
+static void sprite_fetch_line(gw_machine *m, uint32_t phase)
+{
+    if (phase >= GW_ACTIVE_LINES) return;
+    gw_render_sprite_fetch(m, phase);
+}
+
+/* Phase 1 (select) tap: select the entries for the next line from cached
+ * Y/size/link at the tail of `phase`. Vblank lines 224-261 never render, so only
+ * the wrap from line 261 to line 0 is selected. */
 static void evaluate_line(gw_machine *m, uint32_t phase)
 {
-    (void)m;
-    (void)phase;
+    uint32_t target = (phase + 1u) % GW_LINES_PER_FIELD;
+    if (target >= GW_ACTIVE_LINES && target != 0u) return;
+    gw_render_sprite_select(m, target);
 }
 
 int gw_vdp_irq_level(const gw_machine *m)
@@ -178,14 +198,44 @@ void gw_vdp_irq_ack(gw_machine *m, int level)
     else if (level == 4) m->vdp.hint_pending = 0;
 }
 
-static void commit(gw_vdp *v, const gw_vdp_fifo_entry *e)
+/* Map a VRAM byte address into the current sprite attribute window. The offset is
+ * computed in uint16_t so a base near 0xFE00 (H32 register 5 = 0x7f) wraps inside
+ * the window; the window is 80 entries (0x280 bytes) and an address outside it is
+ * rejected before any cache index is derived. */
+static int sat_cache_slot(const gw_vdp *v, uint16_t address, unsigned *slot, unsigned *byte)
+{
+    uint16_t off = (uint16_t)(address - (uint16_t)gw_vdp_sat_base(v));
+    if (off >= GW_VDP_SAT_ENTRIES * 8u) return 0;
+    *slot = off >> 3;
+    *byte = off & 7u;
+    return 1;
+}
+
+void gw_vdp_vram_write(gw_vdp *v, uint16_t address, uint8_t value, gw_vdp_vram_source source)
+{
+    unsigned slot, byte;
+    gw_vdp_sat_entry *e;
+    v->vram[address] = value;
+    if (source == GW_VDP_VRAM_COPY) return; /* A copy writes VRAM only. */
+    if (!sat_cache_slot(v, address, &slot, &byte)) return;
+    if (byte >= 4u) return; /* Pattern/X bytes stay live in VRAM. */
+    e = &v->sat_cache[slot];
+    switch (byte) {
+    case 0: e->y = (uint16_t)((e->y & 0x00ffu) | ((unsigned)value << 8)); break;
+    case 1: e->y = (uint16_t)((e->y & 0xff00u) | value); break;
+    case 2: e->size = value; break;
+    default: e->link = (uint8_t)(value & 0x7fu); break;
+    }
+}
+
+static void commit(gw_vdp *v, const gw_vdp_fifo_entry *e, gw_vdp_vram_source source)
 {
     unsigned index;
     switch (e->code) {
     case CODE_VRAM_WRITE:
         /* Odd addresses are rejected at enqueue; the address is even here. */
-        v->vram[e->address] = (uint8_t)(e->data >> 8);
-        v->vram[(e->address + 1u) & 0xffffu] = (uint8_t)e->data;
+        gw_vdp_vram_write(v, e->address, (uint8_t)(e->data >> 8), source);
+        gw_vdp_vram_write(v, (uint16_t)((e->address + 1u) & 0xffffu), (uint8_t)e->data, source);
         break;
     case CODE_CRAM_WRITE:
         v->cram[((unsigned)e->address & 0x7fu) >> 1] = (uint16_t)(e->data & 0x0eeeu);
@@ -203,7 +253,7 @@ static void drain(gw_vdp *v, uint64_t tick)
 {
     unsigned i;
     while (v->fifo_count && v->fifo[0].commit_tick <= tick) {
-        commit(v, &v->fifo[0]);
+        commit(v, &v->fifo[0], GW_VDP_VRAM_FIFO);
         --v->fifo_count;
         for (i = 0; i < v->fifo_count; ++i) v->fifo[i] = v->fifo[i + 1];
     }
@@ -230,9 +280,9 @@ static void dma_step(gw_machine *m, uint64_t tick)
     while ((d->mode == GW_VDP_DMA_FILL || d->mode == GW_VDP_DMA_COPY) && d->next_tick <= tick) {
         uint64_t cursor = d->next_tick + 1u;
         if (d->mode == GW_VDP_DMA_FILL) {
-            v->vram[d->dest] = d->fill_byte;
+            gw_vdp_vram_write(v, d->dest, d->fill_byte, GW_VDP_VRAM_FILL);
         } else {
-            v->vram[d->dest] = v->vram[d->source & 0xffffu];
+            gw_vdp_vram_write(v, d->dest, v->vram[d->source & 0xffffu], GW_VDP_VRAM_COPY);
             d->source = (d->source + 1u) & 0xffffu;
         }
         d->dest = (uint16_t)(d->dest + d->increment);
@@ -269,7 +319,8 @@ static int mode_ok(gw_machine *m)
 /* One line of the raster, in the one reviewable order: drain the write FIFO, step DMA,
  * evaluate the line events (HINT counter decision and, on line 224, the VINT schedule),
  * assert any scheduled interrupt that is due with HINT before VINT at a shared tick,
- * render the active line, run the evaluate stage, then publish at line 224. The order is
+ * fetch the head-of-line sprite pattern/X tap, render the active line, run the
+ * tail-of-line select tap for the next line, then publish at line 224. The order is
  * contract-enforced by tests/evidence/vdp_event_order_contract.py. Returns 0 when a
  * render point sets the unsupported-state stop, so the caller stops at the same tick as
  * before. */
@@ -291,6 +342,7 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
             (gw_vdp_h40(v) ? GW_VDP_VINT_OFFSET_TICKS_H40 : GW_VDP_VINT_OFFSET_TICKS_H32);
     }
     vint_due(v, line_tick);
+    sprite_fetch_line(m, phase);
     if (active) {
         if (!mode_ok(m)) return 0;
         gw_render_line(m, phase);
@@ -317,11 +369,14 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
              * sample, interlace latch or counter is taken from them; the mandatory
              * trailing field (the skip always leaves at least GW_LINES_PER_FIELD, 262,
              * line boundaries) is processed line by line and re-derives hint_tick,
-             * hint_reload, hint_counter and the latched interlace mode. Only the
-             * per-field pending flags are synthesized here, and that trailing field
-             * reproduces them. Phase is preserved. Both scheduled-interrupt guards are
-             * required so a stored due tick cannot be skipped over between field
-             * boundaries. Note that fields do NOT render identically under interlace
+             * hint_reload, hint_counter and the latched interlace mode. The line-0
+             * selection made at the pre-skip field's line 261 is discarded below, so
+             * the trailing field re-selects and re-latches from the current registers
+             * instead of carrying the skipped field's geometry into its line 0. Only
+             * the per-field pending flags are synthesized here, and that trailing
+             * field reproduces them. Phase is preserved. Both scheduled-interrupt
+             * guards are required so a stored due tick cannot be skipped over between
+             * field boundaries. Note that fields do NOT render identically under interlace
              * mode 2: render parity makes consecutive fields sample complementary
              * source rows, so this equivalence rests on the skipped fields being
              * unobservable, not on their pixels matching. */
@@ -340,6 +395,12 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
                 o->next_line_tick = o->next_line * GW_LINE_TICKS;
                 o->fields_this_run = o->fields_this_run > UINT64_MAX - skip
                     ? UINT64_MAX : o->fields_this_run + skip;
+                /* The skipped fields included the line-261 select for the trailing
+                 * field's line 0. Invalidate it so the trailing field re-selects and
+                 * re-latches the interlace mode from the registers current now, as the
+                 * line-by-line path would. The select's own memset rebuilds the rest. */
+                v->sprite_eval.valid = 0;
+                v->sprite_eval.fetched = 0;
                 continue;
             }
         }
@@ -619,7 +680,7 @@ static int vdp_dma_68k(gw_machine *m, uint32_t fault)
         e.address = v->address;
         e.data = word;
         e.code = v->code;
-        commit(v, &e);
+        commit(v, &e, GW_VDP_VRAM_DMA68K);
         v->address = (uint16_t)(v->address + v->reg[15]);
         d->source = (d->source & UINT32_C(0x7f0000)) | ((d->source + 1u) & 0xffffu);
         --d->remaining;

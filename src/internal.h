@@ -149,6 +149,9 @@ int gw_test_bus_access(const gw_machine *m, size_t index, uint64_t *tick,
                        uint32_t *address, uint32_t *value, unsigned *size, int *write);
 int gw_test_bus_access_overflow(const gw_machine *m);
 void gw_test_bus_access_reset(gw_machine *m);
+/* Re-derive gw_vdp.sat_cache from the current SAT window in VRAM. Hooks-only test
+ * helper: the core never calls it, so it is not a live-VRAM fallback. */
+void gw_test_sat_cache_rebuild(gw_machine *m);
 #endif
 void gw_cpu_step(gw_machine *m);
 /* Autovectored interrupt entry at an instruction boundary (level 4 or 6); the caller has
