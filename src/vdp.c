@@ -312,15 +312,19 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
             v->hint_counter == v->reg[10] && v->vint_scheduled == 0 &&
             v->hint_scheduled == 0) {
             /* Fast-forward whole fields: with no writes pending, no scheduled interrupt
-             * (VINT or HINT) and no guest access possible inside this call, every skipped
-             * field renders identically to the fully simulated field that follows. Phase
-             * is preserved. Both scheduled-interrupt guards are required so a stored due
-             * tick cannot be skipped over between field boundaries. The trailing state
-             * stays equivalent because the skip always leaves at least GW_LINES_PER_FIELD
-             * (262) line boundaries: the mandatory trailing full field is processed line
-             * by line and re-derives hint_tick, hint_reload and hint_counter; only the
-             * per-field pending flags are synthesized here, and the trailing field
-             * reproduces them. */
+             * (VINT or HINT) and no guest access possible inside this call, skipped
+             * fields are unobservable. They are never published, so no observation
+             * sample, interlace latch or counter is taken from them; the mandatory
+             * trailing field (the skip always leaves at least GW_LINES_PER_FIELD, 262,
+             * line boundaries) is processed line by line and re-derives hint_tick,
+             * hint_reload, hint_counter and the latched interlace mode. Only the
+             * per-field pending flags are synthesized here, and that trailing field
+             * reproduces them. Phase is preserved. Both scheduled-interrupt guards are
+             * required so a stored due tick cannot be skipped over between field
+             * boundaries. Note that fields do NOT render identically under interlace
+             * mode 2: render parity makes consecutive fields sample complementary
+             * source rows, so this equivalence rests on the skipped fields being
+             * unobservable, not on their pixels matching. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
             if (pending >= 3u * GW_LINES_PER_FIELD) {
                 uint64_t skip;
