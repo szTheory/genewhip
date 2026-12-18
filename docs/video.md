@@ -99,7 +99,7 @@ output byte-unchanged.
 | `fifo_count`, `dma_mode` | Diagnostic extras: current FIFO occupancy and `GW_VDP_DMA_IDLE`/`68K`/`FILL`/`COPY` |
 | `sprite_visited` | Sprite entries examined by the traversal loop (bounded to 64 H32 / 80 H40 per line) |
 | `sprite_drawn` | Sprites that wrote at least one opaque pixel |
-| `sprite_clipped` | Sprites affected by the per-line entry limit, the pixel budget, or horizontal off-screen clipping; counted once per sprite even when several causes apply |
+| `sprite_clipped` | Sprites affected by the per-line entry limit, the pixel budget, horizontal off-screen clipping, or an X = 0 entry; counted once per sprite even when several causes apply |
 | `sprite_overflow_lines` | Lines on which the entry limit or pixel budget was exceeded (once per line) |
 | `sprite_collision_pixels` | Opaque sprite pixels that landed on an already-owned pixel |
 | `plane_a_pixels`, `plane_b_pixels` | Pixels whose plane A or plane B layer index is nonzero (the window replaces plane A where it covers) |
@@ -684,14 +684,29 @@ counts visits, a cyclic list (for example 0 -> 1 -> 2 -> 1) ends at the bound, t
 publishes, and the repeated entries are simply drawn again. Entries past the bound are never
 drawn.
 
-**Per-line limits.** A line draws at most 20 (H40) or 16 (H32) sprites, in traversal order;
-the next sprite that touches the line sets the overflow flag (`sprite_overflow`, status bit
-`0x40`) and ends the walk for that line. A line spends at most 320 (H40) or 256 (H32) sprite
-pixel columns, counted per sprite width including clipped columns; a sprite that does not
-fit draws only its leftmost columns that still do, and sets the overflow flag. The first
-sprite drawn owns a pixel; an opaque pixel of a later sprite on an already owned position
-sets the collision flag (`sprite_collision`, status bit `0x20`). Both flags are set while the
-field renders and cleared by a status read.
+**Per-line limits.** A line admits at most 20 (H40) or 16 (H32) touching entries, in
+traversal order and counting X = 0 entries; the next touching entry sets the overflow flag
+(`sprite_overflow`, status bit `0x40`) and ends the walk for that line. That count is the only
+source of the overflow flag. A line also spends at most 320 (H40) or 256 (H32) sprite pixel
+columns, counted per sprite width including clipped columns; a sprite that does not fit draws
+only its leftmost columns that still do, is charged to `sprite_clipped` and increments
+`sprite_overflow_lines`, but does not set the overflow flag. The pixel budget and the
+leftmost-columns cut are Genewhip conventions, not hardware evidence: the exact pixel-limit cut
+and whether the pixel limit raises SOVR remain unknown. The first sprite drawn owns a pixel; an
+opaque pixel of a later sprite on an already owned position sets the collision flag
+(`sprite_collision`, status bit `0x20`). Both flags are set while the field renders and cleared
+by a status read.
+
+**X = 0 masking.** An X word of 0 (screen column -128) is parsed and counted toward the
+per-line and per-frame limits and in `sprite_visited`, but it is never drawn, never sets
+`sprite_collision` and never consumes the pixel budget. When it follows a drawable entry it
+also suppresses every lower entry on that line and re-enables on the next line; an X = 0 entry
+that precedes any drawable entry masks nothing. "First" is therefore the drawable-count
+reading, so consecutive leading X = 0 entries all mask nothing. That reading is a model
+convention: the community description is positional ("after a sprite") while its trigger is
+"read after a sprite with X != 0". Select owns the masking decision with the X read at select
+time, so a guest write that changes X between the select and fetch taps masks with the
+select-time X while the draw stage uses the X fetched at the head of the line.
 
 **Priority.** A sprite pixel layers by its pattern priority bit: high above plane A high,
 low between plane B high and plane A low (see Planes). Shadow and highlight operator sprites are
@@ -716,9 +731,9 @@ and requires only that case to fail.
 | 9 H32 eight 32-pixel sprites drawn, the ninth is not | documented | plutiedev sprites: 256 sprite pixels per line |
 | 12 cyclic list 0 -> 1 -> 2 -> 1 terminates, all three drawn, ROM finishes | documented | plutiedev sprites: at most 80 sprites per frame |
 | status: collision (phase 1), overflow at 21 and 17 sprites, no flag at exactly 20 and 16, flags cleared by the read | REF-derived | reference-emulator behaviour recorded in 02-RESEARCH.md; plutiedev is silent on the status bits; no reference trace was captured in this plan |
-| status flags after the frame bound, pixel limit, partial sprite, X = 0 and cyclic phases | unknown | no independent expectation; observed values reported |
-| partial sprite at the pixel limit (leftmost columns drawn) | unknown | undocumented; Genewhip-defined |
-| sprite after an X = 0 entry | unknown | masking is not modeled; observed value reported |
+| status flags after the frame bound, pixel limit, partial sprite, X = 0 and cyclic phases | unknown | no independent expectation; the pixel-limit and partial-sprite cases report their observed value under the count-only SOVR convention and the X = 0 case under the modeled masking rule |
+| partial sprite at the pixel limit (leftmost columns drawn) | unknown | undocumented; the count-only model convention leaves SOVR clear and the leftmost-columns cut is Genewhip-defined; observed value reported |
+| sprite after an X = 0 entry | unknown | modeled masking rule (lower entries suppressed after a non-first X = 0); observed value reported |
 
 **Port-2 toy sprite (plan GW-02-19, INP-01).** The toy keeps two linked 8x8 sprites at VRAM
 `0xF000` and `0xF008`: sprite 0 (palette 0, 2 pixels per pressed run) follows port 1, sprite 1

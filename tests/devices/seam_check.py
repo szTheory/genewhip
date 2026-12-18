@@ -81,6 +81,12 @@ def load_expectations(path):
             if case["id"] in seen or case["oracle_class"] not in CLASSES:
                 reject("duplicate id or unknown oracle class: " + str(case["id"]))
             seen.add(case["id"])
+            # SPR-05 (plan GW-33-04): an unknown case carries no expectation. The
+            # load path is shared by every seam expectation file, so this guard is a
+            # regression check for the whole set, not a re-authoring of one seam.
+            if case["oracle_class"] == "unknown" and any(
+                    key in case for key in ("expected", "mask", "expected_hz", "expected_cram")):
+                reject("unknown-case-has-expected: " + case["id"])
             if not case["citation"]:
                 reject("missing citation: " + case["id"])
             kind = case.get("kind", "ram")
@@ -142,6 +148,8 @@ def load_expectations(path):
             if sample["id"] in seen or sample["oracle_class"] not in CLASSES or not sample["citation"]:
                 reject("duplicate id, unknown oracle class or missing citation: " + str(sample["id"]))
             seen.add(sample["id"])
+            if sample["oracle_class"] == "unknown" and "expected_cram" in sample:
+                reject("unknown-case-has-expected: " + sample["id"])
             if not (isinstance(sample["x"], int) and isinstance(sample["y"], int) and
                     0 <= sample["x"] < 320 and 0 <= sample["y"] < 224):
                 reject("sample outside the field: " + sample["id"])

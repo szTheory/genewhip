@@ -596,7 +596,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A sprite fixture that expects Y/X to be unsigned fails before the +128 bias is applied.",
         "passing_after": "tests/devices/roms/sprites.expect.json records sprite positions and link/order cases produced by the sprite ROM."
@@ -618,7 +618,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture that traverses a 65th H32 entry fails before the 64-entry cap.",
         "passing_after": "tests/devices/roms/sprites.expect.json exercises the 64/80 entry limits through status reads."
@@ -640,7 +640,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture that expects 16 H32 sprites on one line to overflow fails before the 17th-entry overflow rule.",
         "passing_after": "tests/devices/roms/sprites.expect.json observes no overflow at 16/20 and overflow at 17/21."
@@ -662,12 +662,12 @@
       "page": "quote:2",
       "source_sha256": "85122e54f8efc1362dbfa407f169647ab955e0ed5f2de4e92cece021390aefe8",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture that expects a 257th H32 sprite pixel to be drawn fails before the pixel budget clips it.",
         "passing_after": "tests/devices/roms/sprites.expect.json exercises the pixel-limit phases and records the observed status."
       },
-      "note": "The community summary states the budget; the exact dot-overflow cut is not measured."
+      "note": "The community summary states the budget; the exact dot-overflow cut is not measured. The pixel path no longer sets SOVR: exceeding only the budget charges sprite_clipped and sprite_overflow_lines. The row stays declared-approximate."
     },
     {
       "behavior": "sprite-overflow-source",
@@ -684,12 +684,12 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture that expects SOVR to stay clear on the 17th H32 entry fails before the overflow source is set.",
         "passing_after": "tests/devices/roms/sprites.expect.json observes SOVR on the 17th H32 and 21st H40 entry."
       },
-      "note": "The manual says over 17 in 32-cell and over 21 in 40-cell mode."
+      "note": "The manual says over 17 in 32-cell and over 21 in 40-cell mode. The count source is now the only contributor to SOVR."
     },
     {
       "behavior": "sprite-collision-source",
@@ -706,7 +706,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/roms/sprites.expect.json",
-      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "fixture_digest": "f5e914a8ff9927608dc0eeaeedf81ec6519d365e0b29c3aa24a3252a7b2d52ff",
       "control": {
         "failing_before": "A fixture with two transparent overlapping sprites that expects SCOL fails before opacity is checked.",
         "passing_after": "tests/devices/roms/sprites.expect.json observes SCOL only on opaque overlap."
