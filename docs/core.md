@@ -91,6 +91,13 @@ another or machine storage. Native structure layout is not a file format; no
 cross-compiler binary ABI, snapshot, or replay compatibility is promised. Because
 this is pre-1.0, rebuild consumers whenever the API version or header changes.
 
+### Field descriptor contract (API 8)
+
+`gw_video_field` remains a per-field descriptor at 224 lines; there is no 448-line
+descriptor. Field parity is `flags` bit 0, `GW_VIDEO_FIELD_FLAG_ODD` (1 = odd field,
+0 = even or first field), and every other `flags` bit stays zero. `docs/video.md` owns
+the interlace decision and its Phase 32 scope boundary.
+
 ## CPU and video contracts
 
 The executed 68000 subset, addressing modes and unsupported behaviour are specified

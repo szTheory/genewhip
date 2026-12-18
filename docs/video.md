@@ -47,7 +47,8 @@ borrows its pixels from core-owned storage.
 | `end_tick` | Start tick of line 224 of the same field, i.e. the publish tick `field_index * GW_FIELD_TICKS + 224 * GW_LINE_TICKS` |
 | `sequence` | Field index from zero since cold init |
 | `dropped` | Fields superseded inside one run call (see below) |
-| `flags`, `reserved` | Zero |
+| `flags` | Bit 0 is `GW_VIDEO_FIELD_FLAG_ODD` (1 = odd field, 0 = even or first field); every other `flags` bit is zero |
+| `reserved` | Zero |
 
 Pixel layout is defined byte-wise (a Genewhip convention, D-28): each pixel is one
 `uint32_t` holding `0x00RRGGBB` in host byte order. In memory the bytes are B, G, R,
@@ -255,6 +256,24 @@ V30 (register 1 bit 3), interlace (register 12 bits 2-1), mismatched RS0/RS1
 set, bit 2 clear). The stop is sticky until reset/load and
 `fault_address = 0x80000000 | (register << 8) | value` (bit 31 is never a 24-bit bus
 address). Transient writes between render points do not stop.
+
+### Interlace field descriptor decision (Phase 30)
+
+The descriptor is per-field 224 lines with an explicit parity flag. Each field is a
+frame at 224 lines and there is no 448-line descriptor; `gw_video_field.height` stays
+224 and `GW_FIELD_TICKS` stays 896040. `gw_video_field.flags` bit 0 is
+`GW_VIDEO_FIELD_FLAG_ODD` where 1 means an odd field and 0 means an even or first
+field, and all other flag bits stay zero. `gw_vdp_observation.field_parity` and
+`display_height` mirror the same published field. The first completed field
+(sequence 0) is even. Frontends keep per-field 224-line buffers and no consumer
+needs a 448-line allocation.
+
+Scope: Phase 30 does not clear the `mode_ok` interlace stop. Phase 32 implements
+interlace mode 2 geometry (8x16 cells, 448 lines of source data across two fields,
+sprite Y bits 9-1, VSRAM bit 0 ignored, two-line hscroll entries and the ODD status
+bit); interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior
+ids `interlace-stop` and `interlace-mode-2`; sources Technical Overview p.24, p.69-70,
+p.54, p.50, p.19 and p.35.
 
 ## Ports (plan GW-02-03)
 
