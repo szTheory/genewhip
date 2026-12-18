@@ -179,13 +179,18 @@ static void render_window(gw_machine *m, unsigned line, uint8_t *priority, uint8
  * register 5 << 9 (register 5 bit 0 is ignored in H40). An 8-byte entry is: Y (word, 10 bits,
  * offset 128), size (byte: width cells - 1 in bits 3-2, height cells - 1 in bits 1-0), link
  * (byte, 7 bits, 0 ends the list), pattern word (priority 15, palette 14-13, V-flip 12, H-flip
- * 11, first tile 10-0) and X (word, 9 bits, offset 128). Tiles run column-major. Traversal
- * starts at entry 0, follows links and visits at most 80 (H40) or 64 (H32) entries, so a cyclic
- * list terminates. A line draws at most 20/16 sprites (more set sprite_overflow) and spends at
- * most 320/256 sprite pixel columns (a sprite crossing the budget draws its left columns and
- * sets sprite_overflow). The first sprite drawn wins a pixel; two opaque sprite pixels on one
- * position set sprite_collision. Every address is masked to 16 bits and every x is clipped to
- * the active width before it indexes a line buffer. */
+ * 11, first tile 10-0) and X (word, 9 bits, offset 128). Tiles run column-major. The
+ * traversal reads Y, size and link from the write-through sat_cache (a register-5 base
+ * change does not reload it) while X and the pattern word stay live in VRAM at the current
+ * base. Traversal starts at entry 0, follows cached links and visits at most 80 (H40) or
+ * 64 (H32) entries, so a cyclic list terminates; a link past the 80-entry cache ends the
+ * walk because those entries are outside the modelled window (the hardware case is
+ * declared-unknown, docs/video.md). A line draws at most 20/16 sprites (more set
+ * sprite_overflow) and spends at most 320/256 sprite pixel columns (a sprite crossing the
+ * budget draws its left columns and sets sprite_overflow). The first sprite drawn wins a
+ * pixel; two opaque sprite pixels on one position set sprite_collision. Every address is
+ * masked to 16 bits and every x is clipped to the active width before it indexes a line
+ * buffer. */
 enum { SPRITE_OVERFLOW = 0x40, SPRITE_COLLISION = 0x20 };
 
 /* Sprite Y to top-of-screen line. In interlace mode 2 only bits 9-1 are used: bit 0
@@ -231,9 +236,9 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
         priority[x] = 0;
     }
     for (visits = 0; visits < frame_limit; ++visits) {
-        unsigned at = base + entry * 8u;
-        int top = sprite_top(m, vram_word(v, at));
-        unsigned size = v->vram[(at + 2u) & 0xffffu], link = v->vram[(at + 3u) & 0xffffu] & 0x7fu;
+        const gw_vdp_sat_entry *sat = &v->sat_cache[entry];
+        int top = sprite_top(m, sat->y);
+        unsigned size = sat->size, link = sat->link & 0x7fu;
         int rows = (int)((size & 3u) + 1u) * 8, row = (int)line - top;
         ++c->sprite_visited;
         if (row >= 0 && row < rows) {
@@ -244,17 +249,18 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
                 overflow = 1;
                 break;
             }
-            visible[count++] = at;
+            visible[count++] = entry;
         }
         if (link == 0) break;
+        if (link >= GW_VDP_SAT_ENTRIES) break; /* Outside the modelled cache window. */
         entry = link;
     }
     for (n = 0; n < count; ++n) {
-        unsigned at = visible[n], size = v->vram[(at + 2u) & 0xffffu];
+        unsigned slot = visible[n], at = base + slot * 8u, size = v->sat_cache[slot].size;
         unsigned pattern = vram_word(v, at + 4u);
         unsigned w_cells = ((size >> 2) & 3u) + 1u, h_cells = (size & 3u) + 1u, i;
         int left = (int)(vram_word(v, at + 6u) & 0x1ffu) - 128;
-        unsigned py = (unsigned)((int)line - sprite_top(m, vram_word(v, at)));
+        unsigned py = (unsigned)((int)line - sprite_top(m, v->sat_cache[slot].y));
         unsigned columns = w_cells * 8u;
         unsigned row_value, column_stride, row_stride;
         int drew = 0, clipped = 0;

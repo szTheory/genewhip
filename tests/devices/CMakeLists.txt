@@ -246,6 +246,22 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(interlace_mode2_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Unified VRAM write path and attribute cache conformance (plan GW-33-01, SPR-01):
+# hooks-gated; proves FIFO/68k-DMA/fill update the cache, a copy does not, and a
+# register-5 change does not reload it. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(vdp_vram_write_path_contract vdp_vram_write_path_contract.c)
+  target_include_directories(vdp_vram_write_path_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(vdp_vram_write_path_contract PRIVATE Genewhip::core)
+  target_compile_definitions(vdp_vram_write_path_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(vdp_vram_write_path_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(vdp_vram_write_path_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME vdp_vram_write_path_contract COMMAND vdp_vram_write_path_contract)
+  set_tests_properties(vdp_vram_write_path_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})

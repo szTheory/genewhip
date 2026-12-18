@@ -44,6 +44,10 @@ void gw_vdp_console_reset(gw_machine *m)
     m->vdp.hint_reload = 0;
     m->vdp.hint_tick = 0;
     m->vdp.interlace2 = 0; /* Registers cleared: the latch clears with them. */
+    /* Console reset clears register 5, moving the SAT base; a retained cache would
+     * render entries the reset state never asked for. Cold init clears it through
+     * the whole-struct memset. */
+    memset(m->vdp.sat_cache, 0, sizeof(m->vdp.sat_cache));
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
 }
 
@@ -178,14 +182,44 @@ void gw_vdp_irq_ack(gw_machine *m, int level)
     else if (level == 4) m->vdp.hint_pending = 0;
 }
 
-static void commit(gw_vdp *v, const gw_vdp_fifo_entry *e)
+/* Map a VRAM byte address into the current sprite attribute window. The offset is
+ * computed in uint16_t so a base near 0xFE00 (H32 register 5 = 0x7f) wraps inside
+ * the window; the window is 80 entries (0x280 bytes) and an address outside it is
+ * rejected before any cache index is derived. */
+static int sat_cache_slot(const gw_vdp *v, uint16_t address, unsigned *slot, unsigned *byte)
+{
+    uint16_t off = (uint16_t)(address - (uint16_t)gw_vdp_sat_base(v));
+    if (off >= GW_VDP_SAT_ENTRIES * 8u) return 0;
+    *slot = off >> 3;
+    *byte = off & 7u;
+    return 1;
+}
+
+void gw_vdp_vram_write(gw_vdp *v, uint16_t address, uint8_t value, gw_vdp_vram_source source)
+{
+    unsigned slot, byte;
+    gw_vdp_sat_entry *e;
+    v->vram[address] = value;
+    if (source == GW_VDP_VRAM_COPY) return; /* A copy writes VRAM only. */
+    if (!sat_cache_slot(v, address, &slot, &byte)) return;
+    if (byte >= 4u) return; /* Pattern/X bytes stay live in VRAM. */
+    e = &v->sat_cache[slot];
+    switch (byte) {
+    case 0: e->y = (uint16_t)((e->y & 0x00ffu) | ((unsigned)value << 8)); break;
+    case 1: e->y = (uint16_t)((e->y & 0xff00u) | value); break;
+    case 2: e->size = value; break;
+    default: e->link = (uint8_t)(value & 0x7fu); break;
+    }
+}
+
+static void commit(gw_vdp *v, const gw_vdp_fifo_entry *e, gw_vdp_vram_source source)
 {
     unsigned index;
     switch (e->code) {
     case CODE_VRAM_WRITE:
         /* Odd addresses are rejected at enqueue; the address is even here. */
-        v->vram[e->address] = (uint8_t)(e->data >> 8);
-        v->vram[(e->address + 1u) & 0xffffu] = (uint8_t)e->data;
+        gw_vdp_vram_write(v, e->address, (uint8_t)(e->data >> 8), source);
+        gw_vdp_vram_write(v, (uint16_t)((e->address + 1u) & 0xffffu), (uint8_t)e->data, source);
         break;
     case CODE_CRAM_WRITE:
         v->cram[((unsigned)e->address & 0x7fu) >> 1] = (uint16_t)(e->data & 0x0eeeu);
@@ -203,7 +237,7 @@ static void drain(gw_vdp *v, uint64_t tick)
 {
     unsigned i;
     while (v->fifo_count && v->fifo[0].commit_tick <= tick) {
-        commit(v, &v->fifo[0]);
+        commit(v, &v->fifo[0], GW_VDP_VRAM_FIFO);
         --v->fifo_count;
         for (i = 0; i < v->fifo_count; ++i) v->fifo[i] = v->fifo[i + 1];
     }
@@ -230,9 +264,9 @@ static void dma_step(gw_machine *m, uint64_t tick)
     while ((d->mode == GW_VDP_DMA_FILL || d->mode == GW_VDP_DMA_COPY) && d->next_tick <= tick) {
         uint64_t cursor = d->next_tick + 1u;
         if (d->mode == GW_VDP_DMA_FILL) {
-            v->vram[d->dest] = d->fill_byte;
+            gw_vdp_vram_write(v, d->dest, d->fill_byte, GW_VDP_VRAM_FILL);
         } else {
-            v->vram[d->dest] = v->vram[d->source & 0xffffu];
+            gw_vdp_vram_write(v, d->dest, v->vram[d->source & 0xffffu], GW_VDP_VRAM_COPY);
             d->source = (d->source + 1u) & 0xffffu;
         }
         d->dest = (uint16_t)(d->dest + d->increment);
@@ -619,7 +653,7 @@ static int vdp_dma_68k(gw_machine *m, uint32_t fault)
         e.address = v->address;
         e.data = word;
         e.code = v->code;
-        commit(v, &e);
+        commit(v, &e, GW_VDP_VRAM_DMA68K);
         v->address = (uint16_t)(v->address + v->reg[15]);
         d->source = (d->source & UINT32_C(0x7f0000)) | ((d->source + 1u) & 0xffffu);
         --d->remaining;

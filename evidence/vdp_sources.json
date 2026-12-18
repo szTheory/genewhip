@@ -190,7 +190,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "An observation fixture that expects the plane A base to move when reg[2] bits 7-6 change fails before the 0x38 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_a_base == ((0x28 & 0x38) << 10) and the renderer shares the mask."
@@ -213,7 +213,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "An observation fixture that expects a reg[4] bit outside 2-0 to move the plane B base fails before the 0x07 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_b_base == ((0x05 & 0x07) << 13)."
@@ -236,7 +236,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "A fixture that expects the window base to depend on a masked-out reg[3] bit fails before the H32/H40 masks are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x3e and H40 0x3c window-base masks."
@@ -259,7 +259,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[5] bit to move the SAT base fails before the 0x7f/0x7e mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x7f and H40 0x7e SAT-base masks."
@@ -282,7 +282,7 @@
       "page": 24,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[13] bit to move the hscroll base fails before the 0x3f mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts hscroll_base == ((0x15 & 0x3f) << 10)."
@@ -1374,7 +1374,7 @@
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "5c3ff610c748f7d1973065ab800a1e41bdf079a0892897ce3fec899a8920aa95",
       "control": {
         "failing_before": "A fixture that renders the same 8 source rows in both fields, or that keeps a 448-line descriptor, fails before the two-tile cell is sampled by field parity.",
         "passing_after": "tests/devices/interlace_mode2_contract.c renders two 224-line fields that sample disjoint source rows (448 distinct lines), keeps height 224 and width 320, and asserts GW_FIELD_TICKS 896040."
@@ -1397,7 +1397,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "5c3ff610c748f7d1973065ab800a1e41bdf079a0892897ce3fec899a8920aa95",
       "control": {
         "failing_before": "A fixture that expects ODD set in field 0, clear in field 1, or set outside interlace mode 2 fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts status bit 4 clear in field 0, set in field 1 only in mode 2, and clear in a non-interlaced machine at the same field-1 tick."
@@ -1420,7 +1420,7 @@
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "5c3ff610c748f7d1973065ab800a1e41bdf079a0892897ce3fec899a8920aa95",
       "control": {
         "failing_before": "A fixture that expects Y+1 to move the sprite, or Y+2 to stay on the same line, fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts Y=256 is the top, Y+2 moves one field line and Y+1 does not, with a non-interlaced Y+1 control."
@@ -1443,7 +1443,7 @@
       "page": 50,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "5c3ff610c748f7d1973065ab800a1e41bdf079a0892897ce3fec899a8920aa95",
       "control": {
         "failing_before": "A fixture that expects a VSRAM bit-0 difference to move the mode-2 plane fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts identical mode-2 plane pixels for a bit-0 difference and movement in the non-interlaced control."
@@ -1466,7 +1466,7 @@
       "page": 54,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "fixture_digest": "5c3ff610c748f7d1973065ab800a1e41bdf079a0892897ce3fec899a8920aa95",
       "control": {
         "failing_before": "A fixture that expects field 1 line 0 to use hscroll entry 1 fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts field 1 line 0 uses entry 0, field 1 line 1 uses entry 1, and field 1 line 0 does not match field 0 line 1."
@@ -1510,7 +1510,7 @@
       "page": "quote:1",
       "source_sha256": "c191e19cf0b2d30881e5d583125e1ca9cf81519e05a168432a25b6c8dbd5acb0",
       "fixture": "tests/devices/display_contract.c",
-      "fixture_digest": "2f8de4e1a4d48581e3cd0d2aa0b53b8558bb84429b17c698b60cd86ba2ce971b",
+      "fixture_digest": "6ae0a05a2689572a19cd0243c727e5bd18d9fbf0f573518a141f2ace35234145",
       "control": {
         "failing_before": "A fixture that expects a counter to change when reg[0] bit 5 is set fails.",
         "passing_after": "tests/devices/display_contract.c asserts identical counters and sprite_flags with x=0..7 backdrop and x=8..end unchanged."
@@ -1604,7 +1604,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/inert_registers_contract.c",
-      "fixture_digest": "399743b78af8a62765cd5ff840d1d2986b7c26ba85914d0157157d75b570dde5",
+      "fixture_digest": "33d7ab1ce0da37978923a15761e7353b02a59021c09cc161cba8af0144e5f8ad",
       "control": {
         "failing_before": "A fixture that expects a reg[6] write to change a pixel, a counter, the status word or the HV word fails before the four registers are stored and hashed as inert bytes.",
         "passing_after": "tests/devices/inert_registers_contract.c asserts identical pixels, counters, sprite flags, status and HV under an all-ones write, with a reg[7] control that does change the backdrop literal."
@@ -1670,7 +1670,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
+      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
       "control": {
         "failing_before": "An observation fixture that expects a table base outside VRAM fails before the masking helpers are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the base masks that map registers to VRAM addresses."

@@ -12,7 +12,10 @@
  * never read by execution; see docs/video.md), per-run video scratch and
  * test-hook state. sprite_flags stays hashed because it is execution-affecting,
  * and the latched interlace mode 2 flag is hashed beside it because the field
- * keeps its latched mode across a mid-field LSM change.
+ * keeps its latched mode across a mid-field LSM change. The sprite attribute
+ * cache is execution-affecting (the renderer draws from it and a register-5
+ * change does not reload it), so every cached entry's Y, size and link is
+ * hashed; its pattern/X bytes stay live in VRAM and are already hashed there.
  * The HINT due tick, its waiting flag and the pending reload are
  * execution-affecting and hashed; hint_counter is hashed once, and the derived
  * VINT counter and HV bytes stay out as observation-only values. Every scalar is
@@ -106,6 +109,11 @@ uint64_t gw_test_state_digest(const gw_machine *m)
     hash = digest_byte(hash, m->vdp.hint_reload);
     hash = digest_byte(hash, m->vdp.sprite_flags);
     hash = digest_byte(hash, m->vdp.interlace2);
+    for (unsigned i = 0; i < GW_VDP_SAT_ENTRIES; ++i) {
+        hash = digest_u16(hash, m->vdp.sat_cache[i].y);
+        hash = digest_byte(hash, m->vdp.sat_cache[i].size);
+        hash = digest_byte(hash, m->vdp.sat_cache[i].link);
+    }
     hash = digest_u64(hash, m->vdp.advanced_tick);
 
     hash = digest_byte(hash, m->video.back);

@@ -18,6 +18,16 @@ typedef struct gw_vdp_sat_entry {
     uint8_t link;
 } gw_vdp_sat_entry;
 
+/* Which path produced one VRAM byte. CPU/FIFO, 68000 DMA and fill update the
+ * sprite attribute cache; a VRAM copy writes VRAM only and leaves the cache
+ * untouched (the documented stale-cache behaviour, docs/video.md). */
+typedef enum gw_vdp_vram_source {
+    GW_VDP_VRAM_FIFO = 0,
+    GW_VDP_VRAM_DMA68K,
+    GW_VDP_VRAM_FILL,
+    GW_VDP_VRAM_COPY
+} gw_vdp_vram_source;
+
 typedef struct gw_vdp_fifo_entry {
     uint64_t commit_tick; /* Modeled access-slot tick at which the write lands. */
     uint16_t address;
@@ -144,6 +154,11 @@ typedef struct gw_vdp {
      * struct layout. */
     uint64_t fast_forward_fields;
 } gw_vdp;
+
+/* The single VRAM byte-write entry point: stores the byte and, unless the source
+ * is a copy, updates the sprite attribute cache when the address is inside the
+ * current register-5 window. */
+void gw_vdp_vram_write(gw_vdp *v, uint16_t address, uint8_t value, gw_vdp_vram_source source);
 
 /* Per-field render/sprite counters, produced by src/render.c and latched at
  * publish. Nothing here affects execution; the block is excluded from the digest.
