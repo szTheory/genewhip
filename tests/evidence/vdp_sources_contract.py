@@ -41,6 +41,8 @@ SCHEMA_VERSION = 1
 HEX64 = re.compile(r"[0-9a-f]{64}")
 QUOTE_PAGE = re.compile(r"quote:([1-9][0-9]*)")
 BOUND_STATUSES = ("modeled", "declared-approximate")
+MEASURED_ACCESS = "secondary-recorded-not-reverified"
+MEASURED_KEYS = ("author", "date", "hardware_revision", "method", "access_status")
 
 
 class ContractError(AssertionError):
@@ -84,6 +86,19 @@ def ignored_by_git(path, root=ROOT):
         return False
     raise ContractError("git-check-ignore-failed: %s (%s)"
                         % (path, result.stderr.strip()))
+
+
+def check_measured_metadata(source_id, source):
+    """Require the six reviewable metadata fields on a measured-secondary source."""
+    thread = source.get("thread_id")
+    pages = source.get("page_ids")
+    has_locator = (isinstance(thread, str) and thread) or (
+        isinstance(pages, list) and pages)
+    check(has_locator, "measured-source-incomplete: " + source_id)
+    for key in MEASURED_KEYS:
+        value = source.get(key)
+        check(isinstance(value, str) and value,
+              "measured-source-incomplete: %s (%s)" % (source_id, key))
 
 
 def verify_source(source_id, source, root=ROOT, check_ignored=True):
@@ -134,10 +149,15 @@ def verify_source(source_id, source, root=ROOT, check_ignored=True):
               "source-path-missing: " + source_id)
         return "authored"
 
-    if access == "secondary-recorded-not-reverified":
+    if access == MEASURED_ACCESS:
         # A measured-secondary thread is not a local scan. Its integrity is the
         # committed retrieval record, re-hashed here; the recorded digest is the
-        # SHA-256 of that record, never of the (unheld) forum page.
+        # SHA-256 of that record, never of the (unheld) forum page. The six
+        # metadata fields make a thread summary reviewable, so they are required
+        # before the record is trusted.
+        check(source.get("authority") == "measured-secondary",
+              "measured-source-incomplete: " + source_id)
+        check_measured_metadata(source_id, source)
         relative = source.get("retrieval_record")
         check(isinstance(relative, str) and evidence_authority._repository_relative(relative),
               "source-path-not-relative: " + source_id)
@@ -194,19 +214,52 @@ def check_page(row, supporting, behavior):
         raise ContractError("page-unresolved: " + behavior)
 
 
+def load_quotes(source, root=ROOT):
+    """Load the quotes array a measured-secondary row's ``quote:<n>`` page indexes."""
+    path = pathlib.Path(root) / source["retrieval_record"]
+    record = json.loads(path.read_text(encoding="utf-8"))
+    quotes = record.get("quotes")
+    check(isinstance(quotes, list) and quotes, "retrieval-record-quotes-missing")
+    return quotes
+
+
+def check_measured_row(row, cited, behavior):
+    """Bind a measured-secondary row to a cited record digest and a real quote index."""
+    usable = promotable_sources(cited)
+    measured = [item for item in usable if item[1].get("authority") == "measured-secondary"]
+    check(measured, "source-digest-mismatch: " + behavior)
+    recorded = row.get("source_sha256")
+    check(isinstance(recorded, str) and recorded, "source-digest-mismatch: " + behavior)
+    matching = [item for item in measured if item[1].get("sha256") == recorded]
+    check(matching, "source-digest-mismatch: " + behavior)
+    page = row.get("page")
+    match = QUOTE_PAGE.fullmatch(page) if isinstance(page, str) else None
+    check(match is not None, "page-unresolved: " + behavior)
+    check(int(match.group(1)) <= len(load_quotes(matching[0][1])),
+          "page-unresolved: " + behavior)
+
+
 def check_row(row, sources):
     behavior = row.get("behavior")
     check(isinstance(behavior, str) and behavior,
           "behavior-missing: " + str(row.get("constant")))
+    # Every row resolves its citations; a measured-secondary row is bound to a
+    # record digest and a quote index even when its status is not implemented.
+    cited = resolve_citations(row, sources, behavior)
+    if row.get("authority_class") == "measured-secondary":
+        check_measured_row(row, cited, behavior)
     if row.get("status") not in BOUND_STATUSES:
         return
-    cited = resolve_citations(row, sources, behavior)
     usable = promotable_sources(cited)
     check(usable, "candidate-pin-promoted: " + behavior)
     required = "primary" if row["authority_class"] == "primary" else "measured-secondary"
     supporting = [item for item in usable if item[1].get("authority") == required]
     check(supporting, "page-unresolved: " + behavior)
     check_page(row, supporting[0], behavior)
+    recorded = row.get("source_sha256")
+    check(isinstance(recorded, str) and recorded and
+          any(source.get("sha256") == recorded for _, source in usable),
+          "source-digest-mismatch: " + behavior)
     fixture = pathlib.Path(ROOT) / row["fixture"]
     check(fixture.is_file() and sha256_file(fixture) == row["fixture_digest"],
           "fixture-digest-mismatch: " + row["constant"])
@@ -321,6 +374,39 @@ def check_source_controls(document):
     expect_refusal("candidate-pin-promoted", validate_document, promoted)
 
 
+def check_measured_controls(document):
+    """Prove the measured-source, uniqueness and digest-binding refusals by name."""
+    incomplete = copy.deepcopy(document)
+    del incomplete["sources"]["gendev-t851"]["method"]
+    expect_refusal("measured-source-incomplete", validate_document, incomplete)
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        (root / "record.json").write_bytes(b'{"tampered": true}')
+        source = synthetic_source(
+            authority="measured-secondary", thread_id="851", author="control",
+            date="2010-12-30", hardware_revision="control", method="control",
+            access_status=MEASURED_ACCESS, retrieval_record="record.json",
+            sha256="0" * 64)
+        expect_refusal("retrieval-record-digest-mismatch", verify_source,
+                       "synthetic-measured", source, root, False)
+
+    duplicate = copy.deepcopy(document)
+    duplicate["rows"][1]["behavior"] = duplicate["rows"][0]["behavior"]
+    expect_refusal("behavior-duplicate", validate_document, duplicate)
+
+    promotion = copy.deepcopy(document)
+    promotion["rows"][0]["authority_class"] = "emulator-derived"
+    expect_refusal("emulator-derived-promotion", validate_document, promotion)
+
+    unresolved = copy.deepcopy(document)
+    target = next(row for row in unresolved["rows"]
+                  if row["authority_class"] == "measured-secondary"
+                  and row["status"] in BOUND_STATUSES)
+    target["page"] = "quote:99"
+    expect_refusal("page-unresolved", validate_document, unresolved)
+
+
 def check_controls(document):
     """Each control changes exactly one invariant the checker must catch."""
     controls = (
@@ -338,6 +424,7 @@ def check_controls(document):
     expect_refusal("object-duplicate-key", load_ledger_text,
                    '{"rows": [{"constant": "a", "constant": "b"}]}')
     check_source_controls(document)
+    check_measured_controls(document)
 
 
 def main(argv=None):
