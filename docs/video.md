@@ -140,6 +140,13 @@ state already affects execution. The public single-thread-per-instance rule is
 unchanged: callers serialize access to one instance; independent instances may be
 queried concurrently.
 
+Writes to registers 6, 8, 9 and 14 change the raw digest through the
+register-file hash in `src/state_digest.c`, but they cannot change a published
+pixel, a field counter, the sprite flags or the status and HV words: no renderer
+or execution path reads those four bytes. The `reg6-8-9-14-inert` contract proves
+both halves, comparing rendered behavior and a copy normalized on exactly those
+four bytes without weakening the digest.
+
 ## Evidence status by behavior
 
 Model conformance is not hardware truth; emulator output is a hypothesis only and is never a constant, a pass oracle or a denominator entry. Only `primary` sources and measured `measured-secondary` sources back a modeled or declared-approximate row; every other behavior stays declared. The machine-checked ledger is [`evidence/vdp_sources.json`](../evidence/vdp_sources.json), validated by `tests/evidence/vdp_sources_contract.py`; the behavior ids below are copied verbatim from it.
@@ -170,6 +177,7 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `hblank-window` | unknown | declared-unknown | The linear HBLANK map is model-scoped |
 | `lcb` | measured-secondary | modeled | Register 0 bit 5 blanks x=0..7 after composition; the stale-line explanation is inferred and the eight-pixel width is a Genewhip convention |
 | `display-edges` | primary | modeled | The 224/262 field structure is documented; the linear tick map and the exact HBLANK tick stay model-scoped |
+| `reg6-8-9-14-inert` | primary | modeled | Registers 6, 8, 9 and 14 are documented all-zero and have no reader in the renderer or execution path; the raw digest still hashes them |
 | `vsram-past-40` | unknown | declared-unknown | Entries 40 and above read 0 by Genewhip convention; not hardware evidence |
 
 ## Timing model
@@ -684,9 +692,10 @@ needs two entries other than 0 that link to each other.
 - Planes, window, scroll and priority are implemented (see above); mid-line register changes
   appear on the next line, so per-line effects need a line boundary; window edge cases beyond
   the toy are untested; the H40 window base rule is as stated above, not independently verified.
-- Not implemented: HV latch (register 0 bit 1) and register 6/8/9/14
-  semantics. Shadow/highlight is a Genewhip convention (see above); its S/TE effect applies per
-  line from the register value at that line.
+- Not implemented: HV latch (register 0 bit 1). Registers 6, 8, 9 and 14 are stored and
+  hashed but behaviorally inert, with no reader in the renderer or execution path (see the
+  `reg6-8-9-14-inert` ledger row). Shadow/highlight is a Genewhip convention (see above); its
+  S/TE effect applies per line from the register value at that line.
 - Sprites: the sprite attribute cache and its stale-entry behaviour, sprite evaluation one
   line ahead, dot-overflow edge cases (the flag source for the pixel limit, how a crossing
   sprite is cut), X = 0 masking, interlaced sprites, mid-line effects, sprite-table reads

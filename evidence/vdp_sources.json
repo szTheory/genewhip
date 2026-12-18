@@ -1435,20 +1435,20 @@
         "reg[14]"
       ],
       "authority_class": "primary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "Sega Technical Overview 1.00 p.23-24, all-zero registers",
       "citation_ids": [
         "technical-overview-1.00"
       ],
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
-      "fixture": "",
-      "fixture_digest": "",
+      "fixture": "tests/devices/inert_registers_contract.c",
+      "fixture_digest": "399743b78af8a62765cd5ff840d1d2986b7c26ba85914d0157157d75b570dde5",
       "control": {
-        "failing_before": "",
-        "passing_after": ""
+        "failing_before": "A fixture that expects a reg[6] write to change a pixel, a counter, the status word or the HV word fails before the four registers are stored and hashed as inert bytes.",
+        "passing_after": "tests/devices/inert_registers_contract.c asserts identical pixels, counters, sprite flags, status and HV under an all-ones write, with a reg[7] control that does change the backdrop literal."
       },
-      "note": "Not implemented. Registers 6, 8, 9 and 14 are documented as all-zero."
+      "note": "The four registers are stored and hashed but read by no renderer or execution path; the contract normalizes exactly those four bytes in the compared digest copy and leaves the digest implementation untouched."
     },
     {
       "behavior": "vsram-40",
