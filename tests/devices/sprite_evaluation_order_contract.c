@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: MIT
  * Genewhip MODEL CONFORMANCE contract for the two-tap sprite evaluation order
  * (plan GW-33-02, SPR-04). This is not hardware evidence: the exact H-border
- * positions of the select and fetch taps are unknown, so both sit at line
- * boundaries and the granularity is recorded as declared-approximate. The
+ * positions of the select and fetch taps are unknown and no retrieved source
+ * measures traversal phase order, so both sit at line boundaries and the order
+ * is recorded as declared-unknown. The
  * fixture proves the three FIFO commit-tick buckets around one line, that a
  * Y-only rewrite after select is stale on the selected line and fresh on the
  * next selected line, that a size/link rewrite after select leaves the bound

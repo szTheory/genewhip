@@ -161,7 +161,7 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `sprite-pixel-budget` | measured-secondary | declared-approximate | A community summary states the budget; the exact dot-overflow cut is not measured |
 | `sprite-partial-pixel-budget` | unknown | declared-unknown | The leftmost-columns clipping rule is authored |
 | `sprite-cache` | measured-secondary | modeled | Y/size/link are cached write-through, X and pattern stay live, a register-5 change does not reload the cache and a copy bypasses it (gendev t=1291) |
-| `sprite-evaluation-order` | measured-secondary | declared-approximate | Select-at-tail and fetch-at-head is the model order; the exact H-border positions of both taps are unknown |
+| `sprite-evaluation-order` | unknown | declared-unknown | Select-at-tail and fetch-at-head is an authored Genewhip model order; no retrieved source measures traversal phase order and the exact H-border positions of both taps are unknown |
 | `sprite-x0-masking` | unknown | declared-unknown | The X = 0 rule is community-measured, but no admitted pixel oracle backs the drawable-count reading of "first" |
 | `sprite-cache-copy-mechanism` | unknown | declared-unknown | Only the coarse copy-bypasses-cache rule is modeled; the per-entry corruption mechanism is unknown |
 | `sprite-overflow-pixel-source` | unknown | declared-unknown | The pixel limit does not set SOVR in Genewhip; whether hardware's pixel limit does is unresolved, with both candidates recorded |
@@ -704,7 +704,8 @@ into three buckets. A write committed before N+1's select is visible on N+1 in b
 cached and the live fields. A write committed between the taps leaves N+1's bound cached
 Y/size/link stale but is visible to its live X/pattern, so the cached fields first take
 effect on N+2. A write committed after N+1's fetch first affects N+2. The exact H-border
-positions of both taps are unknown, so the order stays declared-approximate. H32 entries 64-79
+positions of both taps are unknown and no retrieved source measures traversal phase order,
+so the order is recorded as declared-unknown: it is an authored Genewhip model convention. H32 entries 64-79
 and lists of 80 or more entries stay declared-unknown: Genewhip keeps the 64/80 traversal
 bound, updates all 80 slots on writes and never selects entries 64-79 in H32. The per-entry
 copy-corruption mechanism is unknown; only the coarse copy-bypasses-cache rule is modeled.
