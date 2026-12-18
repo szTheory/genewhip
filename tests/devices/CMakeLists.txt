@@ -123,6 +123,21 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(vdp_timing_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# VDP timing-spine model conformance (plan GW-31-01): hooks-gated; pins the scheduled
+# VINT due tick and the live countdown. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(vdp_timing_spine_contract vdp_timing_spine_contract.c)
+  target_include_directories(vdp_timing_spine_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(vdp_timing_spine_contract PRIVATE Genewhip::core)
+  target_compile_definitions(vdp_timing_spine_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(vdp_timing_spine_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(vdp_timing_spine_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME vdp_timing_spine_contract COMMAND vdp_timing_spine_contract)
+  set_tests_properties(vdp_timing_spine_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
