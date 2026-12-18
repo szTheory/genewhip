@@ -373,8 +373,8 @@ static int vdp_dma_wait_idle(gw_machine *m)
 
 /* Status register bits (Sega documentation layout; see docs/video.md). */
 enum { STATUS_PAL = 0x01, STATUS_DMA = 0x02, STATUS_HBLANK = 0x04, STATUS_VBLANK = 0x08,
-       STATUS_SCOL = 0x20, STATUS_SOVR = 0x40, STATUS_VINT = 0x80, STATUS_FIFO_FULL = 0x100,
-       STATUS_FIFO_EMPTY = 0x200 };
+       STATUS_ODD = 0x10, STATUS_SCOL = 0x20, STATUS_SOVR = 0x40, STATUS_VINT = 0x80,
+       STATUS_FIFO_FULL = 0x100, STATUS_FIFO_EMPTY = 0x200 };
 
 /* Data-port read: wait (advancing CPU time) until the FIFO has drained, then
  * return the word at the active address for the active read code and apply the
@@ -434,6 +434,12 @@ static unsigned status_word(gw_machine *m)
     if (v->fifo_count == 0) status |= STATUS_FIFO_EMPTY;
     if (v->fifo_count == GW_VDP_FIFO_DEPTH) status |= STATUS_FIFO_FULL;
     status |= v->sprite_flags & (STATUS_SOVR | STATUS_SCOL);
+    /* ODD (bit 4): set only while the latched display mode is interlace 2 and the
+     * field being read is the odd one. The parity comes from m->tick because the
+     * status word answers at the current read time; render parity uses the line
+     * index instead. ODD is not set in non-interlaced mode and is not exposed in
+     * the observation struct. */
+    if (v->interlace2 && ((m->tick / GW_FIELD_TICKS) & 1u)) status |= STATUS_ODD;
     if ((uint64_t)field_line * GW_LINE_TICKS >= vblank.start || !(v->reg[1] & 0x40u))
         status |= STATUS_VBLANK;
     if (field_tick >= hblank.start && field_tick <= hblank.end) status |= STATUS_HBLANK;

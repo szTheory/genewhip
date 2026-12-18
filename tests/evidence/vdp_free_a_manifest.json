@@ -576,10 +576,10 @@
   "protected": {
     "include/genewhip/genewhip.h": "a44b2b5fa6b5fcc8465cdee5f4932383070b6b487aefb355b162f8730557ef52",
     "src/internal.h": "3d58cc70854754be700cabaed3d5b6c10c795d029a6211d5a47c3a2076c0ba0c",
-    "src/render.c": "3bf81d4a02a9d761b418675bf3c9d68413ba0ab24ab4693011aa183264cb59e8",
+    "src/render.c": "1ef5c80e43a64f9f90d62b1b542a214d285610f554cac021069dbd95f65d1e88",
     "src/state_digest.c": "9423e92b24893eeef2e32e56b319c5c5fc17888af0fdab4c6f453c06b045062c",
     "src/state_digest.h": "6ec915654439ac66c81ffc29db6f65da15f453ccf59cfab33733e7782d3516ff",
-    "src/vdp.c": "65d0d0c7bcd87d1ff8930fca4c743a6ac93ec8da3fb2cc617549e41b01a939ee",
+    "src/vdp.c": "83941f92aab75d892ba5c38a22d4dad1fa38078445d7e309d56fec12a1edf7d9",
     "src/vdp.h": "95279bf8435fd396e18d7a0b911170e8b150202923b532582598513500605f26",
     "tests/api/observation_contract.c": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
     "tests/devices/backdrop_field.c": "856069e5ed52b4affad6977dab8aeea60ad9c167b9652ed7b698a89741a3ad54",
@@ -589,6 +589,6 @@
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "e6425e40b834b50a9637a0f6e988afd6f020051b",
+  "recorded_from_commit": "710125006e7f8fb9bf5b048d5a0c6c0501417af9",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }

@@ -53,6 +53,35 @@ static unsigned vram_word(const gw_vdp *v, unsigned address)
     return ((unsigned)v->vram[address] << 8) | v->vram[(address + 1u) & 0xffffu];
 }
 
+/* Render-time field parity for interlace mode 2. Derived from the absolute index
+ * of the line being rendered (o->next_line is that index while gw_render_line
+ * runs), not from m->tick: gw_vdp_advance may already hold a far target tick, so
+ * only the line index identifies which field this line belongs to. The status
+ * and HV read paths stay on m->tick because they answer at the current time. */
+static unsigned render_parity(const gw_machine *m)
+{
+    return (unsigned)((m->video.next_line / GW_LINES_PER_FIELD) & 1u);
+}
+
+/* Mode-2 (interlace mode 2) source row inside one 8x16 cell. A field line that
+ * maps to plane/window row `py` samples source row 2*(py & 7) + parity, so the
+ * two fields read complementary rows of the same 64-byte, two-tile cell. A
+ * V-flip mirrors the whole 16-row cell, not one 8-row tile. */
+static unsigned mode2_source_row(unsigned py, unsigned parity, unsigned entry)
+{
+    unsigned source_row = 2u * (py & 7u) + parity;
+    return (entry & 0x1000u) ? 15u - source_row : source_row;
+}
+
+/* The tile entry to hand tile_pixel for a mode-2 source row: the cell's second
+ * 8-row tile is the tile number plus source_row >> 3, the H-flip bit is kept and
+ * the V-flip bit is cleared because the source row already carries the flip. */
+static unsigned mode2_tile_entry(unsigned entry, unsigned source_row)
+{
+    unsigned tile = ((entry & 0x7ffu) + (source_row >> 3)) & 0x7ffu;
+    return (entry & 0x0800u) | tile;
+}
+
 /* Horizontal scroll of a plane for a line (register 11 bits 1-0: 0 full screen, 2 per
  * 8-line cell, 3 per line; 1 is prohibited and read as full screen, class unknown).
  * The table at register 13 holds plane A then plane B per line (4 bytes); cell mode reads
@@ -87,12 +116,23 @@ static void render_plane(gw_machine *m, unsigned line, unsigned plane, uint8_t *
     const gw_vdp *v = &m->vdp;
     unsigned base = plane == PLANE_B ? gw_vdp_plane_b_base(v) : gw_vdp_plane_a_base(v);
     unsigned w = plane_cells(v->reg[16] & 3u), h = plane_cells((v->reg[16] >> 4) & 3u);
-    unsigned hs = hscroll_for_line(v, line, plane), x;
+    unsigned hs = hscroll_for_line(v, line, plane), parity = render_parity(m), x;
     for (x = 0; x < m->video.back_width; ++x) {
         unsigned px = (x - hs) & (w * 8u - 1u);
-        unsigned py = (line + vscroll_for_column(v, x, plane)) & (h * 8u - 1u);
-        unsigned entry = vram_word(v, base + ((py >> 3) * w + (px >> 3)) * 2u);
-        unsigned colour = tile_pixel(v, entry, px, py);
+        unsigned entry, colour;
+        if (m->vdp.interlace2) {
+            /* Bit 0 of the vertical scroll is ignored; the field line maps to a
+             * source row of the two-tile cell (the name-table row is py >> 3). */
+            unsigned py = (line + (vscroll_for_column(v, x, plane) >> 1u)) & (h * 8u - 1u);
+            unsigned source_row;
+            entry = vram_word(v, base + ((py >> 3) * w + (px >> 3)) * 2u);
+            source_row = mode2_source_row(py, parity, entry);
+            colour = tile_pixel(v, mode2_tile_entry(entry, source_row), px, source_row & 7u);
+        } else {
+            unsigned py = (line + vscroll_for_column(v, x, plane)) & (h * 8u - 1u);
+            entry = vram_word(v, base + ((py >> 3) * w + (px >> 3)) * 2u);
+            colour = tile_pixel(v, entry, px, py);
+        }
         index[x] = (uint8_t)(colour ? ((entry >> 9) & 0x30u) + colour : 0u);
         priority[x] = (uint8_t)(entry >> 15);
     }
@@ -110,17 +150,25 @@ static int window_covers(const gw_vdp *v, unsigned x, unsigned line)
 }
 
 /* The window plane replaces plane A where it covers. It does not scroll. Its name table
- * is 64 cells wide in H40 and 32 in H32; the H40 base ignores register 3 bit 1. */
+ * is 64 cells wide in H40 and 32 in H32; the H40 base ignores register 3 bit 1. In
+ * interlace mode 2 the same 8x16 source-row mapping as the planes applies. No separate
+ * mode-2 window fixture exists: the window matrix is a non-interlaced contract and this
+ * mapping is declared model-scoped in the ledger and docs/video.md. */
 static void render_window(gw_machine *m, unsigned line, uint8_t *priority, uint8_t *index)
 {
     const gw_vdp *v = &m->vdp;
     int h40 = (v->reg[12] & 1u) != 0;
-    unsigned base = gw_vdp_window_base(v), w = h40 ? 64u : 32u, x;
+    unsigned base = gw_vdp_window_base(v), w = h40 ? 64u : 32u, parity = render_parity(m), x;
     for (x = 0; x < m->video.back_width; ++x) {
         unsigned entry, colour;
         if (!window_covers(v, x, line)) continue;
         entry = vram_word(v, base + ((line >> 3) * w + (x >> 3)) * 2u);
-        colour = tile_pixel(v, entry, x, line);
+        if (m->vdp.interlace2) {
+            unsigned source_row = mode2_source_row(line, parity, entry);
+            colour = tile_pixel(v, mode2_tile_entry(entry, source_row), x, source_row & 7u);
+        } else {
+            colour = tile_pixel(v, entry, x, line);
+        }
         index[x] = (uint8_t)(colour ? ((entry >> 9) & 0x30u) + colour : 0u);
         priority[x] = (uint8_t)(entry >> 15);
     }
@@ -140,6 +188,16 @@ static void render_window(gw_machine *m, unsigned line, uint8_t *priority, uint8
  * the active width before it indexes a line buffer. */
 enum { SPRITE_OVERFLOW = 0x40, SPRITE_COLLISION = 0x20 };
 
+/* Sprite Y to top-of-screen line. In interlace mode 2 only bits 9-1 are used: bit 0
+ * is ignored, Y = 256 is the top of the screen and Y + 2 moves one field line. The
+ * absolute origin and the 11-bit pattern base stay model choices; the encoding is
+ * emulator-derived/declared-unknown (ledger row interlace-mode2-sprite-y). */
+static int sprite_top(const gw_machine *m, unsigned y_word)
+{
+    return m->vdp.interlace2 ? (int)((y_word & 0x3feu) >> 1u) - 128
+                             : (int)(y_word & 0x3ffu) - 128;
+}
+
 static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint8_t *index)
 {
     gw_vdp *v = &m->vdp;
@@ -147,7 +205,7 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
     int h40 = (v->reg[12] & 1u) != 0;
     unsigned frame_limit = h40 ? 80u : 64u, line_limit = h40 ? 20u : 16u;
     unsigned pixel_budget = h40 ? 320u : 256u;
-    unsigned base = gw_vdp_sat_base(v);
+    unsigned base = gw_vdp_sat_base(v), parity = render_parity(m);
     unsigned visible[20], count = 0, entry = 0, visits, n, x;
     int overflow = 0;
     for (x = 0; x < m->video.back_width; ++x) {
@@ -156,7 +214,7 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
     }
     for (visits = 0; visits < frame_limit; ++visits) {
         unsigned at = base + entry * 8u;
-        int top = (int)(vram_word(v, at) & 0x3ffu) - 128;
+        int top = sprite_top(m, vram_word(v, at));
         unsigned size = v->vram[(at + 2u) & 0xffffu], link = v->vram[(at + 3u) & 0xffffu] & 0x7fu;
         int rows = (int)((size & 3u) + 1u) * 8, row = (int)line - top;
         ++c->sprite_visited;
@@ -178,8 +236,9 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
         unsigned pattern = vram_word(v, at + 4u);
         unsigned w_cells = ((size >> 2) & 3u) + 1u, h_cells = (size & 3u) + 1u, i;
         int left = (int)(vram_word(v, at + 6u) & 0x1ffu) - 128;
-        unsigned py = (unsigned)((int)line - ((int)(vram_word(v, at) & 0x3ffu) - 128));
+        unsigned py = (unsigned)((int)line - sprite_top(m, vram_word(v, at)));
         unsigned columns = w_cells * 8u;
+        unsigned row_value, column_stride, row_stride;
         int drew = 0, clipped = 0;
         if (pixel_budget < columns) { /* Dot limit: draw the leftmost columns left in the budget. */
             v->sprite_flags |= SPRITE_OVERFLOW;
@@ -188,14 +247,30 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
             columns = pixel_budget;
         }
         pixel_budget -= columns;
-        if (pattern & 0x1000u) py = h_cells * 8u - 1u - py;
+        if (m->vdp.interlace2) {
+            /* A 2-cell-tall sprite spans h_cells 8x16 cells: the source row runs over
+             * the whole sprite (0 .. h_cells*16-1), the column stride is two tiles per
+             * cell and the vertical term is source_row >> 3, so rows 8..15 read the
+             * second cell's tiles instead of re-reading cell 0. The V-flip mirrors the
+             * whole sprite across h_cells*16 rows, not one 16-row cell. */
+            unsigned source_row = 2u * py + parity;
+            if (pattern & 0x1000u) source_row = h_cells * 16u - 1u - source_row;
+            row_value = source_row & 7u;
+            column_stride = h_cells * 2u;
+            row_stride = source_row >> 3;
+        } else {
+            if (pattern & 0x1000u) py = h_cells * 8u - 1u - py;
+            row_value = py;
+            column_stride = h_cells;
+            row_stride = py >> 3;
+        }
         for (i = 0; i < columns; ++i) {
             int sx = left + (int)i;
             unsigned px = (pattern & 0x0800u) ? w_cells * 8u - 1u - i : i;
-            unsigned tile = ((pattern & 0x7ffu) + (px >> 3) * h_cells + (py >> 3)) & 0x7ffu;
+            unsigned tile = ((pattern & 0x7ffu) + (px >> 3) * column_stride + row_stride) & 0x7ffu;
             unsigned colour;
             if (sx < 0 || sx >= (int)m->video.back_width) { clipped = 1; continue; }
-            colour = tile_pixel(v, tile, px, py);
+            colour = tile_pixel(v, tile, px, row_value);
             if (!colour) continue;
             if (index[sx]) {
                 v->sprite_flags |= SPRITE_COLLISION; /* sprite_collision: opaque pixels overlap */
