@@ -40,6 +40,9 @@ void gw_vdp_console_reset(gw_machine *m)
     m->vdp.vint_pending = m->vdp.hint_pending = m->vdp.vint_scheduled = 0; /* Registers cleared: IE bits too. */
     m->vdp.vint_tick = 0;
     m->vdp.hint_counter = 0;
+    m->vdp.hint_scheduled = 0;
+    m->vdp.hint_reload = 0;
+    m->vdp.hint_tick = 0;
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
 }
 
@@ -65,17 +68,38 @@ uint64_t gw_vdp_next_slot(const gw_machine *m, uint64_t tick)
 
 /* HINT counter (assumption A3, community hardware observation: SpritesMind forum posts
  * and the Sega Retro VDP article; the sources disagree on the exact line range, so the
- * seam classes the absolute counts REF-derived). Evaluated once at the start of each
- * line: on lines 0..224 an expired counter (0) raises HINT and reloads from register 10,
- * otherwise it decrements; on lines 225..261 it reloads. Register 10 therefore takes
- * effect at the next reload. HINT pends regardless of IE1 (enable gates only the level). */
-static void hint_line(gw_vdp *v, uint32_t phase)
+ * seam classes the absolute counts REF-derived). The line start only makes the counter
+ * decision: on lines 0..224 an expired counter (0) schedules the HINT at the measured
+ * H-code anchor (HC 0x86/0xA6, 2680/2690 ticks in) and latches register 10 into
+ * hint_reload; otherwise it decrements; on lines 225..261 it reloads. The pending flag is
+ * raised only when the stored due tick is reached. Register 10 therefore takes effect at
+ * the expiry latch, and a write between expiry and the due tick is deferred to the next
+ * reload. HINT pends regardless of IE1 (enable gates only the level). The counter reads 0
+ * during the window between expiry and the due tick and the reloaded value after it. */
+static void hint_due(gw_vdp *v, uint64_t tick)
 {
+    if (v->hint_scheduled && v->hint_tick <= tick) {
+        v->hint_pending = 1;
+        v->hint_counter = v->hint_reload;
+        v->hint_scheduled = 0;
+    }
+}
+
+/* Line events for `phase`. Flush a HINT that came due between line boundaries before the
+ * new counter decision, so a target landing exactly on a line start cannot lose or
+ * overwrite it. Never overwrite an already-scheduled hint_tick. */
+static void hint_line(gw_vdp *v, uint32_t phase, uint64_t line_tick)
+{
+    hint_due(v, line_tick);
     if (phase > GW_ACTIVE_LINES) {
         v->hint_counter = v->reg[10];
     } else if (v->hint_counter == 0) {
-        v->hint_pending = 1;
-        v->hint_counter = v->reg[10];
+        if (!v->hint_scheduled) {
+            v->hint_scheduled = 1;
+            v->hint_tick = line_tick + (gw_vdp_h40(v) ? GW_VDP_HINT_OFFSET_TICKS_H40
+                                                      : GW_VDP_HINT_OFFSET_TICKS_H32);
+            v->hint_reload = v->reg[10];
+        }
     } else {
         --v->hint_counter;
     }
@@ -201,17 +225,19 @@ static int mode_ok(gw_machine *m)
 
 /* One line of the raster, in the one reviewable order: drain the write FIFO, step DMA,
  * evaluate the line events (HINT counter decision and, on line 224, the VINT schedule),
- * assert any scheduled interrupt that is due, render the active line, run the evaluate
- * stage, then publish at line 224. The order is contract-enforced by
- * tests/evidence/vdp_event_order_contract.py. Returns 0 when a render point sets the
- * unsupported-state stop, so the caller stops at the same tick as before. */
+ * assert any scheduled interrupt that is due with HINT before VINT at a shared tick,
+ * render the active line, run the evaluate stage, then publish at line 224. The order is
+ * contract-enforced by tests/evidence/vdp_event_order_contract.py. Returns 0 when a
+ * render point sets the unsupported-state stop, so the caller stops at the same tick as
+ * before. */
 static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
 {
     gw_vdp *v = &m->vdp;
     gw_video_out *o = &m->video;
     drain(v, line_tick);
     dma_step(m, line_tick);
-    hint_line(v, phase);
+    hint_line(v, phase, line_tick);
+    hint_due(v, line_tick);
     if (phase == GW_ACTIVE_LINES) {
         v->vint_scheduled = 1;
         v->vint_tick = line_tick +
@@ -236,12 +262,18 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
         uint32_t phase = (uint32_t)(o->next_line % GW_LINES_PER_FIELD);
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) return;
         if (phase == 0 && v->fifo_count == 0 && v->dma.mode == GW_VDP_DMA_IDLE &&
-            v->hint_counter == v->reg[10] && v->vint_scheduled == 0) {
+            v->hint_counter == v->reg[10] && v->vint_scheduled == 0 &&
+            v->hint_scheduled == 0) {
             /* Fast-forward whole fields: with no writes pending, no scheduled interrupt
-             * and no guest access possible inside this call, every skipped field renders
-             * identically to the fully simulated field that follows. Phase is preserved.
-             * The vint_scheduled guard is required so a stored VINT due tick cannot be
-             * skipped over between field boundaries. */
+             * (VINT or HINT) and no guest access possible inside this call, every skipped
+             * field renders identically to the fully simulated field that follows. Phase
+             * is preserved. Both scheduled-interrupt guards are required so a stored due
+             * tick cannot be skipped over between field boundaries. The trailing state
+             * stays equivalent because the skip always leaves at least GW_LINES_PER_FIELD
+             * (262) line boundaries: the mandatory trailing full field is processed line
+             * by line and re-derives hint_tick, hint_reload and hint_counter; only the
+             * per-field pending flags are synthesized here, and the trailing field
+             * reproduces them. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
             if (pending >= 3u * GW_LINES_PER_FIELD) {
                 uint64_t skip;
@@ -265,6 +297,7 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
     }
     drain(v, tick);
     dma_step(m, tick);
+    hint_due(v, tick);
     vint_due(v, tick);
     v->advanced_tick = tick;
 }

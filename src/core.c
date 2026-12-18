@@ -404,7 +404,8 @@ gw_status gw_run_until(gw_machine *m, uint64_t target, gw_run_result *result)
             /* STOP (MC68000UM): an interrupt above the mask resumes after the STOP
              * instruction. Otherwise time advances to the next queued event or the target;
              * when a wake or a field stop is possible the step ends at the next line
-             * boundary (or the scheduled VINT), so devices and fields stay current. */
+             * boundary (or the scheduled VINT or HINT due tick), so devices and fields
+             * stay current. */
             int level = gw_vdp_irq_level(m);
             unsigned mask = (m->cpu.sr >> 8) & 7u;
             if (level > (int)mask) {
@@ -419,6 +420,8 @@ gw_status gw_run_until(gw_machine *m, uint64_t target, gw_run_result *result)
                     if (m->video.next_line_tick < next) next = m->video.next_line_tick;
                     if (m->vdp.vint_scheduled && m->vdp.vint_tick > m->tick &&
                         m->vdp.vint_tick < next) next = m->vdp.vint_tick;
+                    if (m->vdp.hint_scheduled && m->vdp.hint_tick > m->tick &&
+                        m->vdp.hint_tick < next) next = m->vdp.hint_tick;
                 }
                 m->tick = next;
                 apply_events(m);
