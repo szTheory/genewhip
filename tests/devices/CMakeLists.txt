@@ -213,6 +213,22 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(inert_registers_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Window edge matrix model conformance (plan GW-32-04): hooks-gated; proves the
+# left/right and top/bottom window regions, both WVP=0/DOWN pairs, the union rule,
+# absolute-column indexing and the H40 base bit-1 mask, each with a negative control.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(window_matrix_contract window_matrix_contract.c)
+  target_include_directories(window_matrix_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(window_matrix_contract PRIVATE Genewhip::core)
+  target_compile_definitions(window_matrix_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(window_matrix_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(window_matrix_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME window_matrix_contract COMMAND window_matrix_contract)
+  set_tests_properties(window_matrix_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
