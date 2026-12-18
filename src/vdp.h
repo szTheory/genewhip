@@ -111,13 +111,14 @@ typedef struct gw_vdp {
     uint8_t hint_reload;
     uint8_t sprite_flags; /* Status SOVR 0x40 / SCOL 0x20; set by the sprite engine, cleared by status reads. */
     uint64_t advanced_tick;
-#ifdef GW_TEST_HOOKS
-    /* Test-only instrumentation: total fields synthesized by the whole-field fast-forward
-     * in gw_vdp_advance. Not execution-affecting and never hashed; it exists so a
-     * contract can prove the skip branch actually ran rather than inferring it from state
-     * that is equivalent by construction. */
+    /* Total fields synthesized by the whole-field fast-forward in gw_vdp_advance.
+     * Not execution-affecting and never hashed; it exists so a contract can prove
+     * the skip branch actually ran rather than inferring it from state that is
+     * equivalent by construction. Deliberately NOT conditional on GW_TEST_HOOKS:
+     * several test targets include this header without that define while linking a
+     * core built with it, and a conditional field would give them a different
+     * struct layout. */
     uint64_t fast_forward_fields;
-#endif
 } gw_vdp;
 
 /* Per-field render/sprite counters, produced by src/render.c and latched at

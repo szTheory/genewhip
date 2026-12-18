@@ -284,9 +284,7 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
                 v->vint_pending = 1;
                 v->vint_scheduled = 0;
                 if (v->reg[10] <= GW_ACTIVE_LINES) v->hint_pending = 1;
-#ifdef GW_TEST_HOOKS
                 v->fast_forward_fields += skip;
-#endif
                 o->next_line += skip * GW_LINES_PER_FIELD;
                 o->next_line_tick = o->next_line * GW_LINE_TICKS;
                 o->fields_this_run = o->fields_this_run > UINT64_MAX - skip
