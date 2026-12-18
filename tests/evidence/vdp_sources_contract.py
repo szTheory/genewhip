@@ -26,6 +26,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
@@ -86,30 +87,54 @@ def ignored_by_git(path, root=ROOT):
 
 
 def verify_source(source_id, source, root=ROOT, check_ignored=True):
-    """Return ``rehashed``, ``unavailable`` or ``recorded`` for one source block."""
+    """Return ``rehashed``, ``unavailable``, ``recorded`` or ``authored`` for one source."""
     if not isinstance(source, dict):
         raise ContractError("source-incomplete: " + source_id)
     access = source.get("access_status")
-    if access != "local-scan":
-        raise ContractError("source-access-status-not-closed: " + source_id)
 
-    relative = source.get("path")
-    check(isinstance(relative, str) and evidence_authority._repository_relative(relative),
-          "source-path-not-relative: " + source_id)
-    digest = source.get("sha256")
-    check(isinstance(digest, str) and HEX64.fullmatch(digest) is not None,
-          "source-digest-missing: " + source_id)
-    if check_ignored:
-        # A local scan may not become a tracked fixture: only a path git
-        # ignores is allowed to sit in the ledger as local bytes.
-        check(ignored_by_git(relative, root), "source-path-not-ignored: " + relative)
+    if access == "local-scan":
+        relative = source.get("path")
+        check(isinstance(relative, str) and evidence_authority._repository_relative(relative),
+              "source-path-not-relative: " + source_id)
+        digest = source.get("sha256")
+        check(isinstance(digest, str) and HEX64.fullmatch(digest) is not None,
+              "source-digest-missing: " + source_id)
+        if check_ignored:
+            # A local scan may not become a tracked fixture: only a path git
+            # ignores is allowed to sit in the ledger as local bytes.
+            check(ignored_by_git(relative, root), "source-path-not-ignored: " + relative)
 
-    absolute = pathlib.Path(root) / relative
-    if not absolute.is_file():
-        print("RECORDED: source-unavailable %s" % source_id)
-        return "unavailable"
-    check(sha256_file(absolute) == digest, "source-digest-mismatch: " + source_id)
-    return "rehashed"
+        absolute = pathlib.Path(root) / relative
+        if not absolute.is_file():
+            print("RECORDED: source-unavailable %s" % source_id)
+            return "unavailable"
+        check(sha256_file(absolute) == digest, "source-digest-mismatch: " + source_id)
+        return "rehashed"
+
+    if access == "not-available-locally":
+        # A candidate pin: the digest is recorded from another record, never
+        # re-checked here, so it may not back a bound row (see check_row).
+        check(not source.get("path"), "source-path-unexpected: " + source_id)
+        check(isinstance(source.get("digest_source"), str) and source["digest_source"],
+              "source-digest-source-missing: " + source_id)
+        digest = source.get("sha256")
+        check(isinstance(digest, str) and HEX64.fullmatch(digest) is not None,
+              "source-digest-missing: " + source_id)
+        return "recorded"
+
+    if access == "authored-in-repo":
+        # A deliberately tracked project document: it is not a local scan, so
+        # the ignore rule must not run on it, and it carries no digest because
+        # later phases edit it.
+        relative = source.get("path")
+        check(isinstance(relative, str) and evidence_authority._repository_relative(relative),
+              "source-path-not-relative: " + source_id)
+        check(not source.get("sha256"), "source-digest-unexpected: " + source_id)
+        check((pathlib.Path(root) / relative).is_file(),
+              "source-path-missing: " + source_id)
+        return "authored"
+
+    raise ContractError("source-access-status-not-closed: " + source_id)
 
 
 def resolve_citations(row, sources, behavior):
@@ -210,7 +235,7 @@ def validate_document(document, root=ROOT, check_ignored=True):
     sources = document.get("sources")
     check(isinstance(sources, dict) and sources, "source-registry-missing: ledger")
 
-    outcomes = {"rehashed": 0, "unavailable": 0, "recorded": 0}
+    outcomes = {"rehashed": 0, "unavailable": 0, "recorded": 0, "authored": 0}
     for source_id, source in sources.items():
         outcomes[verify_source(source_id, source, root, check_ignored)] += 1
 
@@ -230,6 +255,56 @@ def expect_refusal(token, function, *arguments, **keywords):
         raise ContractError("corrupt ledger accepted: " + token)
 
 
+def synthetic_source(**fields):
+    source = {
+        "title": "synthetic control source",
+        "edition": "control",
+        "author": "control",
+        "date": "0000-00-00",
+        "authority": "primary",
+    }
+    source.update(fields)
+    return source
+
+
+def check_source_controls(document):
+    """Prove source integrity, tracking and candidate-pin refusals by name."""
+    missing = copy.deepcopy(document)
+    missing["sources"]["synthetic-local-scan"] = synthetic_source(
+        path="build/refs/control-absent.pdf", access_status="local-scan")
+    expect_refusal("source-digest-missing", verify_source, "synthetic-local-scan",
+                   missing["sources"]["synthetic-local-scan"])
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        (root / "refs").mkdir()
+        (root / "refs/control.pdf").write_bytes(b"not the recorded bytes")
+        mismatch = copy.deepcopy(document)
+        # check_ignored is off because the temporary root is not a git tree;
+        # the digest comparison is the invariant under test.
+        mismatch["sources"]["synthetic-local-scan"] = synthetic_source(
+            path="refs/control.pdf", sha256="0" * 64, access_status="local-scan")
+        expect_refusal("source-digest-mismatch", verify_source, "synthetic-local-scan",
+                       mismatch["sources"]["synthetic-local-scan"], root, False)
+
+    tracked = copy.deepcopy(document)
+    # Access status is flipped on a copy only: the committed docs/video.md
+    # entry stays authored-in-repo, so the ignore rule never runs on it.
+    tracked["sources"]["synthetic-local-scan"] = synthetic_source(
+        path="docs/video.md", sha256=sha256_file(ROOT / "docs/video.md"),
+        access_status="local-scan")
+    expect_refusal("source-path-not-ignored", validate_document, tracked)
+
+    promoted = copy.deepcopy(document)
+    row = promoted["rows"][0]
+    row["citation"] = "Sega Genesis Software Manual Rev02/20/92 p.34"
+    row["citation_ids"] = ["sega-1992-genesis-software-manual"]
+    row["page"] = 34
+    row["source_sha256"] = ("b70081d47ab877024a6f06c1d2024cbfc94aebdc21f51972e51d0380"
+                            "26bc146a")
+    expect_refusal("candidate-pin-promoted", validate_document, promoted)
+
+
 def check_controls(document):
     """Each control changes exactly one invariant the checker must catch."""
     controls = (
@@ -246,6 +321,7 @@ def check_controls(document):
         expect_refusal(token, validate_document, candidate)
     expect_refusal("object-duplicate-key", load_ledger_text,
                    '{"rows": [{"constant": "a", "constant": "b"}]}')
+    check_source_controls(document)
 
 
 def main(argv=None):

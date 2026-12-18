@@ -15,7 +15,57 @@
       "printed_pages": 120,
       "page_numbering": "printed = pdf",
       "access_status": "local-scan",
-      "page": 22
+      "page": 22,
+      "note": "Canonical path; build/refs/genesis-technical-overview-segaretro.pdf is byte-identical (same SHA-256)."
+    },
+    "sdm-v2-1991-07-09": {
+      "title": "Genesis Software Development Manual v2",
+      "edition": "VER2.0, 1991-07-09 revision",
+      "author": "Sega Enterprises",
+      "date": "1991-07-09",
+      "authority": "primary",
+      "path": "build/refs/genesis-software-development-manual-v2-1991-07-09.pdf",
+      "sha256": "4352fb586e016f7bda4ff758bd7ac1b62e9396c95bac59e6cf914b357fad5d22",
+      "bytes": 22808561,
+      "pdf_pages": 26,
+      "printed_pages": 22,
+      "page_numbering": "printed = pdf - 4",
+      "access_status": "local-scan"
+    },
+    "sdm-1992-02-21": {
+      "title": "Genesis Sound Software Manual",
+      "edition": "1992-02-21",
+      "author": "Sega Enterprises",
+      "date": "1992-02-21",
+      "authority": "primary",
+      "path": "build/refs/genesis-sound-software-manual-1992-02-21.pdf",
+      "sha256": "7a99b1bca39306323580581f56517bbcb7a17499e4bef41890f483489de0a75f",
+      "bytes": 16702405,
+      "pdf_pages": 24,
+      "access_status": "local-scan",
+      "note": "This VDP ledger does not cite the sound software manual."
+    },
+    "sega-1992-genesis-software-manual": {
+      "title": "Sega Genesis Software Manual",
+      "edition": "Rev02/20/92",
+      "author": "Sega of America",
+      "date": "1992-02-20",
+      "authority": "primary",
+      "sha256": "b70081d47ab877024a6f06c1d2024cbfc94aebdc21f51972e51d038026bc146a",
+      "page": 34,
+      "digest_source": "docs/video.md:16-20",
+      "access_status": "not-available-locally",
+      "note": "The bytes are not in build/refs and were not re-checked here, so this is a candidate pin only."
+    },
+    "genewhip-docs-video": {
+      "title": "Genewhip video contract",
+      "edition": "current source",
+      "author": "Genewhip contributors",
+      "date": "2026-12-17",
+      "authority": "authored-convention",
+      "path": "docs/video.md",
+      "access_status": "authored-in-repo",
+      "note": "A project-authored convention, never hardware evidence."
     }
   },
   "reproduction": {
