@@ -369,11 +369,14 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
              * sample, interlace latch or counter is taken from them; the mandatory
              * trailing field (the skip always leaves at least GW_LINES_PER_FIELD, 262,
              * line boundaries) is processed line by line and re-derives hint_tick,
-             * hint_reload, hint_counter and the latched interlace mode. Only the
-             * per-field pending flags are synthesized here, and that trailing field
-             * reproduces them. Phase is preserved. Both scheduled-interrupt guards are
-             * required so a stored due tick cannot be skipped over between field
-             * boundaries. Note that fields do NOT render identically under interlace
+             * hint_reload, hint_counter and the latched interlace mode. The line-0
+             * selection made at the pre-skip field's line 261 is discarded below, so
+             * the trailing field re-selects and re-latches from the current registers
+             * instead of carrying the skipped field's geometry into its line 0. Only
+             * the per-field pending flags are synthesized here, and that trailing
+             * field reproduces them. Phase is preserved. Both scheduled-interrupt
+             * guards are required so a stored due tick cannot be skipped over between
+             * field boundaries. Note that fields do NOT render identically under interlace
              * mode 2: render parity makes consecutive fields sample complementary
              * source rows, so this equivalence rests on the skipped fields being
              * unobservable, not on their pixels matching. */
@@ -392,6 +395,12 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
                 o->next_line_tick = o->next_line * GW_LINE_TICKS;
                 o->fields_this_run = o->fields_this_run > UINT64_MAX - skip
                     ? UINT64_MAX : o->fields_this_run + skip;
+                /* The skipped fields included the line-261 select for the trailing
+                 * field's line 0. Invalidate it so the trailing field re-selects and
+                 * re-latches the interlace mode from the registers current now, as the
+                 * line-by-line path would. The select's own memset rebuilds the rest. */
+                v->sprite_eval.valid = 0;
+                v->sprite_eval.fetched = 0;
                 continue;
             }
         }

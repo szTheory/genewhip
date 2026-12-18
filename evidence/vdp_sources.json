@@ -1462,7 +1462,7 @@
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "f8e2026205d4cb51675d44eed1b02fb1eef4aa6f13de9e27dfce4a7162a0aa53",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that renders the same 8 source rows in both fields, or that keeps a 448-line descriptor, fails before the two-tile cell is sampled by field parity.",
         "passing_after": "tests/devices/interlace_mode2_contract.c renders two 224-line fields that sample disjoint source rows (448 distinct lines), keeps height 224 and width 320, and asserts GW_FIELD_TICKS 896040."
@@ -1485,7 +1485,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "f8e2026205d4cb51675d44eed1b02fb1eef4aa6f13de9e27dfce4a7162a0aa53",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that expects ODD set in field 0, clear in field 1, or set outside interlace mode 2 fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts status bit 4 clear in field 0, set in field 1 only in mode 2, and clear in a non-interlaced machine at the same field-1 tick."
@@ -1508,7 +1508,7 @@
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "f8e2026205d4cb51675d44eed1b02fb1eef4aa6f13de9e27dfce4a7162a0aa53",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that expects Y+1 to move the sprite, or Y+2 to stay on the same line, fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts Y=256 is the top, Y+2 moves one field line and Y+1 does not, with a non-interlaced Y+1 control."
@@ -1531,7 +1531,7 @@
       "page": 50,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "f8e2026205d4cb51675d44eed1b02fb1eef4aa6f13de9e27dfce4a7162a0aa53",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that expects a VSRAM bit-0 difference to move the mode-2 plane fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts identical mode-2 plane pixels for a bit-0 difference and movement in the non-interlaced control."
@@ -1554,7 +1554,7 @@
       "page": 54,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "f8e2026205d4cb51675d44eed1b02fb1eef4aa6f13de9e27dfce4a7162a0aa53",
+      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
       "control": {
         "failing_before": "A fixture that expects field 1 line 0 to use hscroll entry 1 fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts field 1 line 0 uses entry 0, field 1 line 1 uses entry 1, and field 1 line 0 does not match field 0 line 1."
