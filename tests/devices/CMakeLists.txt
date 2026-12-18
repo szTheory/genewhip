@@ -312,6 +312,22 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(sprite_limits_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Console-reset clearing of the sprite attribute cache and the evaluation buffer
+# (plans GW-33-01/GW-33-02, SPR-02/SPR-04): hooks-gated; proves a pre-reset entry
+# and selection cannot survive the reset. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(sprite_reset_contract sprite_reset_contract.c)
+  target_include_directories(sprite_reset_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(sprite_reset_contract PRIVATE Genewhip::core)
+  target_compile_definitions(sprite_reset_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(sprite_reset_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(sprite_reset_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME sprite_reset_contract COMMAND sprite_reset_contract)
+  set_tests_properties(sprite_reset_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
