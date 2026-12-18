@@ -72,7 +72,9 @@ typedef struct gw_vdp {
 
 /* Per-field render/sprite counters, produced by src/render.c and latched at
  * publish. Nothing here affects execution; the block is excluded from the digest.
- * Every count is bounded well below 2^32 for one 224-line field. */
+ * Every count is bounded well below 2^32 for one 224-line field. The final
+ * member counts entries dropped by the per-line entry limit only; entries cut
+ * by the pixel budget are counted by sprite_clipped instead. */
 typedef struct gw_vdp_field_counters {
     uint32_t sprite_visited;
     uint32_t sprite_drawn;
@@ -84,6 +86,7 @@ typedef struct gw_vdp_field_counters {
     uint32_t sprite_pixels;
     uint32_t display_enabled_lines;
     uint32_t display_disabled_lines;
+    uint32_t sprite_overflow_entries;
 } gw_vdp_field_counters;
 
 /* Observation-only state: partial is being accumulated for the field in progress
@@ -149,6 +152,9 @@ int gw_vdp_irq_level(const gw_machine *m);
 void gw_vdp_irq_ack(gw_machine *m, int level);
 /* First modeled external-access slot at or after `tick`. */
 uint64_t gw_vdp_next_slot(const gw_machine *m, uint64_t tick);
+/* HV counter word: V byte in bits 15..8, H byte in bits 7..0. The single map
+ * shared by the HV read path and the observation query. */
+unsigned gw_vdp_hv_word(const gw_machine *m);
 
 void gw_render_line(gw_machine *m, uint32_t line);
 void gw_render_publish(gw_machine *m, uint64_t sequence);

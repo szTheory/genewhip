@@ -197,7 +197,7 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
         uint32_t phase = (uint32_t)(o->next_line % GW_LINES_PER_FIELD);
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) return;
         if (phase == 0 && v->fifo_count == 0 && v->dma.mode == GW_VDP_DMA_IDLE &&
-            v->hint_counter == v->reg[10]) {
+            v->hint_counter == v->reg[10] && v->vint_scheduled == 0) {
             /* Fast-forward whole fields: with no writes pending and no guest access
              * possible inside this call, every skipped field renders identically
              * to the fully simulated field that follows. Phase is preserved. */
@@ -339,7 +339,7 @@ static unsigned status_word(gw_machine *m)
  * 0x00..0xEA then 0xE5..0xFF over 262 lines (MacDonald, genvdp.txt). H is a
  * model-scoped linear map onto 0x00..0x93,0xE9..0xFF (H32) or 0x00..0xB6,0xE4..0xFF
  * (H40); the real H value at a given tick is not independently known. */
-static unsigned hv_word(const gw_machine *m)
+unsigned gw_vdp_hv_word(const gw_machine *m)
 {
     int h40 = m->vdp.reg[12] & 1u;
     uint32_t line = raster_line(m);
@@ -362,7 +362,7 @@ int gw_vdp_read(gw_machine *m, uint32_t address, unsigned size, uint32_t *value)
         m->vdp.sprite_flags = 0;
         return 1;
     default:
-        *value = hv_word(m);
+        *value = gw_vdp_hv_word(m);
         return 1;
     }
 }
