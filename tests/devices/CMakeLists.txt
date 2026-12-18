@@ -262,6 +262,23 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(vdp_vram_write_path_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Sprite attribute cache behaviour conformance (plan GW-33-01, SPR-02): hooks-gated;
+# proves digest sensitivity and observation exclusion, the current-window bounds
+# including the uint16 wrap, traversal bounds and cyclic termination, base-change
+# no-reload and rebuild coherence. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(sprite_cache_contract sprite_cache_contract.c)
+  target_include_directories(sprite_cache_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(sprite_cache_contract PRIVATE Genewhip::core)
+  target_compile_definitions(sprite_cache_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(sprite_cache_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(sprite_cache_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME sprite_cache_contract COMMAND sprite_cache_contract)
+  set_tests_properties(sprite_cache_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
