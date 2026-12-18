@@ -965,15 +965,40 @@
       "note": "VINT is raised at line 224; the sub-line offset is a separate declared-unknown row."
     },
     {
-      "behavior": "vint-offset",
-      "constant": "gw_vdp_vint_offset",
+      "behavior": "vint-band",
+      "constant": "gw_vdp_vint_band",
       "symbols": [
-        "VINT sub-line offset"
+        "VINT 14.7 usec band"
       ],
-      "authority_class": "unknown",
-      "status": "declared-unknown",
-      "citation": "Genewhip video contract, timing",
+      "authority_class": "primary",
+      "status": "declared-approximate",
+      "citation": "Sega Genesis Software Development Manual v2 p.15 (PDF p.19): V_INT occurs in only 14.7 usec",
       "citation_ids": [
+        "sdm-v2-1991-07-09"
+      ],
+      "page": 15,
+      "source_sha256": "4352fb586e016f7bda4ff758bd7ac1b62e9396c95bac59e6cf914b357fad5d22",
+      "fixture": "tests/devices/vdp_timing_spine_contract.c",
+      "fixture_digest": "6c63d54a7935932525342456a886401884c783d04ce750db44cc8e29ebb7798b",
+      "control": {
+        "failing_before": "A VINT offset outside the documented band fails the band-bound case.",
+        "passing_after": "The contract asserts 770 and 788 are at or before the rounded 789-tick interval."
+      },
+      "note": "The documented 14.7 microsecond interval converts to about 789 master ticks at 53.693175 MHz; the exact tick is unknown."
+    },
+    {
+      "behavior": "vint-tick",
+      "constant": "gw_vdp_vint_tick",
+      "symbols": [
+        "vint_tick",
+        "GW_VDP_VINT_OFFSET_TICKS_H32",
+        "GW_VDP_VINT_OFFSET_TICKS_H40"
+      ],
+      "authority_class": "emulator-derived",
+      "status": "declared-unknown",
+      "citation": "Genesis Plus GX VINT_H32_MCYCLE 770 and VINT_H40_MCYCLE 788 (an emulator-derived hypothesis); Eke gendev t=787 records a pending VINT at HC 0x02; Charles MacDonald's recalled genvdp.txt value is roughly HC 0x08",
+      "citation_ids": [
+        "gendev-t787",
         "genewhip-docs-video"
       ],
       "page": 0,
@@ -984,7 +1009,7 @@
         "failing_before": "",
         "passing_after": ""
       },
-      "note": "Implemented Genewhip convention; not hardware evidence. Zero-tick sub-line offset is model-scoped; no sub-line fixture exists yet."
+      "note": "The model implements 770/788 at the start of the documented band; the exact tick stays unknown, and the relationship between the line-224 HINT point, the VINT assertion and the 14.7 microsecond interval is not resolved. Emulator-derived, never a pass oracle."
     },
     {
       "behavior": "hint-counter",
@@ -1007,11 +1032,35 @@
         "failing_before": "An IRQ fixture that expects one HINT more or fewer than the reload schedule fails the handler count.",
         "passing_after": "tests/devices/roms/irq.expect.json observes the per-line HINT cadence and reload behaviour."
       },
-      "note": "Decrements on lines 0..224 and reloads on 225..261 in the model."
+      "note": "Decrements and fires on lines 0 through 224 (an expired counter schedules the HINT at the sub-line due tick owned by the separate hint-tick row) and reloads on lines 225 through 261 in the model."
     },
     {
-      "behavior": "hv-v-sequence",
-      "constant": "gw_vdp_hv_v_sequence",
+      "behavior": "hint-tick",
+      "constant": "gw_vdp_hint_tick",
+      "symbols": [
+        "hint_tick",
+        "hint_scheduled",
+        "hint_reload"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "declared-approximate",
+      "citation": "gendev t=787, Eke: the HINT counter decrements once per visible line at HC 0xA6 (H40) / 0x86 (H32)",
+      "citation_ids": [
+        "gendev-t787"
+      ],
+      "page": "quote:1",
+      "source_sha256": "535e6a843d2f53f89aa79bfaef6d4c34ff69eaaa32974225e3ecf73e2fbdcc43",
+      "fixture": "tests/devices/vdp_timing_spine_contract.c",
+      "fixture_digest": "6c63d54a7935932525342456a886401884c783d04ce750db44cc8e29ebb7798b",
+      "control": {
+        "failing_before": "A contract that expects HINT at the line start or at HC 0x85/0xA5 instead of the measured H 0x86/0xA6 due tick fails the due-tick case.",
+        "passing_after": "tests/devices/vdp_timing_spine_contract.c asserts the 2680 (H32) / 2690 (H40) due tick and the latched register-10 reload."
+      },
+      "note": "The H values are measured-secondary; the tick conversion through the existing linear H map is model-scoped. 2680 is the H32 conversion of HC 0x86, and 2690 is the rounded H40 conversion of HC 0xA6 while the floor H map reports HC 0xA5 at that tick, so the fixture asserts the due tick and never HC 0xA6 at the due tick."
+    },
+    {
+      "behavior": "hv-v-map",
+      "constant": "gw_vdp_hv_v_map",
       "symbols": [
         "V counter sequence"
       ],
@@ -1023,13 +1072,13 @@
       ],
       "page": "quote:1",
       "source_sha256": "86f7845f945db5a838c4db8580c4ce85469f80ae393650bc245fdb1f0fd70e8d",
-      "fixture": "tests/devices/roms/ports.expect.json",
-      "fixture_digest": "91bcdd4295e0ffb765fd233a803d7abd32cb689169e901aa4ae4e22194e4d35f",
+      "fixture": "tests/devices/vdp_hv_anchor_contract.c",
+      "fixture_digest": "d94ce27fead02e1d07382b7d6cd98f8d839cf86c21dae9fc5a033467c6fd180d",
       "control": {
-        "failing_before": "A ports fixture that expects the V counter to skip a value in the documented NTSC sequence fails.",
-        "passing_after": "tests/devices/roms/ports.expect.json reads HV values across the documented ranges."
+        "failing_before": "A contract that expects the V counter to skip a value in the documented NTSC sequence fails the V-anchor case.",
+        "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts V 0xEA on line 234, 0xE5 on line 235 and 0xFF on line 261."
       },
-      "note": "0x00..0xEA then 0xE5..0xFF in the model."
+      "note": "Line-based V sequence: 0x00..0xEA then 0xE5..0xFF. The measured mid-line V increment at H 0x85/0xA5 is recorded as an H anchor but not implemented in Phase 31."
     },
     {
       "behavior": "hv-h-map",
@@ -1045,13 +1094,13 @@
       ],
       "page": "quote:2",
       "source_sha256": "86f7845f945db5a838c4db8580c4ce85469f80ae393650bc245fdb1f0fd70e8d",
-      "fixture": "tests/devices/roms/ports.expect.json",
-      "fixture_digest": "91bcdd4295e0ffb765fd233a803d7abd32cb689169e901aa4ae4e22194e4d35f",
+      "fixture": "tests/devices/vdp_hv_anchor_contract.c",
+      "fixture_digest": "d94ce27fead02e1d07382b7d6cd98f8d839cf86c21dae9fc5a033467c6fd180d",
       "control": {
-        "failing_before": "A ports fixture that expects the H counter outside the documented linear range fails.",
-        "passing_after": "tests/devices/roms/ports.expect.json reads HV values across the H32/H40 ranges."
+        "failing_before": "A contract that expects an H counter outside the documented ranges at an anchor or jump tick fails the anchor case.",
+        "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts the exact H32 0x00-0x93/0xE9-0xFF and H40 0x00-0xB6/0xE4-0xFF ranges and the anchor/jump ticks."
       },
-      "note": "Modeled for the documented linear ranges; the between-anchor value is a separate row."
+      "note": "Modeled for the documented linear ranges; the between-anchor value is a separate row. Technical Overview p.35 supplies the counter structure and the internal ranges, not the external bytes."
     },
     {
       "behavior": "hv-h-map-between-anchors",
@@ -1074,6 +1123,81 @@
         "passing_after": ""
       },
       "note": "The linear interpolation between the measured H-counter anchors is a Genewhip model choice; no per-tick hardware value is published."
+    },
+    {
+      "behavior": "hv-v-interlace-field",
+      "constant": "gw_vdp_hv_interlace_field",
+      "symbols": [
+        "field parity",
+        "V counter low bit"
+      ],
+      "authority_class": "primary",
+      "status": "declared-approximate",
+      "citation": "Sega Technical Overview 1.00 p.35: during interlace the LSB of the vertical position is replaced by the new MSB",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 35,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/vdp_hv_anchor_contract.c",
+      "fixture_digest": "d94ce27fead02e1d07382b7d6cd98f8d839cf86c21dae9fc5a033467c6fd180d",
+      "control": {
+        "failing_before": "A contract that expects the V counter low bit to keep its line value during interlace fails the field-bit case.",
+        "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts even-field low bit 0 and odd-field low bit 1 with register 12 interlace set."
+      },
+      "note": "Only the documented field-bit rule is modeled; the exact external interlace V sequence is unknown and belongs to Phase 32."
+    },
+    {
+      "behavior": "line-224-race",
+      "constant": "gw_vdp_line_224_race",
+      "symbols": [
+        "HINT before VINT",
+        "line-224 delayed ack"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, interrupts (authored model order; hardware outcome unknown)",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "The Sega Technical Bulletins Addendum 3 is a candidate pin and is not local; the hardware delayed-ack outcome is unknown. The model asserts HINT before VINT while CPU acceptance stays VINT first."
+    },
+    {
+      "behavior": "line-event-order",
+      "constant": "gw_vdp_line_event_order",
+      "symbols": [
+        "line start",
+        "drain/DMA",
+        "line events",
+        "HINT evaluation",
+        "scheduled interrupts",
+        "render",
+        "evaluate",
+        "publish"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, interrupts (authored model order; hardware outcome unknown)",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "The per-line order is an authored model order enforced by vdp_event_order_contract, not hardware evidence."
     },
     {
       "behavior": "hblank-window",
