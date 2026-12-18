@@ -628,6 +628,22 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/vdp_sources_contract.py --check)
   set_tests_properties(vdp_sources_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 30 authority, interlace decision and state inventory contracts read
+  # committed source and docs, so they stay unconditional: the release-source
+  # tree has no .planning/ and the interlace contract degrades its private scope
+  # note to a visible SKIP there rather than failing or skipping the test.
+  add_test(NAME slot_authority_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/slot_authority_contract.py --check)
+  set_tests_properties(slot_authority_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME interlace_decision_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/interlace_decision_contract.py --check)
+  set_tests_properties(interlace_decision_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME state_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_inventory_contract.py --check)
+  set_tests_properties(state_inventory_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME libretro_package_v04_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_package_v04_contract.py)
   set_tests_properties(libretro_package_v04_contract PROPERTIES TIMEOUT 60
