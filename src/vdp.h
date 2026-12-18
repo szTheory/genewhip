@@ -42,7 +42,7 @@ typedef struct gw_vdp_sprite_eval {
     uint16_t line;
     uint8_t count;
     uint8_t overflow; /* Count source exceeded the per-line limit. */
-    uint8_t masked;   /* X=0 masking stopped this line (plan GW-33-04). */
+    uint8_t masked;   /* A non-first X=0 entry stopped this line's traversal. */
     uint8_t valid;    /* A selection exists for `line`. */
     uint8_t fetched;  /* Live pattern/X are present for the selected candidates. */
     uint16_t visited_delta;
@@ -202,8 +202,8 @@ void gw_vdp_vram_write(gw_vdp *v, uint16_t address, uint8_t value, gw_vdp_vram_s
 /* Per-field render/sprite counters, produced by src/render.c and latched at
  * publish. Nothing here affects execution; the block is excluded from the digest.
  * Every count is bounded well below 2^32 for one 224-line field. The final
- * member counts entries dropped by the per-line entry limit only; entries cut
- * by the pixel budget are counted by sprite_clipped instead. */
+ * member counts entries dropped by the per-line entry limit only; X=0 entries
+ * and entries cut by the pixel budget are counted by sprite_clipped instead. */
 typedef struct gw_vdp_field_counters {
     uint32_t sprite_visited;
     uint32_t sprite_drawn;

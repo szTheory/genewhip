@@ -186,12 +186,20 @@ static void render_window(gw_machine *m, unsigned line, uint8_t *priority, uint8
  * and X from the current base. Traversal starts at entry 0, follows cached links and visits at
  * most 80 (H40) or 64 (H32) entries, so a cyclic list terminates; a link past the 80-entry
  * cache ends the walk because those entries are outside the modelled window (the hardware case
- * is declared-unknown, docs/video.md). A line draws at most 20/16 sprites (more set
- * sprite_overflow) and spends at most 320/256 sprite pixel columns (a sprite crossing the
- * budget draws its left columns and sets sprite_overflow). The first sprite drawn wins a
- * pixel; two opaque sprite pixels on one position set sprite_collision. Every address is
- * masked to 16 bits and every x is clipped to the active width before it indexes a line
- * buffer. */
+ * is declared-unknown, docs/video.md). A line admits at most 20 (H40) or 16 (H32) touching
+ * entries, X=0 included; the 21st/17th touching entry sets sprite_overflow and is dropped, so
+ * sprite_overflow comes from the count source only. An X=0 entry is parsed, counted toward the
+ * per-line and per-frame limits and counted in sprite_visited, but it is not drawn and never
+ * sets sprite_collision or consumes the pixel budget. When it follows a drawable entry it also
+ * suppresses every lower entry on that line (eval masked) and re-enables on the next line,
+ * while a leading X=0 masks nothing ("first" means no drawable entry selected yet). Select owns
+ * that decision with the X it reads at select time, so a guest X write between the taps can
+ * mask lower entries using the select-time X while the sprite itself stays unselected. The
+ * pixel budget (320/256 columns) is a Genewhip convention, not evidence: a sprite crossing it
+ * draws its leftmost remaining columns, is charged to sprite_clipped and increments
+ * sprite_overflow_lines, but never sets sprite_overflow. The first sprite drawn wins a pixel;
+ * two opaque sprite pixels on one position set sprite_collision. Every address is masked to
+ * 16 bits and every x is clipped to the active width before it indexes a line buffer. */
 enum { SPRITE_OVERFLOW = 0x40, SPRITE_COLLISION = 0x20 };
 
 /* Sprite Y to top-of-screen line. In interlace mode 2 only bits 9-1 are used: bit 0
@@ -225,15 +233,26 @@ void gw_test_sat_cache_rebuild(gw_machine *m)
 /* Phase 1 (select) for `line`: traverse the cached Y/size/link chain and bind the
  * touching entries into the eval buffer. This runs at the tail of the previous
  * line, so a guest write committed after it cannot change this line's position or
- * shape. It never reads pattern/X and never touches observation.partial or
- * sprite_flags; the per-line deltas are applied by the draw stage. */
+ * shape. It never reads pattern/X for the draw and never touches observation.partial
+ * or sprite_flags; the per-line deltas are applied by the draw stage.
+ *
+ * Two per-line counters: `slots` counts every touching entry (X=0 included) toward
+ * the per-line limit, and e->count counts the drawable entries bound for drawing.
+ * The X word is read here, from the current SAT base, only to apply the X=0 rule;
+ * the draw still uses the X fetched at line head. An X=0 entry is parsed and counted
+ * but not bound; when a drawable entry was already selected it also stops the
+ * traversal (eval masked) so lower entries are neither drawn nor visited. A leading
+ * X=0 masks nothing. Re-initialising the buffer each call clears masked, which is
+ * what re-enables masking on the next line. The 64/80 frame bound wraps the whole
+ * loop, so an X=0 list cannot make it unbounded. */
 void gw_render_sprite_select(gw_machine *m, uint32_t line)
 {
     gw_vdp *v = &m->vdp;
     gw_vdp_sprite_eval *e = &v->sprite_eval;
     int h40 = (v->reg[12] & 1u) != 0;
     unsigned frame_limit = h40 ? 80u : 64u, line_limit = h40 ? 20u : 16u;
-    unsigned entry = 0, visits;
+    unsigned entry = 0, visits, slots = 0;
+    uint32_t base = gw_vdp_sat_base(v);
     memset(e, 0, sizeof(*e));
     e->line = (uint16_t)line;
     e->valid = 1;
@@ -244,18 +263,30 @@ void gw_render_sprite_select(gw_machine *m, uint32_t line)
         int rows = (int)((size & 3u) + 1u) * 8, row = (int)line - top;
         ++e->visited_delta;
         if (row >= 0 && row < rows) {
-            if (e->count == line_limit) {
+            unsigned x;
+            if (slots == line_limit) { /* The 21st (H40) / 17th (H32) touching entry. */
                 e->overflow = 1;
                 ++e->clipped_delta;           /* This sprite is dropped by the per-line limit. */
                 ++e->overflow_entries_delta;  /* Entries dropped by the per-line limit only. */
                 break;
             }
-            e->entries[e->count].y = sat->y;
-            e->entries[e->count].size = sat->size;
-            e->entries[e->count].slot = (uint8_t)entry;
-            e->entries[e->count].pattern = 0u;
-            e->entries[e->count].x = 0u;
-            ++e->count;
+            x = vram_word(v, base + entry * 8u + 6u) & 0x1ffu;
+            if (x == 0u) { /* Parsed and counted, but never drawn. */
+                ++slots;
+                ++e->clipped_delta;
+                if (e->count > 0u) {
+                    e->masked = 1; /* Suppress every lower entry on this line. */
+                    break;
+                }
+            } else {
+                ++slots;
+                e->entries[e->count].y = sat->y;
+                e->entries[e->count].size = sat->size;
+                e->entries[e->count].slot = (uint8_t)entry;
+                e->entries[e->count].pattern = 0u;
+                e->entries[e->count].x = 0u;
+                ++e->count;
+            }
         }
         if (link == 0) break;
         if (link >= GW_VDP_SAT_ENTRIES) break; /* Outside the modelled cache window. */
@@ -314,8 +345,12 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
         unsigned columns = w_cells * 8u;
         unsigned row_value, column_stride, row_stride;
         int drew = 0, clipped = 0;
-        if (pixel_budget < columns) { /* Dot limit: draw the leftmost columns left in the budget. */
-            v->sprite_flags |= SPRITE_OVERFLOW;
+        if (pixel_budget < columns) {
+            /* Genewhip pixel-budget convention (not evidence): draw the leftmost
+             * columns left in the budget and charge the cut to sprite_clipped and
+             * sprite_overflow_lines. It deliberately does NOT set sprite_overflow:
+             * SOVR is the count source's flag only. The alternative "either limit
+             * sets SOVR" outcome stays a recorded candidate, not an expectation. */
             overflow = 1;
             clipped = 1;
             columns = pixel_budget;
