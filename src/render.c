@@ -179,13 +179,14 @@ static void render_window(gw_machine *m, unsigned line, uint8_t *priority, uint8
  * register 5 << 9 (register 5 bit 0 is ignored in H40). An 8-byte entry is: Y (word, 10 bits,
  * offset 128), size (byte: width cells - 1 in bits 3-2, height cells - 1 in bits 1-0), link
  * (byte, 7 bits, 0 ends the list), pattern word (priority 15, palette 14-13, V-flip 12, H-flip
- * 11, first tile 10-0) and X (word, 9 bits, offset 128). Tiles run column-major. The
- * traversal reads Y, size and link from the write-through sat_cache (a register-5 base
- * change does not reload it) while X and the pattern word stay live in VRAM at the current
- * base. Traversal starts at entry 0, follows cached links and visits at most 80 (H40) or
- * 64 (H32) entries, so a cyclic list terminates; a link past the 80-entry cache ends the
- * walk because those entries are outside the modelled window (the hardware case is
- * declared-unknown, docs/video.md). A line draws at most 20/16 sprites (more set
+ * 11, first tile 10-0) and X (word, 9 bits, offset 128). Tiles run column-major. Evaluation is
+ * two explicit taps: select for line N runs at the tail of line N-1 and reads Y, size and link
+ * from the write-through sat_cache (a register-5 base change does not reload it), binding the
+ * cached Y/size into each candidate; fetch for line N runs at its head and reads only pattern
+ * and X from the current base. Traversal starts at entry 0, follows cached links and visits at
+ * most 80 (H40) or 64 (H32) entries, so a cyclic list terminates; a link past the 80-entry
+ * cache ends the walk because those entries are outside the modelled window (the hardware case
+ * is declared-unknown, docs/video.md). A line draws at most 20/16 sprites (more set
  * sprite_overflow) and spends at most 320/256 sprite pixel columns (a sprite crossing the
  * budget draws its left columns and sets sprite_overflow). The first sprite drawn wins a
  * pixel; two opaque sprite pixels on one position set sprite_collision. Every address is
@@ -221,46 +222,95 @@ void gw_test_sat_cache_rebuild(gw_machine *m)
 }
 #endif
 
-static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint8_t *index)
+/* Phase 1 (select) for `line`: traverse the cached Y/size/link chain and bind the
+ * touching entries into the eval buffer. This runs at the tail of the previous
+ * line, so a guest write committed after it cannot change this line's position or
+ * shape. It never reads pattern/X and never touches observation.partial or
+ * sprite_flags; the per-line deltas are applied by the draw stage. */
+void gw_render_sprite_select(gw_machine *m, uint32_t line)
 {
     gw_vdp *v = &m->vdp;
-    gw_vdp_field_counters *c = &m->observation.partial;
+    gw_vdp_sprite_eval *e = &v->sprite_eval;
     int h40 = (v->reg[12] & 1u) != 0;
     unsigned frame_limit = h40 ? 80u : 64u, line_limit = h40 ? 20u : 16u;
-    unsigned pixel_budget = h40 ? 320u : 256u;
-    unsigned base = gw_vdp_sat_base(v), parity = render_parity(m);
-    unsigned visible[20], count = 0, entry = 0, visits, n, x;
-    int overflow = 0;
-    for (x = 0; x < m->video.back_width; ++x) {
-        index[x] = 0;
-        priority[x] = 0;
-    }
+    unsigned entry = 0, visits;
+    memset(e, 0, sizeof(*e));
+    e->line = (uint16_t)line;
+    e->valid = 1;
     for (visits = 0; visits < frame_limit; ++visits) {
         const gw_vdp_sat_entry *sat = &v->sat_cache[entry];
         int top = sprite_top(m, sat->y);
         unsigned size = sat->size, link = sat->link & 0x7fu;
         int rows = (int)((size & 3u) + 1u) * 8, row = (int)line - top;
-        ++c->sprite_visited;
+        ++e->visited_delta;
         if (row >= 0 && row < rows) {
-            if (count == line_limit) {
-                v->sprite_flags |= SPRITE_OVERFLOW; /* sprite_overflow: line limit exceeded */
-                ++c->sprite_clipped; /* This sprite is dropped by the per-line limit. */
-                ++c->sprite_overflow_entries; /* Entries dropped by the per-line limit only. */
-                overflow = 1;
+            if (e->count == line_limit) {
+                e->overflow = 1;
+                ++e->clipped_delta;           /* This sprite is dropped by the per-line limit. */
+                ++e->overflow_entries_delta;  /* Entries dropped by the per-line limit only. */
                 break;
             }
-            visible[count++] = entry;
+            e->entries[e->count].y = sat->y;
+            e->entries[e->count].size = sat->size;
+            e->entries[e->count].slot = (uint8_t)entry;
+            e->entries[e->count].pattern = 0u;
+            e->entries[e->count].x = 0u;
+            ++e->count;
         }
         if (link == 0) break;
         if (link >= GW_VDP_SAT_ENTRIES) break; /* Outside the modelled cache window. */
         entry = link;
     }
-    for (n = 0; n < count; ++n) {
-        unsigned slot = visible[n], at = base + slot * 8u, size = v->sat_cache[slot].size;
-        unsigned pattern = vram_word(v, at + 4u);
+}
+
+/* Phase 2 (fetch) for `line`: fill each selected candidate's pattern and X from
+ * the current SAT base, leaving the bound Y/size untouched. Re-selects first when
+ * no selection exists for this line (the direct gw_render_line path). */
+void gw_render_sprite_fetch(gw_machine *m, uint32_t line)
+{
+    gw_vdp *v = &m->vdp;
+    gw_vdp_sprite_eval *e = &v->sprite_eval;
+    unsigned base = gw_vdp_sat_base(v), i;
+    if (!e->valid || e->line != (uint16_t)line) gw_render_sprite_select(m, line);
+    if (e->fetched) return; /* Already fetched for this line: do not re-read. */
+    for (i = 0; i < e->count; ++i) {
+        unsigned at = base + (unsigned)e->entries[i].slot * 8u;
+        e->entries[i].pattern = (uint16_t)vram_word(v, at + 4u);
+        e->entries[i].x = (uint16_t)vram_word(v, at + 6u);
+    }
+    e->fetched = 1;
+}
+
+static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint8_t *index)
+{
+    gw_vdp *v = &m->vdp;
+    gw_vdp_field_counters *c = &m->observation.partial;
+    gw_vdp_sprite_eval *e = &v->sprite_eval;
+    int h40 = (v->reg[12] & 1u) != 0;
+    unsigned pixel_budget = h40 ? 320u : 256u, parity = render_parity(m);
+    unsigned n, x;
+    int overflow;
+    for (x = 0; x < m->video.back_width; ++x) {
+        index[x] = 0;
+        priority[x] = 0;
+    }
+    /* Direct-call compatibility: gw_render_line may be used without the line loop,
+     * so re-derive the fetch (which re-selects when needed) for this line. */
+    if (!e->valid || e->line != (uint16_t)line || !e->fetched)
+        gw_render_sprite_fetch(m, line);
+    /* One counting site per event: select computed the deltas, this stage applies
+     * them after the line-0 observation reset has already run. */
+    c->sprite_visited += e->visited_delta;
+    c->sprite_clipped += e->clipped_delta;
+    c->sprite_overflow_entries += e->overflow_entries_delta;
+    if (e->overflow) v->sprite_flags |= SPRITE_OVERFLOW; /* sprite_overflow: line limit exceeded */
+    overflow = e->overflow;
+    for (n = 0; n < e->count; ++n) {
+        const gw_vdp_sprite_candidate *cand = &e->entries[n];
+        unsigned size = cand->size, pattern = cand->pattern;
         unsigned w_cells = ((size >> 2) & 3u) + 1u, h_cells = (size & 3u) + 1u, i;
-        int left = (int)(vram_word(v, at + 6u) & 0x1ffu) - 128;
-        unsigned py = (unsigned)((int)line - sprite_top(m, v->sat_cache[slot].y));
+        int left = (int)(cand->x & 0x1ffu) - 128;
+        unsigned py = (unsigned)((int)line - sprite_top(m, cand->y));
         unsigned columns = w_cells * 8u;
         unsigned row_value, column_stride, row_stride;
         int drew = 0, clipped = 0;
@@ -309,6 +359,9 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
         if (clipped) ++c->sprite_clipped;
     }
     if (overflow) ++c->sprite_overflow_lines;
+    /* Consumed: a repeated direct render re-derives rather than double-counts. */
+    e->valid = 0;
+    e->fetched = 0;
 }
 
 /* Layer order, front to back: sprite high, A high, B high, sprite low, A low, B low, backdrop.

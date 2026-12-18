@@ -48,6 +48,10 @@ void gw_vdp_console_reset(gw_machine *m)
      * render entries the reset state never asked for. Cold init clears it through
      * the whole-struct memset. */
     memset(m->vdp.sat_cache, 0, sizeof(m->vdp.sat_cache));
+    /* Console reset also clears the one-line evaluation buffer: a selection made
+     * before the reset would otherwise render after the reg[5] base moved. Cold
+     * init clears it through the whole-struct memset. */
+    memset(&m->vdp.sprite_eval, 0, sizeof(m->vdp.sprite_eval));
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
 }
 
@@ -160,12 +164,24 @@ static void vint_due(gw_vdp *v, uint64_t tick)
     }
 }
 
-/* Phase 33 implements one-line-ahead sprite evaluation here; the call is the explicit
- * evaluate stage of the per-line order and does no work yet. */
+/* Phase 2 (fetch) tap: line N's live pattern/X are read from the current SAT base
+ * at the head of line N, after the selection made at the tail of line N-1. Lines
+ * 224-261 never render, so they are never fetched (and cannot inflate the
+ * traversal counters). */
+static void sprite_fetch_line(gw_machine *m, uint32_t phase)
+{
+    if (phase >= GW_ACTIVE_LINES) return;
+    gw_render_sprite_fetch(m, phase);
+}
+
+/* Phase 1 (select) tap: select the entries for the next line from cached
+ * Y/size/link at the tail of `phase`. Vblank lines 224-261 never render, so only
+ * the wrap from line 261 to line 0 is selected. */
 static void evaluate_line(gw_machine *m, uint32_t phase)
 {
-    (void)m;
-    (void)phase;
+    uint32_t target = (phase + 1u) % GW_LINES_PER_FIELD;
+    if (target >= GW_ACTIVE_LINES && target != 0u) return;
+    gw_render_sprite_select(m, target);
 }
 
 int gw_vdp_irq_level(const gw_machine *m)
@@ -303,7 +319,8 @@ static int mode_ok(gw_machine *m)
 /* One line of the raster, in the one reviewable order: drain the write FIFO, step DMA,
  * evaluate the line events (HINT counter decision and, on line 224, the VINT schedule),
  * assert any scheduled interrupt that is due with HINT before VINT at a shared tick,
- * render the active line, run the evaluate stage, then publish at line 224. The order is
+ * fetch the head-of-line sprite pattern/X tap, render the active line, run the
+ * tail-of-line select tap for the next line, then publish at line 224. The order is
  * contract-enforced by tests/evidence/vdp_event_order_contract.py. Returns 0 when a
  * render point sets the unsupported-state stop, so the caller stops at the same tick as
  * before. */
@@ -325,6 +342,7 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
             (gw_vdp_h40(v) ? GW_VDP_VINT_OFFSET_TICKS_H40 : GW_VDP_VINT_OFFSET_TICKS_H32);
     }
     vint_due(v, line_tick);
+    sprite_fetch_line(m, phase);
     if (active) {
         if (!mode_ok(m)) return 0;
         gw_render_line(m, phase);

@@ -9,6 +9,9 @@
 /* Sprite attribute table capacity in entries: the widest H40 traversal the model
  * performs. Each entry keeps the first four bytes only (Y, size, link). */
 #define GW_VDP_SAT_ENTRIES 80u
+/* One line's selected sprite candidates: the H40 per-line limit (20) plus the
+ * 21st probe that proves the count source overflow. */
+#define GW_VDP_SPRITES_MAX 21u
 
 /* One cached sprite attribute. Y is the raw 16-bit Y word; size is the raw size
  * byte; link is the 7-bit link field. X and the pattern word stay live in VRAM. */
@@ -17,6 +20,36 @@ typedef struct gw_vdp_sat_entry {
     uint8_t size;
     uint8_t link;
 } gw_vdp_sat_entry;
+
+/* One candidate selected for a line. y and size are bound from the cache at
+ * select time, so a guest write committed between the taps changes pattern/X
+ * (fetched live at the head of the line) but not the position/shape already
+ * selected. pattern and X are fetched from the current SAT base at line head. */
+typedef struct gw_vdp_sprite_candidate {
+    uint16_t y;
+    uint8_t size;
+    uint8_t slot;    /* Traversal index below the 64/80 frame bound. */
+    uint16_t pattern;
+    uint16_t x;
+} gw_vdp_sprite_candidate;
+
+/* One line's evaluation buffer. Selection for line N runs at the tail of line
+ * N-1 from cached Y/size/link; the live pattern/X fetch for line N runs at its
+ * head. The per-line observation deltas are computed here and applied once by
+ * the draw stage, after the line-0 observation reset. Execution-affecting and
+ * hashed in src/state_digest.c (the deltas are derived and not hashed). */
+typedef struct gw_vdp_sprite_eval {
+    uint16_t line;
+    uint8_t count;
+    uint8_t overflow; /* Count source exceeded the per-line limit. */
+    uint8_t masked;   /* X=0 masking stopped this line (plan GW-33-04). */
+    uint8_t valid;    /* A selection exists for `line`. */
+    uint8_t fetched;  /* Live pattern/X are present for the selected candidates. */
+    uint16_t visited_delta;
+    uint16_t clipped_delta;
+    uint16_t overflow_entries_delta;
+    gw_vdp_sprite_candidate entries[GW_VDP_SPRITES_MAX];
+} gw_vdp_sprite_eval;
 
 /* Which path produced one VRAM byte. CPU/FIFO, 68000 DMA and fill update the
  * sprite attribute cache; a VRAM copy writes VRAM only and leaves the cache
@@ -119,6 +152,12 @@ typedef struct gw_vdp {
      * that define while linking a core built with it, and a conditional field would
      * change the struct layout. */
     gw_vdp_sat_entry sat_cache[GW_VDP_SAT_ENTRIES];
+    /* One-line evaluation buffer: the candidates selected for the next line
+     * from the cache, then their live pattern/X. Execution-affecting (the
+     * renderer draws from it) and hashed field by field in src/state_digest.c.
+     * Deliberately NOT conditional on GW_TEST_HOOKS for the same struct-layout
+     * reason as sat_cache. */
+    gw_vdp_sprite_eval sprite_eval;
     uint16_t latch_first; /* First command word while latch_pending. */
     uint8_t latch_pending;
     uint8_t code;     /* Active access code (CD3..CD0 subset). */
@@ -285,6 +324,11 @@ gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
                                  uint32_t field_line);
 
 void gw_render_line(gw_machine *m, uint32_t line);
+/* Phase 33 two-tap sprite evaluation. Select binds cached Y/size for `line` into
+ * the eval buffer at the tail of the previous line; fetch fills live pattern/X at
+ * the head of `line`. gw_render_line re-derives both when called directly. */
+void gw_render_sprite_select(gw_machine *m, uint32_t line);
+void gw_render_sprite_fetch(gw_machine *m, uint32_t line);
 void gw_render_publish(gw_machine *m, uint64_t sequence);
 uint32_t gw_cram_to_xrgb(uint16_t cram_word);
 /* Shadow/highlight resolution (Genewhip convention, docs/video.md). */
