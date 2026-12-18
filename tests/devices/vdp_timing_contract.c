@@ -1,13 +1,11 @@
 /* SPDX-License-Identifier: MIT
  * Genewhip MODEL CONFORMANCE contract for the VDP write FIFO and DMA scheduling
- * (plan GW-02-08, D-20, D-21). This is not hardware evidence: every expected tick
- * below is obtained from the production slot accessor gw_vdp_next_slot, which is the
- * sole slot authority. The marker ticks were re-baselined in Phase 30 because the
- * previous expectations came from a local restatement of evenly spaced access slots
- * (one slot count per line, 16/18 active and 166/204 blank); that restatement also
- * silently applied one count to blank lines. The machine must match the accessor
- * exactly. The documented hardware relationships live in the fifo and dma seam ROMs
- * instead.
+ * (plan GW-02-08, D-20, D-21). This is not hardware evidence: the production slot
+ * accessor gw_vdp_next_slot is the sole slot authority for the machine's actual
+ * ticks, while slot_table_is_pinned restates the expected 16/166/18/204 counts and
+ * their even spacing as independent literals. A rate, count or spacing regression
+ * therefore fails this contract instead of being copied from the accessor. The
+ * documented hardware relationships live in the fifo and dma seam ROMs instead.
  *
  * Observation uses only the private test hook gw_test_bus_write, which logs the tick
  * of work-RAM stores: marker stores placed around the VDP accesses bracket their
@@ -18,7 +16,7 @@
 #ifndef GW_TEST_HOOKS
 int main(void) { puts("vdp_timing_contract: SKIPPED (hooks off)"); return 0; }
 #else
-#include "vdp.h"
+#include "internal.h"
 
 extern int gw_test_bus_write(const gw_machine *, size_t, uint64_t *, uint32_t *, uint32_t *, uint32_t *);
 
@@ -46,6 +44,44 @@ static gw_machine *load(const uint8_t *rom)
     gw_machine *m = machine();
     CHECK(gw_load_rom(m, rom, 1024) == GW_OK, "load");
     return m;
+}
+
+/* Independent literal anchors for the modelled slot table. The accessor stays the
+ * single schedule authority; this table states the expected results on its own, so a
+ * regression in GW_VDP_DMA_RATE_* (16/166/18/204), in slots_for_line or in the even
+ * spacing is detected rather than echoed. Each case consumes one full line and proves
+ * the next slot starts the following line. */
+static void slot_table_is_pinned(void)
+{
+    static const struct {
+        int h40, display;
+        unsigned slots;
+        uint64_t first[8];
+        uint64_t last;
+        const char *name;
+    } cases[] = {
+        {0, 1, 16u, {0, 213, 427, 641, 855, 1068, 1282, 1496}, 3206, "H32 active slots"},
+        {0, 0, 166u, {0, 20, 41, 61, 82, 103, 123, 144}, 3399, "H32 blank slots"},
+        {1, 1, 18u, {0, 190, 380, 570, 760, 950, 1140, 1330}, 3230, "H40 active slots"},
+        {1, 0, 204u, {0, 16, 33, 50, 67, 83, 100, 117}, 3403, "H40 blank slots"},
+    };
+    uint8_t rom[1024];
+    unsigned i, k;
+    rom_init(rom, sizeof(rom));
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        gw_machine *m = load(rom);
+        uint64_t cursor = 0, at = 0;
+        m->vdp.reg[12] = cases[i].h40 ? 1u : 0u;
+        m->vdp.reg[1] = cases[i].display ? 0x44u : 0x04u;
+        for (k = 0; k < cases[i].slots; ++k) {
+            at = gw_vdp_next_slot(m, cursor);
+            if (k < 8) CHECK(at == cases[i].first[k], cases[i].name);
+            cursor = at + 1u;
+        }
+        CHECK(at == cases[i].last, cases[i].name);
+        CHECK(gw_vdp_next_slot(m, cursor) == GW_LINE_TICKS, cases[i].name);
+        gw_destroy(m);
+    }
 }
 
 /* Stores marker `n` (a word to work RAM 0xFF0000 + 2n); each marker is one UNIT long. */
@@ -293,6 +329,7 @@ static void dma_near_maximum_target_terminates(void)
 
 int main(void)
 {
+    slot_table_is_pinned();
     dma_near_maximum_target_terminates();
     fifo_burst(1);
     fifo_burst(0);

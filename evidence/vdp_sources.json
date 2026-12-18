@@ -703,7 +703,7 @@
       "page": "quote:1",
       "source_sha256": "65c4470db8df1fd3aceea536a94f9fee527146ea8b55f3abfbb2423ca8d5120f",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2161e274235746804d521e9f07c8a82e83c4935e7296bf5a268951593c6161b3",
+      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
       "control": {
         "failing_before": "A timing fixture that expects a line longer or shorter than 3420 master ticks fails the slot cadence.",
         "passing_after": "tests/devices/vdp_timing_contract.c consumes slots from a 3420-tick line through gw_vdp_next_slot."
@@ -751,7 +751,7 @@
       "page": "quote:1",
       "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2161e274235746804d521e9f07c8a82e83c4935e7296bf5a268951593c6161b3",
+      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
       "control": {
         "failing_before": "A timing fixture that expects 18 slots on a blank H40 line fails because the accessor returns 204 there.",
         "passing_after": "tests/devices/vdp_timing_contract.c obtains every slot through gw_vdp_next_slot and exercises active and blank lines."
@@ -818,7 +818,7 @@
       "page": "quote:2",
       "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2161e274235746804d521e9f07c8a82e83c4935e7296bf5a268951593c6161b3",
+      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
       "control": {
         "failing_before": "A timing fixture that expects a 68k DMA word to land without waiting for an access slot fails before the slot cadence.",
         "passing_after": "tests/devices/vdp_timing_contract.c drives 68k DMA through the accessor's slots and observes the halt."

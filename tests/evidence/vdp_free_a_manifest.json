@@ -585,10 +585,10 @@
     "tests/devices/backdrop_field.c": "856069e5ed52b4affad6977dab8aeea60ad9c167b9652ed7b698a89741a3ad54",
     "tests/devices/cram_expansion.c": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
     "tests/devices/vdp_modes_contract.c": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
-    "tests/devices/vdp_timing_contract.c": "2161e274235746804d521e9f07c8a82e83c4935e7296bf5a268951593c6161b3",
+    "tests/devices/vdp_timing_contract.c": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "7fcf6464bf85b23a64fcba765f8bdc2902c76f79",
+  "recorded_from_commit": "dccadfda1f77ea3bfd48652845a14b1411e9cd25",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }
