@@ -167,6 +167,85 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(vdp_dma_m1_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Left-column blanking model conformance (plan GW-32-01): hooks-gated; proves the
+# output-only mask at x=0..7 leaves every counter, sprite flag and status bit unchanged.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(display_contract display_contract.c)
+  target_include_directories(display_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(display_contract PRIVATE Genewhip::core)
+  target_compile_definitions(display_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(display_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(display_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME display_contract COMMAND display_contract)
+  set_tests_properties(display_contract PROPERTIES TIMEOUT 30)
+endif()
+
+# Display-edge region model conformance (plan GW-32-02): hooks-gated; pins the four
+# inclusive region spans and the 223/224/225 and even/odd field boundaries.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(display_region_contract display_region_contract.c)
+  target_include_directories(display_region_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(display_region_contract PRIVATE Genewhip::core)
+  target_compile_definitions(display_region_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(display_region_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(display_region_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME display_region_contract COMMAND display_region_contract)
+  set_tests_properties(display_region_contract PROPERTIES TIMEOUT 30)
+endif()
+
+# Inert-register model conformance (plan GW-32-03): hooks-gated; proves registers 6, 8,
+# 9 and 14 change no pixel, counter, sprite flag, status or HV word, that the raw digest
+# still hashes them, and that a register-7 control is observable.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(inert_registers_contract inert_registers_contract.c)
+  target_include_directories(inert_registers_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(inert_registers_contract PRIVATE Genewhip::core)
+  target_compile_definitions(inert_registers_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(inert_registers_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(inert_registers_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME inert_registers_contract COMMAND inert_registers_contract)
+  set_tests_properties(inert_registers_contract PROPERTIES TIMEOUT 30)
+endif()
+
+# Window edge matrix model conformance (plan GW-32-04): hooks-gated; proves the
+# left/right and top/bottom window regions, both WVP=0/DOWN pairs, the union rule,
+# absolute-column indexing and the H40 base bit-1 mask, each with a negative control.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(window_matrix_contract window_matrix_contract.c)
+  target_include_directories(window_matrix_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(window_matrix_contract PRIVATE Genewhip::core)
+  target_compile_definitions(window_matrix_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(window_matrix_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(window_matrix_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME window_matrix_contract COMMAND window_matrix_contract)
+  set_tests_properties(window_matrix_contract PROPERTIES TIMEOUT 30)
+endif()
+
+# Interlace mode 2 geometry model conformance (plan GW-32-06): hooks-gated; proves
+# the 448 source lines across two 224-line fields, the two-cell-tall sprite source
+# row and whole-sprite flip, sprite Y bits 9-1, VSRAM bit 0 ignored, the two-field
+# hscroll pair and the ODD status bit. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(interlace_mode2_contract interlace_mode2_contract.c)
+  target_include_directories(interlace_mode2_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(interlace_mode2_contract PRIVATE Genewhip::core)
+  target_compile_definitions(interlace_mode2_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(interlace_mode2_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(interlace_mode2_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME interlace_mode2_contract COMMAND interlace_mode2_contract)
+  set_tests_properties(interlace_mode2_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})

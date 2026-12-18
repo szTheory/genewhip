@@ -665,6 +665,7 @@ still no public snapshot, so native layouts must not be serialized.
 | DMA state (68000, fill, copy) | cleared | cleared | yes |
 | VINT/HINT pending, scheduled VINT and HINT, HINT counter, pending register-10 reload | cleared | cleared | yes |
 | Sprite overflow/collision flags | cleared | kept (cleared by a status read) | yes (status) |
+| Latched interlace mode 2 (register 12 LSM 11) | cleared | cleared (registers cleared) | yes |
 | VDP advance tick | cleared | kept | yes |
 | I/O data and control latches (two pads plus unconnected EXT GPIO) | cleared | cleared | yes |
 | CPU USP (explicit supervisor MOVE access only) | zero policy | zero policy | yes, tagged nonzero extension |
@@ -688,7 +689,12 @@ still no public snapshot, so native layouts must not be serialized.
 | Sprite overflow entry count | cleared at line 0 | kept (latched at publish) | no |
 | DMA bytes remaining | 0 | 0 | yes; mirror of hashed `dma.remaining` |
 
-The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `slot-spacing`, `dma-fill-rate-current`, `dma-copy-rate-current`, `dma-contention`, `dma-length-zero`, `vint-band`, `vint-tick`, `hint-tick`, `hv-v-interlace-field`, `line-224-race`, `line-event-order`, `hv-h-map-between-anchors`, `hblank-window` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
+The raw digest includes all 24 VDP registers, so writes to registers 6, 8, 9 and
+14 change it even though no execution or render path reads them; the inert-register
+contract compares a four-byte-normalized copy and the rendered behavior, and the
+digest is not weakened.
+
+The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `slot-spacing`, `dma-fill-rate-current`, `dma-copy-rate-current`, `dma-contention`, `dma-length-zero`, `vint-band`, `vint-tick`, `hint-tick`, `hv-v-interlace-field`, `line-224-race`, `line-event-order`, `hv-h-map-between-anchors`, `hblank-window`, `interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`, `interlace-mode2-midframe` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
 
 Guest `RESET` resets neither the VDP, I/O devices nor PSG, and preserves the save
 buffer, enable latch and save profile. A successful load zeroes the save buffer,
@@ -741,8 +747,8 @@ the source-bound Phase 4 reports described in `evidence/README.md`.
   due tick, the HV counter anchors and between-anchor map, and sprite
   limits are model-scoped; the exact VINT tick, the line-224 interrupt race and the exact
   interlace V sequence are `unknown`; shadow/highlight is a Genewhip convention; several
-  status bits and edge cases are class unknown in the seams; no left-column blanking,
-  interlace or mid-line effects.
+  status bits and edge cases are class unknown in the seams; left-column blanking and
+  interlace mode 2 are model-scoped, while mid-line effects are not implemented.
 - Input ([docs/input.md](input.md)): only the three-button pad; no six-button protocol or other
   peripherals; no controller settling delay; TH does not raise an interrupt.
 - Desktop ([docs/desktop.md](desktop.md)): PSG playback is automated through the SDL stream; keyboard and gamepad paths are covered by

@@ -33,6 +33,7 @@ FIELD_HEIGHT_CONSTANT = "GW_ACTIVE_LINES UINT32_C(224)"
 FIELD_TICKS_CONSTANT = "GW_FIELD_TICKS UINT32_C(896040)"
 PARITY_FLAG = "GW_VIDEO_FIELD_FLAG_ODD"
 DECLARED_STOP_SENTENCE = "Phase 30 does not clear the `mode_ok` interlace stop"
+IMPLEMENTED_MODE2_SENTENCE = "interlace mode 2 runs as two 224-line fields"
 DECISION_SENTENCES = (
     "per-field 224",
     "there is no 448-line descriptor",
@@ -121,14 +122,28 @@ def check_core_contract(text):
 def check_stop(source, video_text, modes_text):
     """Pair the documented decision with the runtime stop and its test.
 
-    Stop present: the decision is declared, so the declaration sentence must be
-    present and the mode test must exercise register 12 value 0x87. Stop absent:
-    the declaration sentence must be gone and the implemented geometry (a
+    Stop present: the ``mode_ok`` interlace test is still the literal guard. Two
+    states are valid there. Declared: the declaration sentence must be present and
+    the mode test must exercise register 12 value 0x87. Implemented mode 2: the
+    phase's exact implemented sentence must be present instead, the declaration
+    sentence absent, 0x87 still exercised, and the 0x83/0x85 stops retained. Stop
+    absent: the declaration sentence must be gone and the implemented geometry (a
     documented 448-line height plus the parity flag) must replace it; the Phase 32
     scope sentence alone does not satisfy the marker.
     """
     body = normalized(video_text)
     if "r[12] & 0x06u" in source:
+        if IMPLEMENTED_MODE2_SENTENCE in body:
+            check(DECLARED_STOP_SENTENCE not in body,
+                  "interlace-stop-missing: mode 2 is admitted but docs/video.md "
+                  "still declares the stop")
+            check("0x87" in modes_text,
+                  "interlace-stop-untested: vdp_modes_contract.c has no interlace "
+                  "mode 2 case")
+            check("0x83" in modes_text and "0x85" in modes_text,
+                  "interlace-stop-untested: vdp_modes_contract.c lacks the "
+                  "interlace mode 1 / prohibited LSM stop cases")
+            return
         check(DECLARED_STOP_SENTENCE in body,
               "interlace-stop-missing: the stop is present but docs/video.md no "
               "longer declares it")
@@ -210,6 +225,15 @@ def run_controls(video, header, source, modes):
     expect_refusal("interlace-stop-untested", check_stop,
                    source, video, untested_modes)
     print("control ok: interlace-stop-untested")
+
+    missing_mode2 = normalized(video).replace(
+        IMPLEMENTED_MODE2_SENTENCE,
+        "interlace mode 2 runs as one 448-line field")
+    check(missing_mode2 != normalized(video),
+          "control could not remove the implemented mode-2 sentence")
+    expect_refusal("interlace-stop-missing", check_stop,
+                   source, missing_mode2, modes)
+    print("control ok: interlace-stop-missing (implemented sentence absent)")
 
     import tempfile
     captured = io.StringIO()

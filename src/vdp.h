@@ -110,6 +110,10 @@ typedef struct gw_vdp {
     uint8_t hint_scheduled;
     uint8_t hint_reload;
     uint8_t sprite_flags; /* Status SOVR 0x40 / SCOL 0x20; set by the sprite engine, cleared by status reads. */
+    /* Latched interlace mode 2: register 12 LSM bits equal 0x06, latched at line 0
+     * when the field starts. Execution-affecting and hashed in src/state_digest.c.
+     * A mid-field LSM change is UNKNOWN: the field keeps its latched mode. */
+    uint8_t interlace2;
     uint64_t advanced_tick;
     /* Total fields synthesized by the whole-field fast-forward in gw_vdp_advance.
      * Not execution-affecting and never hashed; it exists so a contract can prove
@@ -206,6 +210,44 @@ uint64_t gw_vdp_next_slot(const gw_machine *m, uint64_t tick);
 /* HV counter word: V byte in bits 15..8, H byte in bits 7..0. The single map
  * shared by the HV read path and the observation query. */
 unsigned gw_vdp_hv_word(const gw_machine *m);
+
+/* Closed set of display-edge regions. One private helper, gw_vdp_region, is the
+ * single source of truth for the vertical and horizontal interval arithmetic
+ * used by slots_for_line, status_word and gw_vdp_line_step. */
+typedef enum gw_vdp_region_kind {
+    GW_VDP_REGION_ACTIVE_LINES,
+    GW_VDP_REGION_VBLANK,
+    GW_VDP_REGION_ACTIVE_DOTS,
+    GW_VDP_REGION_HBLANK
+} gw_vdp_region_kind;
+
+/* An inclusive field-relative master-tick span: both `start` and `end` are
+ * inside the region. */
+typedef struct gw_vdp_region_span {
+    uint64_t start;
+    uint64_t end;
+} gw_vdp_region_span;
+
+/* Declared sampling points for gw_vdp_region, in field-relative master ticks.
+ * `field_line` is the 0..GW_LINES_PER_FIELD-1 line inside the field; every span
+ * is inclusive at both endpoints.
+ *
+ * - ACTIVE_LINES: starts at 0 and ends at GW_ACTIVE_LINES * GW_LINE_TICKS - 1.
+ * - VBLANK: starts at GW_ACTIVE_LINES * GW_LINE_TICKS and ends at
+ *   GW_FIELD_TICKS - 1.
+ * - ACTIVE_DOTS for `field_line`: starts at field_line * GW_LINE_TICKS and ends
+ *   at the last offset whose offset * total is less than active *
+ *   GW_LINE_TICKS.
+ * - HBLANK for `field_line`: starts at the first offset whose offset * total is
+ *   at least active * GW_LINE_TICKS and ends at that line's last tick,
+ *   field_line * GW_LINE_TICKS + GW_LINE_TICKS - 1.
+ *
+ * `total` and `active` are the H32 342/256 and H40 420/320 pixel counts. Both
+ * horizontal spans are field-relative and repeat identically in the next field;
+ * the vertical spans ignore `field_line`. The helper is private to the core and
+ * is not part of the public API. */
+gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
+                                 uint32_t field_line);
 
 void gw_render_line(gw_machine *m, uint32_t line);
 void gw_render_publish(gw_machine *m, uint64_t sequence);

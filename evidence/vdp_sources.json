@@ -190,7 +190,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "An observation fixture that expects the plane A base to move when reg[2] bits 7-6 change fails before the 0x38 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_a_base == ((0x28 & 0x38) << 10) and the renderer shares the mask."
@@ -213,7 +213,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "An observation fixture that expects a reg[4] bit outside 2-0 to move the plane B base fails before the 0x07 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_b_base == ((0x05 & 0x07) << 13)."
@@ -236,7 +236,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "A fixture that expects the window base to depend on a masked-out reg[3] bit fails before the H32/H40 masks are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x3e and H40 0x3c window-base masks."
@@ -259,7 +259,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[5] bit to move the SAT base fails before the 0x7f/0x7e mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x7f and H40 0x7e SAT-base masks."
@@ -282,7 +282,7 @@
       "page": 24,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[13] bit to move the hscroll base fails before the 0x3f mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts hscroll_base == ((0x15 & 0x3f) << 10)."
@@ -422,6 +422,53 @@
         "passing_after": "tests/devices/raster_toy.py renders the window region above line 24 and compares a scenario-derived pixel oracle."
       },
       "note": "The promotable citation is the primary Technical Overview; plutiedev is a secondary cross-check."
+    },
+    {
+      "behavior": "window-matrix",
+      "constant": "gw_vdp_window_matrix",
+      "symbols": [
+        "reg[17]",
+        "reg[18]",
+        "window_covers"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.25 and p.18-19, RIGT and DOWN window regions and union",
+      "citation_ids": [
+        "technical-overview-1.00",
+        "plutiedev"
+      ],
+      "page": 25,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/window_matrix_contract.c",
+      "fixture_digest": "65c2c270b068b9975eb1035580fa69259f80d367e17f61ff7d9eef083075c79b",
+      "control": {
+        "failing_before": "A renderer that covered the intersection instead of the union leaves the horizontal-only and vertical-only probe pixels outside the window, and one that scrolled the window moves the x=0 sample off column 0.",
+        "passing_after": "tests/devices/window_matrix_contract.c proves the union cell (horizontal-only, vertical-only, both and neither probes) and the absolute-column cell from rendered pixels, with a per-cell bit-flip control."
+      },
+      "note": "The matrix is proved from rendered pixels; the H40 base mask has its own row."
+    },
+    {
+      "behavior": "window-h40-base-bit1",
+      "constant": "gw_vdp_window_h40_base_bit1",
+      "symbols": [
+        "reg[3]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.22, WD11 should be 0 in H40 cell mode",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 22,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/window_matrix_contract.c",
+      "fixture_digest": "65c2c270b068b9975eb1035580fa69259f80d367e17f61ff7d9eef083075c79b",
+      "control": {
+        "failing_before": "A helper that lets H40 register 3 bit 1 move the base changes the literal 0x0000 expectation, and one that masks bit 2 loses the 0x1000 base.",
+        "passing_after": "tests/devices/window_matrix_contract.c asserts the H40 0x0000/0x1000 literals and the H32 0x0800 contrast directly through gw_vdp_window_base."
+      },
+      "note": "The H40 mask follows the documented register text; no independent hardware measurement backs bit 1."
     },
     {
       "behavior": "tile-format",
@@ -1258,7 +1305,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
       "control": {
         "failing_before": "A mode fixture that expects display enabled outside Mode 5 to run instead of stopping fails.",
         "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for display enabled outside Mode 5."
@@ -1281,7 +1328,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
       "control": {
         "failing_before": "A mode fixture that expects V30 to run instead of stopping fails.",
         "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for register 1 V30."
@@ -1303,12 +1350,12 @@
       "page": 24,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
       "control": {
-        "failing_before": "A mode fixture that expects LSM 01 or 11 to run instead of stopping fails.",
-        "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for register 12 values 0x83, 0x85 and 0x87."
+        "failing_before": "A mode fixture that expects LSM 11 to stop, or LSM 01 to run, fails once the gate admits interlace mode 2.",
+        "passing_after": "tests/devices/vdp_modes_contract.c asserts stops for register 12 values 0x83 and 0x85 only, with 0x87 running."
       },
-      "note": "The stop is paired with the per-field 224-line descriptor decision."
+      "note": "Interlace mode 1 and the prohibited LSM 10 still stop; mode 2 runs with a per-field 224-line descriptor."
     },
     {
       "behavior": "interlace-mode-2",
@@ -1319,20 +1366,134 @@
         "field parity"
       ],
       "authority_class": "primary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "Sega Technical Overview 1.00 p.69-70 and p.54, interlace 2",
       "citation_ids": [
         "technical-overview-1.00"
       ],
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that renders the same 8 source rows in both fields, or that keeps a 448-line descriptor, fails before the two-tile cell is sampled by field parity.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c renders two 224-line fields that sample disjoint source rows (448 distinct lines), keeps height 224 and width 320, and asserts GW_FIELD_TICKS 896040."
+      },
+      "note": "Two 224-line fields sample 16 source rows per 8x16 cell, 448 distinct source lines in total, and there is no 448-line descriptor. The mode-2 window mapping is model-scoped and has no separate fixture; the window matrix stays non-interlaced."
+    },
+    {
+      "behavior": "interlace-mode2-status-odd",
+      "constant": "gw_vdp_status_odd",
+      "symbols": [
+        "status bit 4",
+        "ODD"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.19, ODD",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that expects ODD set in field 0, clear in field 1, or set outside interlace mode 2 fails.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c asserts status bit 4 clear in field 0, set in field 1 only in mode 2, and clear in a non-interlaced machine at the same field-1 tick."
+      },
+      "note": "Status bit 4 is set only while the latched mode is interlace 2 and the field being read is odd; it is not exposed in the observation struct."
+    },
+    {
+      "behavior": "interlace-mode2-sprite-y",
+      "constant": "gw_vdp_interlace_mode2_sprite_y",
+      "symbols": [
+        "sprite Y bits 9-1",
+        "sprite top"
+      ],
+      "authority_class": "emulator-derived",
+      "status": "declared-unknown",
+      "citation": "SpritesMind t=721 and t=2693, community/emulator reports; no hardware measurement recorded; Sega Technical Overview 1.00 p.69-70 documents the 8x16 cell but not the sprite Y encoding",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 69,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that expects Y+1 to move the sprite, or Y+2 to stay on the same line, fails.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c asserts Y=256 is the top, Y+2 moves one field line and Y+1 does not, with a non-interlaced Y+1 control."
+      },
+      "note": "Bits 9-1 are used and bit 0 is ignored (SpritesMind t=721, t=2693). The absolute origin and the 11-bit pattern base remain model choices; no hardware measurement is recorded."
+    },
+    {
+      "behavior": "interlace-mode2-vsram-bit0",
+      "constant": "gw_vdp_interlace_mode2_vsram_bit0",
+      "symbols": [
+        "VSRAM bit 0",
+        "effective vertical scroll"
+      ],
+      "authority_class": "emulator-derived",
+      "status": "declared-unknown",
+      "citation": "SpritesMind t=2693; conflicts with Sega Technical Overview 1.00 p.50",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 50,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that expects a VSRAM bit-0 difference to move the mode-2 plane fails.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c asserts identical mode-2 plane pixels for a bit-0 difference and movement in the non-interlaced control."
+      },
+      "note": "Genewhip ignores bit 0 under the locked decision (effective = vsram >> 1). Technical Overview p.50 describes an 11-bit effective V scroll in interlace 2, so this stays declared-unknown."
+    },
+    {
+      "behavior": "interlace-mode2-hscroll",
+      "constant": "gw_vdp_interlace_mode2_hscroll",
+      "symbols": [
+        "one entry per two screen lines",
+        "per-line hscroll"
+      ],
+      "authority_class": "emulator-derived",
+      "status": "declared-unknown",
+      "citation": "SpritesMind t=721, one entry per two screen lines",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 54,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/interlace_mode2_contract.c",
+      "fixture_digest": "77d3b290c86180e7d52324d8ee3759b6c05ddf452a09f2b861cb31d08fbdcb65",
+      "control": {
+        "failing_before": "A fixture that expects field 1 line 0 to use hscroll entry 1 fails.",
+        "passing_after": "tests/devices/interlace_mode2_contract.c asserts field 1 line 0 uses entry 0, field 1 line 1 uses entry 1, and field 1 line 0 does not match field 0 line 1."
+      },
+      "note": "The per-field hscroll index is unchanged: line 0 of both fields uses entry 0 and line 1 of both uses entry 1, so one entry covers a frame-line pair. Cell-mode grouping is model-scoped."
+    },
+    {
+      "behavior": "interlace-mode2-midframe",
+      "constant": "gw_vdp_interlace_mode2_midframe",
+      "symbols": [
+        "mid-field LSM change"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "not documented; Genewhip latches at line 0",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
       "fixture": "",
       "fixture_digest": "",
       "control": {
         "failing_before": "",
         "passing_after": ""
       },
-      "note": "Not implemented until Phase 32 (ILACE-02). Each field is a frame at 224 lines with a parity flag; there is no 448-line descriptor."
+      "note": "A mid-field LSM change keeps the mode latched at line 0; the hardware outcome is unknown."
     },
     {
       "behavior": "lcb",
@@ -1341,20 +1502,45 @@
         "reg[0] bit 5"
       ],
       "authority_class": "measured-secondary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "gendev t=740, Charles MacDonald, inferred line-buffer behaviour",
       "citation_ids": [
         "gendev-t740"
       ],
       "page": "quote:1",
       "source_sha256": "c191e19cf0b2d30881e5d583125e1ca9cf81519e05a168432a25b6c8dbd5acb0",
-      "fixture": "",
-      "fixture_digest": "",
+      "fixture": "tests/devices/display_contract.c",
+      "fixture_digest": "2f8de4e1a4d48581e3cd0d2aa0b53b8558bb84429b17c698b60cd86ba2ce971b",
       "control": {
-        "failing_before": "",
-        "passing_after": ""
+        "failing_before": "A fixture that expects a counter to change when reg[0] bit 5 is set fails.",
+        "passing_after": "tests/devices/display_contract.c asserts identical counters and sprite_flags with x=0..7 backdrop and x=8..end unchanged."
       },
-      "note": "Not implemented until Phase 32/33. The stale-line explanation is inferred, not measured."
+      "note": "Modeled as an output-only mask applied after compose_line: eight pixels in both H32 and H40, filled with the line's backdrop intensity (shadow under S/TE). The stale-line explanation is inferred rather than measured."
+    },
+    {
+      "behavior": "display-edges",
+      "constant": "gw_vdp_region",
+      "symbols": [
+        "gw_vdp_region",
+        "GW_VDP_REGION_ACTIVE_LINES",
+        "GW_VDP_REGION_ACTIVE_DOTS"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.19 and p.22, 224 display lines in a 262-line NTSC field; gendev t=519 line length",
+      "citation_ids": [
+        "technical-overview-1.00",
+        "gendev-t519"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/display_region_contract.c",
+      "fixture_digest": "c136388a09de0491630499323316c390bc6d423fb21d6af6434c41a305f57a6f",
+      "control": {
+        "failing_before": "A fixture that accepts an off-by-one at the last active tick, or that treats line 224 as active, fails before the inclusive-span helper is used.",
+        "passing_after": "tests/devices/display_region_contract.c asserts the exact span endpoints (H32 active dots end at 2559, H40 at 2605) and the 223/224/225 classification."
+      },
+      "note": "The 3420-tick line and the linear tick map are model-scoped. hblank-window remains the declared-unknown id for the exact HBLANK tick, so this row does not promote pixel-level HBLANK timing."
     },
     {
       "behavior": "sprite-cache",
@@ -1410,20 +1596,20 @@
         "reg[14]"
       ],
       "authority_class": "primary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "Sega Technical Overview 1.00 p.23-24, all-zero registers",
       "citation_ids": [
         "technical-overview-1.00"
       ],
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
-      "fixture": "",
-      "fixture_digest": "",
+      "fixture": "tests/devices/inert_registers_contract.c",
+      "fixture_digest": "399743b78af8a62765cd5ff840d1d2986b7c26ba85914d0157157d75b570dde5",
       "control": {
-        "failing_before": "",
-        "passing_after": ""
+        "failing_before": "A fixture that expects a reg[6] write to change a pixel, a counter, the status word or the HV word fails before the four registers are stored and hashed as inert bytes.",
+        "passing_after": "tests/devices/inert_registers_contract.c asserts identical pixels, counters, sprite flags, status and HV under an all-ones write, with a reg[7] control that does change the backdrop literal."
       },
-      "note": "Not implemented. Registers 6, 8, 9 and 14 are documented as all-zero."
+      "note": "The four registers are stored and hashed but read by no renderer or execution path; the contract normalizes exactly those four bytes in the compared digest copy and leaves the digest implementation untouched."
     },
     {
       "behavior": "vsram-40",
@@ -1484,7 +1670,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "An observation fixture that expects a table base outside VRAM fails before the masking helpers are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the base masks that map registers to VRAM addresses."

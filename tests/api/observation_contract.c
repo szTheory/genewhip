@@ -441,6 +441,10 @@ int main(void)
             CHECK(gw_test_state_digest(m) != before, "the pending HINT reload is hashed");
             m->vdp.hint_reload ^= 1u;
             CHECK(gw_test_state_digest(m) == before, "restoring the pending HINT reload matches");
+            m->vdp.interlace2 ^= 1u;
+            CHECK(gw_test_state_digest(m) != before, "the latched interlace mode 2 is hashed");
+            m->vdp.interlace2 ^= 1u;
+            CHECK(gw_test_state_digest(m) == before, "restoring the latched interlace mode matches");
             m->observation.last.sprite_overflow_entries = 123u;
             CHECK(gw_test_state_digest(m) == before,
                 "observation-only field leaves the digest");

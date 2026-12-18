@@ -140,6 +140,13 @@ state already affects execution. The public single-thread-per-instance rule is
 unchanged: callers serialize access to one instance; independent instances may be
 queried concurrently.
 
+Writes to registers 6, 8, 9 and 14 change the raw digest through the
+register-file hash in `src/state_digest.c`, but they cannot change a published
+pixel, a field counter, the sprite flags or the status and HV words: no renderer
+or execution path reads those four bytes. The `reg6-8-9-14-inert` contract proves
+both halves, comparing rendered behavior and a copy normalized on exactly those
+four bytes without weakening the digest.
+
 ## Evidence status by behavior
 
 Model conformance is not hardware truth; emulator output is a hypothesis only and is never a constant, a pass oracle or a denominator entry. Only `primary` sources and measured `measured-secondary` sources back a modeled or declared-approximate row; every other behavior stays declared. The machine-checked ledger is [`evidence/vdp_sources.json`](../evidence/vdp_sources.json), validated by `tests/evidence/vdp_sources_contract.py`; the behavior ids below are copied verbatim from it.
@@ -168,6 +175,17 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `line-224-race` | unknown | declared-unknown | The line-224 HINT/VINT hardware race is authored; the hardware outcome is unknown |
 | `line-event-order` | unknown | declared-unknown | The per-line event order is an authored model order, not hardware evidence |
 | `hblank-window` | unknown | declared-unknown | The linear HBLANK map is model-scoped |
+| `lcb` | measured-secondary | modeled | Register 0 bit 5 blanks x=0..7 after composition; the stale-line explanation is inferred and the eight-pixel width is a Genewhip convention |
+| `display-edges` | primary | modeled | The 224/262 field structure is documented; the linear tick map and the exact HBLANK tick stay model-scoped |
+| `reg6-8-9-14-inert` | primary | modeled | Registers 6, 8, 9 and 14 are documented all-zero and have no reader in the renderer or execution path; the raw digest still hashes them |
+| `window-matrix` | primary | modeled | The left/right and top/bottom regions and the union are documented; the matrix is proved from rendered pixels |
+| `window-h40-base-bit1` | primary | modeled | WD11 is ignored in H40 and kept in H32, as the register description states |
+| `interlace-mode-2` | primary | modeled | Two 224-line fields sample 16 source rows per 8x16 cell (448 distinct source lines); there is no 448-line descriptor, and the mode-2 window mapping is model-scoped |
+| `interlace-mode2-status-odd` | primary | modeled | Status bit 4 (ODD) is documented; it is set only in the latched interlace-2 mode on an odd field |
+| `interlace-mode2-sprite-y` | emulator-derived | declared-unknown | Bits 9-1 (Y+2 is one field line) come from community/emulator reports; the absolute origin and the pattern base are model choices |
+| `interlace-mode2-vsram-bit0` | emulator-derived | declared-unknown | Bit 0 is ignored under the locked decision; Technical Overview p.50 describes an 11-bit effective V scroll, so the conflict stays open |
+| `interlace-mode2-hscroll` | emulator-derived | declared-unknown | One entry per frame-line pair is community-derived; the per-field index is unchanged and cell-mode grouping is model-scoped |
+| `interlace-mode2-midframe` | unknown | declared-unknown | A mid-field LSM change keeps the latched mode; the hardware outcome is unknown |
 | `vsram-past-40` | unknown | declared-unknown | Entries 40 and above read 0 by Genewhip convention; not hardware evidence |
 
 ## Timing model
@@ -276,6 +294,27 @@ The 770/788 VINT tick is recorded `emulator-derived` and declared `unknown`, so 
 never a pass oracle; otherwise no constant is attributed to a reference emulator and
 Genesis Plus GX is a behavioural reference only.
 
+### Display-edge regions
+
+One private helper, `gw_vdp_region`, is the single source of the display-edge
+arithmetic behind `slots_for_line`, `status_word` and the render/publish
+classification in `gw_vdp_line_step`. Every span is field-relative, in master ticks,
+and inclusive at both endpoints. The vertical spans repeat every field; the horizontal
+spans repeat identically in the next field.
+
+| Region | Start (inclusive) | End (inclusive) |
+|---|---|---|
+| `GW_VDP_REGION_ACTIVE_LINES` | 0 | `GW_ACTIVE_LINES * GW_LINE_TICKS - 1` = 766079 |
+| `GW_VDP_REGION_VBLANK` | `GW_ACTIVE_LINES * GW_LINE_TICKS` = 766080 | `GW_FIELD_TICKS - 1` = 896039 |
+| `GW_VDP_REGION_ACTIVE_DOTS` (line `f`) | `f * 3420` | last offset whose `offset * total < active * 3420`; H32 line 0 ends at 2559, H40 at 2605 |
+| `GW_VDP_REGION_HBLANK` (line `f`) | first offset whose `offset * total >= active * 3420`; H32 line 0 starts at 2560, H40 at 2606 | `f * 3420 + 3419` |
+
+`total`/`active` are the H32 342/256 and H40 420/320 pixel counts and the line-to-tick
+mapping is linear. The exact HBLANK tick therefore remains model-scoped
+(`hblank-window`); this table does not promote pixel-level HBLANK timing.
+`tests/devices/display_region_contract.c` pins the endpoints and the line-223/224/225
+classification from independent literals.
+
 ### CRAM to XRGB8888
 
 A CRAM word is `0000 BBB0 GGG0 RRR0`: R from bits 3-1, G from 7-5, B from 11-9. Each
@@ -316,9 +355,10 @@ both shadow and normal intensity.
 
 At each line render point (lines 0 to 223) the core stops with
 `GW_STOP_UNSUPPORTED_STATE` instead of approximating when the guest has programmed:
-V30 (register 1 bit 3), interlace (register 12 bits 2-1), mismatched RS0/RS1
-(register 12 bits 7 and 0), or a display-enabled non-Mode-5 setting (register 1 bit 6
-set, bit 2 clear). The stop is sticky until reset/load and
+V30 (register 1 bit 3), interlace mode 1 (register 12 LSM 01), the prohibited LSM 10
+(register 12 bits 2-1 = 10), mismatched RS0/RS1 (register 12 bits 7 and 0), or a
+display-enabled non-Mode-5 setting (register 1 bit 6 set, bit 2 clear). LSM 11 runs as
+interlace mode 2. The stop is sticky until reset/load and
 `fault_address = 0x80000000 | (register << 8) | value` (bit 31 is never a 24-bit bus
 address). Transient writes between render points do not stop.
 
@@ -333,12 +373,22 @@ field, and all other flag bits stay zero. `gw_vdp_observation.field_parity` and
 (sequence 0) is even. Frontends keep per-field 224-line buffers and no consumer
 needs a 448-line allocation.
 
-Scope: Phase 30 does not clear the `mode_ok` interlace stop. Phase 32 implements
-interlace mode 2 geometry (8x16 cells, 448 lines of source data across two fields,
-sprite Y bits 9-1, VSRAM bit 0 ignored, two-line hscroll entries and the ODD status
-bit); interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior
-ids `interlace-stop` and `interlace-mode-2`; sources Technical Overview p.24, p.69-70,
-p.54, p.50, p.19 and p.35.
+Scope: the `mode_ok` gate now admits interlace mode 2, and interlace mode 2 runs as
+two 224-line fields with an explicit parity flag. Each 8x16 cell is two 8-row tiles,
+and a field line samples source row `2*(field_row & 7) + parity`, so the two fields
+read complementary rows of the same 64-byte cell for 448 distinct source lines. Sprite
+Y uses bits 9-1 (Y+2 is one field line, Y+1 does not move), a two-cell-tall sprite
+reads every tile through the source row including the whole-sprite V-flip, VSRAM bit 0
+is ignored, status bit 4 (ODD) is set on an odd field, and each per-line hscroll entry
+covers the two field lines of a frame-line pair (the per-field index is unchanged).
+VSRAM bit 0 conflicts with Technical Overview p.50, which describes an 11-bit effective
+V scroll; the ignored bit is the locked model rule and stays declared-unknown. The
+window matrix stays non-interlaced and the mode-2 window mapping is model-scoped.
+Interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior ids
+`interlace-stop`, `interlace-mode-2`, `interlace-mode2-status-odd`,
+`interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`
+and `interlace-mode2-midframe`; sources Technical Overview p.24, p.69-70, p.54, p.50,
+p.19 and p.35.
 
 ## Ports (plan GW-02-03)
 
@@ -545,17 +595,61 @@ display disabled (register 1 bit 6 clear) the line is the backdrop only.
   likewise with `8 * (reg18 & 0x1f)` lines; a pixel is covered when either holds. The name
   table is 64 cells wide in H40 and 32 in H32, base `(reg3 & 0x3c) << 10` in H40 (bit 1
   ignored) and `(reg3 & 0x3e) << 10` in H32. It does not scroll.
+
+**Window edge matrix (plan GW-32-04).** `tests/devices/window_matrix_contract.c` renders
+each cell from authored register values and compares the published pixel against an
+authored rectangle, never a second copy of the region predicate. Each row flips exactly
+one register bit and requires the old coverage to be false. The matrix is non-interlaced;
+`x` spans the active width of the width under test (256 in H32, 320 in H40).
+
+| Register 17 (RIGT/WHP) | Register 18 (DOWN/WVP) | Covered region | Proved span |
+|---|---|---|---|
+| `0x01` (RIGT 0, WHP 1) | `0x00` | x < 16, all lines | x = 0..15 covered, x = 16 not |
+| `0x81` (RIGT 1, WHP 1) | `0x00` | x >= 16, all lines | x = 16..end covered, x = 15 not |
+| `0x02` (RIGT 0, WHP 2) | `0x00` | x < 32, all lines | x = 0..31 covered, x = 32 not |
+| `0x82` (RIGT 1, WHP 2) | `0x00` | x >= 32, all lines | x = 32..end covered, x = 31 not |
+| `0x80` (RIGT 1, WHP 0) | `0x01` (DOWN 0, WVP 1) | all x, so all lines | line 100, x = 200 covered |
+| `0x00` | `0x01` (DOWN 0, WVP 1) | lines < 8 | lines 0..7 covered, line 8 not |
+| `0x00` | `0x02` (DOWN 0, WVP 2) | lines < 16 | lines 0..15 covered, line 16 not |
+| `0x00` | `0x81` (DOWN 1, WVP 1) | lines >= 8 | lines 8..223 covered, line 7 not |
+| `0x00` | `0x00` | empty | no pixel covered |
+| `0x00` | `0x80` (DOWN 1, WVP 0) | all lines | lines 0..223 covered |
+
+The union cell uses register 17 `0x01` (x < 16) with register 18 `0x88` (DOWN 1, WVP 8,
+so line >= 64): line 0 x = 4 (horizontal only) and line 100 x = 200 (vertical only) are
+both window, line 0 x = 200 (neither) is not, and line 100 x = 4 (both) is. An
+intersection implementation fails the two single-condition probes. The absolute-column
+cell programs a nonzero plane A hscroll and still requires the window tile's column-0
+colour at x = 0; a window sampled through plane A's scroll would move to another column.
+
+The base mask is `(reg3 & 0x3c) << 10` in H40, so register 3 bit 1 is ignored while bit 2
+still moves the base: `0x02` gives 0x0000 and `0x04` gives 0x1000. In H32 the mask is
+`0x3e`, so `0x02` gives 0x0800. The H40 rule follows the documented register text; it is
+not independently hardware-verified.
+
 - **Priority.** Front to back: plane A high, plane B high, plane A low, plane B low,
   backdrop (CRAM entry `reg7 & 0x3f`); a transparent pixel falls through. Sprites join the
   order as sprite high above everything and sprite low between plane B high and plane A low
   (see Sprites). Shadow and highlight (register 12 bit 3) are resolved in the core; see Shadow and highlight.
+- **Left-column blanking.** Register 0 bit 5 blanks the first eight composed pixels of
+  every active line with that line's backdrop intensity, in H32 and H40 identically. It is
+  applied after every layer, sprite and counter path has run, so it is output-only: no
+  pixel counter, collision or overflow flag and no status bit can observe the mask, and
+  pixels from x = 8 onward are unchanged. With S/TE set the fill resolves at shadow
+  intensity, matching a backdrop pixel on the same line. The rule is backed by the
+  measured-secondary gendev t=740 inference (ledger row `lcb`); the eight-pixel mask width
+  and the exact hardware stale-line cause stay model-scoped, and
+  `tests/devices/display_contract.c` proves the set/clear equality for plane, window and
+  sprite pixels in both widths.
 
 **Assumption A4** (name-table, tile and priority layouts): the formats above are exercised
 only through the raster toy (`fixtures/raster-toy`), whose expectations come from
 `scenario.json` and these formats, never from Genewhip output (oracle
 `guest-source-derived-arithmetic`). The toy does not establish hardware behaviour for
-register-11 mode 1, plane-size code 2, a horizontal window region, `RIGHT`/`DOWN` edges with
-non-zero positions, or the union rule; those rows are class unknown and untested.
+register-11 mode 1 or plane-size code 2; those rows are class unknown and untested. The
+horizontal window region, the `RIGHT`/`DOWN` edges with non-zero positions and the union
+rule are proved separately from rendered pixels by the window edge matrix above (rows
+`window-matrix` and `window-h40-base-bit1`).
 
 **Raster toy evidence.** `raster_toy_planes` compares field 3 pixel for pixel and requires
 that the compared frame exercises backdrop, window, A over B, high B over low A, high A over
@@ -649,17 +743,23 @@ needs two entries other than 0 that link to each other.
 
 - Mid-line register changes appear on the next line; width changes on the next field.
 - Planes, window, scroll and priority are implemented (see above); mid-line register changes
-  appear on the next line, so per-line effects need a line boundary; window edge cases beyond
-  the toy are untested; the H40 window base rule is as stated above, not independently verified.
-- Not implemented: left-column blanking; HV latch (register 0 bit 1) and register 6/8/9/14
-  semantics. Shadow/highlight is a Genewhip convention (see above); its S/TE effect applies per
-  line from the register value at that line.
+  appear on the next line, so per-line effects need a line boundary; the window edge matrix
+  contract covers left/right, top/bottom, both WVP/DOWN pairs, the union and the H40 base
+  mask; the H40 window base rule is as stated above, not independently verified.
+- Not implemented: HV latch (register 0 bit 1). Registers 6, 8, 9 and 14 are stored and
+  hashed but behaviorally inert, with no reader in the renderer or execution path (see the
+  `reg6-8-9-14-inert` ledger row). Shadow/highlight is a Genewhip convention (see above); its
+  S/TE effect applies per line from the register value at that line.
 - Sprites: the sprite attribute cache and its stale-entry behaviour, sprite evaluation one
   line ahead, dot-overflow edge cases (the flag source for the pixel limit, how a crossing
-  sprite is cut), X = 0 masking, interlaced sprites, mid-line effects, sprite-table reads
+  sprite is cut), X = 0 masking, mid-line effects, sprite-table reads
   during DMA and the exact sources of SOVR/SCOL are unmodeled or unknown. The raster toy
   (sprite 0 follows port 1, sprite 1 follows port 2) and the seam ROM cover only the cases
   tabulated above.
+- Interlace mode 2 renders as two 224-line fields; the sprite-Y encoding, VSRAM bit 0,
+  two-line hscroll and mid-field LSM behaviour stay declared-unknown
+  (`interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`,
+  `interlace-mode2-midframe`), with the Technical Overview p.50 V-scroll conflict recorded.
 - Interrupts: the VINT sub-line tick and the HINT line range are model-scoped or
   community-observed (see Interrupts); no per-tick H table and no cycle-accuracy claim is
   made; the line-224 HINT/VINT hardware race is `unknown`; the Z80 interrupt line, external

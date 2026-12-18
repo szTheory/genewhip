@@ -43,13 +43,54 @@ void gw_vdp_console_reset(gw_machine *m)
     m->vdp.hint_scheduled = 0;
     m->vdp.hint_reload = 0;
     m->vdp.hint_tick = 0;
+    m->vdp.interlace2 = 0; /* Registers cleared: the latch clears with them. */
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
+}
+
+/* One source of truth for the display-edge intervals (see vdp.h for the declared
+ * sampling points). All arithmetic is 64-bit; `total` and `active` are the
+ * H32 342/256 and H40 420/320 pixel counts, and the line is mapped linearly
+ * onto ticks, which is model-scoped. The first blank dot offset is the ceiling
+ * of active times GW_LINE_TICKS divided by total; the last active offset is one
+ * less. */
+gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
+                                 uint32_t field_line)
+{
+    uint64_t line_start = (uint64_t)field_line * GW_LINE_TICKS;
+    uint64_t total = gw_vdp_h40(&m->vdp) ? 420u : 342u;
+    uint64_t active = gw_vdp_h40(&m->vdp) ? 320u : 256u;
+    uint64_t first_blank = (active * GW_LINE_TICKS + total - 1u) / total;
+    gw_vdp_region_span span;
+
+    switch (kind) {
+    case GW_VDP_REGION_ACTIVE_LINES:
+        span.start = 0;
+        span.end = (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS - 1u;
+        break;
+    case GW_VDP_REGION_VBLANK:
+        span.start = (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
+        span.end = (uint64_t)GW_FIELD_TICKS - 1u;
+        break;
+    case GW_VDP_REGION_ACTIVE_DOTS:
+        span.start = line_start;
+        span.end = line_start + first_blank - 1u;
+        break;
+    default: /* GW_VDP_REGION_HBLANK */
+        span.start = line_start + first_blank;
+        span.end = line_start + GW_LINE_TICKS - 1u;
+        break;
+    }
+    return span;
 }
 
 static unsigned slots_for_line(const gw_machine *m, uint64_t line_index)
 {
+    gw_vdp_region_span active_lines = gw_vdp_region(m, GW_VDP_REGION_ACTIVE_LINES, 0);
+    uint32_t field_line = (uint32_t)(line_index % GW_LINES_PER_FIELD);
+    uint64_t line_tick = (uint64_t)field_line * GW_LINE_TICKS;
     int h40 = m->vdp.reg[12] & 1u;
-    int active = (line_index % GW_LINES_PER_FIELD) < GW_ACTIVE_LINES && (m->vdp.reg[1] & 0x40u);
+    int active = line_tick >= active_lines.start && line_tick <= active_lines.end &&
+                 (m->vdp.reg[1] & 0x40u);
     return h40 ? (active ? GW_VDP_DMA_RATE_H40_ACTIVE : GW_VDP_DMA_RATE_H40_BLANK)
                : (active ? GW_VDP_DMA_RATE_H32_ACTIVE : GW_VDP_DMA_RATE_H32_BLANK);
 }
@@ -204,17 +245,19 @@ static void dma_step(gw_machine *m, uint64_t tick)
     }
 }
 
-/* D-23: only V28 H32/H40 Mode 5 non-interlace output is modeled. Evaluated at
- * line render points so transient initialization writes never stop the guest.
- * Returns 1 when supported; otherwise sets the sticky unsupported-state stop
- * with fault_address = 0x80000000 | register << 8 | value (bit 31 is never a
+/* D-23: V28 H32/H40 Mode 5 output is modeled, including interlace mode 2 (LSM 11)
+ * as two 224-line fields; interlace mode 1 and the prohibited LSM 10 still stop.
+ * Evaluated at line render points so transient initialization writes never stop
+ * the guest. Returns 1 when supported; otherwise sets the sticky unsupported-state
+ * stop with fault_address = 0x80000000 | register << 8 | value (bit 31 is never a
  * 24-bit bus address). Non-Mode-5 is only fatal while the display is enabled. */
 static int mode_ok(gw_machine *m)
 {
     const uint8_t *r = m->vdp.reg;
+    unsigned lsm = (unsigned)(r[12] & 0x06u);
     unsigned reg = 0;
     if (r[1] & 0x08u) reg = 1;                                        /* V30 */
-    else if (r[12] & 0x06u) reg = 12;                                 /* interlace */
+    else if (lsm != 0u && lsm != 0x06u) reg = 12;                     /* interlace 1 / prohibited LSM 10 */
     else if (((r[12] & 1u) != 0) != ((r[12] & 0x80u) != 0)) reg = 12; /* RS0 != RS1 */
     else if ((r[1] & 0x40u) && !(r[1] & 0x04u)) reg = 1;              /* display, not Mode 5 */
     if (!reg) return 1;
@@ -234,6 +277,10 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
 {
     gw_vdp *v = &m->vdp;
     gw_video_out *o = &m->video;
+    uint64_t field_tick = (uint64_t)phase * GW_LINE_TICKS;
+    gw_vdp_region_span active_lines = gw_vdp_region(m, GW_VDP_REGION_ACTIVE_LINES, 0);
+    gw_vdp_region_span vblank = gw_vdp_region(m, GW_VDP_REGION_VBLANK, 0);
+    int active = field_tick >= active_lines.start && field_tick <= active_lines.end;
     drain(v, line_tick);
     dma_step(m, line_tick);
     hint_line(v, phase, line_tick);
@@ -244,12 +291,12 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
             (gw_vdp_h40(v) ? GW_VDP_VINT_OFFSET_TICKS_H40 : GW_VDP_VINT_OFFSET_TICKS_H32);
     }
     vint_due(v, line_tick);
-    if (phase < GW_ACTIVE_LINES) {
+    if (active) {
         if (!mode_ok(m)) return 0;
         gw_render_line(m, phase);
     }
     evaluate_line(m, phase);
-    if (phase == GW_ACTIVE_LINES)
+    if (field_tick == vblank.start)
         gw_render_publish(m, o->next_line / GW_LINES_PER_FIELD);
     return 1;
 }
@@ -265,15 +312,19 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
             v->hint_counter == v->reg[10] && v->vint_scheduled == 0 &&
             v->hint_scheduled == 0) {
             /* Fast-forward whole fields: with no writes pending, no scheduled interrupt
-             * (VINT or HINT) and no guest access possible inside this call, every skipped
-             * field renders identically to the fully simulated field that follows. Phase
-             * is preserved. Both scheduled-interrupt guards are required so a stored due
-             * tick cannot be skipped over between field boundaries. The trailing state
-             * stays equivalent because the skip always leaves at least GW_LINES_PER_FIELD
-             * (262) line boundaries: the mandatory trailing full field is processed line
-             * by line and re-derives hint_tick, hint_reload and hint_counter; only the
-             * per-field pending flags are synthesized here, and the trailing field
-             * reproduces them. */
+             * (VINT or HINT) and no guest access possible inside this call, skipped
+             * fields are unobservable. They are never published, so no observation
+             * sample, interlace latch or counter is taken from them; the mandatory
+             * trailing field (the skip always leaves at least GW_LINES_PER_FIELD, 262,
+             * line boundaries) is processed line by line and re-derives hint_tick,
+             * hint_reload, hint_counter and the latched interlace mode. Only the
+             * per-field pending flags are synthesized here, and that trailing field
+             * reproduces them. Phase is preserved. Both scheduled-interrupt guards are
+             * required so a stored due tick cannot be skipped over between field
+             * boundaries. Note that fields do NOT render identically under interlace
+             * mode 2: render parity makes consecutive fields sample complementary
+             * source rows, so this equivalence rests on the skipped fields being
+             * unobservable, not on their pixels matching. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
             if (pending >= 3u * GW_LINES_PER_FIELD) {
                 uint64_t skip;
@@ -326,8 +377,8 @@ static int vdp_dma_wait_idle(gw_machine *m)
 
 /* Status register bits (Sega documentation layout; see docs/video.md). */
 enum { STATUS_PAL = 0x01, STATUS_DMA = 0x02, STATUS_HBLANK = 0x04, STATUS_VBLANK = 0x08,
-       STATUS_SCOL = 0x20, STATUS_SOVR = 0x40, STATUS_VINT = 0x80, STATUS_FIFO_FULL = 0x100,
-       STATUS_FIFO_EMPTY = 0x200 };
+       STATUS_ODD = 0x10, STATUS_SCOL = 0x20, STATUS_SOVR = 0x40, STATUS_VINT = 0x80,
+       STATUS_FIFO_FULL = 0x100, STATUS_FIFO_EMPTY = 0x200 };
 
 /* Data-port read: wait (advancing CPU time) until the FIFO has drained, then
  * return the word at the active address for the active read code and apply the
@@ -379,14 +430,23 @@ static uint32_t line_offset(const gw_machine *m) { return (uint32_t)(m->tick % G
 static unsigned status_word(gw_machine *m)
 {
     const gw_vdp *v = &m->vdp;
-    int h40 = v->reg[12] & 1u;
-    unsigned total = h40 ? 420u : 342u, active = h40 ? 320u : 256u;
+    uint32_t field_line = raster_line(m);
+    uint64_t field_tick = (uint64_t)field_line * GW_LINE_TICKS + line_offset(m);
+    gw_vdp_region_span hblank = gw_vdp_region(m, GW_VDP_REGION_HBLANK, field_line);
+    gw_vdp_region_span vblank = gw_vdp_region(m, GW_VDP_REGION_VBLANK, 0);
     unsigned status = 0;
     if (v->fifo_count == 0) status |= STATUS_FIFO_EMPTY;
     if (v->fifo_count == GW_VDP_FIFO_DEPTH) status |= STATUS_FIFO_FULL;
     status |= v->sprite_flags & (STATUS_SOVR | STATUS_SCOL);
-    if (raster_line(m) >= GW_ACTIVE_LINES || !(v->reg[1] & 0x40u)) status |= STATUS_VBLANK;
-    if ((uint64_t)line_offset(m) * total >= (uint64_t)active * GW_LINE_TICKS) status |= STATUS_HBLANK;
+    /* ODD (bit 4): set only while the latched display mode is interlace 2 and the
+     * field being read is the odd one. The parity comes from m->tick because the
+     * status word answers at the current read time; render parity uses the line
+     * index instead. ODD is not set in non-interlaced mode and is not exposed in
+     * the observation struct. */
+    if (v->interlace2 && ((m->tick / GW_FIELD_TICKS) & 1u)) status |= STATUS_ODD;
+    if ((uint64_t)field_line * GW_LINE_TICKS >= vblank.start || !(v->reg[1] & 0x40u))
+        status |= STATUS_VBLANK;
+    if (field_tick >= hblank.start && field_tick <= hblank.end) status |= STATUS_HBLANK;
     /* Busy while a fill or copy is scheduled. A 68000 transfer halts the CPU, so the
      * guest never observes it in flight. The VINT bit reads set from the assertion until
      * the interrupt is acknowledged, so a masked or disabled VINT stays visible (it can
