@@ -160,6 +160,12 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `sprite-line-limit` | primary | declared-approximate | The manual's status text conflicts (16/20 versus 17/21), so the line limit stays approximate |
 | `sprite-pixel-budget` | measured-secondary | declared-approximate | A community summary states the budget; the exact dot-overflow cut is not measured |
 | `sprite-partial-pixel-budget` | unknown | declared-unknown | The leftmost-columns clipping rule is authored |
+| `sprite-cache` | measured-secondary | modeled | Y/size/link are cached write-through, X and pattern stay live, a register-5 change does not reload the cache and a copy bypasses it (gendev t=1291) |
+| `sprite-evaluation-order` | measured-secondary | declared-approximate | Select-at-tail and fetch-at-head is the model order; the exact H-border positions of both taps are unknown |
+| `sprite-x0-masking` | unknown | declared-unknown | The X = 0 rule is community-measured, but no admitted pixel oracle backs the drawable-count reading of "first" |
+| `sprite-cache-copy-mechanism` | unknown | declared-unknown | Only the coarse copy-bypasses-cache rule is modeled; the per-entry corruption mechanism is unknown |
+| `sprite-overflow-pixel-source` | unknown | declared-unknown | The pixel limit does not set SOVR in Genewhip; whether hardware's pixel limit does is unresolved, with both candidates recorded |
+| `sprite-cache-erratic` | unknown | declared-unknown | H32 entries 64-79 and lists of 80 or more entries stay unresolved; the 64/80 bound is what Genewhip does, not measured behaviour |
 | `access-slots` | measured-secondary | declared-approximate | The model's 166/204 external-access slots differ by definition from the cited 167/205 VBlank access counts; Phase 34 reconciles them |
 | `slot-spacing` | unknown | declared-unknown | Even slot spacing is a model-scoped choice, not a measured schedule |
 | `dma-fill-rate-current` | unknown | declared-unknown | One slot per fill byte is authored; Phase 34 reconciles it against the manual |
@@ -684,6 +690,21 @@ counts visits, a cyclic list (for example 0 -> 1 -> 2 -> 1) ends at the bound, t
 publishes, and the repeated entries are simply drawn again. Entries past the bound are never
 drawn.
 
+**Attribute cache and evaluation order.** An 80-entry attribute cache holds each entry's Y,
+size and link (the first four bytes). X and pattern stay live from VRAM at the current base, so
+a register-5 base change does not reload the cache: cached Y/size/link from the old window mix
+with X and pattern from the new one. Every VRAM byte enters through one source-tagged write:
+FIFO, 68k DMA and fill writes update the cache, while a VRAM copy writes VRAM only and leaves
+the cache untouched, so a copy-filled sprite table renders the pre-copy sprites until a
+rebuild. Evaluation runs one line ahead in two taps: select binds cached Y/size at the tail of
+line N, fetch reads live pattern/X at the head of N+1. The borrow point follows from that
+order: a write that lands during line N is visible on line N+1 because N+1 is evaluated after
+N renders, and a write after N+1's fetch first affects N+2's live fields. The exact H-border
+positions of both taps are unknown, so the order stays declared-approximate. H32 entries 64-79
+and lists of 80 or more entries stay declared-unknown: Genewhip keeps the 64/80 traversal
+bound, updates all 80 slots on writes and never selects entries 64-79 in H32. The per-entry
+copy-corruption mechanism is unknown; only the coarse copy-bypasses-cache rule is modeled.
+
 **Per-line limits.** A line admits at most 20 (H40) or 16 (H32) touching entries, in
 traversal order and counting X = 0 entries; the next touching entry sets the overflow flag
 (`sprite_overflow`, status bit `0x40`) and ends the walk for that line. That count is the only
@@ -718,7 +739,8 @@ RAM, and the checker also samples pixels of the field published at the end of ea
 (`gw_seam_runner --dump-field`, expectation key `field_samples`; the expected pixel is the
 conversion of a stated CRAM word). 46 cases: 36 pass, 10 report `unknown`.
 `vdp_sprites_seam_negative_control` flips one expected byte of the first documented case
-and requires only that case to fail.
+and requires only that case to fail. The sprite cache and evaluation work added no expected
+value to any `unknown` case; the loader rejects an unknown case that carries an expectation.
 
 | Phase / case | Class | Basis |
 |---|---|---|
@@ -765,12 +787,13 @@ needs two entries other than 0 that link to each other.
   hashed but behaviorally inert, with no reader in the renderer or execution path (see the
   `reg6-8-9-14-inert` ledger row). Shadow/highlight is a Genewhip convention (see above); its
   S/TE effect applies per line from the register value at that line.
-- Sprites: the sprite attribute cache and its stale-entry behaviour, sprite evaluation one
-  line ahead, dot-overflow edge cases (the flag source for the pixel limit, how a crossing
-  sprite is cut), X = 0 masking, mid-line effects, sprite-table reads
-  during DMA and the exact sources of SOVR/SCOL are unmodeled or unknown. The raster toy
-  (sprite 0 follows port 1, sprite 1 follows port 2) and the seam ROM cover only the cases
-  tabulated above.
+- Sprites: the attribute cache and one-line-ahead evaluation are implemented with the
+  boundaries stated above. Still unknown: the per-entry cache corruption a VRAM copy causes,
+  H32 entries 64-79 and lists of 80 or more entries, whether the pixel limit sets SOVR (the
+  count source is the only modeled one), how a sprite crossing the pixel limit is cut, and
+  sprite-table reads during DMA beyond the pinned borrow point. The X = 0 masking rule is a
+  community-measured convention, not hardware truth. The raster toy (sprite 0 follows port 1,
+  sprite 1 follows port 2) and the seam ROM cover only the cases tabulated above.
 - Interlace mode 2 renders as two 224-line fields; the sprite-Y encoding, VSRAM bit 0,
   two-line hscroll and mid-field LSM behaviour stay declared-unknown
   (`interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`,

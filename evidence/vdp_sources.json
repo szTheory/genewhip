@@ -736,6 +736,94 @@
       "note": "Implemented Genewhip convention; not hardware evidence. The partial-budget clipping rule is authored."
     },
     {
+      "behavior": "sprite-evaluation-order",
+      "constant": "gw_vdp_sprite_evaluation_order",
+      "symbols": [
+        "select-at-tail, fetch-at-head"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "declared-approximate",
+      "citation": "gendev t=1291, Mask of Destiny et al., VDP Internals",
+      "citation_ids": [
+        "gendev-t1291"
+      ],
+      "page": "quote:1",
+      "source_sha256": "e53f13bddd38251dbbd36a2397a42e9f4633645c0fccd558810e0a7b90db4c2e",
+      "fixture": "tests/devices/sprite_evaluation_order_contract.c",
+      "fixture_digest": "e3cf3f02cee0dc42ebea3bb4324a0168dfd43ef2deb0b2ec87f0b1bb7cfc4ae4",
+      "control": {
+        "failing_before": "A fixture that expects a Y rewrite committed between the select and fetch taps to move the already-selected line fails before the two-tap order binds Y at select.",
+        "passing_after": "tests/devices/sprite_evaluation_order_contract.c shows the between-taps Y rewrite leaves the line's bound Y stale while the next selected line moves to the new Y."
+      },
+      "note": "Select-at-tail of line N and fetch-at-head of line N+1 is the model evaluation order. The exact H-border positions of both taps are unknown, so both sit at line boundaries."
+    },
+    {
+      "behavior": "sprite-x0-masking",
+      "constant": "gw_vdp_sprite_x0_masking",
+      "symbols": [
+        "X = 0 suppression"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, X = 0 masking",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "The X=0 rule is community-measured, but no admitted pixel oracle backs it; the drawable-count reading of 'first' is an authored Genewhip convention."
+    },
+    {
+      "behavior": "sprite-cache-copy-mechanism",
+      "constant": "gw_vdp_sprite_cache_copy_mechanism",
+      "symbols": [
+        "per-entry copy corruption"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, copy and the sprite cache",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "The per-entry cache corruption a VRAM copy causes is unknown; only the coarse rule that a copy bypasses the cache is modeled (sprite-cache)."
+    },
+    {
+      "behavior": "sprite-overflow-pixel-source",
+      "constant": "gw_vdp_sprite_overflow_pixel_source",
+      "symbols": [
+        "SOVR from the pixel limit"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, pixel-limit SOVR source",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Two candidate outcomes stay recorded and unresolved: the count-only model convention (Genewhip, sprite-overflow-source) and the SpritesMind post stating that either outstanding limit sets SOVR. No admitted source chooses between them."
+    },
+    {
       "behavior": "line-length",
       "constant": "gw_vdp_line_length",
       "symbols": [
@@ -1549,20 +1637,42 @@
         "SAT cache"
       ],
       "authority_class": "measured-secondary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "gendev t=1291, Mask of Destiny et al., VDP Internals",
       "citation_ids": [
         "gendev-t1291"
       ],
       "page": "quote:1",
       "source_sha256": "e53f13bddd38251dbbd36a2397a42e9f4633645c0fccd558810e0a7b90db4c2e",
+      "fixture": "tests/devices/sprite_cache_contract.c",
+      "fixture_digest": "838d080ab1f9b2f1569c2241f552cd4a117634408988c0b51dbc4f50c3ef6ad2",
+      "control": {
+        "failing_before": "A fixture that expects a copy-filled SAT to render like a 68k-DMA-filled SAT fails before the copy bypasses the cache.",
+        "passing_after": "tests/devices/sprite_cache_contract.c asserts that byte-identical VRAM renders differently after a copy than after a 68k DMA and that a rebuild reconciles them."
+      },
+      "note": "Y, size and link are cached; X and pattern stay live from VRAM. A register-5 base change does not reload the cache, and a VRAM copy bypasses it while FIFO, 68k DMA and fill writes update it. The H32 entries 64-79 and lists of 80 or more entries stay declared-unknown under sprite-cache-erratic: Genewhip keeps the 64/80 traversal bound, updates all 80 slots on writes, and never selects 64-79 in H32."
+    },
+    {
+      "behavior": "sprite-cache-erratic",
+      "constant": "gw_vdp_sprite_cache_erratic",
+      "symbols": [
+        "H32 entries 64-79, 80-plus-entry lists"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, sprite cache boundary",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
       "fixture": "",
       "fixture_digest": "",
       "control": {
         "failing_before": "",
         "passing_after": ""
       },
-      "note": "Not implemented until Phase 33. The SAT cache retains Y/size/order and is invalidated only by writes inside the register-5 window."
+      "note": "H32 entries 64-79 mixing cached and fresh fields, and lists of 80 or more entries, stay unresolved. Genewhip keeps the 64/80 traversal bound, updates all 80 slots on writes, and never selects 64-79 in H32. Separate from the modeled sprite-cache row so the erratic cases keep their own ledger id."
     },
     {
       "behavior": "hv-latch",
