@@ -589,6 +589,6 @@
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "e21f2ea1095f236beacb30d5212e4bda8da13db5",
+  "recorded_from_commit": "7fcf6464bf85b23a64fcba765f8bdc2902c76f79",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }
