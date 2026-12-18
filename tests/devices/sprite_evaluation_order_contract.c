@@ -3,9 +3,13 @@
  * (plan GW-33-02, SPR-04). This is not hardware evidence: the exact H-border
  * positions of the select and fetch taps are unknown, so both sit at line
  * boundaries and the granularity is recorded as declared-approximate. The
- * fixture proves the three FIFO commit-tick buckets around one line, the eval
- * buffer's digest sensitivity, and that console reset clears the eval buffer so
- * a pre-reset selection cannot render afterwards.
+ * fixture proves the three FIFO commit-tick buckets around one line, that a
+ * Y-only rewrite after select is stale on the selected line and fresh on the
+ * next selected line, that a size/link rewrite after select leaves the bound
+ * height and chain stale, that a register-5 base change mixes the cached Y with
+ * the new base's live pattern/X, the eval buffer's digest sensitivity, and that
+ * console reset clears the eval buffer so a pre-reset selection cannot render
+ * afterwards.
  *
  * Hooks-gated; the CMake registration skips this test when hooks are off.
  */
@@ -111,6 +115,15 @@ static void advance_to(gw_machine *m, uint64_t tick)
     gw_vdp_advance(m, tick);
 }
 
+/* Queue one word through the real data port. The caller positions m->tick first
+ * so the commit lands in the desired bucket. */
+static void write_word_at(gw_machine *m, unsigned address, unsigned word)
+{
+    address_vram(m, address);
+    data_write(m, word);
+    CHECK(m->vdp.fifo_count == 1u, "the rewrite queues one word");
+}
+
 static uint32_t line_pixel(const gw_machine *m, unsigned line, unsigned x)
 {
     return m->video.buffers[m->video.back][line][x];
@@ -121,6 +134,16 @@ static int line_has_colour(const gw_machine *m, unsigned line, uint32_t colour)
 {
     unsigned x;
     for (x = 0; x < 8u; ++x)
+        if (line_pixel(m, line, x) != colour) return 0;
+    return 1;
+}
+
+/* Every pixel `start .. start + count - 1` on `line` has `colour`. */
+static int line_region_has_colour(const gw_machine *m, unsigned line, unsigned start,
+                                  unsigned count, uint32_t colour)
+{
+    unsigned x;
+    for (x = start; x < start + count; ++x)
         if (line_pixel(m, line, x) != colour) return 0;
     return 1;
 }
@@ -193,6 +216,127 @@ static void after_fetch(void)
     CHECK(line_has_colour(m, 8u, NEW_COLOUR),
           "after fetch: the new cached Y draws the new pattern where it covers");
     free_scene(m);
+}
+
+/* A Y-only rewrite that commits between the taps moves the cache but not the
+ * line already selected. The target line keeps the bound old Y; a later selected
+ * line uses the new cached Y. A renderer that read sat_cache while drawing would
+ * move the sprite off the target line, so the pixel assertion is discriminating. */
+static void y_only_staleness(void)
+{
+    gw_machine *m = scene();
+    advance_to(m, (uint64_t)(TARGET - 1u) * GW_LINE_TICKS); /* select(TARGET) with the old Y */
+    m->tick = (uint64_t)(TARGET - 1u) * GW_LINE_TICKS + 1000u;
+    write_word_at(m, SAT_BASE, NEW_Y);                      /* Only the cached Y changes. */
+    advance_to(m, (uint64_t)TARGET * GW_LINE_TICKS);        /* Drains before fetch(TARGET). */
+    CHECK(m->vdp.sat_cache[0].y == NEW_Y, "y-only: the cache holds the new Y after the drain");
+    CHECK(line_has_colour(m, TARGET, OLD_COLOUR),
+          "y-only: the bound old Y keeps the sprite on the target line");
+    CHECK(line_has_colour(m, TARGET, BACKDROP_COLOUR) == 0,
+          "control: a live-cache draw would have moved the sprite off the target line");
+    advance_to(m, 8u * GW_LINE_TICKS);
+    CHECK(line_has_colour(m, 8u, OLD_COLOUR),
+          "y-only: the next selected line uses the new cached Y");
+    free_scene(m);
+}
+
+/* A two-entry chain so a size/link rewrite has a chain to break. */
+static gw_machine *scene_two(void)
+{
+    gw_machine *m = scene();
+    gw_vdp *v = &m->vdp;
+    put_word(v, SAT_BASE + 8u, OLD_Y);
+    v->vram[SAT_BASE + 10u] = 0x00u;
+    v->vram[SAT_BASE + 11u] = 0x00u;
+    put_word(v, SAT_BASE + 12u, NEW_TILE);
+    put_word(v, SAT_BASE + 14u, 136u); /* X word 136 -> x = 8..15. */
+    v->vram[SAT_BASE + 3u] = 0x01u;    /* Entry 0 links to entry 1. */
+    gw_test_sat_cache_rebuild(m);
+    return m;
+}
+
+/* A size/link rewrite that commits between the taps leaves the selected line's
+ * bound height and chain stale; the next selected line uses the new size/link.
+ * The bound candidate record is inspected after the drain (before the tail
+ * select for the next line overwrites it). */
+static void size_link_staleness(void)
+{
+    gw_machine *m = scene_two();
+    advance_to(m, (uint64_t)(TARGET - 1u) * GW_LINE_TICKS); /* select(TARGET) binds both */
+    m->tick = (uint64_t)(TARGET - 1u) * GW_LINE_TICKS + 1000u;
+    /* Size 1 (16 rows) and link 0 (end the chain) in the one size/link word. */
+    write_word_at(m, SAT_BASE + 2u, (1u << 8) | 0x00u);
+    /* Drain the between-taps write without running the line step, so the bound
+     * candidate for TARGET is still inspectable. */
+    advance_to(m, (uint64_t)TARGET * GW_LINE_TICKS - 1u);
+    CHECK(m->vdp.sat_cache[0].size == 1u && m->vdp.sat_cache[0].link == 0u,
+          "size/link: the cache holds the new shape and chain after the drain");
+    CHECK(m->vdp.sprite_eval.valid == 1u && m->vdp.sprite_eval.line == TARGET,
+          "size/link: the target line is still the selected line");
+    CHECK(m->vdp.sprite_eval.count == 2u && m->vdp.sprite_eval.entries[0].size == 0u,
+          "size/link: the bound candidate keeps the old height and chain");
+    advance_to(m, (uint64_t)TARGET * GW_LINE_TICKS);        /* Fetch and draw with the old bound */
+    CHECK(line_has_colour(m, TARGET, OLD_COLOUR),
+          "size/link: the first bound sprite keeps the target line");
+    CHECK(line_region_has_colour(m, TARGET, 8u, 8u, NEW_COLOUR),
+          "size/link: the stale chain still draws the linked second sprite");
+    advance_to(m, 8u * GW_LINE_TICKS);
+    /* The taller sprite covers line 8 with its second 8-row tile (0x481), so the
+     * new cached height is proved by a non-backdrop line; the new cached link is
+     * proved by the linked second sprite's columns being backdrop. */
+    CHECK(line_has_colour(m, 8u, NEW_COLOUR),
+          "size/link: the new cached height covers the next selected line");
+    CHECK(line_region_has_colour(m, 8u, 8u, 8u, BACKDROP_COLOUR),
+          "size/link: the new cached link drops the second sprite");
+    free_scene(m);
+}
+
+/* A register-5 base change keeps the cached Y while the new base supplies the live
+ * pattern and X; pointing reg[5] back at the old base makes the pattern follow the
+ * base, proving the fixture observes the base rather than a constant. */
+static void base_change_mix(void)
+{
+    uint8_t rom[1024];
+    gw_machine *m = machine();
+    gw_vdp *v = &m->vdp;
+    gw_vdp_sat_entry before[GW_VDP_SAT_ENTRIES];
+    rom_init(rom, sizeof(rom));
+    CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "load");
+    reg_write(m, 1, 0x44u);
+    reg_write(m, 12, 0x00u);
+    reg_write(m, 5, 0x20u); /* Base A = 0x4000. */
+    reg_write(m, 7, 0x00u);
+    v->cram[1] = OLD_WORD;
+    v->cram[2] = NEW_WORD;
+    put_tile(v, OLD_TILE, 0x11u);
+    put_tile(v, NEW_TILE, 0x22u);
+    /* Entry at A: cached Y line 0, pattern/X A. The first four bytes go through
+     * the write path so the cache holds A's Y/size/link. */
+    gw_vdp_vram_write(v, (uint16_t)SAT_BASE, (uint8_t)(OLD_Y >> 8), GW_VDP_VRAM_FIFO);
+    gw_vdp_vram_write(v, (uint16_t)(SAT_BASE + 1u), (uint8_t)OLD_Y, GW_VDP_VRAM_FIFO);
+    gw_vdp_vram_write(v, (uint16_t)(SAT_BASE + 2u), 0x00u, GW_VDP_VRAM_FIFO);
+    gw_vdp_vram_write(v, (uint16_t)(SAT_BASE + 3u), 0x00u, GW_VDP_VRAM_FIFO);
+    put_word(v, SAT_BASE + 4u, OLD_TILE);
+    put_word(v, SAT_BASE + 6u, 128u);
+    /* Entry at B: distinct Y and pattern/X. Outside the current (A) window. */
+    put_word(v, 0x8000u, 400u); /* Y top 272: off-screen. */
+    v->vram[0x8002u] = 0x00u;
+    v->vram[0x8003u] = 0x00u;
+    put_word(v, 0x8004u, NEW_TILE);
+    put_word(v, 0x8006u, 128u);
+    CHECK(v->sat_cache[0].y == OLD_Y, "B's writes left the cache at A's Y");
+    memcpy(before, v->sat_cache, sizeof(before));
+    reg_write(m, 5, 0x40u); /* Base B = 0x8000. */
+    CHECK(memcmp(before, v->sat_cache, sizeof(before)) == 0,
+          "a register-5 change leaves every cache byte unchanged");
+    gw_render_line(m, 0u);
+    CHECK(line_pixel(m, 0u, 0u) == NEW_COLOUR,
+          "the cached A Y draws B's live pattern at line 0");
+    reg_write(m, 5, 0x20u); /* Control: back to A. */
+    gw_render_line(m, 0u);
+    CHECK(line_pixel(m, 0u, 0u) == OLD_COLOUR,
+          "control: pointing reg[5] at A makes the pattern follow the base");
+    gw_destroy(m);
 }
 
 /* Two sprites selected for one line: a machine to mutate field by field. */
@@ -275,6 +419,9 @@ int main(void)
     before_select();
     between_taps();
     after_fetch();
+    y_only_staleness();
+    size_link_staleness();
+    base_change_mix();
     digest_sensitivity();
     console_reset_clears();
     puts("sprite_evaluation_order_contract: PASS");
