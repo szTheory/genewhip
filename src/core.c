@@ -165,15 +165,23 @@ void gw_destroy(gw_machine *m)
     core_free(m, m, sizeof(*m));
 }
 
-/* Bounded region support gate: reject only, select nothing. Reads the
- * documented region field [0x1F0,0x1F3). Legacy J/U may appear in any of the
- * three bytes; new-style uses 0x1F0 as a space-padded ASCII hex nibble where
- * bit 0 = 60 Hz Japan and bit 2 = 60 Hz Americas. 'E'/'e' is documented
- * ambiguous and is treated as Europe. A blank/all-zero field is unspecified and
- * accepted (user decision 2026-12-14). The gate rejects only and selects no
- * profile. GW_MIN_ROM_SIZE (514) exceeds the field's exclusive end (499), and
+/* Bounded region classification gate: reject malformed or ambiguous content and
+ * report a Europe admission notice. It selects no timing profile. Reads the
+ * documented region field [0x1F0,0x1F3). A first byte 'E'/'e' is Europe (so the
+ * first three bytes of EUROPE, "EUR", do not take the legacy U path); otherwise
+ * legacy J/U may appear in any of the three bytes; new-style uses 0x1F0 as a
+ * space-padded ASCII hex nibble where bit 0 = 60 Hz Japan and bit 2 = 60 Hz
+ * Americas. A blank/all-zero field is unspecified and accepted (user decision
+ * 2026-12-14). Europe is admitted with a typed notice, but PAL timing remains
+ * unmodeled. GW_MIN_ROM_SIZE (514) exceeds the field's exclusive end (499), and
  * the size and vector gates return first, so this read is always in bounds. No
  * allocation and no machine write precedes it. */
+enum region_class {
+    REGION_CLASS_MALFORMED = 0,
+    REGION_CLASS_SIXTY_HZ = 1,
+    REGION_CLASS_EUROPE = 2
+};
+
 static int ascii_hex_nibble(uint8_t byte)
 {
     if (byte >= '0' && byte <= '9') return (int)(byte - '0');
@@ -182,22 +190,24 @@ static int ascii_hex_nibble(uint8_t byte)
     return -1;
 }
 
-static int region_declaration_supported(const uint8_t *input)
+static int region_declaration_class(const uint8_t *input)
 {
     const uint8_t *field = input + 0x1F0;
     int blank = 1;
     unsigned i;
+    /* Europe first: 'E'/'e' must not match the legacy U inside "EUROPE". */
+    if (field[0] == 'E' || field[0] == 'e') return REGION_CLASS_EUROPE;
     for (i = 0; i < 3; ++i) {
         if (field[i] != 0x00 && field[i] != ' ') blank = 0;
-        if (field[i] == 'J' || field[i] == 'U') return 1;
+        if (field[i] == 'J' || field[i] == 'U') return REGION_CLASS_SIXTY_HZ;
     }
-    if (blank) return 1; /* Unspecified, not a positive PAL declaration. */
-    if (field[1] != 0x00 && field[1] != ' ') return 0;
-    if (field[2] != 0x00 && field[2] != ' ') return 0;
+    if (blank) return REGION_CLASS_SIXTY_HZ; /* Unspecified: no PAL notice. */
+    if (field[1] != 0x00 && field[1] != ' ') return REGION_CLASS_MALFORMED;
+    if (field[2] != 0x00 && field[2] != ' ') return REGION_CLASS_MALFORMED;
     {
         int nibble = ascii_hex_nibble(field[0]);
-        if (nibble < 0 || nibble == 0xE) return 0; /* 'E'/'e' Europe-ambiguous */
-        return (nibble & 0x5) != 0; /* bit 0 Japan-60 or bit 2 Americas-60 */
+        if (nibble < 0 || nibble == 0xE) return REGION_CLASS_MALFORMED;
+        return (nibble & 0x5) != 0 ? REGION_CLASS_SIXTY_HZ : REGION_CLASS_MALFORMED;
     }
 }
 
@@ -208,6 +218,7 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     uint8_t *copy;
     uint32_t sp = 0, pc = 0;
     gw_status status;
+    int region;
     if (!m || !input) return GW_ERROR_ARGUMENT;
     if (result && (result->struct_size != sizeof(*result) ||
         result->version != GW_API_VERSION)) return GW_ERROR_VERSION;
@@ -249,12 +260,13 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
             GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
     }
-    /* A positive region declaration that names neither Japan nor the Americas
-     * is unsupported on the only profile. The check sits after the size and
-     * vector gates and before allocation, so a rejected load leaves the machine
-     * unchanged and every earlier negative keeps its typed reason. A blank or
-     * all-zero field is unspecified and accepted. */
-    if (!region_declaration_supported(input)) {
+    /* A Europe declaration is admitted with a typed notice; malformed or
+     * ambiguous declarations are unsupported on the only profile. The check
+     * sits after the size and vector gates and before allocation, so a rejected
+     * load leaves the machine unchanged and every earlier negative keeps its
+     * typed reason. A blank or all-zero field is unspecified and accepted. */
+    region = region_declaration_class(input);
+    if (region == REGION_CLASS_MALFORMED) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
@@ -273,9 +285,15 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     memset(m->save, 0, sizeof(m->save));
     m->save_enabled = 0;
     status = gw_cold_init(m);
-    if (status == GW_OK)
+    if (status == GW_OK) {
         finish_load_result(result, GW_OK, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_NONE, size, sp, pc);
+        /* Output-only notice: the flag does not select a timing profile and PAL
+         * timing remains unmodeled. Rejections keep the zero finish_load_result
+         * writes. */
+        if (result && region == REGION_CLASS_EUROPE)
+            result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
+    }
     return status;
 }
 

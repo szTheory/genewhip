@@ -125,6 +125,13 @@ enum {
     GW_LOAD_REASON_RESET_POLICY_UNSUPPORTED = 9,
     GW_LOAD_REASON_MEMORY = 10
 };
+/* gw_load_result.flags bit 0, set on a successful load whose region declaration
+ * names Europe (first byte 'E'/'e', including the first three bytes of EUROPE,
+ * "EUR"). The core still models only the NTSC timing profile: this notice says
+ * the content was admitted and that PAL timing is unmodeled, never that it runs
+ * at PAL speed. 60 Hz, blank and all-zero declarations carry no notice; every
+ * rejected load leaves flags zero. */
+#define GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED UINT32_C(0x01)
 enum {
     GW_STOP_TARGET = 0,
     GW_STOP_CPU_STOPPED = 1,
@@ -204,14 +211,17 @@ typedef struct gw_save_info {
  * (zero for config validation); the two observed vectors are the input's reset
  * stack pointer and reset PC when the size was large enough to read them and
  * zero otherwise. flags and reserved must be zero. The result is a copy: no
- * pointer into machine state is retained. */
+ * pointer into machine state is retained. `flags` is zero on input; on a
+ * successful load it carries GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED when the
+ * region declaration names Europe, and zero otherwise. Every rejected load
+ * leaves flags zero. */
 typedef struct gw_load_result {
     uint32_t struct_size;
     uint32_t version;
     uint32_t status;
     uint32_t stage;                 /* GW_LOAD_STAGE_* */
     uint32_t reason;                /* GW_LOAD_REASON_* */
-    uint32_t flags;                 /* Must be zero. */
+    uint32_t flags;                 /* Zero on input; GW_LOAD_FLAG_* on success. */
     uint64_t observed_size;         /* Caller-provided length when known, else zero. */
     uint32_t observed_stack_vector; /* Input words 0..3 (reset SSP), else zero. */
     uint32_t observed_reset_vector; /* Input words 4..7 (reset PC), else zero. */
@@ -430,9 +440,11 @@ void gw_destroy(gw_machine *machine); /* NULL is permitted; otherwise exactly on
  * within 0xe00006..0xfffffe. All other bytes are copied unchanged; checksums
  * and instruction support are not validated as cartridge identity, while the
  * documented region declaration is the one header field consulted, and only to
- * reject unsupported content (a positive declaration naming neither Japan nor
- * the Americas, or a blank or all-zero field which is unspecified and
- * accepted). Caller can release bytes after
+ * reject malformed or ambiguous content. A Europe declaration ('E'/'e' first
+ * byte, including the first three bytes of EUROPE, "EUR") is admitted and
+ * reports GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED in a typed result; PAL timing
+ * remains unmodeled. 60 Hz, blank and all-zero fields load with no notice.
+ * Caller can release bytes after
  * return. Validate size/vectors before replacing ROM. Failure leaves machine
  * unchanged. Header metadata is advisory, never a profile override. Successful
  * load performs cold init. One documented battery-backed save profile and one
@@ -454,10 +466,12 @@ gw_status gw_load_rom(gw_machine *machine, const void *bytes, size_t size);
  * MAPPER_SIZE_UNSUPPORTED, REGION_PROFILE_UNSUPPORTED, MEMORY, or NONE on
  * success, all at stage CARTRIDGE.
  * Precedence is size-too-small, size-too-large, odd size, stack vector, reset
- * vector, mapper size, region declaration, memory. A positive region
- * declaration that names neither Japan nor the Americas rejects at the
- * cartridge stage; a blank or all-zero region field is unspecified and
- * accepted, and the gate rejects only and selects nothing. A failed load leaves
+ * vector, mapper size, region declaration, memory. A malformed or ambiguous
+ * region declaration rejects at the cartridge stage with
+ * REGION_PROFILE_UNSUPPORTED; a Europe declaration is admitted with
+ * GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED, and 60 Hz, blank or all-zero
+ * declarations load with no notice. The gate rejects only and selects no timing
+ * or region profile; PAL timing is not modeled. A failed load leaves
  * the machine unchanged. */
 gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
     gw_load_result *result);
