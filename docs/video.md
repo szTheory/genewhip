@@ -149,6 +149,7 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `sprite-line-limit` | primary | declared-approximate | The manual's status text conflicts (16/20 versus 17/21), so the line limit stays approximate |
 | `sprite-pixel-budget` | measured-secondary | declared-approximate | A community summary states the budget; the exact dot-overflow cut is not measured |
 | `sprite-partial-pixel-budget` | unknown | declared-unknown | The leftmost-columns clipping rule is authored |
+| `access-slots` | measured-secondary | declared-approximate | The model's 166/204 external-access slots differ by definition from the cited 167/205 VBlank access counts; Phase 34 reconciles them |
 | `slot-spacing` | unknown | declared-unknown | Even slot spacing is a model-scoped choice, not a measured schedule |
 | `dma-fill-rate-current` | unknown | declared-unknown | One slot per fill byte is authored; Phase 34 reconciles it against the manual |
 | `dma-copy-rate-current` | unknown | declared-unknown | Two slots per copy byte is authored; Phase 34 reconciles it against the manual |
@@ -229,8 +230,8 @@ emulator, and Genewhip's table is authored independently.
 |---|---|---|
 | Line length | 3420 master ticks | gendev t=519 hardware video measurements |
 | Lines per field | 262 (224 active) | Sega documentation, NTSC raster |
-| Access slots per line, H32 | 16 active / 166 blank | gendev t=851 Nemesis VRAM-access measurements; model-scoped |
-| Access slots per line, H40 | 18 active / 204 blank | gendev t=851 Nemesis VRAM-access measurements; model-scoped |
+| Access slots per line, H32 | 16 active / 166 blank | model-scoped 166 external-access slots; gendev t=851 reports 167 VBlank access counts and Phase 34 reconciles them |
+| Access slots per line, H40 | 18 active / 204 blank | model-scoped 204 external-access slots; gendev t=851 reports 205 VBlank access counts and Phase 34 reconciles them |
 | Slot spacing within a line | even | model-scoped approximation, not a measured schedule |
 | 68000-to-VDP transfer rate, bytes per line | H32 16 active / 166 blank, H40 18 / 204 (`GW_VDP_DMA_RATE_*`) | Technical Overview 1.00 p.45 (digest-bound, ledger row `dma-capacity-manual`) records memory-to-VRAM 16/167 H32 and 18/205 H40; the current model still uses the gendev t=851 166/204 slot counts, and Phase 34 performs the replacement |
 | 68000-to-VDP slot cost per word | VRAM 2 slots (two byte accesses); CRAM and VSRAM 1 slot (`GW_VDP_DMA_COST_*`) | VRAM word = two byte accesses per the same measurements; CRAM/VSRAM one slot per word is Genewhip-authored, model-scoped |

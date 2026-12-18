@@ -743,20 +743,21 @@
         "GW_VDP_DMA_RATE_H40_BLANK"
       ],
       "authority_class": "measured-secondary",
-      "status": "modeled",
-      "citation": "gendev t=851, Nemesis, VDP VRAM access timing; Technical Overview p.34 access counts",
+      "status": "declared-approximate",
+      "citation": "gendev t=851, Nemesis, VDP VRAM access timing; Technical Overview 1.00 p.34 access counts",
       "citation_ids": [
-        "gendev-t851"
+        "gendev-t851",
+        "technical-overview-1.00"
       ],
       "page": "quote:1",
       "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
       "fixture": "tests/devices/vdp_timing_contract.c",
       "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
       "control": {
-        "failing_before": "A timing fixture that expects 18 slots on a blank H40 line fails because the accessor returns 204 there.",
-        "passing_after": "tests/devices/vdp_timing_contract.c obtains every slot through gw_vdp_next_slot and exercises active and blank lines."
+        "failing_before": "A timing fixture that expects 167 blank H32 slots fails the literal slot table because the model pins 166.",
+        "passing_after": "tests/devices/vdp_timing_contract.c pins the 16/166/18/204 counts and even spacing against literal expected ticks."
       },
-      "note": "16/166 H32 and 18/204 H40; the Technical Overview p.34 VBlank counts are 167/205."
+      "note": "The model uses 166/204 external-access slots (vdp.h), not the 167/205 VBlank access counts reported in the cited thread by Eke and on Technical Overview p.34. The one-slot difference is definitional: the cited 167/205 figures are access counts, while the model counts external-access slots. This row is therefore declared-approximate and Phase 34 reconciles the two."
     },
     {
       "behavior": "slot-spacing",
