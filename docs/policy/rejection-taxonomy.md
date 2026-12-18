@@ -92,11 +92,14 @@ rejection.
 ### RT-7 — Region reason reachable at two stages
 
 `region-profile-unsupported` is reachable at `config` (an unsupported profile or
-save profile) and at `cartridge` (a declaration at `0x1f0`–`0x1f2` naming neither
-Japan nor the Americas). The class is unchanged (`region`). RT-1's single-stage
-cell, RT-2's precedence list and RT-6's "not load outcomes" interpretation are
-superseded for this reason only. The adapter and headless presentations already
-map the enum value to `region-profile-unsupported`; no enum value, result layout
-or API version changes. A blank or all-zero field is unspecified and accepted.
-The named region case stays `unknown` with reason `private-rom-not-available`;
-this clause records a general behaviour, never a per-title disposition.
+save profile) and at `cartridge` (a malformed or ambiguous declaration at
+`0x1f0`–`0x1f2`). A Europe declaration (`E`/`e` first byte, including `EUR`) is
+now admitted with `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` instead of this
+reason, and its PAL timing remains unmodeled. The class is unchanged (`region`).
+RT-1's single-stage cell, RT-2's precedence list and RT-6's "not load outcomes"
+interpretation are superseded for this reason only. The adapter and headless
+presentations already map the enum value to `region-profile-unsupported`; no
+enum value, result layout or API version changes. A blank or all-zero field is
+unspecified and accepted. The named region case stays `unknown` with reason
+`private-rom-not-available`; this clause records a general behaviour, never a
+per-title disposition.

@@ -8,28 +8,31 @@ description. The machine-readable shape is
 the clause conventions are in the [no-title-patch](no-title-patch.md) and
 [rejection-taxonomy](rejection-taxonomy.md) documents.
 
-### RG-1 — The typed rejection is the default
+### RG-1 — The typed rejection is the default for malformed or ambiguous content
 
-Content that positively declares a region other than Japan or the Americas is
-rejected with the typed reason `region-profile-unsupported` at the `cartridge`
-stage. The rejection fires before allocation, so a rejected load leaves the
-machine `unchanged`. No PAL or SECAM content silently runs on the NTSC profile.
+A region declaration that is malformed or ambiguous rejects with the typed reason
+`region-profile-unsupported` at the `cartridge` stage. The rejection fires before
+allocation, so a rejected load leaves the machine `unchanged`. A Europe
+declaration is the one admitted exception and carries a typed notice instead; no
+content silently runs on a PAL profile, because no PAL profile exists.
 
 ### RG-2 — Accepted region declarations
 
 The gate reads the documented region field at `0x1f0` and its two neighbours.
-A legacy `J` or `U` letter in any of the three bytes is accepted, a
+A `E`/`e` first byte declares Europe and is admitted with the typed notice. A
+legacy `J` or `U` letter in any of the three bytes is accepted, a
 new-style 60 Hz nibble at `0x1f0` whose low bits select Japan or the Americas is
 accepted, spaces in any position are ignored, and a `blank or all-zero` field is
-treated as unspecified and accepted. Only a positive declaration that names
-neither Japan nor the Americas rejects.
+treated as unspecified and accepted. Only a malformed or ambiguous declaration
+rejects.
 
-### RG-3 — `E` and SECAM are unsupported
+### RG-3 — `E`/Europe is admitted with a notice; SECAM is unsupported
 
-An `E`-only declaration is documented as `Europe` and rejects. No distinct
-SECAM header code is documented, so a SECAM-declaring cartridge is rejected by
-the same check and recorded as `unsupported`; it is never silently accepted as a
-Japanese or American profile.
+An `E`-only declaration is documented as `Europe` and is admitted with
+`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; the notice is an admission change, not
+a PAL-timing fix. No distinct SECAM header code is documented, so a
+SECAM-declaring cartridge is still rejected by the same check and recorded as
+`unsupported`; it is never silently accepted as a Japanese or American profile.
 
 ### RG-4 — Region is a classification label, not an override
 
@@ -47,10 +50,12 @@ out of scope and no VA4-PAL timing model is added.
 
 ### RG-6 — Authored fixtures prove the gate
 
-Each region negative is an `authored fixture` cloned from an admitted control
-with only the region bytes changed, so the region field is the only variable. It
-`fails before` the core change and `passes after` it, and a `JUE` negative
-control proves the gate does not over-reject accepted content.
+Each region fixture is an `authored fixture` cloned from an admitted control
+with only the region bytes changed, so the region field is the only variable.
+The region contract `fails before` the admit-with-notice change for the PAL
+fixture and `passes after` it: the PAL fixture now loads with the typed notice
+while the SECAM fixture still rejects, and a `JUE` negative control proves the
+gate does not over-reject accepted content.
 
 ### RG-7 — The named private case stays unknown
 

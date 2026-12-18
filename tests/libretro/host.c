@@ -1953,15 +1953,17 @@ static void run_log_rejection(libretro_api *api, const char *rom_path)
         (uint64_t)rom_size, "reject unsupported mapper size");
     free(copy);
 
-    /* A positive Europe declaration is rejected at the cartridge stage. */
+    /* A malformed region declaration is still rejected at the cartridge stage.
+     * Europe is now admitted with a typed notice and is covered by the C API
+     * region_notice_contract; the adapter exposes no flags field. */
     CHECK(rom_size >= 0x1F3u, "control fixture spans the region field");
     copy = (uint8_t *)malloc(rom_size);
     CHECK(copy != NULL, "allocate region input");
     memcpy(copy, rom, rom_size);
-    memcpy(copy + 0x1F0u, "E  ", 3u);
+    memcpy(copy + 0x1F0u, "S  ", 3u);
     game = memory_game(copy, rom_size);
     expect_rejection(api, &game, "cartridge", "region-profile-unsupported",
-        (uint64_t)rom_size, "reject a Europe-only region declaration");
+        (uint64_t)rom_size, "reject a malformed region declaration");
     free(copy);
 
     check_no_interface_fallback(api, rom);
