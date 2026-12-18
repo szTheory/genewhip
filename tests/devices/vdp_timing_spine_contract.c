@@ -64,6 +64,10 @@ static void vint_due_tick_is_pinned(void)
         gw_vdp_observation o;
         uint64_t due = LINE224 + cases[i].offset;
         configure_width(m, cases[i].h40);
+        /* Negative control: no VINT is scheduled before line 224. */
+        m->tick = UINT64_C(100) * UINT64_C(3420);
+        gw_vdp_advance(m, m->tick);
+        CHECK(m->vdp.vint_scheduled == 0u, "no VINT is scheduled before line 224");
         m->tick = LINE224;
         gw_vdp_advance(m, LINE224);
         CHECK(m->vdp.vint_scheduled == 1u, cases[i].name);
@@ -80,6 +84,11 @@ static void vint_due_tick_is_pinned(void)
         CHECK(m->vdp.vint_scheduled == 0u, cases[i].name);
         observe(m, &o);
         CHECK(o.vint_counter == 0u, cases[i].name);
+        /* Negative control: line 224 is the only schedule point in the field, so the
+         * following lines must not schedule a second VINT before the next field. */
+        m->tick = UINT64_C(230) * UINT64_C(3420);
+        gw_vdp_advance(m, m->tick);
+        CHECK(m->vdp.vint_scheduled == 0u, "no second VINT before the next field's line 224");
         gw_destroy(m);
     }
 }
@@ -198,6 +207,22 @@ static void reload_range_is_pinned(void)
         gw_vdp_advance(m, m->tick); /* line 225 is in the reload range */
         CHECK(m->vdp.hint_counter == 5u, "line 225 reloads register 10");
         CHECK(m->vdp.hint_scheduled == 0u, "the reload range does not schedule");
+        gw_destroy(m);
+    }
+    /* The reload range is 225 through 261: the last line of the field must reload too,
+     * not decrement or schedule. */
+    {
+        gw_machine *m = load(rom);
+        uint64_t line261 = UINT64_C(261) * UINT64_C(3420);
+        configure_width(m, 0);
+        m->tick = line261 - 1u;
+        gw_vdp_advance(m, m->tick); /* lines 0..260 are behind the cursor */
+        m->vdp.reg[10] = 5;
+        m->vdp.hint_counter = 2;
+        m->tick = line261;
+        gw_vdp_advance(m, m->tick); /* the last line of the reload range */
+        CHECK(m->vdp.hint_counter == 5u, "line 261 reloads register 10");
+        CHECK(m->vdp.hint_scheduled == 0u, "line 261 does not schedule");
         gw_destroy(m);
     }
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
