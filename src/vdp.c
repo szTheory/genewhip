@@ -395,18 +395,60 @@ static unsigned status_word(gw_machine *m)
     return status;
 }
 
+/* Measured-secondary H-counter anchors for the external H byte. The byte values are
+ * from the gendev t=768 record (Nemesis, 2010-07-26); Technical Overview p.35 supplies
+ * the counter structure and the internal 7-bit ranges, not these external values. Each
+ * tick is model-scoped: it is the line offset at which this model's existing linear
+ * tick-to-H-unit formula first reaches that measured byte. The repeated hold entries
+ * (H32 2940/2959, H40 2950/2966) keep the pre-jump byte through its last tick so the
+ * jump to the sync range is a discrete next-tick step, never a slope through unmeasured
+ * bytes. Between anchors the value is a linear interpolation (model-scoped); there is
+ * no per-tick hardware table and no cycle-accuracy claim (HV-01, HV-03). */
+typedef struct gw_vdp_h_anchor {
+    uint32_t tick;
+    uint8_t h;
+} gw_vdp_h_anchor;
+
+static const gw_vdp_h_anchor h32_anchors[] = {
+    {   0u, 0x00u }, {  80u, 0x04u }, { 100u, 0x05u }, {2660u, 0x85u },
+    {2940u, 0x93u }, {2959u, 0x93u }, {2960u, 0xE9u }, {3400u, 0xFFu },
+};
+
+static const gw_vdp_h_anchor h40_anchors[] = {
+    {   0u, 0x00u }, {  82u, 0x05u }, {  98u, 0x06u }, {2675u, 0xA5u },
+    {2950u, 0xB6u }, {2966u, 0xB6u }, {2967u, 0xE4u }, {3404u, 0xFFu },
+};
+
+/* Pick the last anchor at or before `tick`; the final anchor holds to the line end.
+ * Otherwise interpolate linearly to the next anchor (the between-anchor rule). */
+static unsigned h_anchor_value(const gw_vdp_h_anchor *anchors, size_t count, uint32_t tick)
+{
+    size_t i = 0;
+    while (i + 1u < count && anchors[i + 1u].tick <= tick) ++i;
+    if (i + 1u == count) return (unsigned)anchors[i].h;
+    return (unsigned)anchors[i].h +
+        ((unsigned)anchors[i + 1u].h - (unsigned)anchors[i].h) * (tick - anchors[i].tick) /
+        (anchors[i + 1u].tick - anchors[i].tick);
+}
+
 /* HV counter word: V byte then H byte. V follows the NTSC V28 sequence
- * 0x00..0xEA then 0xE5..0xFF over 262 lines (MacDonald, genvdp.txt). H is a
- * model-scoped linear map onto 0x00..0x93,0xE9..0xFF (H32) or 0x00..0xB6,0xE4..0xFF
- * (H40); the real H value at a given tick is not independently known. */
+ * 0x00..0xEA then 0xE5..0xFF over 262 lines (MacDonald, genvdp.txt; measured-secondary).
+ * H is the const per-width anchor table above. The measured mid-line V increment at
+ * H 0x85/0xA5 is recorded as an H anchor but not implemented here: the V byte stays a
+ * function of the raster line, so the vblank-start assertion still reads 0xE0 (Phase 32
+ * input). In interlace mode the V low bit is replaced by the current field parity, the
+ * only interlace claim made here; the exact external interlace sequence is unknown
+ * (Phase 32). */
 unsigned gw_vdp_hv_word(const gw_machine *m)
 {
     int h40 = m->vdp.reg[12] & 1u;
-    uint32_t line = raster_line(m);
-    unsigned units = h40 ? 211u : 171u, first = h40 ? 183u : 148u, wrap = h40 ? 0xe4u : 0xe9u;
-    unsigned n = (unsigned)((uint64_t)line_offset(m) * units / GW_LINE_TICKS);
+    uint32_t line = raster_line(m), offset = line_offset(m);
     unsigned vcount = line <= 0xeau ? line : 0xe5u + (line - 0xebu);
-    unsigned hcount = n < first ? n : wrap + (n - first);
+    unsigned hcount = h40
+        ? h_anchor_value(h40_anchors, sizeof(h40_anchors) / sizeof(h40_anchors[0]), offset)
+        : h_anchor_value(h32_anchors, sizeof(h32_anchors) / sizeof(h32_anchors[0]), offset);
+    if ((m->vdp.reg[12] & 0x06u) != 0u)
+        vcount = (vcount & ~1u) | (unsigned)((m->tick / GW_FIELD_TICKS) & 1u);
     return (vcount << 8) | hcount;
 }
 
