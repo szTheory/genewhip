@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: MIT
 """Enforce the one per-line VDP event order in ``gw_vdp_line_step``.
 
-Phase 31 (IRQ-01) makes the raster order reviewable as one sequence: drain, DMA step,
-line events (HINT counter and the line-224 VINT schedule), scheduled interrupts, render,
-evaluate, publish. This contract reads only that helper's brace-balanced body from
-``src/vdp.c``, strips comments, and requires each stage call to appear at a strictly
-later position than the previous one. A second helper or a reordered call is refused
-with ``vdp-event-order-mismatch``; the negative controls prove the refusal fires on a
-swapped pair and on a missing publish stage.
+Phase 31 (IRQ-01, IRQ-03) makes the raster order reviewable as one sequence: drain, DMA
+step, line events (HINT counter and the line-224 VINT schedule), scheduled interrupts with
+HINT asserted before VINT, render, evaluate, publish. This contract reads only that
+helper's brace-balanced body from ``src/vdp.c``, strips comments, and requires each stage
+call to appear at a strictly later position than the previous one. It also extracts
+``gw_vdp_advance`` and requires its trailing ``hint_due`` call before its trailing
+``vint_due`` call, so the same-tick order holds at advance boundaries too. A second helper,
+a reordered call or a swapped trailing order is refused with ``vdp-event-order-mismatch``;
+the negative controls prove each refusal fires.
 
 Standard library only. Run isolated with ``-I``.
 """
@@ -24,6 +26,7 @@ sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 VDP_SOURCE_REL = "src/vdp.c"
 HELPER = "gw_vdp_line_step"
+ADVANCE = "gw_vdp_advance"
 MISMATCH = "vdp-event-order-mismatch"
 
 # The prescribed order. Line-start bookkeeping stays in the caller; each stage here is
@@ -32,11 +35,15 @@ ORDER = (
     "drain",
     "dma_step",
     "hint_line",
+    "hint_due",
     "vint_due",
     "gw_render_line",
     "evaluate_line",
     "gw_render_publish",
 )
+# The same-tick assertion order must also hold in the trailing checks of the advance
+# loop, where a target can land between two line boundaries.
+TRAILING = ("hint_due", "vint_due")
 
 
 class ContractError(AssertionError):
@@ -90,6 +97,20 @@ def check_order(body):
     return len(ORDER)
 
 
+def check_advance_order(body):
+    """Require the trailing hint_due call before the trailing vint_due call."""
+    text = normalized(body)
+    first = re.search(r"\bhint_due\s*\(", text)
+    if first is None:
+        raise ContractError("%s: missing trailing hint_due call" % MISMATCH)
+    second = re.search(r"\bvint_due\s*\(", text)
+    if second is None:
+        raise ContractError("%s: missing trailing vint_due call" % MISMATCH)
+    check(first.start() < second.start(),
+          "%s: the trailing hint_due is not before vint_due" % MISMATCH)
+    return second.start()
+
+
 def check_source(source):
     body = function_body(source, HELPER)
     if body is None:
@@ -97,12 +118,35 @@ def check_source(source):
     return check_order(body)
 
 
+def check_advance_source(source):
+    body = function_body(source, ADVANCE)
+    if body is None:
+        raise ContractError("%s: %s is not defined" % (MISMATCH, ADVANCE))
+    return check_advance_order(body)
+
+
 def read_text(path):
     return pathlib.Path(path).read_text(encoding="utf-8")
 
 
 def check_tree(root):
-    return check_source(read_text(pathlib.Path(root) / VDP_SOURCE_REL))
+    source = read_text(pathlib.Path(root) / VDP_SOURCE_REL)
+    stages = check_source(source)
+    check_advance_source(source)
+    return stages
+
+
+def swap_pair(text, first, second):
+    """An in-memory copy with the first ``first`` call transposed with the first ``second``."""
+    text = normalized(text)
+    text = re.sub(r"\b%s\b" % first, "__FIRST__", text, count=1)
+    text = re.sub(r"\b%s\b" % second, first, text, count=1)
+    return re.sub(r"__FIRST__", second, text, count=1)
+
+
+def swap_hint_and_vint(body):
+    """An in-memory copy with hint_due and vint_due transposed."""
+    return swap_pair(body, "hint_due", "vint_due")
 
 
 def swap_drain_and_dma(body):
@@ -131,11 +175,18 @@ def reject(name, token, function, *arguments):
 
 def run_controls(root):
     """Prove each refusal fires on a synthetic body that violates exactly that rule."""
-    body = function_body(read_text(pathlib.Path(root) / VDP_SOURCE_REL), HELPER)
+    source = read_text(pathlib.Path(root) / VDP_SOURCE_REL)
+    body = function_body(source, HELPER)
     if body is None:
         raise ContractError("%s: %s is not defined" % (MISMATCH, HELPER))
+    advance = function_body(source, ADVANCE)
+    if advance is None:
+        raise ContractError("%s: %s is not defined" % (MISMATCH, ADVANCE))
     reject("swapped drain and dma_step", MISMATCH, check_order, swap_drain_and_dma(body))
     reject("removed publish stage", MISMATCH, check_order, remove_publish(body))
+    reject("swapped hint_due and vint_due", MISMATCH, check_order, swap_hint_and_vint(body))
+    reject("swapped trailing hint_due and vint_due", MISMATCH,
+           check_advance_order, swap_hint_and_vint(advance))
     reject("missing helper", MISMATCH, check_source, "int main(void) { return 0; }\n")
 
 
@@ -147,8 +198,9 @@ def main(argv=None):
     try:
         stages = check_tree(ROOT)
         run_controls(ROOT)
-        print("PASS: vdp_event_order_contract (%d ordered stages in %s, 3 controls)"
-              % (stages, HELPER))
+        print("PASS: vdp_event_order_contract (%d ordered stages in %s, trailing "
+              "hint_due before vint_due in %s, 5 controls)"
+              % (stages, HELPER, ADVANCE))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
