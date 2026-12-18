@@ -138,6 +138,22 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(vdp_timing_spine_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# VDP HV counter anchor model conformance (plan GW-31-03): hooks-gated; pins the
+# measured-secondary H anchors and jump points for H32/H40, the V anchors and the
+# interlace field bit. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(vdp_hv_anchor_contract vdp_hv_anchor_contract.c)
+  target_include_directories(vdp_hv_anchor_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(vdp_hv_anchor_contract PRIVATE Genewhip::core)
+  target_compile_definitions(vdp_hv_anchor_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(vdp_hv_anchor_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(vdp_hv_anchor_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME vdp_hv_anchor_contract COMMAND vdp_hv_anchor_contract)
+  set_tests_properties(vdp_hv_anchor_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
