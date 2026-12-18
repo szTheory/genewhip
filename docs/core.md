@@ -498,7 +498,7 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current source and desktop metadata record API 7, while the already-published v0.2.0
+  current source and desktop metadata record API 8, while the already-published v0.2.0
   SDK artifact remains API 4 and their package smokes reject other values.
 
 STOP behavior (02-18; STOP wake per D-22 and research Open Question 5). Each entry names
