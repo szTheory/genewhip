@@ -532,8 +532,12 @@ gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
     o->hv_v = (uint32_t)((hv >> 8) & 0xffu);
     o->hv_h = (uint32_t)(hv & 0xffu);
     o->sprite_overflow_entries = m->observation.last.sprite_overflow_entries;
-    o->dma_bytes_remaining = v->dma.mode == GW_VDP_DMA_68K
-        ? v->dma.remaining * 2u : v->dma.remaining;
+    /* Only a running fill or copy has bytes left to deliver. An armed-but-unstarted or
+     * disarmed fill keeps a stale programmed length while the engine is idle, which the
+     * public contract reports as 0. */
+    o->dma_bytes_remaining =
+        (v->dma.mode == GW_VDP_DMA_FILL || v->dma.mode == GW_VDP_DMA_COPY)
+            ? v->dma.remaining : 0u;
     memset(o->reserved, 0, sizeof(o->reserved));
     return GW_OK;
 }

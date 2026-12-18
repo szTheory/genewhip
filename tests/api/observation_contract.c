@@ -276,6 +276,22 @@ int main(void)
     CHECK(o.hscroll_base == gw_vdp_hscroll_base(&m->vdp), "reported hscroll base");
     CHECK(o.fifo_count == m->vdp.fifo_count, "fifo count reported");
     CHECK(o.dma_mode == m->vdp.dma.mode, "dma mode reported");
+    /* dma_bytes_remaining reports a running transfer's length and nothing otherwise. */
+    m->vdp.dma.mode = GW_VDP_DMA_FILL;
+    m->vdp.dma.remaining = 8u;
+    obs_init(&o);
+    query(m, &o);
+    CHECK(o.dma_mode == GW_VDP_DMA_FILL && o.dma_bytes_remaining == 8u,
+        "running fill reports its remaining bytes");
+    /* An armed-then-disarmed fill leaves a stale length while the engine is idle. */
+    m->vdp.dma.mode = GW_VDP_DMA_IDLE;
+    m->vdp.dma.fill_pending = 0u;
+    m->vdp.dma.remaining = 64u;
+    obs_init(&o);
+    query(m, &o);
+    CHECK(o.dma_mode == GW_VDP_DMA_IDLE && o.dma_bytes_remaining == 0u,
+        "idle engine reports no remaining bytes despite a stale length");
+    m->vdp.dma.remaining = 0u;
 #endif
 
 #ifdef GW_TEST_HOOKS
