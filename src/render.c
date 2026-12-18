@@ -253,6 +253,10 @@ void gw_render_sprite_select(gw_machine *m, uint32_t line)
     unsigned frame_limit = h40 ? 80u : 64u, line_limit = h40 ? 20u : 16u;
     unsigned entry = 0, visits, slots = 0;
     uint32_t base = gw_vdp_sat_base(v);
+    /* Selecting line 0 is the field boundary: latch the field's interlace mode
+     * here so the select and line 0's draw (which reuses this latch) bind and
+     * render candidates under one mode. */
+    if (line == 0u) v->interlace2 = (v->reg[12] & 0x06u) == 0x06u;
     memset(e, 0, sizeof(*e));
     e->line = (uint16_t)line;
     e->valid = 1;
@@ -450,7 +454,11 @@ void gw_render_line(gw_machine *m, uint32_t line)
     uint8_t s_pri[GW_VDP_MAX_WIDTH], s_idx[GW_VDP_MAX_WIDTH];
     if (line == 0) {
         o->back_width = (v->reg[12] & 1u) ? 320u : 256u; /* Latched per field. */
-        m->vdp.interlace2 = (v->reg[12] & 0x06u) == 0x06u; /* LSM 11 latched per field. */
+        /* The interlace mode is latched with the field's line-0 selection (see
+         * gw_render_sprite_select), so the select tap and this draw tap use one
+         * mode. A direct render without that selection latches it here. */
+        if (!v->sprite_eval.valid || v->sprite_eval.line != 0u)
+            m->vdp.interlace2 = (v->reg[12] & 0x06u) == 0x06u; /* LSM 11 latched per field. */
         memset(&m->observation.partial, 0, sizeof(m->observation.partial));
     }
     backdrop_word = v->cram[v->reg[7] & 0x3fu];

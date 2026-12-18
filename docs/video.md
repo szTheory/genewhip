@@ -390,7 +390,9 @@ covers the two field lines of a frame-line pair (the per-field index is unchange
 VSRAM bit 0 conflicts with Technical Overview p.50, which describes an 11-bit effective
 V scroll; the ignored bit is the locked model rule and stays declared-unknown. The
 window matrix stays non-interlaced and the mode-2 window mapping is model-scoped.
-Interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior ids
+The field's interlace mode is latched with the line-0 selection at the tail of line 261,
+so the select and draw taps share one mode for the field; a change during vblank takes
+effect on that field's line 0. Interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior ids
 `interlace-stop`, `interlace-mode-2`, `interlace-mode2-status-odd`,
 `interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`
 and `interlace-mode2-midframe`; sources Technical Overview p.24, p.69-70, p.54, p.50,

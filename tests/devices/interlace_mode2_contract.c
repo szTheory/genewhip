@@ -229,6 +229,68 @@ static void sprite_y(void)
     gw_destroy(e);
 }
 
+/* A guest LSM change during vblank must not split the line-0 taps. The select
+ * for line 0 runs at the tail of line 261 and must use the same latched mode
+ * that line 0's draw will use; otherwise the select binds candidates under the
+ * previous field's geometry and the draw renders them under the new one. Each
+ * direction changes LSM after line 229 and asserts the selection for line 0 is
+ * empty under the new mode, then that line 0 renders backdrop. */
+static void field_latch_consistency(void)
+{
+    gw_machine *m = plain_scene(0); /* Non-interlaced first: Y=128 covers line 0. */
+    gw_vdp *v = &m->vdp;
+    unsigned at = gw_vdp_sat_base(v);
+    set_sprite_cram(v);
+    put_tile(v, 0x480u, 0x11u);
+    put_tile(v, 0x488u, 0x22u); /* A stale line-0 draw would read this tile. */
+    put_word(v, at, 128u);
+    v->vram[(at + 2u) & 0xffffu] = 0x00u; /* 1x1 cell: 8x8. */
+    v->vram[(at + 3u) & 0xffffu] = 0x00u; /* End of list. */
+    put_word(v, at + 4u, 0x0480u);
+    put_word(v, at + 6u, 128u);
+    gw_test_sat_cache_rebuild(m);
+    m->tick = (uint64_t)(FIELD_LINES + 5u) * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);            /* Through the first field's vblank. */
+    v->reg[12] = 0x87u;                    /* LSM 11 during vblank: mode 2. */
+    m->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS - 1u;
+    gw_vdp_advance(m, m->tick);            /* Runs the line-261 select for line 0. */
+    CHECK(m->vdp.sprite_eval.valid == 1u && m->vdp.sprite_eval.line == 0u,
+          "the line-0 selection exists before its draw");
+    CHECK(m->vdp.sprite_eval.count == 0u,
+          "non-interlaced -> mode 2: the line-0 select uses the new mode (Y=128 is off-screen)");
+    m->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);            /* Draws line 0 of the second field. */
+    CHECK(m->video.buffers[m->video.back][0][0] == BACKDROP_COLOUR,
+          "non-interlaced -> mode 2: line 0 does not keep the old mode's sprite");
+    gw_destroy(m);
+
+    m = plain_scene(1); /* Mode 2 first: Y=256 covers line 0. */
+    v = &m->vdp;
+    at = gw_vdp_sat_base(v);
+    set_sprite_cram(v);
+    put_tile(v, 0x480u, 0x11u);
+    put_word(v, at, 256u);
+    v->vram[(at + 2u) & 0xffffu] = 0x00u;
+    v->vram[(at + 3u) & 0xffffu] = 0x00u;
+    put_word(v, at + 4u, 0x0480u);
+    put_word(v, at + 6u, 128u);
+    gw_test_sat_cache_rebuild(m);
+    m->tick = (uint64_t)(FIELD_LINES + 5u) * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);
+    v->reg[12] = 0x81u;                    /* Back to non-interlaced: Y=256 is off-screen. */
+    m->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS - 1u;
+    gw_vdp_advance(m, m->tick);
+    CHECK(m->vdp.sprite_eval.valid == 1u && m->vdp.sprite_eval.line == 0u,
+          "the second field's line-0 selection exists before its draw");
+    CHECK(m->vdp.sprite_eval.count == 0u,
+          "mode 2 -> non-interlaced: the line-0 select uses the new mode (Y=256 is off-screen)");
+    m->tick = (uint64_t)FRAME_LINES * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);
+    CHECK(m->video.buffers[m->video.back][0][0] == BACKDROP_COLOUR,
+          "mode 2 -> non-interlaced: line 0 drops the sprite the new mode does not cover");
+    gw_destroy(m);
+}
+
 /* A 1-cell-wide, 2-cell-tall sprite: four distinct tiles run column-major, so
  * line 8 must read the second cell's first tile and a whole-sprite V-flip must
  * read the last source row of the second cell. Without the vertical term rows
@@ -380,6 +442,7 @@ int main(void)
 {
     geometry_448();
     sprite_y();
+    field_latch_consistency();
     sprite_two_cell(0);
     sprite_two_cell(1);
     vsram_bit0();
