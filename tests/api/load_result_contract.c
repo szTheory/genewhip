@@ -183,16 +183,18 @@ int main(void)
         gw_destroy(mapper);
     }
 
-    /* Region support gate: [0x1F0,0x1F3) accept/reject matrix. J/U in any byte
-     * accepts; a space-padded 60 Hz hex nibble accepts (either case); E/e and
-     * 50 Hz Europe encodings plus unknown bytes reject; blank and all-zero load. */
+    /* Region gate: [0x1F0,0x1F3) accept/reject matrix. J/U in any byte accepts;
+     * a space-padded 60 Hz hex nibble accepts (either case); E/e and the first
+     * three bytes of EUROPE ("EUR") are admitted as Europe with the typed
+     * notice in gw_load_rom_ex (gw_load_rom only reports success); unknown
+     * bytes reject; blank and all-zero load. */
     {
         static const struct { char bytes[3]; int accepted; } region_cases[] = {
             {"JUE", 1}, {"JU ", 1}, {"UE ", 1}, {" J ", 1}, {"U  ", 1}, {"J  ", 1},
             {"1  ", 1}, {"4  ", 1}, {"5  ", 1}, {"7  ", 1}, {"C  ", 1}, {"D  ", 1},
             {"F  ", 1}, {"c  ", 1}, {"f  ", 1}, {"\0\0", 1}, {"   ", 1},
-            {"E  ", 0}, {"e  ", 0}, {"8  ", 0}, {"0  ", 0}, {"2  ", 0}, {"A  ", 0},
-            {"S  ", 0}, {"u  ", 0},
+            {"E  ", 1}, {"e  ", 1}, {"EUR", 1},
+            {"8  ", 0}, {"0  ", 0}, {"2  ", 0}, {"A  ", 0}, {"S  ", 0}, {"u  ", 0},
         };
         for (size_t i = 0; i < sizeof(region_cases) / sizeof(region_cases[0]); ++i) {
             memcpy(bad, rom, sizeof(bad));
@@ -215,15 +217,15 @@ int main(void)
         rejected(m, bad, 513, GW_ERROR_ROM, GW_LOAD_REASON_INPUT_TOO_SMALL);
         rejected(m, bad, sizeof(bad), GW_ERROR_ROM, GW_LOAD_REASON_INVALID_STACK_VECTOR);
 
-        /* A positive region declaration loses to the stack vector gate. */
+        /* A malformed region declaration loses to the stack vector gate. */
         memcpy(bad, rom, sizeof(bad));
-        memcpy(bad + 0x1F0, "E  ", 3);
+        memcpy(bad + 0x1F0, "S  ", 3);
         put32(bad, 0xe00007u); /* odd stack */
         rejected(m, bad, sizeof(bad), GW_ERROR_ROM, GW_LOAD_REASON_INVALID_STACK_VECTOR);
 
         /* ... and to the reset vector gate. */
         memcpy(bad, rom, sizeof(bad));
-        memcpy(bad + 0x1F0, "E  ", 3);
+        memcpy(bad + 0x1F0, "S  ", 3);
         put32(bad + 4, 0x201u); /* odd reset */
         rejected(m, bad, sizeof(bad), GW_ERROR_ROM, GW_LOAD_REASON_INVALID_RESET_VECTOR);
 
@@ -235,7 +237,7 @@ int main(void)
             pc.mapper_profile = GW_MAPPER_PROFILE_SEGA_512K_8BANK;
             CHECK(gw_create(&pc, &pm) == GW_OK, "mapper precedence machine create");
             memcpy(bad, rom, sizeof(bad));
-            memcpy(bad + 0x1F0, "E  ", 3);
+            memcpy(bad + 0x1F0, "S  ", 3);
             init_result(&r);
             CHECK(gw_load_rom_ex(pm, bad, sizeof(bad), &r) == GW_ERROR_ROM &&
                   r.stage == GW_LOAD_STAGE_CARTRIDGE &&

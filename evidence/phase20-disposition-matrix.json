@@ -897,11 +897,12 @@
       "id": "genewhip-triage-region-pal-v1",
       "row_class": "authored-control",
       "disposition": "typed-unsupported",
-      "reason": "region-profile-unsupported",
+      "reason": "region-pal-timing-unmodeled",
       "scope": "typed-rejection",
       "evidence": [
         "fixtures/manifest.json",
-        "fixtures/triage-controls/src/region-pal.s"
+        "fixtures/triage-controls/src/region-pal.s",
+        "tests/api/region_notice_contract.c"
       ]
     },
     {

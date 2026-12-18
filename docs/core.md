@@ -155,8 +155,10 @@ The address-register width and MC68000 24-bit bus distinction follow the
 sections 2.1 and 2.3.2.
 The two bytes at the reset PC must exist. A 512-byte header alone is therefore
 not executable input. An unsupported configuration profile or save profile
-returns `GW_ERROR_PROFILE`; an unsupported cartridge region declaration returns
-`GW_ERROR_ROM` with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage; an
+returns `GW_ERROR_PROFILE`; a malformed or ambiguous cartridge region declaration
+returns `GW_ERROR_ROM` with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage,
+while a Europe declaration is admitted with
+`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` and PAL timing remains unmodeled; an
 unsupported initialization policy returns `GW_ERROR_UNSUPPORTED`. No profile is
 selected implicitly. A successful replacement copies bytes and cold-initializes;
 a failed replacement retains ROM, RAM, CPU, time, counters and queued events.
@@ -403,24 +405,34 @@ leaves the result bytes unchanged, exactly as `GW_ERROR_ARGUMENT` (NULL machine 
 bytes) does. No result field points into machine state.
 
 `gw_load_result` is exactly 48 bytes: `struct_size`, `version`, `status` (the
-returned `gw_status`), `stage`, `reason`, a zero `flags`, the `observed_size`
+returned `gw_status`), `stage`, `reason`, `flags`, the `observed_size`
 (caller-provided length when known, zero otherwise), the input's
 `observed_stack_vector` and `observed_reset_vector` (when the size allowed reading
 them, zero otherwise), and a zero two-word reserved tail. `stage` is
 `GW_LOAD_STAGE_NONE`, `GW_LOAD_STAGE_CONFIG` or `GW_LOAD_STAGE_CARTRIDGE`. On a
 successful load the stage is `CARTRIDGE` and the reason is `GW_LOAD_REASON_NONE`.
+`flags` is zero on input; on a successful load it carries
+`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` when the region declaration names
+Europe and zero otherwise, and every rejected load leaves it zero. The API stays
+at version 8 and the result layout is unchanged.
 
 The cartridge-stage reasons are reported in this fixed precedence: size below
 `GW_MIN_ROM_SIZE` is `INPUT_TOO_SMALL`; size above `GW_MAX_ROM_SIZE` is
 `INPUT_TOO_LARGE`; an odd size is `ODD_SIZE`; then the reset stack vector is
 checked (`INVALID_STACK_VECTOR`), then the reset PC (`INVALID_RESET_VECTOR`), then
 the Sega mapper size gate (`MAPPER_SIZE_UNSUPPORTED`), then the documented region
-declaration (`REGION_PROFILE_UNSUPPORTED`, cartridge stage), and finally an
-allocation failure is `MEMORY` with `GW_ERROR_MEMORY`. A blank or all-zero region field is unspecified and accepted; only a positive declaration that names neither
-Japan nor the Americas rejects. The check reads `[0x1F0,0x1F3)` and selects no profile. Length and oddness are checked before
-the vectors are read and before any allocation, so every rejection leaves the
-machine (CPU, time, RAM, ROM, video and PCM) unchanged. `gw_load_rom` keeps its
-exact prior status codes.
+declaration, and finally an allocation failure is `MEMORY` with `GW_ERROR_MEMORY`.
+A Europe declaration (`E`/`e` first byte, including the first three bytes of
+`EUROPE`, `EUR`) is admitted with `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; this
+is an admission change, not a PAL-timing fix, and an `E`-only cartridge such as
+Aladdin Europe now loads with the typed notice instead of being refused. PAL
+timing remains unmodeled, so Europe content still runs on the only NTSC profile.
+A blank or all-zero region field is unspecified and accepted; only a malformed or
+ambiguous declaration rejects with `REGION_PROFILE_UNSUPPORTED` at the cartridge
+stage. The check reads `[0x1F0,0x1F3)` and selects no profile. Length and
+oddness are checked before the vectors are read and before any allocation, so
+every rejection leaves the machine (CPU, time, RAM, ROM, video and PCM)
+unchanged. `gw_load_rom` keeps its exact prior status codes.
 
 `gw_classify_config(const gw_config *, gw_load_result *)` is the single source of
 truth for configuration validation: `gw_create` calls it and returns its status.
@@ -441,8 +453,9 @@ exists, the full VDP observation. Headless prints that same line after the field
 loop and, on the open-failure path, prefixes the machine-NULL load-only form with
 `REJECT: ` so a caller sees the typed stage and reason instead of one opaque ROM
 error. Header metadata never selects a profile or mapper; the one documented
-region declaration is consulted by a bounded support gate that rejects only and
-selects nothing.
+region declaration is consulted by a bounded classification gate that rejects
+malformed or ambiguous declarations, admits Europe with a typed notice, and
+selects no timing profile.
 
 ## API 7 observation additions
 

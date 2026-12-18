@@ -20,7 +20,7 @@ pixels.
 | [Black-frame checklist](black-frame-checklist.md) | `BF` | Ordered first-failing-stage protocol for a black frame |
 | [Sprite-visibility checklist](sprite-visibility-checklist.md) | `SV` | Ordered first-failing-stage protocol for a sprite-visibility failure |
 | [Progression checklist](progression-checklist.md) | `PG` | Ordered first-failing-stage protocol for a progression failure |
-| [Region and timing checklist](region-timing-checklist.md) | `RG` | Typed region rejection, no PAL profile, advisory region labels |
+| [Region and timing checklist](region-timing-checklist.md) | `RG` | Europe admit-with-notice, typed region rejection, no PAL profile, advisory region labels |
 | [Evidence authority](evidence-authority.md) | `EA` | Constant, authority class, fixture digest and paired control for every VDP evidence row |
 
 ## Clause-ID scheme

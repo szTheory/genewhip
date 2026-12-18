@@ -1265,8 +1265,8 @@
         "toolchain": "fixtures/independent-game/toolchain.lock"
       },
       "expect": {
-        "outcome": "unsupported",
-        "reason": "region-profile-unsupported",
+        "outcome": "pass",
+        "reason": "region-pal-timing-unmodeled",
         "stage": "load"
       },
       "id": "genewhip-triage-region-pal-v1",

@@ -340,17 +340,18 @@ def main() -> int:
                   == ["region-advisory-unknown"],
                   "unknown region byte did not yield region-advisory-unknown")
 
-            # The classifier stays advisory on the new core rejection: the core
-            # rejects the Europe declaration, while the classifier emits only its
-            # ambiguous region label and never a rejection label.
+            # The classifier stays advisory on the admitted Europe load: the
+            # core admits the Europe declaration with a typed PAL-timing notice
+            # (not visible in this headless load object), while the classifier
+            # emits only its ambiguous region label and never a rejection label.
             e_image = images["region-e-rejected.bin"]
             e_core = core_load(args.headless, e_image)
-            check(e_core.get("status") == 5,
-                  "E region image: core status is not a rejection")
+            check(e_core.get("status") == 0,
+                  "E region image: core status is not an admission")
             check(e_core.get("stage") == "cartridge",
                   "E region image: core stage is not cartridge")
-            check(e_core.get("reason") == "region-profile-unsupported",
-                  "E region image: core reason is not region-profile-unsupported")
+            check(e_core.get("reason") == "none",
+                  "E region image: core reason is not none")
             e_labels = classify(classifier, e_image)["labels"]
             check(e_labels == ["region-europe-ambiguous"],
                   "E region image did not resolve only to region-europe-ambiguous")

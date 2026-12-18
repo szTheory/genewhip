@@ -1241,7 +1241,7 @@
         "failing_before": "A ports fixture that expects a status bit to ignore the documented condition fails.",
         "passing_after": "tests/devices/roms/ports.expect.json reads the documented status bits across the seam phases."
       },
-      "note": "VBLANK, HBLANK, FIFO, DMA, VINT, SOVR, SCOL and PAL."
+      "note": "VBLANK, HBLANK, FIFO, DMA, VINT, SOVR, SCOL and PAL. The PAL status bit remains clear on the only NTSC profile; a Europe declaration is admitted at load with GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED and PAL timing stays unmodeled."
     },
     {
       "behavior": "mode5-stop",

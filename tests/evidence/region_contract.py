@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Headless rejection contract for the authored region negatives (plan GW-19-04).
+"""Headless region admission and rejection contract for authored region fixtures.
 
 The two admitted ``genewhip-triage-region-*`` fixtures differ from the admitted
 ``genewhip-triage-control-v1`` image only in the three region bytes at
 ``[0x1F0,0x1F3)``. This contract proves, end-to-end through the built
-``gw_headless``, that both fixtures are rejected at the cartridge stage with the
-typed ``region-profile-unsupported`` reason and status 5, that the byte-isolation
-relation to the control holds, and that the ``JUE`` control still loads with
-status 0.
+``gw_headless``:
 
-It also compares each row's ``expect`` claim against the *observed* rejection
-(threat T-19-02): a manifest edit that claims ``outcome: pass`` (or a different
-reason or phase) for region-rejected content now fails here instead of passing
-on the row's admission outcome alone.
+* the PAL fixture (``"E  "``, Europe) now loads with status 0, reason ``none``
+  and the manifest ``region-pal-timing-unmodeled`` notice label; the headless
+  record carries no flags field, so the typed notice bit is proved separately by
+  the C API ``region_notice_contract``;
+* the SECAM fixture (``"8  "``) is still refused at the cartridge stage with the
+  typed ``region-profile-unsupported`` reason and status 5;
+* the byte-isolation relation to the control holds for both fixtures; and
+* the ``JUE`` control still loads with status 0.
+
+It also compares each row's ``expect`` claim against the observed result
+(threat T-19-02): a manifest edit that claims the wrong outcome, reason or
+load-time stage for either region fixture now fails here instead of passing on
+the row's admission outcome alone.
 
 Run isolated with ``-I``. Prints one pass line on success; returns 1 with a
 clear message on the first failure. The standard library only.
@@ -34,6 +40,7 @@ CONTROL_ID = "genewhip-triage-control-v1"
 PAL_REGION = b"E  "
 SECAM_REGION = b"8  "
 CONTROL_REGION = b"JUE"
+PAL_NOTICE = "region-pal-timing-unmodeled"
 REGION_START = 0x1F0
 REGION_END = 0x1F3
 EXPECTED_SIZE = 1024
@@ -108,12 +115,12 @@ def accept_load(headless, image):
     raise ContractError(f"{image.name}: no typed load object from gw_headless")
 
 
-def check_manifest_expect(fixture_id, row, load):
-    """Cross-check the manifest's claimed outcome against the observation.
+def check_manifest_reject_expect(fixture_id, row, load):
+    """Cross-check a rejecting row's claimed outcome against the observation.
 
-    A row that claims ``outcome: pass`` (or any non-``unsupported`` outcome),
-    or that names a different reason or load-time stage, now fails here instead
-    of passing on the row's admission outcome alone (threat T-19-02).
+    A row that claims a non-``unsupported`` outcome, or that names a different
+    reason or load-time stage, fails here instead of passing on the row's
+    admission outcome alone (threat T-19-02).
     """
     expect = row.get("expect")
     check(isinstance(expect, dict), f"{fixture_id}: manifest expect is missing")
@@ -134,7 +141,42 @@ def check_manifest_expect(fixture_id, row, load):
           f"!= observed load-time stage {observed_stage!r}")
 
 
-def check_fixture(root, rows, headless, fixture_id, expected_region):
+def check_manifest_admit_expect(fixture_id, row):
+    """Cross-check the PAL row's admitted-with-notice claim.
+
+    The headless ``genewhip-observation-v1`` load object has no flags field, so
+    the notice is named by the manifest reason label; the typed flag bit itself
+    is proved by the C API ``region_notice_contract``. The observed core reason
+    stays ``none`` on this admitted load.
+    """
+    expect = row.get("expect")
+    check(isinstance(expect, dict), f"{fixture_id}: manifest expect is missing")
+    check(set(expect) == EXPECT_KEYS,
+          f"{fixture_id}: manifest expect keys {sorted(expect)} != {sorted(EXPECT_KEYS)}")
+    check(expect.get("outcome") == "pass",
+          f"{fixture_id}: manifest expect outcome {expect.get('outcome')!r} != pass")
+    check(expect.get("reason") == PAL_NOTICE,
+          f"{fixture_id}: manifest expect reason {expect.get('reason')!r} "
+          f"!= {PAL_NOTICE!r}")
+    check(expect.get("stage") == "load",
+          f"{fixture_id}: manifest expect stage {expect.get('stage')!r} != load")
+
+
+def check_byte_isolation(root, fixture_id, image, expected_region):
+    control = (root / "fixtures/triage-controls/control.bin").read_bytes()
+    mutant = image.read_bytes()
+    check(len(mutant) == len(control),
+          f"{fixture_id}: length {len(mutant)} != control length {len(control)}")
+    check(mutant[:REGION_START] == control[:REGION_START],
+          f"{fixture_id}: bytes before [0x1F0,0x1F3) differ from the control")
+    check(mutant[REGION_END:] == control[REGION_END:],
+          f"{fixture_id}: bytes after [0x1F0,0x1F3) differ from the control")
+    check(mutant[REGION_START:REGION_END] == expected_region,
+          f"{fixture_id}: region bytes {mutant[REGION_START:REGION_END]!r} "
+          f"!= expected {expected_region!r}")
+
+
+def check_rejected_fixture(root, rows, headless, fixture_id, expected_region):
     row = rows.get(fixture_id)
     check(isinstance(row, dict), f"{fixture_id}: manifest row missing")
     image = root / row["rom"]
@@ -148,19 +190,28 @@ def check_fixture(root, rows, headless, fixture_id, expected_region):
           f"{fixture_id}: load status {load.get('status')!r} != {EXPECTED_STATUS}")
     check(load.get("observed_size") == EXPECTED_SIZE,
           f"{fixture_id}: observed size {load.get('observed_size')!r} != {EXPECTED_SIZE}")
-    check_manifest_expect(fixture_id, row, load)
+    check_manifest_reject_expect(fixture_id, row, load)
+    check_byte_isolation(root, fixture_id, image, expected_region)
+    return load
 
-    control = (root / "fixtures/triage-controls/control.bin").read_bytes()
-    mutant = image.read_bytes()
-    check(len(mutant) == len(control),
-          f"{fixture_id}: length {len(mutant)} != control length {len(control)}")
-    check(mutant[:REGION_START] == control[:REGION_START],
-          f"{fixture_id}: bytes before [0x1F0,0x1F3) differ from the control")
-    check(mutant[REGION_END:] == control[REGION_END:],
-          f"{fixture_id}: bytes after [0x1F0,0x1F3) differ from the control")
-    check(mutant[REGION_START:REGION_END] == expected_region,
-          f"{fixture_id}: region bytes {mutant[REGION_START:REGION_END]!r} "
-          f"!= expected {expected_region!r}")
+
+def check_admitted_fixture(root, rows, headless, fixture_id, expected_region):
+    row = rows.get(fixture_id)
+    check(isinstance(row, dict), f"{fixture_id}: manifest row missing")
+    image = root / row["rom"]
+    check(image.is_file(), f"{fixture_id}: fixture {row['rom']} is missing")
+    load = accept_load(headless, image)
+    check(load.get("status") == 0,
+          f"{fixture_id}: admitted load status {load.get('status')!r} != 0")
+    check(load.get("stage") == "cartridge",
+          f"{fixture_id}: admitted load stage {load.get('stage')!r} != cartridge")
+    check(load.get("reason") == "none",
+          f"{fixture_id}: admitted load reason {load.get('reason')!r} != none")
+    check(load.get("observed_size") == EXPECTED_SIZE,
+          f"{fixture_id}: admitted observed size {load.get('observed_size')!r} "
+          f"!= {EXPECTED_SIZE}")
+    check_manifest_admit_expect(fixture_id, row)
+    check_byte_isolation(root, fixture_id, image, expected_region)
     return load
 
 
@@ -180,8 +231,8 @@ def check_control(root, rows, headless):
 
 def run_checks(root, headless):
     rows = read_manifest(root)
-    pal = check_fixture(root, rows, headless, PAL_ID, PAL_REGION)
-    secam = check_fixture(root, rows, headless, SECAM_ID, SECAM_REGION)
+    pal = check_admitted_fixture(root, rows, headless, PAL_ID, PAL_REGION)
+    secam = check_rejected_fixture(root, rows, headless, SECAM_ID, SECAM_REGION)
     control = check_control(root, rows, headless)
     return pal, secam, control
 
@@ -201,7 +252,7 @@ def main() -> int:
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
-    print("region_contract: PASS (2 region negatives rejected, JUE control accepted)")
+    print("region_contract: PASS (PAL admitted with the notice, SECAM rejected, JUE control accepted)")
     return 0
 
 
