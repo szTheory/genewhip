@@ -532,7 +532,7 @@ The saved SR keeps only the implemented bits.
 
 STOP wake (plan 02-18, MC68000UM STOP): `stop #imm` loads SR and stops. While stopped, the
 run loop advances time and the VDP in steps of at most one line (never past the next queued
-event, a scheduled VINT or the target). An interrupt above the SR mask is accepted through
+event, a scheduled VINT or HINT or the target). An interrupt above the SR mask is accepted through
 `gw_cpu_accept_interrupt` and the stacked PC is the instruction after STOP, so RTE continues
 there. With no wake source the run returns `GW_STOP_CPU_STOPPED` at the target. Console
 reset also wakes it. Evidence: irq seam case `stop-wake-vint` and `cpu_interrupt`.

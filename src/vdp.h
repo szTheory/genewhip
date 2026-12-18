@@ -47,12 +47,25 @@ enum {
     GW_VDP_DMA_COST_COPY_BYTE = 2,
 };
 
-/* VINT assertion offset inside line 224, in master ticks. Model-scoped: the documented fact
- * is only that VINT is raised once per field at the start of vertical blanking (line 224).
- * No independent primary or hardware-observation figure for the sub-line offset was found,
- * so the true value is classed unknown (docs/video.md) and no reference-emulator figure is
- * attributed. Applies to H32 and H40 alike. */
-#define GW_VDP_VINT_OFFSET_TICKS 0u
+/* VINT assertion offset inside line 224, in master ticks, per display width. The
+ * documented fact is only that VINT is raised once per field in a 14.7 microsecond band
+ * at the start of vertical blanking (Software Development Manual v2 p.15); that
+ * interval converts to about 789 master ticks at the NTSC master clock. The chosen tick
+ * is the start of that band as an emulator-derived hypothesis (Genesis Plus GX
+ * VINT_H32_MCYCLE 770 / VINT_H40_MCYCLE 788, with Eke at HC 0x02 and MacDonald near
+ * HC 0x08 disagreeing). It is model-scoped: the exact hardware tick is unknown and no
+ * cycle-accuracy is claimed (docs/video.md). */
+#define GW_VDP_VINT_OFFSET_TICKS_H32 770u
+#define GW_VDP_VINT_OFFSET_TICKS_H40 788u
+
+/* HINT assertion offset inside its scheduling line, in master ticks, per display width.
+ * The measured H-code anchors are HC 0x86 (H32) and HC 0xA6 (H40); the existing linear H
+ * map converts them to 2680 and 2690 master ticks. 2690 is the rounded conversion of
+ * 0xA6 (the floor map reports 0xA5 at that tick), so a fixture asserts the due tick and
+ * never HC 0xA6 itself. Model-scoped: the hardware outcome of a HINT due on line 224 is
+ * unknown and no cycle accuracy is claimed (docs/video.md). */
+#define GW_VDP_HINT_OFFSET_TICKS_H32 2680u
+#define GW_VDP_HINT_OFFSET_TICKS_H40 2690u
 
 enum { GW_VDP_DMA_IDLE = 0, GW_VDP_DMA_68K, GW_VDP_DMA_FILL, GW_VDP_DMA_COPY };
 
@@ -88,8 +101,24 @@ typedef struct gw_vdp {
     uint8_t hint_counter;   /* Lines left before the next HINT; reloaded from register 10. */
     uint8_t vint_scheduled; /* A VINT assertion is waiting for vint_tick. */
     uint64_t vint_tick;
+    /* HINT schedule. All three are execution-affecting and hashed in this order in
+     * src/state_digest.c: hint_tick is the tick of the scheduled HINT inside the line,
+     * hint_scheduled marks a waiting assertion, and hint_reload is the register-10 value
+     * captured at expiry and applied at the due tick (a later register-10 write is
+     * deferred to the next reload). */
+    uint64_t hint_tick;
+    uint8_t hint_scheduled;
+    uint8_t hint_reload;
     uint8_t sprite_flags; /* Status SOVR 0x40 / SCOL 0x20; set by the sprite engine, cleared by status reads. */
     uint64_t advanced_tick;
+    /* Total fields synthesized by the whole-field fast-forward in gw_vdp_advance.
+     * Not execution-affecting and never hashed; it exists so a contract can prove
+     * the skip branch actually ran rather than inferring it from state that is
+     * equivalent by construction. Deliberately NOT conditional on GW_TEST_HOOKS:
+     * several test targets include this header without that define while linking a
+     * core built with it, and a conditional field would give them a different
+     * struct layout. */
+    uint64_t fast_forward_fields;
 } gw_vdp;
 
 /* Per-field render/sprite counters, produced by src/render.c and latched at

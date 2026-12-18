@@ -108,8 +108,8 @@ output byte-unchanged.
 | `field_parity` | `front_sequence` bit 0: 0 = even or first field, 1 = odd field; sampled at query time |
 | `display_height` | 224 (`GW_ACTIVE_LINES`) for every field; constant |
 | `vint_pending`, `hint_pending` | Live 1/0 mirrors of the VINT and HINT pending flags at query time |
-| `vint_counter` | Reserved: always 0 in this model because `GW_VDP_VINT_OFFSET_TICKS` is 0, so no scheduled VINT is visible at a query; becomes a live countdown when Phase 31 gives the offset a nonzero value |
-| `hint_counter` | Lines until the next HINT at query time |
+| `vint_counter` | Ticks remaining until the scheduled VINT at query time: nonzero between the line-224 schedule and the due tick, 0 when none is scheduled |
+| `hint_counter` | Lines until the next HINT at query time; reads 0 between the expiry and `hint_tick` and the reloaded value after the due tick |
 | `hv_h`, `hv_v` | Live HV counter H and V bytes at query time from `gw_vdp_hv_word` |
 | `sprite_overflow_entries` | Entries dropped by the per-line sprite entry limit in the newest completed field, latched at publish |
 | `dma_bytes_remaining` | Fill or copy bytes still to deliver at query time; 0 when idle |
@@ -122,9 +122,10 @@ limit; pixel-budget clipping stays in `sprite_clipped`. The timing, HV and DMA
 observables (`vint_pending`, `hint_pending`, `hint_counter`,
 `hv_h`, `hv_v`, `dma_bytes_remaining`) are sampled at query time from
 already-hashed execution state, while the counters are latched. `vint_counter`
-is reserved and always 0 in this model: the zero VINT sub-line offset means a
-scheduled VINT is asserted in the same advance that schedules it, so no query
-can observe one pending. `reserved[8]`
+is the live countdown to the scheduled VINT: it is nonzero from the line-224
+schedule until the due tick and 0 when no VINT is scheduled. `hint_counter` reads
+0 during the window between the HINT expiry and its sub-line due tick, and the
+reloaded register-10 value after the due tick. `reserved[8]`
 remains the last field and must be zero. Cold init/load clears the counters;
 console reset preserves them, matching the diagnostics policy. The idle-field
 fast-forward skips fields without rendering them, but every skipped field would
@@ -158,16 +159,22 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `dma-copy-rate-current` | unknown | declared-unknown | Two slots per copy byte is authored; Phase 34 reconciles it against the manual |
 | `dma-contention` | unknown | declared-unknown | Data-port and new-command contention is a model choice |
 | `dma-length-zero` | unknown | declared-unknown | A zero-length DMA transfers nothing in Genewhip; the hardware meaning is unknown (A10) |
-| `vint-offset` | unknown | declared-unknown | The zero-tick sub-line VINT offset is model-scoped; no sub-line fixture exists yet |
+| `vint-band` | primary | declared-approximate | The manual's 14.7 usec interval converts to about 789 master ticks; the exact tick inside it is unknown |
+| `vint-tick` | emulator-derived | declared-unknown | The 770 (H32) / 788 (H40) tick is an emulator-derived hypothesis; the exact tick stays unknown and it is never a pass oracle |
+| `hint-tick` | measured-secondary | declared-approximate | The H 0x86/0xA6 measurement is secondary; the tick conversion through the linear H map is model-scoped |
+| `hv-v-map` | measured-secondary | modeled | The line-based V sequence is anchored at the measured bytes; the mid-line increment is recorded but not implemented |
 | `hv-h-map-between-anchors` | measured-secondary | declared-unknown | The linear interpolation between measured H-counter anchors is a model choice |
+| `hv-v-interlace-field` | primary | declared-approximate | Only the documented interlace field bit is modeled; the exact external interlace V sequence is unknown |
+| `line-224-race` | unknown | declared-unknown | The line-224 HINT/VINT hardware race is authored; the hardware outcome is unknown |
+| `line-event-order` | unknown | declared-unknown | The per-line event order is an authored model order, not hardware evidence |
 | `hblank-window` | unknown | declared-unknown | The linear HBLANK map is model-scoped |
 | `vsram-past-40` | unknown | declared-unknown | Entries 40 and above read 0 by Genewhip convention; not hardware evidence |
 
 ## Timing model
 
 - Stopped CPU (plan 02-18): while the CPU is in STOP, time advances to the next of the
-  next line boundary, a scheduled VINT, the next queued event and the run target, so fields
-  keep publishing and a VINT or HINT above the mask wakes the CPU. When no VDP interrupt can
+  next line boundary, a scheduled VINT or HINT, the next queued event and the run target,
+  so fields keep publishing and a VINT or HINT above the mask wakes the CPU. When no VDP interrupt can
   wake it and the request is run-to-target, the whole span is one advance (idle fields are
   fast-forwarded).
 - Lines are 3420 master ticks; a field has 262 lines (NTSC) = 896,040 ticks; lines 0
@@ -241,16 +248,18 @@ emulator, and Genewhip's table is authored independently.
 | VRAM fill rate | 1 slot per byte, i.e. equal to the 68000-to-VDP byte rate | Technical Overview p.45 records fill 15/166 H32 and 17/204 H40; the authored one-slot-per-byte model remains until Phase 34 |
 | VRAM copy rate | 2 slots per byte, i.e. half the byte rate | Technical Overview p.45 records copy 8/83 H32 and 9/102 H40; the authored two-slots-per-byte model remains until Phase 34 |
 | FIFO depth | 4 | Sega documentation |
-| VINT assertion offset, `GW_VDP_VINT_OFFSET_TICKS` | 0 ticks into line 224, H32 and H40 | model-scoped; the documented fact is only "once per field at the start of vertical blanking" (plutiedev vdp-registers IE0; Sega documentation). The true sub-line offset is `unknown`: no independent primary or hardware-observation figure was found, and no reference-emulator figure is attributed |
-| HINT counter | decrement on lines 0..224, fire at 0 and reload from register 10, reload on lines 225..261 | assumption A3, community hardware observation (SpritesMind forum posts, Sega Retro VDP article); the sources disagree on the exact line range, so absolute counts are `REF-derived` in the seam |
+| VINT assertion tick, `GW_VDP_VINT_OFFSET_TICKS_H32` / `_H40` | 770 ticks into line 224 (H32), 788 (H40) | model-scoped; the exact tick is `unknown`. The documented 14.7 usec interval (SDM v2 p.15) is about 789 master ticks, and the model asserts at the start of that band. Genesis Plus GX 770/788 is an emulator-derived hypothesis, Eke's gendev t=787 pending VINT is at HC 0x02 and Charles MacDonald's recalled genvdp.txt value is roughly HC 0x08; the conflict is recorded, not resolved |
+| HINT due tick, `GW_VDP_HINT_OFFSET_TICKS_H32` / `_H40` | 2680 ticks (H32, HC 0x86), 2690 (H40, rounded HC 0xA6), with a latched register-10 reload | measured H point (gendev t=787, Eke); the tick conversion through the linear H map is model-scoped. The floor H map reports HC 0xA5 at 2690 |
+| HINT counter | expiry on lines 0..224, fire at the sub-line due tick, reload from register 10; reload on lines 225..261 | assumption A3, community hardware observation (SpritesMind forum posts, Sega Retro VDP article); the sources disagree on the exact line range, so absolute counts are `REF-derived` in the seam |
 | Interrupt entry | 44 clocks = 308 ticks, fixed | MC68000UM exception timing "Interrupt 44(5/3)" with a 4-clock acknowledge cycle; acknowledge variability is not modeled (A11) |
 | HBLANK window | last `(total - active) / total` of the line, H32 342/256 and H40 420/320 pixels | pixel counts per Charles MacDonald, genvdp.txt (recalled, not re-read); linear map onto ticks is model-scoped |
-| HV counter V | `0x00..0xEA` then `0xE5..0xFF` over the 262 NTSC lines | MacDonald, genvdp.txt (recalled); sequence only, no tick offset claimed |
-| HV counter H | H32 `0x00..0x93,0xE9..0xFF`, H40 `0x00..0xB6,0xE4..0xFF`, linear in line ticks | model-scoped; the real value at a tick is unknown, so the seam reports it as `unknown` |
+| HV counter V | `0x00..0xEA` then `0xE5..0xFF` over the 262 NTSC lines; exact anchors `0xEA` on line 234, `0xE5` on line 235 and `0xFF` on line 261 | MacDonald, genvdp.txt (recalled) and gendev t=768 (measured-secondary); the mid-line V increment at H `0x85`/`0xA5` is recorded as an anchor but is not implemented in Phase 31. The interlace field bit (V low bit: 0 even field, 1 odd field) follows Technical Overview p.35; the exact external interlace V sequence is `unknown` |
+| HV counter H | H32 `0x00..0x93,0xE9..0xFF`, H40 `0x00..0xB6,0xE4..0xFF`, exact measured bytes at every anchor and jump tick, linear between anchors | anchors measured-secondary (gendev t=768); the between-anchor interpolation is model-scoped. The real value at an arbitrary tick is unknown, so the seam reports it as `unknown` |
 | CRAM channel table | 15 levels; normal `2 * v`, shadow `v`, highlight `v + 7` | Genewhip convention (assumption A5), not a measured curve |
 
-No constant is attributed to a reference emulator; Genesis Plus GX is a behavioural
-reference only.
+The 770/788 VINT tick is recorded `emulator-derived` and declared `unknown`, so it is
+never a pass oracle; otherwise no constant is attributed to a reference emulator and
+Genesis Plus GX is a behavioural reference only.
 
 ### CRAM to XRGB8888
 
@@ -425,24 +434,35 @@ and unsupported address or state stops.
 HINT and VINT have separate pending, enable and acknowledge state. The CPU side is in
 [cpu.md](cpu.md) (Interrupts).
 
-- **VINT.** Raised once per field at the start tick of line 224 plus
-  `GW_VDP_VINT_OFFSET_TICKS` (0, model-scoped, true offset `unknown`). It pends whether or
-  not register 1 bit 5 (IE0) is set; the request level is 6 only while IE0 is set. The
+- **VINT.** Scheduled at the start tick of line 224 plus `GW_VDP_VINT_OFFSET_TICKS_H32`
+  (770) or `_H40` (788) and asserted at that due tick. The offset is model-scoped and
+  the exact tick is `unknown`: the documented 14.7 usec band spans about 789 ticks, the
+  model chooses its start, and the Genesis Plus GX hypothesis (770/788), Eke's HC 0x02
+  and MacDonald's recalled HC 0x08 are recorded rather than reconciled. The ledger
+  splits the documented band (`vint-band`, primary, declared-approximate) from the
+  tick (`vint-tick`, emulator-derived, declared-unknown). It pends whether
+  or not register 1 bit 5 (IE0) is set; the request level is 6 only while IE0 is set. The
   status VINT bit (`0x80`) reads set from the assertion until the interrupt is
   acknowledged, so a masked or disabled pending VINT stays visible. A status read does not
   clear it. Whether hardware clears the flag on a status read is not independently
   established and is reported `unknown` in the seam.
 - **HINT.** Assumption A3. A counter is evaluated at the start of every line: on lines 0 to
-  224 a counter at 0 raises HINT and reloads from register 10, otherwise it decrements; on
-  lines 225 to 261 it reloads. Register 10 writes therefore take effect at the next reload.
-  HINT pends regardless of register 0 bit 4 (IE1); the request level is 4 only while IE1 is
-  set. With register 10 = N and a fresh counter that is one HINT every N + 1 lines,
-  `floor(225 / (N + 1))` per field. Skipped idle fields (fast-forward) keep the same
-  pending effects and run only when the counter equals register 10 at the field start.
+  224 a counter at 0 schedules the HINT at the sub-line due tick (2680 H32 / 2690 H40,
+  the measured HC 0x86/0xA6 point through the linear H map) and latches register 10,
+  otherwise it decrements; on lines 225 to 261 it reloads. The pending flag is raised at
+  the due tick, and a register-10 write between expiry and that tick is deferred to the
+  next reload. HINT pends regardless of register 0 bit 4 (IE1); the request level is 4 only
+  while IE1 is set. With register 10 = N and a fresh counter that is one HINT every N + 1
+  lines, `floor(225 / (N + 1))` per field. Skipped idle fields (fast-forward) keep the same
+  pending effects, run only when the counter equals register 10 at the field start, and are
+  refused while a HINT or VINT is scheduled.
 - **Priority and acknowledgement.** `gw_vdp_irq_level` returns 6 for an enabled pending
-  VINT, else 4 for an enabled pending HINT, else 0. Acceptance acknowledges only the taken
+  VINT, else 4 for an enabled pending HINT, else 0. At a shared tick the model asserts the
+  HINT before the VINT. Acceptance acknowledges only the taken
   source; the other is re-evaluated by the next level query, so VINT is taken before HINT and
-  the pending HINT follows after the handler's RTE restores the mask.
+  the pending HINT follows after the handler's RTE restores the mask. The line-224 hardware
+  race and the delayed-ack outcome are `unknown`; the model asserts its own deterministic
+  order, never a hardware claim.
 - **Enable and mask timing.** Enabling IE0 or IE1 on an already-pending source and lowering
   the SR mask (MOVE to SR, ANDI to SR, RTE) both let the interrupt in at the next
   instruction boundary. Hardware measurements (gendev forum t=2202) report an instruction
@@ -624,11 +644,14 @@ needs two entries other than 0 that link to each other.
   during DMA and the exact sources of SOVR/SCOL are unmodeled or unknown. The raster toy
   (sprite 0 follows port 1, sprite 1 follows port 2) and the seam ROM cover only the cases
   tabulated above.
-- Interrupts: the VINT sub-line offset and the HINT line range are model-scoped or
-  community-observed (see Interrupts); the Z80 interrupt line, external (level 2) interrupts
-  and acknowledge-cycle variability are not modeled; a pending flag is one bit per source, so
-  a second assertion before acknowledgement merges with the first.
-- The H component of the HV counter and the HBLANK window are model-scoped maps.
+- Interrupts: the VINT sub-line tick and the HINT line range are model-scoped or
+  community-observed (see Interrupts); no per-tick H table and no cycle-accuracy claim is
+  made; the line-224 HINT/VINT hardware race is `unknown`; the Z80 interrupt line, external
+  (level 2) interrupts and acknowledge-cycle variability are not modeled; a pending flag is
+  one bit per source, so a second assertion before acknowledgement merges with the first.
+- The HV counter H map is model-scoped between the measured anchors, and the HBLANK window
+  is a model-scoped map. The exact external interlace V sequence is `unknown`; only the
+  documented field bit is modeled.
 - Byte accesses to VDP ports and PSG/Z80 mirrors stay fail-closed.
 - Guest `RESET` does not reset the VDP.
 - Access slots are an evenly spaced approximation, not a measured schedule.

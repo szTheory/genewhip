@@ -11,8 +11,10 @@
  * the VDP observation counters and copy-out snapshot (observation-only and
  * never read by execution; see docs/video.md), per-run video scratch and
  * test-hook state. sprite_flags stays hashed because it is execution-affecting.
- * Every scalar is serialized
- * explicitly as little-endian bytes; no struct padding enters the hash. */
+ * The HINT due tick, its waiting flag and the pending reload are
+ * execution-affecting and hashed; hint_counter is hashed once, and the derived
+ * VINT counter and HV bytes stay out as observation-only values. Every scalar is
+ * serialized explicitly as little-endian bytes; no struct padding enters the hash. */
 static uint64_t digest_byte(uint64_t hash, uint8_t value)
 {
     return (hash ^ value) * UINT64_C(1099511628211);
@@ -97,6 +99,9 @@ uint64_t gw_test_state_digest(const gw_machine *m)
     hash = digest_byte(hash, m->vdp.hint_counter);
     hash = digest_byte(hash, m->vdp.vint_scheduled);
     hash = digest_u64(hash, m->vdp.vint_tick);
+    hash = digest_u64(hash, m->vdp.hint_tick);
+    hash = digest_byte(hash, m->vdp.hint_scheduled);
+    hash = digest_byte(hash, m->vdp.hint_reload);
     hash = digest_byte(hash, m->vdp.sprite_flags);
     hash = digest_u64(hash, m->vdp.advanced_tick);
 

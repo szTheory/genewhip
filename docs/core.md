@@ -192,7 +192,7 @@ and a target equal to current time. A reset advances 112 ticks fetching vectors;
 this can make more queued events due, which are also settled before return.
 A supported STOP waits for a queued console reset or for an interrupt above the SR
 mask (02-18): while stopped, emulated time and the VDP advance in steps of at most one
-line (never past the next queued event, a scheduled VINT or the target), an accepted
+line (never past the next queued event, a scheduled VINT or HINT or the target), an accepted
 interrupt resumes at the instruction after STOP through the normal interrupt entry,
 and with no wake source the call returns `GW_STOP_CPU_STOPPED` at the requested target.
 A field-stop request still returns `GW_STOP_FIELD_COMPLETE` at a field end while the
@@ -558,17 +558,16 @@ each field and its sampling semantics.
 
 Every new field is classified execution-affecting or observation-only.
 Execution-affecting mirrors (`vint_pending`, `hint_pending`, `hint_counter`,
-`dma_bytes_remaining`) report state that `src/state_digest.c` already hashes.
-Observation-only values (`field_parity`, `display_height`, `hv_h`, `hv_v`,
+`dma_bytes_remaining`) report state that `src/state_digest.c` already hashes;
+`vint_counter` is a live countdown derived from the hashed `vint_scheduled` and
+`vint_tick`. Observation-only values (`field_parity`, `display_height`, `hv_h`, `hv_v`,
 `sprite_overflow_entries`) are derived from already-hashed state or latched per
 field and are never hashed themselves; the whole snapshot stays excluded from
-the digest. `vint_counter` is reserved and always 0 in this model: because the
-VINT sub-line offset is 0, a VINT scheduled at line 224 is asserted in the same
-advance, so no query can observe one pending. It becomes a live countdown only
-when Phase 31 gives the offset a nonzero value. For the same reason the
-idle-field fast-forward predicate does not test `vint_scheduled`: such a schedule
-cannot be pending at a field boundary, and the skip sets `vint_pending`
-unconditionally. Model conformance is not hardware truth; emulator output is a hypothesis only and is never a constant, a pass oracle or a denominator entry.
+the digest. `vint_counter` is nonzero from the line-224 VINT schedule until its due
+tick and 0 when no VINT is scheduled. The
+idle-field fast-forward predicate tests both `vint_scheduled` and `hint_scheduled`:
+a scheduled interrupt of either kind blocks the skip, and the skip sets
+`vint_pending` unconditionally. Model conformance is not hardware truth; emulator output is a hypothesis only and is never a constant, a pass oracle or a denominator entry.
 
 The query keeps its rejection path: a wrong `struct_size` (including the old
 440-byte API 7 size) or `version` returns `GW_ERROR_VERSION` before any field is
@@ -651,7 +650,7 @@ still no public snapshot, so native layouts must not be serialized.
 | Command latch, active code and address | cleared | cleared | yes |
 | FIFO (4 entries) and its commit ticks | cleared | cleared | yes |
 | DMA state (68000, fill, copy) | cleared | cleared | yes |
-| VINT/HINT pending, HINT counter, scheduled VINT | cleared | cleared | yes |
+| VINT/HINT pending, scheduled VINT and HINT, HINT counter, pending register-10 reload | cleared | cleared | yes |
 | Sprite overflow/collision flags | cleared | kept (cleared by a status read) | yes (status) |
 | VDP advance tick | cleared | kept | yes |
 | I/O data and control latches (two pads plus unconnected EXT GPIO) | cleared | cleared | yes |
@@ -670,13 +669,13 @@ still no public snapshot, so native layouts must not be serialized.
 | Per-run scratch (`fields_this_run`, next line tick) | cleared | kept | no, derived each run |
 | Field parity (derived from `front_sequence`) | 0 | kept | no; the source `front_sequence` is hashed |
 | Display height (224) | constant | constant | no |
-| VINT counter (reserved; always 0) | 0 | 0 | no; constant 0 until Phase 31 gives the sub-line offset a nonzero value |
+| VINT counter (ticks to the scheduled VINT) | 0 | 0 | no; derived from the hashed `vint_scheduled` and `vint_tick` |
 | HINT counter (lines to the next HINT) | cleared | cleared | yes (already in the VINT/HINT row) |
 | HV position H/V | derived from tick | derived from tick | no |
 | Sprite overflow entry count | cleared at line 0 | kept (latched at publish) | no |
 | DMA bytes remaining | 0 | 0 | yes; mirror of hashed `dma.remaining` |
 
-The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `slot-spacing`, `dma-fill-rate-current`, `dma-copy-rate-current`, `dma-contention`, `dma-length-zero`, `vint-offset`, `hv-h-map-between-anchors`, `hblank-window` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
+The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `slot-spacing`, `dma-fill-rate-current`, `dma-copy-rate-current`, `dma-contention`, `dma-length-zero`, `vint-band`, `vint-tick`, `hint-tick`, `hv-v-interlace-field`, `line-224-race`, `line-event-order`, `hv-h-map-between-anchors`, `hblank-window` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
 
 Guest `RESET` resets neither the VDP, I/O devices nor PSG, and preserves the save
 buffer, enable latch and save profile. A successful load zeroes the save buffer,
@@ -725,10 +724,12 @@ the source-bound Phase 4 reports described in `evidence/README.md`.
 - CPU ([docs/cpu.md](cpu.md)): a subset of the 68000 instruction set; unsupported forms stop
   fail-closed. In the full pinned vector corpus 41097 of 210000 records pass and 168903 are
   reported unsupported. Timing is a deterministic transaction model, not cycle accuracy.
-- Video ([docs/video.md](video.md)): FIFO/DMA slot rates, VINT offset, HV counter and sprite
-  limits are model-scoped; shadow/highlight is a Genewhip convention; several status bits and
-  edge cases are class unknown in the seams; no left-column blanking, interlace or mid-line
-  effects.
+- Video ([docs/video.md](video.md)): FIFO/DMA slot rates, the VINT sub-line tick, the HINT
+  due tick, the HV counter anchors and between-anchor map, and sprite
+  limits are model-scoped; the exact VINT tick, the line-224 interrupt race and the exact
+  interlace V sequence are `unknown`; shadow/highlight is a Genewhip convention; several
+  status bits and edge cases are class unknown in the seams; no left-column blanking,
+  interlace or mid-line effects.
 - Input ([docs/input.md](input.md)): only the three-button pad; no six-button protocol or other
   peripherals; no controller settling delay; TH does not raise an interrupt.
 - Desktop ([docs/desktop.md](desktop.md)): PSG playback is automated through the SDL stream; keyboard and gamepad paths are covered by

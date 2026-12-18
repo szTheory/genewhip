@@ -38,7 +38,11 @@ void gw_vdp_console_reset(gw_machine *m)
     m->vdp.address = 0;
     m->vdp.fifo_count = 0;
     m->vdp.vint_pending = m->vdp.hint_pending = m->vdp.vint_scheduled = 0; /* Registers cleared: IE bits too. */
+    m->vdp.vint_tick = 0;
     m->vdp.hint_counter = 0;
+    m->vdp.hint_scheduled = 0;
+    m->vdp.hint_reload = 0;
+    m->vdp.hint_tick = 0;
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
 }
 
@@ -64,29 +68,59 @@ uint64_t gw_vdp_next_slot(const gw_machine *m, uint64_t tick)
 
 /* HINT counter (assumption A3, community hardware observation: SpritesMind forum posts
  * and the Sega Retro VDP article; the sources disagree on the exact line range, so the
- * seam classes the absolute counts REF-derived). Evaluated once at the start of each
- * line: on lines 0..224 an expired counter (0) raises HINT and reloads from register 10,
- * otherwise it decrements; on lines 225..261 it reloads. Register 10 therefore takes
- * effect at the next reload. HINT pends regardless of IE1 (enable gates only the level). */
-static void hint_line(gw_vdp *v, uint32_t phase)
+ * seam classes the absolute counts REF-derived). The line start only makes the counter
+ * decision: on lines 0..224 an expired counter (0) schedules the HINT at the measured
+ * H-code anchor (HC 0x86/0xA6, 2680/2690 ticks in) and latches register 10 into
+ * hint_reload; otherwise it decrements; on lines 225..261 it reloads. The pending flag is
+ * raised only when the stored due tick is reached. Register 10 therefore takes effect at
+ * the expiry latch, and a write between expiry and the due tick is deferred to the next
+ * reload. HINT pends regardless of IE1 (enable gates only the level). The counter reads 0
+ * during the window between expiry and the due tick and the reloaded value after it. */
+static void hint_due(gw_vdp *v, uint64_t tick)
 {
+    if (v->hint_scheduled && v->hint_tick <= tick) {
+        v->hint_pending = 1;
+        v->hint_counter = v->hint_reload;
+        v->hint_scheduled = 0;
+    }
+}
+
+/* Line events for `phase`. Flush a HINT that came due between line boundaries before the
+ * new counter decision, so a target landing exactly on a line start cannot lose or
+ * overwrite it. Never overwrite an already-scheduled hint_tick. */
+static void hint_line(gw_vdp *v, uint32_t phase, uint64_t line_tick)
+{
+    hint_due(v, line_tick);
     if (phase > GW_ACTIVE_LINES) {
         v->hint_counter = v->reg[10];
     } else if (v->hint_counter == 0) {
-        v->hint_pending = 1;
-        v->hint_counter = v->reg[10];
+        if (!v->hint_scheduled) {
+            v->hint_scheduled = 1;
+            v->hint_tick = line_tick + (gw_vdp_h40(v) ? GW_VDP_HINT_OFFSET_TICKS_H40
+                                                      : GW_VDP_HINT_OFFSET_TICKS_H32);
+            v->hint_reload = v->reg[10];
+        }
     } else {
         --v->hint_counter;
     }
 }
 
-/* VINT is raised once per field at the start of line 224 plus GW_VDP_VINT_OFFSET_TICKS. */
+/* VINT is raised once per field at the start of line 224 plus the per-width
+ * GW_VDP_VINT_OFFSET_TICKS_H32/H40 schedule. */
 static void vint_due(gw_vdp *v, uint64_t tick)
 {
     if (v->vint_scheduled && v->vint_tick <= tick) {
         v->vint_pending = 1;
         v->vint_scheduled = 0;
     }
+}
+
+/* Phase 33 implements one-line-ahead sprite evaluation here; the call is the explicit
+ * evaluate stage of the per-line order and does no work yet. */
+static void evaluate_line(gw_machine *m, uint32_t phase)
+{
+    (void)m;
+    (void)phase;
 }
 
 int gw_vdp_irq_level(const gw_machine *m)
@@ -189,6 +223,37 @@ static int mode_ok(gw_machine *m)
     return 0;
 }
 
+/* One line of the raster, in the one reviewable order: drain the write FIFO, step DMA,
+ * evaluate the line events (HINT counter decision and, on line 224, the VINT schedule),
+ * assert any scheduled interrupt that is due with HINT before VINT at a shared tick,
+ * render the active line, run the evaluate stage, then publish at line 224. The order is
+ * contract-enforced by tests/evidence/vdp_event_order_contract.py. Returns 0 when a
+ * render point sets the unsupported-state stop, so the caller stops at the same tick as
+ * before. */
+static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
+{
+    gw_vdp *v = &m->vdp;
+    gw_video_out *o = &m->video;
+    drain(v, line_tick);
+    dma_step(m, line_tick);
+    hint_line(v, phase, line_tick);
+    hint_due(v, line_tick);
+    if (phase == GW_ACTIVE_LINES) {
+        v->vint_scheduled = 1;
+        v->vint_tick = line_tick +
+            (gw_vdp_h40(v) ? GW_VDP_VINT_OFFSET_TICKS_H40 : GW_VDP_VINT_OFFSET_TICKS_H32);
+    }
+    vint_due(v, line_tick);
+    if (phase < GW_ACTIVE_LINES) {
+        if (!mode_ok(m)) return 0;
+        gw_render_line(m, phase);
+    }
+    evaluate_line(m, phase);
+    if (phase == GW_ACTIVE_LINES)
+        gw_render_publish(m, o->next_line / GW_LINES_PER_FIELD);
+    return 1;
+}
+
 void gw_vdp_advance(gw_machine *m, uint64_t tick)
 {
     gw_vdp *v = &m->vdp;
@@ -197,13 +262,18 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
         uint32_t phase = (uint32_t)(o->next_line % GW_LINES_PER_FIELD);
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) return;
         if (phase == 0 && v->fifo_count == 0 && v->dma.mode == GW_VDP_DMA_IDLE &&
-            v->hint_counter == v->reg[10]) {
-            /* Fast-forward whole fields: with no writes pending and no guest access
-             * possible inside this call, every skipped field renders identically
-             * to the fully simulated field that follows. Phase is preserved. With
-             * GW_VDP_VINT_OFFSET_TICKS == 0 a scheduled VINT cannot be pending at
-             * a field boundary (it is asserted in the same advance that schedules
-             * it), so no vint_scheduled guard is needed here. */
+            v->hint_counter == v->reg[10] && v->vint_scheduled == 0 &&
+            v->hint_scheduled == 0) {
+            /* Fast-forward whole fields: with no writes pending, no scheduled interrupt
+             * (VINT or HINT) and no guest access possible inside this call, every skipped
+             * field renders identically to the fully simulated field that follows. Phase
+             * is preserved. Both scheduled-interrupt guards are required so a stored due
+             * tick cannot be skipped over between field boundaries. The trailing state
+             * stays equivalent because the skip always leaves at least GW_LINES_PER_FIELD
+             * (262) line boundaries: the mandatory trailing full field is processed line
+             * by line and re-derives hint_tick, hint_reload and hint_counter; only the
+             * per-field pending flags are synthesized here, and the trailing field
+             * reproduces them. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
             if (pending >= 3u * GW_LINES_PER_FIELD) {
                 uint64_t skip;
@@ -214,6 +284,7 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
                 v->vint_pending = 1;
                 v->vint_scheduled = 0;
                 if (v->reg[10] <= GW_ACTIVE_LINES) v->hint_pending = 1;
+                v->fast_forward_fields += skip;
                 o->next_line += skip * GW_LINES_PER_FIELD;
                 o->next_line_tick = o->next_line * GW_LINE_TICKS;
                 o->fields_this_run = o->fields_this_run > UINT64_MAX - skip
@@ -221,26 +292,13 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
                 continue;
             }
         }
-        drain(v, o->next_line_tick);
-        dma_step(m, o->next_line_tick);
-        vint_due(v, o->next_line_tick);
-        hint_line(v, phase);
-        if (phase == GW_ACTIVE_LINES) {
-            v->vint_scheduled = 1;
-            v->vint_tick = o->next_line_tick + GW_VDP_VINT_OFFSET_TICKS;
-            vint_due(v, o->next_line_tick);
-        }
-        if (phase < GW_ACTIVE_LINES) {
-            if (!mode_ok(m)) return;
-            gw_render_line(m, phase);
-        } else if (phase == GW_ACTIVE_LINES) {
-            gw_render_publish(m, o->next_line / GW_LINES_PER_FIELD);
-        }
+        if (!gw_vdp_line_step(m, phase, o->next_line_tick)) return;
         ++o->next_line;
         o->next_line_tick += GW_LINE_TICKS;
     }
     drain(v, tick);
     dma_step(m, tick);
+    hint_due(v, tick);
     vint_due(v, tick);
     v->advanced_tick = tick;
 }
@@ -338,18 +396,60 @@ static unsigned status_word(gw_machine *m)
     return status;
 }
 
+/* Measured-secondary H-counter anchors for the external H byte. The byte values are
+ * from the gendev t=768 record (Nemesis, 2010-07-26); Technical Overview p.35 supplies
+ * the counter structure and the internal 7-bit ranges, not these external values. Each
+ * tick is model-scoped: it is the line offset at which this model's existing linear
+ * tick-to-H-unit formula first reaches that measured byte. The repeated hold entries
+ * (H32 2940/2959, H40 2950/2966) keep the pre-jump byte through its last tick so the
+ * jump to the sync range is a discrete next-tick step, never a slope through unmeasured
+ * bytes. Between anchors the value is a linear interpolation (model-scoped); there is
+ * no per-tick hardware table and no cycle-accuracy claim (HV-01, HV-03). */
+typedef struct gw_vdp_h_anchor {
+    uint32_t tick;
+    uint8_t h;
+} gw_vdp_h_anchor;
+
+static const gw_vdp_h_anchor h32_anchors[] = {
+    {   0u, 0x00u }, {  80u, 0x04u }, { 100u, 0x05u }, {2660u, 0x85u },
+    {2940u, 0x93u }, {2959u, 0x93u }, {2960u, 0xE9u }, {3400u, 0xFFu },
+};
+
+static const gw_vdp_h_anchor h40_anchors[] = {
+    {   0u, 0x00u }, {  82u, 0x05u }, {  98u, 0x06u }, {2675u, 0xA5u },
+    {2950u, 0xB6u }, {2966u, 0xB6u }, {2967u, 0xE4u }, {3404u, 0xFFu },
+};
+
+/* Pick the last anchor at or before `tick`; the final anchor holds to the line end.
+ * Otherwise interpolate linearly to the next anchor (the between-anchor rule). */
+static unsigned h_anchor_value(const gw_vdp_h_anchor *anchors, size_t count, uint32_t tick)
+{
+    size_t i = 0;
+    while (i + 1u < count && anchors[i + 1u].tick <= tick) ++i;
+    if (i + 1u == count) return (unsigned)anchors[i].h;
+    return (unsigned)anchors[i].h +
+        ((unsigned)anchors[i + 1u].h - (unsigned)anchors[i].h) * (tick - anchors[i].tick) /
+        (anchors[i + 1u].tick - anchors[i].tick);
+}
+
 /* HV counter word: V byte then H byte. V follows the NTSC V28 sequence
- * 0x00..0xEA then 0xE5..0xFF over 262 lines (MacDonald, genvdp.txt). H is a
- * model-scoped linear map onto 0x00..0x93,0xE9..0xFF (H32) or 0x00..0xB6,0xE4..0xFF
- * (H40); the real H value at a given tick is not independently known. */
+ * 0x00..0xEA then 0xE5..0xFF over 262 lines (MacDonald, genvdp.txt; measured-secondary).
+ * H is the const per-width anchor table above. The measured mid-line V increment at
+ * H 0x85/0xA5 is recorded as an H anchor but not implemented here: the V byte stays a
+ * function of the raster line, so the vblank-start assertion still reads 0xE0 (Phase 32
+ * input). In interlace mode the V low bit is replaced by the current field parity, the
+ * only interlace claim made here; the exact external interlace sequence is unknown
+ * (Phase 32). */
 unsigned gw_vdp_hv_word(const gw_machine *m)
 {
     int h40 = m->vdp.reg[12] & 1u;
-    uint32_t line = raster_line(m);
-    unsigned units = h40 ? 211u : 171u, first = h40 ? 183u : 148u, wrap = h40 ? 0xe4u : 0xe9u;
-    unsigned n = (unsigned)((uint64_t)line_offset(m) * units / GW_LINE_TICKS);
+    uint32_t line = raster_line(m), offset = line_offset(m);
     unsigned vcount = line <= 0xeau ? line : 0xe5u + (line - 0xebu);
-    unsigned hcount = n < first ? n : wrap + (n - first);
+    unsigned hcount = h40
+        ? h_anchor_value(h40_anchors, sizeof(h40_anchors) / sizeof(h40_anchors[0]), offset)
+        : h_anchor_value(h32_anchors, sizeof(h32_anchors) / sizeof(h32_anchors[0]), offset);
+    if ((m->vdp.reg[12] & 0x06u) != 0u)
+        vcount = (vcount & ~1u) | (unsigned)((m->tick / GW_FIELD_TICKS) & 1u);
     return (vcount << 8) | hcount;
 }
 
