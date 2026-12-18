@@ -286,6 +286,12 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/control.bin")
     set_tests_properties(libretro_host_rejection_log PROPERTIES TIMEOUT 30
       LABELS triage-contract)
+    add_test(NAME libretro_region_notice COMMAND libretro_host
+      region-notice
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/region-pal.bin")
+    set_tests_properties(libretro_region_notice PROPERTIES TIMEOUT 30
+      LABELS triage-contract)
     if(BUILD_TESTING AND GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE)
       add_library(libretro_input_probe SHARED tests/libretro/input_probe.c)
       target_include_directories(libretro_input_probe PRIVATE src/libretro/vendor)

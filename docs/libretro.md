@@ -237,7 +237,12 @@ still receives the identical line on stderr, and its log callback is not called.
 
 ## Reported capabilities and limits
 
-The current profile is VA3 NTSC-U only. `retro_get_region` reports NTSC. Save
+The current profile is VA3 NTSC-U only. `retro_get_region` reports
+`RETRO_REGION_NTSC` before any load, after `retro_unload_game`, and for content
+without the Europe notice. After a successful load whose typed result carries
+`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`, it reports `RETRO_REGION_PAL` as a
+frontend hint that a Europe declaration was admitted; PAL timing remains
+unmodeled and no PAL profile is added. Save
 memory is exposed only through `RETRO_MEMORY_SAVE_RAM`, and only when the loaded
 content declares the exact `RA/E0/20/0x00200000/0x00201fff` header that selects
 `GW_SAVE_PROFILE_SRAM_8K_16BIT`. In that case `retro_get_memory_data` returns one
@@ -254,7 +259,7 @@ header at `0x0100`; no other header field infers a mapper, an unsupported size
 declared by that header fails the load, and other mappers remain unsupported.
 The core does not support other memory regions, serialization, special or subsystem
 loads, cheats, filesystem/VFS content, no-game operation, hardware rendering,
-analog/six-button input, other regions, or unsupported mappers.
+analog/six-button input, other region timing profiles, or unsupported mappers.
 `retro_serialize_size` returns 0 and `retro_serialize`/`retro_unserialize` return
 false, so snapshots, rewind and netplay remain explicitly unsupported. The
 corresponding mandatory ABI entry points otherwise return null, zero, or false, or

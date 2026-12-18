@@ -34,6 +34,10 @@ static bool save_available;
 /* Host-side typed outcome of the latest load. Phase 14 stores it without adding
  * a second validation copy; a later phase surfaces it through the log. */
 static gw_load_result typed_load_result;
+/* Frontend hint about the admitted content, derived only from the core's typed
+ * GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED. It is not a PAL timing profile:
+ * the core still runs the one NTSC profile and PAL timing remains unmodeled. */
+static bool region_pal_timing_unmodeled;
 static unsigned last_width = GW_LIBRETRO_MAX_WIDTH;
 static unsigned last_height = GW_ACTIVE_LINES;
 static uint64_t next_audio_index;
@@ -640,6 +644,10 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     next_audio_index = 0;
     memset(audio_buffer, 0, sizeof(audio_buffer));
     clear_frame_state();
+    /* The typed core result is the only source for the region report; the
+     * adapter never re-parses the cartridge header. */
+    region_pal_timing_unmodeled =
+        (typed_load_result.flags & GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED) != 0;
     gw_destroy(previous);
     return true;
 }
@@ -664,11 +672,16 @@ RETRO_API void retro_unload_game(void)
     next_audio_index = 0;
     memset(audio_buffer, 0, sizeof(audio_buffer));
     clear_frame_state();
+    /* Unload, deinit and every failed load (which reaches reject_game_load)
+     * return the report to the default NTSC value. */
+    region_pal_timing_unmodeled = false;
 }
 
 RETRO_API unsigned retro_get_region(void)
 {
-    return RETRO_REGION_NTSC;
+    /* A frontend hint about admitted content, not a PAL timing profile: PAL
+     * timing remains unmodeled and the core runs the one NTSC profile. */
+    return region_pal_timing_unmodeled ? RETRO_REGION_PAL : RETRO_REGION_NTSC;
 }
 
 RETRO_API void *retro_get_memory_data(unsigned id)

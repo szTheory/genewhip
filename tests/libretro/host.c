@@ -527,7 +527,8 @@ static void check_system_contract(libretro_api *api)
     CHECK(av.timing.fps == (double)GW_MASTER_HZ / (double)GW_FIELD_TICKS,
         "reported integer-derived field rate");
     CHECK(av.timing.sample_rate == 48000.0, "reported sample rate");
-    CHECK(api->get_region() == RETRO_REGION_NTSC, "NTSC region only");
+    CHECK(api->get_region() == RETRO_REGION_NTSC,
+        "NTSC region before any load");
     CHECK(api->serialize_size() == 0u, "serialization is unavailable");
     CHECK(!api->serialize(NULL, 0u) && !api->unserialize(NULL, 0u),
         "serialization operations reject");
@@ -1954,8 +1955,8 @@ static void run_log_rejection(libretro_api *api, const char *rom_path)
     free(copy);
 
     /* A malformed region declaration is still rejected at the cartridge stage.
-     * Europe is now admitted with a typed notice and is covered by the C API
-     * region_notice_contract; the adapter exposes no flags field. */
+     * The Europe admission-with-notice path is proved at the adapter level by
+     * libretro_region_notice; this case keeps the rejection unchanged. */
     CHECK(rom_size >= 0x1F3u, "control fixture spans the region field");
     copy = (uint8_t *)malloc(rom_size);
     CHECK(copy != NULL, "allocate region input");
@@ -1972,6 +1973,70 @@ static void run_log_rejection(libretro_api *api, const char *rom_path)
     api->deinit();
     free(rom);
     puts("PASS: adapter-reachable rejection matrix emits one typed safe line per case");
+}
+
+static void run_region_notice(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    uint8_t *copy;
+    struct retro_game_info game;
+
+    CHECK(rom_size >= 0x1F3u, "region fixture spans the region field");
+    CHECK(memcmp(rom + 0x1F0u, "E  ", 3u) == 0,
+        "authored fixture declares Europe with an E-plus-spaces field");
+
+    install_callbacks(api);
+    api->init();
+    CHECK(api->get_region() == RETRO_REGION_NTSC,
+        "region is NTSC before any load");
+
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the Europe-declared fixture");
+    CHECK(api->get_region() == RETRO_REGION_PAL,
+        "an admitted Europe declaration reports PAL");
+
+    copy = (uint8_t *)malloc(rom_size);
+    CHECK(copy != NULL, "allocate a J-plus-spaces copy");
+    memcpy(copy, rom, rom_size);
+    memcpy(copy + 0x1F0u, "J  ", 3u);
+    game = memory_game(copy, rom_size);
+    CHECK(api->load_game(&game), "load a J-plus-spaces copy");
+    CHECK(api->get_region() == RETRO_REGION_NTSC,
+        "a non-Europe load does not inherit the Europe notice");
+    free(copy);
+
+    copy = (uint8_t *)malloc(rom_size);
+    CHECK(copy != NULL, "allocate a blank-region copy");
+    memcpy(copy, rom, rom_size);
+    memcpy(copy + 0x1F0u, "   ", 3u);
+    game = memory_game(copy, rom_size);
+    CHECK(api->load_game(&game), "load a blank-region copy");
+    CHECK(api->get_region() == RETRO_REGION_NTSC,
+        "a blank region reports NTSC");
+    free(copy);
+
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "reload the Europe-declared fixture");
+    CHECK(api->get_region() == RETRO_REGION_PAL,
+        "a Europe load after 60 Hz content reports PAL");
+
+    copy = (uint8_t *)malloc(rom_size);
+    CHECK(copy != NULL, "allocate a malformed-region copy");
+    memcpy(copy, rom, rom_size);
+    memcpy(copy + 0x1F0u, "S  ", 3u);
+    game = memory_game(copy, rom_size);
+    CHECK(!api->load_game(&game), "a malformed region still fails the load");
+    CHECK(api->get_region() == RETRO_REGION_NTSC,
+        "a failed load clears the Europe notice");
+    free(copy);
+
+    api->unload_game();
+    CHECK(api->get_region() == RETRO_REGION_NTSC,
+        "unload returns the region report to NTSC");
+    api->deinit();
+    free(rom);
+    puts("PASS: region notice reports PAL for E-plus-spaces and NTSC for J, blank and rejected content");
 }
 
 static void run_input_probe(libretro_api *api, const char *payload_path)
@@ -2073,8 +2138,10 @@ int main(int argc, char **argv)
         run_mapper(&api, argv[3]);
     else if (strcmp(argv[1], "log-rejection") == 0)
         run_log_rejection(&api, argv[3]);
+    else if (strcmp(argv[1], "region-notice") == 0)
+        run_region_notice(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, mapper or log-rejection");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, mapper, log-rejection or region-notice");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;
