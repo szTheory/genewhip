@@ -579,7 +579,7 @@
     "src/render.c": "1ef5c80e43a64f9f90d62b1b542a214d285610f554cac021069dbd95f65d1e88",
     "src/state_digest.c": "9423e92b24893eeef2e32e56b319c5c5fc17888af0fdab4c6f453c06b045062c",
     "src/state_digest.h": "6ec915654439ac66c81ffc29db6f65da15f453ccf59cfab33733e7782d3516ff",
-    "src/vdp.c": "83941f92aab75d892ba5c38a22d4dad1fa38078445d7e309d56fec12a1edf7d9",
+    "src/vdp.c": "7ffe55b1fb3ae5e552f190d03a7a6ed8607312092a4e2a760c46f8caa22e366e",
     "src/vdp.h": "95279bf8435fd396e18d7a0b911170e8b150202923b532582598513500605f26",
     "tests/api/observation_contract.c": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
     "tests/devices/backdrop_field.c": "856069e5ed52b4affad6977dab8aeea60ad9c167b9652ed7b698a89741a3ad54",
@@ -589,6 +589,6 @@
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "710125006e7f8fb9bf5b048d5a0c6c0501417af9",
+  "recorded_from_commit": "c99be6aba2125356a1a95eea0f21fe9f6891a237",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }
