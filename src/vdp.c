@@ -197,10 +197,13 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
         uint32_t phase = (uint32_t)(o->next_line % GW_LINES_PER_FIELD);
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) return;
         if (phase == 0 && v->fifo_count == 0 && v->dma.mode == GW_VDP_DMA_IDLE &&
-            v->hint_counter == v->reg[10] && v->vint_scheduled == 0) {
+            v->hint_counter == v->reg[10]) {
             /* Fast-forward whole fields: with no writes pending and no guest access
              * possible inside this call, every skipped field renders identically
-             * to the fully simulated field that follows. Phase is preserved. */
+             * to the fully simulated field that follows. Phase is preserved. With
+             * GW_VDP_VINT_OFFSET_TICKS == 0 a scheduled VINT cannot be pending at
+             * a field boundary (it is asserted in the same advance that schedules
+             * it), so no vint_scheduled guard is needed here. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
             if (pending >= 3u * GW_LINES_PER_FIELD) {
                 uint64_t skip;

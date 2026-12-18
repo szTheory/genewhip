@@ -108,7 +108,7 @@ output byte-unchanged.
 | `field_parity` | `front_sequence` bit 0: 0 = even or first field, 1 = odd field; sampled at query time |
 | `display_height` | 224 (`GW_ACTIVE_LINES`) for every field; constant |
 | `vint_pending`, `hint_pending` | Live 1/0 mirrors of the VINT and HINT pending flags at query time |
-| `vint_counter` | Ticks until the scheduled VINT at query time; 0 when none is scheduled |
+| `vint_counter` | Reserved: always 0 in this model because `GW_VDP_VINT_OFFSET_TICKS` is 0, so no scheduled VINT is visible at a query; becomes a live countdown when Phase 31 gives the offset a nonzero value |
 | `hint_counter` | Lines until the next HINT at query time |
 | `hv_h`, `hv_v` | Live HV counter H and V bytes at query time from `gw_vdp_hv_word` |
 | `sprite_overflow_entries` | Entries dropped by the per-line sprite entry limit in the newest completed field, latched at publish |
@@ -119,9 +119,12 @@ line 0 renders and latched at `gw_render_publish`, so a query always describes
 the newest completed field, never a partial one. `sprite_overflow_entries`
 follows the same rule and counts only entries dropped by the per-line entry
 limit; pixel-budget clipping stays in `sprite_clipped`. The timing, HV and DMA
-observables (`vint_pending`, `vint_counter`, `hint_pending`, `hint_counter`,
+observables (`vint_pending`, `hint_pending`, `hint_counter`,
 `hv_h`, `hv_v`, `dma_bytes_remaining`) are sampled at query time from
-already-hashed execution state, while the counters are latched. `reserved[8]`
+already-hashed execution state, while the counters are latched. `vint_counter`
+is reserved and always 0 in this model: the zero VINT sub-line offset means a
+scheduled VINT is asserted in the same advance that schedules it, so no query
+can observe one pending. `reserved[8]`
 remains the last field and must be zero. Cold init/load clears the counters;
 console reset preserves them, matching the diagnostics policy. The idle-field
 fast-forward skips fields without rendering them, but every skipped field would

@@ -562,7 +562,13 @@ Execution-affecting mirrors (`vint_pending`, `hint_pending`, `hint_counter`,
 Observation-only values (`field_parity`, `display_height`, `hv_h`, `hv_v`,
 `sprite_overflow_entries`) are derived from already-hashed state or latched per
 field and are never hashed themselves; the whole snapshot stays excluded from
-the digest. Model conformance is not hardware truth; emulator output is a hypothesis only and is never a constant, a pass oracle or a denominator entry.
+the digest. `vint_counter` is reserved and always 0 in this model: because the
+VINT sub-line offset is 0, a VINT scheduled at line 224 is asserted in the same
+advance, so no query can observe one pending. It becomes a live countdown only
+when Phase 31 gives the offset a nonzero value. For the same reason the
+idle-field fast-forward predicate does not test `vint_scheduled`: such a schedule
+cannot be pending at a field boundary, and the skip sets `vint_pending`
+unconditionally. Model conformance is not hardware truth; emulator output is a hypothesis only and is never a constant, a pass oracle or a denominator entry.
 
 The query keeps its rejection path: a wrong `struct_size` (including the old
 440-byte API 7 size) or `version` returns `GW_ERROR_VERSION` before any field is
@@ -664,7 +670,7 @@ still no public snapshot, so native layouts must not be serialized.
 | Per-run scratch (`fields_this_run`, next line tick) | cleared | kept | no, derived each run |
 | Field parity (derived from `front_sequence`) | 0 | kept | no; the source `front_sequence` is hashed |
 | Display height (224) | constant | constant | no |
-| VINT counter (ticks to the scheduled VINT) | 0 | cleared (vint_scheduled is cleared on console reset, so the derived counter is 0) | yes; derived from hashed `vint_scheduled`/`vint_tick` |
+| VINT counter (reserved; always 0) | 0 | 0 | no; constant 0 until Phase 31 gives the sub-line offset a nonzero value |
 | HINT counter (lines to the next HINT) | cleared | cleared | yes (already in the VINT/HINT row) |
 | HV position H/V | derived from tick | derived from tick | no |
 | Sprite overflow entry count | cleared at line 0 | kept (latched at publish) | no |

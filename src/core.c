@@ -525,8 +525,11 @@ gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
     o->field_parity = (uint32_t)(m->video.front_sequence & 1u);
     o->display_height = GW_ACTIVE_LINES;
     o->vint_pending = v->vint_pending ? 1u : 0u;
-    o->vint_counter = v->vint_scheduled && v->vint_tick > m->tick
-        ? (uint32_t)(v->vint_tick - m->tick) : 0u;
+    /* GW_VDP_VINT_OFFSET_TICKS is 0, so a VINT scheduled at line 224 is asserted in
+     * the same advance and no observation point can see one pending. The field is
+     * therefore always 0 in this model; it becomes a live countdown only once Phase 31
+     * gives the sub-line offset a nonzero value. */
+    o->vint_counter = 0u;
     o->hint_pending = v->hint_pending ? 1u : 0u;
     o->hint_counter = v->hint_counter;
     o->hv_v = (uint32_t)((hv >> 8) & 0xffu);
