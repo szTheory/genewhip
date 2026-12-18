@@ -46,10 +46,50 @@ void gw_vdp_console_reset(gw_machine *m)
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
 }
 
+/* One source of truth for the display-edge intervals (see vdp.h for the declared
+ * sampling points). All arithmetic is 64-bit; `total` and `active` are the
+ * H32 342/256 and H40 420/320 pixel counts, and the line is mapped linearly
+ * onto ticks, which is model-scoped. The first blank dot offset is the ceiling
+ * of active times GW_LINE_TICKS divided by total; the last active offset is one
+ * less. */
+gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
+                                 uint32_t field_line)
+{
+    uint64_t line_start = (uint64_t)field_line * GW_LINE_TICKS;
+    uint64_t total = gw_vdp_h40(&m->vdp) ? 420u : 342u;
+    uint64_t active = gw_vdp_h40(&m->vdp) ? 320u : 256u;
+    uint64_t first_blank = (active * GW_LINE_TICKS + total - 1u) / total;
+    gw_vdp_region_span span;
+
+    switch (kind) {
+    case GW_VDP_REGION_ACTIVE_LINES:
+        span.start = 0;
+        span.end = (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS - 1u;
+        break;
+    case GW_VDP_REGION_VBLANK:
+        span.start = (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
+        span.end = (uint64_t)GW_FIELD_TICKS - 1u;
+        break;
+    case GW_VDP_REGION_ACTIVE_DOTS:
+        span.start = line_start;
+        span.end = line_start + first_blank - 1u;
+        break;
+    default: /* GW_VDP_REGION_HBLANK */
+        span.start = line_start + first_blank;
+        span.end = line_start + GW_LINE_TICKS - 1u;
+        break;
+    }
+    return span;
+}
+
 static unsigned slots_for_line(const gw_machine *m, uint64_t line_index)
 {
+    gw_vdp_region_span active_lines = gw_vdp_region(m, GW_VDP_REGION_ACTIVE_LINES, 0);
+    uint32_t field_line = (uint32_t)(line_index % GW_LINES_PER_FIELD);
+    uint64_t line_tick = (uint64_t)field_line * GW_LINE_TICKS;
     int h40 = m->vdp.reg[12] & 1u;
-    int active = (line_index % GW_LINES_PER_FIELD) < GW_ACTIVE_LINES && (m->vdp.reg[1] & 0x40u);
+    int active = line_tick >= active_lines.start && line_tick <= active_lines.end &&
+                 (m->vdp.reg[1] & 0x40u);
     return h40 ? (active ? GW_VDP_DMA_RATE_H40_ACTIVE : GW_VDP_DMA_RATE_H40_BLANK)
                : (active ? GW_VDP_DMA_RATE_H32_ACTIVE : GW_VDP_DMA_RATE_H32_BLANK);
 }
@@ -234,6 +274,10 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
 {
     gw_vdp *v = &m->vdp;
     gw_video_out *o = &m->video;
+    uint64_t field_tick = (uint64_t)phase * GW_LINE_TICKS;
+    gw_vdp_region_span active_lines = gw_vdp_region(m, GW_VDP_REGION_ACTIVE_LINES, 0);
+    gw_vdp_region_span vblank = gw_vdp_region(m, GW_VDP_REGION_VBLANK, 0);
+    int active = field_tick >= active_lines.start && field_tick <= active_lines.end;
     drain(v, line_tick);
     dma_step(m, line_tick);
     hint_line(v, phase, line_tick);
@@ -244,12 +288,12 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
             (gw_vdp_h40(v) ? GW_VDP_VINT_OFFSET_TICKS_H40 : GW_VDP_VINT_OFFSET_TICKS_H32);
     }
     vint_due(v, line_tick);
-    if (phase < GW_ACTIVE_LINES) {
+    if (active) {
         if (!mode_ok(m)) return 0;
         gw_render_line(m, phase);
     }
     evaluate_line(m, phase);
-    if (phase == GW_ACTIVE_LINES)
+    if (field_tick == vblank.start)
         gw_render_publish(m, o->next_line / GW_LINES_PER_FIELD);
     return 1;
 }
@@ -379,14 +423,17 @@ static uint32_t line_offset(const gw_machine *m) { return (uint32_t)(m->tick % G
 static unsigned status_word(gw_machine *m)
 {
     const gw_vdp *v = &m->vdp;
-    int h40 = v->reg[12] & 1u;
-    unsigned total = h40 ? 420u : 342u, active = h40 ? 320u : 256u;
+    uint32_t field_line = raster_line(m);
+    uint64_t field_tick = (uint64_t)field_line * GW_LINE_TICKS + line_offset(m);
+    gw_vdp_region_span hblank = gw_vdp_region(m, GW_VDP_REGION_HBLANK, field_line);
+    gw_vdp_region_span vblank = gw_vdp_region(m, GW_VDP_REGION_VBLANK, 0);
     unsigned status = 0;
     if (v->fifo_count == 0) status |= STATUS_FIFO_EMPTY;
     if (v->fifo_count == GW_VDP_FIFO_DEPTH) status |= STATUS_FIFO_FULL;
     status |= v->sprite_flags & (STATUS_SOVR | STATUS_SCOL);
-    if (raster_line(m) >= GW_ACTIVE_LINES || !(v->reg[1] & 0x40u)) status |= STATUS_VBLANK;
-    if ((uint64_t)line_offset(m) * total >= (uint64_t)active * GW_LINE_TICKS) status |= STATUS_HBLANK;
+    if ((uint64_t)field_line * GW_LINE_TICKS >= vblank.start || !(v->reg[1] & 0x40u))
+        status |= STATUS_VBLANK;
+    if (field_tick >= hblank.start && field_tick <= hblank.end) status |= STATUS_HBLANK;
     /* Busy while a fill or copy is scheduled. A 68000 transfer halts the CPU, so the
      * guest never observes it in flight. The VINT bit reads set from the assertion until
      * the interrupt is acknowledged, so a masked or disabled VINT stays visible (it can
