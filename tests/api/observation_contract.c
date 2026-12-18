@@ -250,14 +250,6 @@ int main(void)
     /* The new API-8 fields are live or latched exactly as documented. */
     CHECK(o.field_parity == (o.field_sequence & 1u), "field parity derived from sequence");
     CHECK(o.display_height == GW_ACTIVE_LINES, "display height is 224");
-    CHECK(o.vint_pending ==
-        ((o.status_flags & GW_OBSERVATION_STATUS_VINT_PENDING) ? 1u : 0u),
-        "VINT pending mirrors the status flag");
-    CHECK(o.hint_pending ==
-        ((o.status_flags & GW_OBSERVATION_STATUS_HINT_PENDING) ? 1u : 0u),
-        "HINT pending mirrors the status flag");
-    CHECK(o.hint_counter <= GW_ACTIVE_LINES, "hint counter bounded");
-    CHECK(o.hv_v <= 0xffu && o.hv_h <= 0xffu, "HV bytes are byte-sized");
     CHECK(o.sprite_overflow_entries <= (uint64_t)GW_ACTIVE_LINES * 80u,
         "sprite overflow entries bounded");
     CHECK(o.dma_mode != 0u || o.dma_bytes_remaining == 0u,
@@ -276,6 +268,28 @@ int main(void)
     CHECK(o.hscroll_base == gw_vdp_hscroll_base(&m->vdp), "reported hscroll base");
     CHECK(o.fifo_count == m->vdp.fifo_count, "fifo count reported");
     CHECK(o.dma_mode == m->vdp.dma.mode, "dma mode reported");
+    /* The live timing observables match their documented source of truth. */
+    CHECK(o.hint_counter == m->vdp.hint_counter, "hint counter matches state");
+    {
+        unsigned hv = gw_vdp_hv_word(m);
+        CHECK(o.hv_h == (hv & 0xffu), "hv_h matches gw_vdp_hv_word");
+        CHECK(o.hv_v == ((hv >> 8) & 0xffu), "hv_v matches gw_vdp_hv_word");
+    }
+    CHECK(o.vint_counter == 0u, "VINT counter is 0 with a zero sub-line offset");
+    /* Pending mirrors track the private flags, not another derived field. */
+    m->vdp.vint_pending = 1;
+    m->vdp.hint_pending = 1;
+    obs_init(&o);
+    query(m, &o);
+    CHECK(o.vint_pending == 1u && o.hint_pending == 1u, "pending mirrors report set flags");
+    CHECK((o.status_flags & GW_OBSERVATION_STATUS_VINT_PENDING) != 0u &&
+          (o.status_flags & GW_OBSERVATION_STATUS_HINT_PENDING) != 0u,
+        "pending status bits set with the flags");
+    m->vdp.vint_pending = 0;
+    m->vdp.hint_pending = 0;
+    obs_init(&o);
+    query(m, &o);
+    CHECK(o.vint_pending == 0u && o.hint_pending == 0u, "pending mirrors report clear flags");
     /* dma_bytes_remaining reports a running transfer's length and nothing otherwise. */
     m->vdp.dma.mode = GW_VDP_DMA_FILL;
     m->vdp.dma.remaining = 8u;
@@ -365,6 +379,7 @@ int main(void)
         query(m, &o);
         CHECK(o.sprite_clipped >= 1, "17th sprite is clipped");
         CHECK(o.sprite_overflow_lines == 1, "one overflow line counted");
+        CHECK(o.sprite_overflow_entries == 1, "one entry dropped by the per-line limit");
 
         /* Two opaque sprites at the same pixel produce collision pixels. */
         render_reset(m);
