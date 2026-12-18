@@ -86,13 +86,16 @@ static void vint_due_tick_is_pinned(void)
 
 /* The chosen offsets sit inside the documented 14.7 microsecond interval: 14.7 us at
  * 53.693175 MHz is 789.3 master ticks, rounded here to the independent literal 789. The
- * two widths differ by exactly 18 ticks, so one shared offset cannot satisfy both cases. */
+ * expected bounds and the 18-tick width difference stay literals; the values compared are
+ * the production constants, so moving either offset out of the band fails this case. */
 static void band_is_respected(void)
 {
-    CHECK(UINT64_C(770) <= UINT64_C(789), "H32 offset is inside the documented band");
-    CHECK(UINT64_C(788) <= UINT64_C(789), "H40 offset is inside the documented band");
-    CHECK(UINT64_C(788) < UINT64_C(3420), "H40 offset is inside line 224");
-    CHECK(UINT64_C(788) - UINT64_C(770) == UINT64_C(18), "the widths differ by 18 ticks");
+    CHECK(GW_VDP_VINT_OFFSET_TICKS_H32 <= UINT64_C(789), "H32 offset is inside the documented band");
+    CHECK(GW_VDP_VINT_OFFSET_TICKS_H40 <= UINT64_C(789), "H40 offset is inside the documented band");
+    CHECK(GW_VDP_VINT_OFFSET_TICKS_H40 < GW_LINE_TICKS, "H40 offset is inside line 224");
+    CHECK(GW_VDP_VINT_OFFSET_TICKS_H32 < GW_VDP_VINT_OFFSET_TICKS_H40, "H32 offset precedes H40");
+    CHECK(GW_VDP_VINT_OFFSET_TICKS_H40 - GW_VDP_VINT_OFFSET_TICKS_H32 == UINT64_C(18),
+        "the widths differ by 18 ticks");
 }
 
 /* The ordered helper still publishes the field and asserts VINT only at its due tick. */
@@ -368,12 +371,15 @@ static void stop_wake_at_hint(void)
     gw_destroy(m);
 }
 
-/* One shared HINT offset cannot satisfy both widths: they differ by exactly 10 ticks. */
+/* One shared HINT offset cannot satisfy both widths: the production constants differ by
+ * exactly 10 ticks. The literal expectation stays independent of the macros. */
 static void hint_widths_differ(void)
 {
-    CHECK(UINT64_C(2690) - UINT64_C(2680) == UINT64_C(10),
+    CHECK(GW_VDP_HINT_OFFSET_TICKS_H40 - GW_VDP_HINT_OFFSET_TICKS_H32 == UINT64_C(10),
         "the HINT widths differ by exactly 10 ticks");
-    CHECK(UINT64_C(2690) < UINT64_C(3420), "the H40 HINT offset is inside its line");
+    CHECK(GW_VDP_HINT_OFFSET_TICKS_H32 < GW_VDP_HINT_OFFSET_TICKS_H40,
+        "the H32 HINT offset precedes the H40 offset");
+    CHECK(GW_VDP_HINT_OFFSET_TICKS_H40 < GW_LINE_TICKS, "the H40 HINT offset is inside its line");
 }
 
 int main(void)

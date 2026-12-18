@@ -123,12 +123,37 @@ static void interlace_field_bit(void)
 }
 
 /* One shared table cannot satisfy both widths: the measured sync jumps sit at different
- * ticks and different bytes, and the two H byte ranges differ. */
+ * ticks and different bytes, and the two pre-jump hold bytes differ. The expected values
+ * are independent literals; each actual value comes from the production map, so a changed
+ * anchor table fails here instead of comparing literals to literals. */
 static void width_controls(void)
 {
-    CHECK(UINT64_C(2960) != UINT64_C(2967), "the H32 and H40 sync jumps need different ticks");
-    CHECK(0xE9u != 0xE4u, "the H32 and H40 sync-range bytes differ");
-    CHECK(0x93u != 0xB6u, "the H32 and H40 end-of-active bytes differ");
+    gw_machine *m = machine();
+    m->vdp.reg[12] = 0;
+    m->tick = 2960; /* H32 sync jump */
+    CHECK((gw_vdp_hv_word(m) & 0xFFu) == 0xE9u, "H32 jumps to 0xE9 at tick 2960");
+    m->vdp.reg[12] = 1;
+    CHECK((gw_vdp_hv_word(m) & 0xFFu) != 0xE9u,
+          "H40 at tick 2960 still holds the pre-jump byte, not 0xE9");
+    m->vdp.reg[12] = 0;
+    m->tick = 2967; /* H40 sync jump */
+    CHECK((gw_vdp_hv_word(m) & 0xFFu) != 0xE4u,
+          "H32 at tick 2967 holds 0xE9, not the H40 sync byte 0xE4");
+    m->vdp.reg[12] = 1;
+    CHECK((gw_vdp_hv_word(m) & 0xFFu) == 0xE4u, "H40 jumps to 0xE4 at tick 2967");
+    m->vdp.reg[12] = 0;
+    m->tick = 2940;
+    CHECK((gw_vdp_hv_word(m) & 0xFFu) == 0x93u, "H32 holds 0x93 before its sync jump");
+    m->vdp.reg[12] = 1;
+    CHECK((gw_vdp_hv_word(m) & 0xFFu) != 0x93u,
+          "H40 does not hold the H32 pre-jump byte 0x93");
+    m->vdp.reg[12] = 0;
+    m->tick = 2950;
+    CHECK((gw_vdp_hv_word(m) & 0xFFu) != 0xB6u,
+          "H32 does not hold the H40 pre-jump byte 0xB6");
+    m->vdp.reg[12] = 1;
+    CHECK((gw_vdp_hv_word(m) & 0xFFu) == 0xB6u, "H40 holds 0xB6 before its sync jump");
+    gw_destroy(m);
 }
 
 int main(void)
