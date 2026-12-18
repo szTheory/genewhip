@@ -102,8 +102,12 @@ run_required_ctest() {
     exclude='^(performance_gate_measure|mapper_scenario_contract|fixture_manifest|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
   fi
   TIMEFORMAT="ci-stage $lane-ctest %3R seconds"
+  # --stop-on-failure: a failing lane is already red, so running the remaining
+  # tests only delays the signal. Measured on the five failing push runs of
+  # 2026-12-18, it would have saved 218-292 s each. The JUnit file is still
+  # written and the skip policy is still checked on it.
   if { time env ASAN_OPTIONS=detect_leaks=$leaks UBSAN_OPTIONS=halt_on_error=1 \
-    ctest --test-dir "build/ci/$lane" -E "$exclude" --no-tests=error --output-junit ctest-junit.raw.xml; }; then
+    ctest --test-dir "build/ci/$lane" -E "$exclude" --no-tests=error --stop-on-failure --output-junit ctest-junit.raw.xml; }; then
     :
   else
     ctest_status=$?
@@ -132,6 +136,12 @@ TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python
 TIMEFORMAT='ci-stage phase7-ci-memory-contract %3R seconds'; time python3 -I tests/evidence/phase7_ci_memory_contract.py
 TIMEFORMAT='ci-stage ctest-skip-contract %3R seconds'; time python3 tests/evidence/ctest_skip_contract.py
 TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 tests/evidence/ci_dependency_contract.py
+# Two guards existed but were registered nowhere, so their coverage was nominal:
+# the libretro lane's -E roster was unguarded in practice, and the repository
+# preflight (which is the only caller of public_hygiene.scan_git_history) never
+# ran before merge. Both are sub-second, so run them here.
+TIMEFORMAT='ci-stage libretro-lane-contract %3R seconds'; time python3 tests/evidence/v04_libretro_lane_contract.py
+TIMEFORMAT='ci-stage repository-preflight-contract %3R seconds'; time python3 tests/evidence/repository_preflight_contract.py
 TIMEFORMAT='ci-stage toolchain-receipt-self-test %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --self-test-current-receipt
 if [[ "$(uname -s)" == "Darwin" ]]; then
   TIMEFORMAT='ci-stage toolchain-build %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py
