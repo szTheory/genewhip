@@ -178,6 +178,8 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `lcb` | measured-secondary | modeled | Register 0 bit 5 blanks x=0..7 after composition; the stale-line explanation is inferred and the eight-pixel width is a Genewhip convention |
 | `display-edges` | primary | modeled | The 224/262 field structure is documented; the linear tick map and the exact HBLANK tick stay model-scoped |
 | `reg6-8-9-14-inert` | primary | modeled | Registers 6, 8, 9 and 14 are documented all-zero and have no reader in the renderer or execution path; the raw digest still hashes them |
+| `window-matrix` | primary | modeled | The left/right and top/bottom regions and the union are documented; the matrix is proved from rendered pixels |
+| `window-h40-base-bit1` | primary | modeled | WD11 is ignored in H40 and kept in H32, as the register description states |
 | `vsram-past-40` | unknown | declared-unknown | Entries 40 and above read 0 by Genewhip convention; not hardware evidence |
 
 ## Timing model
@@ -576,6 +578,38 @@ display disabled (register 1 bit 6 clear) the line is the backdrop only.
   likewise with `8 * (reg18 & 0x1f)` lines; a pixel is covered when either holds. The name
   table is 64 cells wide in H40 and 32 in H32, base `(reg3 & 0x3c) << 10` in H40 (bit 1
   ignored) and `(reg3 & 0x3e) << 10` in H32. It does not scroll.
+
+**Window edge matrix (plan GW-32-04).** `tests/devices/window_matrix_contract.c` renders
+each cell from authored register values and compares the published pixel against an
+authored rectangle, never a second copy of the region predicate. Each row flips exactly
+one register bit and requires the old coverage to be false. The matrix is non-interlaced;
+`x` spans the active width of the width under test (256 in H32, 320 in H40).
+
+| Register 17 (RIGT/WHP) | Register 18 (DOWN/WVP) | Covered region | Proved span |
+|---|---|---|---|
+| `0x01` (RIGT 0, WHP 1) | `0x00` | x < 16, all lines | x = 0..15 covered, x = 16 not |
+| `0x81` (RIGT 1, WHP 1) | `0x00` | x >= 16, all lines | x = 16..end covered, x = 15 not |
+| `0x02` (RIGT 0, WHP 2) | `0x00` | x < 32, all lines | x = 0..31 covered, x = 32 not |
+| `0x82` (RIGT 1, WHP 2) | `0x00` | x >= 32, all lines | x = 32..end covered, x = 31 not |
+| `0x80` (RIGT 1, WHP 0) | `0x01` (DOWN 0, WVP 1) | all x, so all lines | line 100, x = 200 covered |
+| `0x00` | `0x01` (DOWN 0, WVP 1) | lines < 8 | lines 0..7 covered, line 8 not |
+| `0x00` | `0x02` (DOWN 0, WVP 2) | lines < 16 | lines 0..15 covered, line 16 not |
+| `0x00` | `0x81` (DOWN 1, WVP 1) | lines >= 8 | lines 8..223 covered, line 7 not |
+| `0x00` | `0x00` | empty | no pixel covered |
+| `0x00` | `0x80` (DOWN 1, WVP 0) | all lines | lines 0..223 covered |
+
+The union cell uses register 17 `0x01` (x < 16) with register 18 `0x88` (DOWN 1, WVP 8,
+so line >= 64): line 0 x = 4 (horizontal only) and line 100 x = 200 (vertical only) are
+both window, line 0 x = 200 (neither) is not, and line 100 x = 4 (both) is. An
+intersection implementation fails the two single-condition probes. The absolute-column
+cell programs a nonzero plane A hscroll and still requires the window tile's column-0
+colour at x = 0; a window sampled through plane A's scroll would move to another column.
+
+The base mask is `(reg3 & 0x3c) << 10` in H40, so register 3 bit 1 is ignored while bit 2
+still moves the base: `0x02` gives 0x0000 and `0x04` gives 0x1000. In H32 the mask is
+`0x3e`, so `0x02` gives 0x0800. The H40 rule follows the documented register text; it is
+not independently hardware-verified.
+
 - **Priority.** Front to back: plane A high, plane B high, plane A low, plane B low,
   backdrop (CRAM entry `reg7 & 0x3f`); a transparent pixel falls through. Sprites join the
   order as sprite high above everything and sprite low between plane B high and plane A low
@@ -595,8 +629,10 @@ display disabled (register 1 bit 6 clear) the line is the backdrop only.
 only through the raster toy (`fixtures/raster-toy`), whose expectations come from
 `scenario.json` and these formats, never from Genewhip output (oracle
 `guest-source-derived-arithmetic`). The toy does not establish hardware behaviour for
-register-11 mode 1, plane-size code 2, a horizontal window region, `RIGHT`/`DOWN` edges with
-non-zero positions, or the union rule; those rows are class unknown and untested.
+register-11 mode 1 or plane-size code 2; those rows are class unknown and untested. The
+horizontal window region, the `RIGHT`/`DOWN` edges with non-zero positions and the union
+rule are proved separately from rendered pixels by the window edge matrix above (rows
+`window-matrix` and `window-h40-base-bit1`).
 
 **Raster toy evidence.** `raster_toy_planes` compares field 3 pixel for pixel and requires
 that the compared frame exercises backdrop, window, A over B, high B over low A, high A over
@@ -690,8 +726,9 @@ needs two entries other than 0 that link to each other.
 
 - Mid-line register changes appear on the next line; width changes on the next field.
 - Planes, window, scroll and priority are implemented (see above); mid-line register changes
-  appear on the next line, so per-line effects need a line boundary; window edge cases beyond
-  the toy are untested; the H40 window base rule is as stated above, not independently verified.
+  appear on the next line, so per-line effects need a line boundary; the window edge matrix
+  contract covers left/right, top/bottom, both WVP/DOWN pairs, the union and the H40 base
+  mask; the H40 window base rule is as stated above, not independently verified.
 - Not implemented: HV latch (register 0 bit 1). Registers 6, 8, 9 and 14 are stored and
   hashed but behaviorally inert, with no reader in the renderer or execution path (see the
   `reg6-8-9-14-inert` ledger row). Shadow/highlight is a Genewhip convention (see above); its

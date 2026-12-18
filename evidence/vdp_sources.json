@@ -424,6 +424,53 @@
       "note": "The promotable citation is the primary Technical Overview; plutiedev is a secondary cross-check."
     },
     {
+      "behavior": "window-matrix",
+      "constant": "gw_vdp_window_matrix",
+      "symbols": [
+        "reg[17]",
+        "reg[18]",
+        "window_covers"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.25 and p.18-19, RIGT and DOWN window regions and union",
+      "citation_ids": [
+        "technical-overview-1.00",
+        "plutiedev"
+      ],
+      "page": 25,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/window_matrix_contract.c",
+      "fixture_digest": "65c2c270b068b9975eb1035580fa69259f80d367e17f61ff7d9eef083075c79b",
+      "control": {
+        "failing_before": "A renderer that covered the intersection instead of the union leaves the horizontal-only and vertical-only probe pixels outside the window, and one that scrolled the window moves the x=0 sample off column 0.",
+        "passing_after": "tests/devices/window_matrix_contract.c proves the union cell (horizontal-only, vertical-only, both and neither probes) and the absolute-column cell from rendered pixels, with a per-cell bit-flip control."
+      },
+      "note": "The matrix is proved from rendered pixels; the H40 base mask has its own row."
+    },
+    {
+      "behavior": "window-h40-base-bit1",
+      "constant": "gw_vdp_window_h40_base_bit1",
+      "symbols": [
+        "reg[3]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.22, WD11 should be 0 in H40 cell mode",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 22,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/window_matrix_contract.c",
+      "fixture_digest": "65c2c270b068b9975eb1035580fa69259f80d367e17f61ff7d9eef083075c79b",
+      "control": {
+        "failing_before": "A helper that lets H40 register 3 bit 1 move the base changes the literal 0x0000 expectation, and one that masks bit 2 loses the 0x1000 base.",
+        "passing_after": "tests/devices/window_matrix_contract.c asserts the H40 0x0000/0x1000 literals and the H32 0x0800 contrast directly through gw_vdp_window_base."
+      },
+      "note": "The H40 mask follows the documented register text; no independent hardware measurement backs bit 1."
+    },
+    {
       "behavior": "tile-format",
       "constant": "gw_vdp_tile_format",
       "symbols": [
