@@ -112,7 +112,7 @@ endif()
 # store ticks through the private gw_test_bus_write hook; not hardware evidence.
 if(GENEWHIP_TEST_HOOKS)
   add_executable(vdp_timing_contract vdp_timing_contract.c)
-  target_include_directories(vdp_timing_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api)
+  target_include_directories(vdp_timing_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
   target_link_libraries(vdp_timing_contract PRIVATE Genewhip::core)
   target_compile_definitions(vdp_timing_contract PRIVATE GW_TEST_HOOKS)
   set_target_properties(vdp_timing_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

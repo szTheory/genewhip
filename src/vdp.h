@@ -16,14 +16,36 @@ typedef struct gw_vdp_fifo_entry {
 
 /* External-access slots per line. Independent hardware observation: Nemesis VRAM-access
  * measurements, gendev forum thread t=851 (H32 16 active / 166 blank, H40 18 / 204 after
- * the thread's follow-up correction). Model-scoped approximations; see docs/video.md. */
-enum { GW_VDP_DMA_RATE_H32_ACTIVE = 16, GW_VDP_DMA_RATE_H32_BLANK = 166,
-       GW_VDP_DMA_RATE_H40_ACTIVE = 18, GW_VDP_DMA_RATE_H40_BLANK = 204 };
+ * the thread's follow-up correction). Model-scoped approximations; see docs/video.md.
+ * Each enumerator carries one tagged authority class so a reviewer can classify it
+ * without reading prose. */
+enum {
+    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H32 active slots. */
+    GW_VDP_DMA_RATE_H32_ACTIVE = 16,
+    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H32 blank slots;
+     * Technical Overview p.45 reports 167 and Phase 34 reconciles the difference. */
+    GW_VDP_DMA_RATE_H32_BLANK = 166,
+    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H40 active slots. */
+    GW_VDP_DMA_RATE_H40_ACTIVE = 18,
+    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H40 blank slots;
+     * Technical Overview p.45 reports 205 and Phase 34 reconciles the difference. */
+    GW_VDP_DMA_RATE_H40_BLANK = 204,
+};
 /* Slots consumed per transfer unit (model-scoped): a VRAM word is two byte accesses, a
  * CRAM/VSRAM word one; a fill byte one; a copy byte two (read plus write), which halves
  * the copy rate as reported for hardware in the gendev forum. */
-enum { GW_VDP_DMA_COST_VRAM_WORD = 2, GW_VDP_DMA_COST_CRAM_WORD = 1,
-       GW_VDP_DMA_COST_FILL_BYTE = 1, GW_VDP_DMA_COST_COPY_BYTE = 2 };
+enum {
+    /* provenance: authored; two byte accesses per word in the same gendev t=851 measurement. */
+    GW_VDP_DMA_COST_VRAM_WORD = 2,
+    /* provenance: authored; one word access for CRAM/VSRAM. */
+    GW_VDP_DMA_COST_CRAM_WORD = 1,
+    /* provenance: authored; one slot per fill byte; the absolute fill rate is unknown
+     * until Phase 34. */
+    GW_VDP_DMA_COST_FILL_BYTE = 1,
+    /* provenance: authored; two slots per copy byte, from the gendev report that a copy
+     * runs at about half the transfer rate; the absolute value is unknown until Phase 34. */
+    GW_VDP_DMA_COST_COPY_BYTE = 2,
+};
 
 /* VINT assertion offset inside line 224, in master ticks. Model-scoped: the documented fact
  * is only that VINT is raised once per field at the start of vertical blanking (line 224).
