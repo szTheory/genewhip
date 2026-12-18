@@ -167,6 +167,21 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(vdp_dma_m1_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Left-column blanking model conformance (plan GW-32-01): hooks-gated; proves the
+# output-only mask at x=0..7 leaves every counter, sprite flag and status bit unchanged.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(display_contract display_contract.c)
+  target_include_directories(display_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(display_contract PRIVATE Genewhip::core)
+  target_compile_definitions(display_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(display_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(display_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME display_contract COMMAND display_contract)
+  set_tests_properties(display_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})

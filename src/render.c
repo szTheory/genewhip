@@ -278,6 +278,20 @@ void gw_render_line(gw_machine *m, uint32_t line)
     render_window(m, line, a_pri, a_idx);
     render_sprites(m, line, s_pri, s_idx);
     compose_line(m, row, backdrop_word, a_pri, a_idx, b_pri, b_idx, s_pri, s_idx);
+    /* Left-column blanking (register 0 bit 5). This is the only provably output-only
+     * insertion point: compose_line and render_sprites have already produced every
+     * pixel counter and sprite flag, so overwriting the first eight composed pixels
+     * here cannot suppress a counter increment, a collision or a pixel-budget charge.
+     * The fill matches compose_line's backdrop intensity (shadow under S/TE), so a
+     * blanked column looks like a backdrop column on the same line. The eight-pixel
+     * width is a Genewhip convention and the stale-line cause is inferred, not
+     * measured (docs/video.md, ledger row lcb). */
+    if (v->reg[0] & 0x20u) {
+        int sh = (v->reg[12] & 8u) != 0;
+        uint32_t blank = gw_cram_to_xrgb_intensity(
+            backdrop_word, sh ? GW_INTENSITY_SHADOW : GW_INTENSITY_NORMAL);
+        for (x = 0; x < 8u && x < o->back_width; ++x) row[x] = blank;
+    }
 }
 
 void gw_render_publish(gw_machine *m, uint64_t sequence)
