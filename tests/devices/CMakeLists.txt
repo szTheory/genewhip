@@ -197,6 +197,22 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(display_region_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Inert-register model conformance (plan GW-32-03): hooks-gated; proves registers 6, 8,
+# 9 and 14 change no pixel, counter, sprite flag, status or HV word, that the raw digest
+# still hashes them, and that a register-7 control is observable.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(inert_registers_contract inert_registers_contract.c)
+  target_include_directories(inert_registers_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(inert_registers_contract PRIVATE Genewhip::core)
+  target_compile_definitions(inert_registers_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(inert_registers_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(inert_registers_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME inert_registers_contract COMMAND inert_registers_contract)
+  set_tests_properties(inert_registers_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
