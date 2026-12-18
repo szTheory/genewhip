@@ -574,21 +574,21 @@
     }
   },
   "protected": {
-    "include/genewhip/genewhip.h": "a5e263a0310cb115267dbc30bdeadc0a069278d01a8ddb0cc324378cf9fee51f",
+    "include/genewhip/genewhip.h": "6829c68bf236fbda69f3977aad607a732724e809b9739a1e9c53d3e4c2e1cdff",
     "src/internal.h": "3d58cc70854754be700cabaed3d5b6c10c795d029a6211d5a47c3a2076c0ba0c",
-    "src/render.c": "6b9eb874f62a3edd92c37fa4df3f9dfd9de1dde579cd1fb672e5d14be6327a62",
+    "src/render.c": "4648beb2b8261c41914624b37c1939c8422e47b6f862054319489a8896e22c88",
     "src/state_digest.c": "e31ea8fa7249dd6d10d666fe65b68d23aa6e956171f600a82fc993bd5373466c",
     "src/state_digest.h": "6ec915654439ac66c81ffc29db6f65da15f453ccf59cfab33733e7782d3516ff",
-    "src/vdp.c": "f810c1839409e5dad823cb09b02c043b8685d8c3fb3ebe7179e34f2cdf12bc6c",
-    "src/vdp.h": "2c172905c9c957d0730e792e22a594aaa57943e5c7d105401a65d1579d3884e7",
-    "tests/api/observation_contract.c": "dcfb06fafdc15aa41a3e46c91fa1e834747c20c55390bf1867b633ab04cc00f6",
-    "tests/devices/backdrop_field.c": "188a0cc9bee06852bca9fddbd90fb2dfc0d5f869a0deb8d903ec3b70ad154e2a",
+    "src/vdp.c": "a95b4da549aa7c80eec46c40eff043470fb9e526197666f7f967a81ea00cc6a5",
+    "src/vdp.h": "ef6fbd2a4d750b1051dd34940182c69401f59c31c6fa16ea11038f7e28a45a8a",
+    "tests/api/observation_contract.c": "42742c974e37c6b7063ad22162e4ca4742e11563ac0cb44818fd450116a1d8de",
+    "tests/devices/backdrop_field.c": "856069e5ed52b4affad6977dab8aeea60ad9c167b9652ed7b698a89741a3ad54",
     "tests/devices/cram_expansion.c": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
-    "tests/devices/vdp_modes_contract.c": "8d3d557385d674d302f621a47b5df09b110c037930cc700430f95041280b4396",
-    "tests/devices/vdp_timing_contract.c": "1be6e44ff581594a32c038569c5195b30282c4cb0011527dea59ea2300f146c1",
+    "tests/devices/vdp_modes_contract.c": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+    "tests/devices/vdp_timing_contract.c": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
     "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "4d652255b841160825efad7e9a06a430076b31f2",
+  "recorded_from_commit": "eb2ada9cd1b37cdc95041bdca8e1cd930d6c9d29",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }

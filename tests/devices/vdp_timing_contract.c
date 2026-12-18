@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MIT
  * Genewhip MODEL CONFORMANCE contract for the VDP write FIFO and DMA scheduling
- * (plan GW-02-08, D-20, D-21). This is not hardware evidence: every expected tick
- * below is computed by an independent restatement of the AUTHORED model written in
- * this file (evenly spaced access slots, 16/18 active and 166/204 blank per line from
- * the gendev t=851 Nemesis measurements, a 4-entry FIFO, per-unit slot costs), and
- * the machine must match it exactly. The documented hardware relationships live in the
- * fifo and dma seam ROMs instead.
+ * (plan GW-02-08, D-20, D-21). This is not hardware evidence: the production slot
+ * accessor gw_vdp_next_slot is the sole slot authority for the machine's actual
+ * ticks, while slot_table_is_pinned restates the expected 16/166/18/204 counts and
+ * their even spacing as independent literals. A rate, count or spacing regression
+ * therefore fails this contract instead of being copied from the accessor. The
+ * documented hardware relationships live in the fifo and dma seam ROMs instead.
  *
  * Observation uses only the private test hook gw_test_bus_write, which logs the tick
  * of work-RAM stores: marker stores placed around the VDP accesses bracket their
@@ -16,30 +16,19 @@
 #ifndef GW_TEST_HOOKS
 int main(void) { puts("vdp_timing_contract: SKIPPED (hooks off)"); return 0; }
 #else
+#include "internal.h"
+
 extern int gw_test_bus_write(const gw_machine *, size_t, uint64_t *, uint32_t *, uint32_t *, uint32_t *);
 
-#define LINE UINT64_C(3420)
 #define BURST 24u /* long enough that writes (140 ticks apart) outrun 18 slots per line */
 #define UNIT UINT64_C(140) /* move.w #imm,(abs).l: five 4-clock transfers of 28 ticks */
 
-/* Authored model: slot k of n on line L lies at L*3420 + k*3420/n (integer division). */
-static uint64_t next_slot(uint64_t base, unsigned n)
-{
-    uint64_t line = base / LINE;
-    for (;; ++line) {
-        unsigned k;
-        for (k = 0; k < n; ++k) {
-            uint64_t t = line * LINE + (uint64_t)k * LINE / n;
-            if (t >= base) return t;
-        }
-    }
-}
-
-/* Consume `count` consecutive slots from *cursor; returns the last slot tick. */
-static uint64_t take(uint64_t *cursor, unsigned n, unsigned count)
+/* Consume `count` consecutive slots from *cursor; returns the last slot tick. The slot
+ * schedule comes only from the production accessor, never from a local formula. */
+static uint64_t take(gw_machine *m, uint64_t *cursor, unsigned count)
 {
     uint64_t at = *cursor;
-    while (count--) { at = next_slot(*cursor, n); *cursor = at + 1; }
+    while (count--) { at = gw_vdp_next_slot(m, *cursor); *cursor = at + 1; }
     return at;
 }
 
@@ -57,6 +46,44 @@ static gw_machine *load(const uint8_t *rom)
     return m;
 }
 
+/* Independent literal anchors for the modelled slot table. The accessor stays the
+ * single schedule authority; this table states the expected results on its own, so a
+ * regression in GW_VDP_DMA_RATE_* (16/166/18/204), in slots_for_line or in the even
+ * spacing is detected rather than echoed. Each case consumes one full line and proves
+ * the next slot starts the following line. */
+static void slot_table_is_pinned(void)
+{
+    static const struct {
+        int h40, display;
+        unsigned slots;
+        uint64_t first[8];
+        uint64_t last;
+        const char *name;
+    } cases[] = {
+        {0, 1, 16u, {0, 213, 427, 641, 855, 1068, 1282, 1496}, 3206, "H32 active slots"},
+        {0, 0, 166u, {0, 20, 41, 61, 82, 103, 123, 144}, 3399, "H32 blank slots"},
+        {1, 1, 18u, {0, 190, 380, 570, 760, 950, 1140, 1330}, 3230, "H40 active slots"},
+        {1, 0, 204u, {0, 16, 33, 50, 67, 83, 100, 117}, 3403, "H40 blank slots"},
+    };
+    uint8_t rom[1024];
+    unsigned i, k;
+    rom_init(rom, sizeof(rom));
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        gw_machine *m = load(rom);
+        uint64_t cursor = 0, at = 0;
+        m->vdp.reg[12] = cases[i].h40 ? 1u : 0u;
+        m->vdp.reg[1] = cases[i].display ? 0x44u : 0x04u;
+        for (k = 0; k < cases[i].slots; ++k) {
+            at = gw_vdp_next_slot(m, cursor);
+            if (k < 8) CHECK(at == cases[i].first[k], cases[i].name);
+            cursor = at + 1u;
+        }
+        CHECK(at == cases[i].last, cases[i].name);
+        CHECK(gw_vdp_next_slot(m, cursor) == GW_LINE_TICKS, cases[i].name);
+        gw_destroy(m);
+    }
+}
+
 /* Stores marker `n` (a word to work RAM 0xFF0000 + 2n); each marker is one UNIT long. */
 static void marker(rom_emit *e, unsigned n) { emit_move_w(e, n, 0x00ff0000u + 2u * n); }
 static void data_word(rom_emit *e, unsigned w) { emit_move_w(e, w, VDP_DATA); }
@@ -68,7 +95,7 @@ static void fifo_burst(int display_on)
     rom_emit e;
     gw_machine *m;
     uint64_t m0, m1, c, oldest_free[4], t, last = 0, expect;
-    unsigned count = 0, i, j, n = display_on ? 18 : 204;
+    unsigned count = 0, i, j;
     rom_begin(&e, rom);
     emit_reg(&e, 12, 0x81);                        /* H40: 18 active / 204 blank slots */
     emit_reg(&e, 15, 2);
@@ -98,7 +125,7 @@ static void fifo_burst(int display_on)
         {
             uint64_t base = t;
             if (count && last >= base) base = last + 1;
-            last = next_slot(base, n);
+            last = gw_vdp_next_slot(m, base);
             oldest_free[count++] = last;
             CHECK(count <= 4, "FIFO occupancy never exceeds four");
         }
@@ -140,7 +167,7 @@ static void dma68k_halts_cpu(void)
     m0 = marker_tick(m, 0);
     m1 = marker_tick(m, 1);
     cursor = m0 + 2u * UNIT;                       /* tick at the second command write */
-    last = take(&cursor, 166, 128);                /* 64 VRAM words, two slots each */
+    last = take(m, &cursor, 128);                  /* 64 VRAM words, two slots each */
     CHECK(m1 == last + UNIT, "68000 transfer halts the CPU to the last authored slot");
     gw_destroy(m);
 }
@@ -170,9 +197,9 @@ static void fill_and_copy_do_not_halt(void)
     (void)run(m, 200000);
     m0 = marker_tick(m, 0); m1 = marker_tick(m, 1); m2 = marker_tick(m, 2);
     CHECK(m1 == m0 + 4u * UNIT, "fill runs with the CPU continuing (no halt)");
-    trigger = next_slot(m0 + 3u * UNIT, 166);      /* trigger word commit slot (FIFO empty) */
+    trigger = gw_vdp_next_slot(m, m0 + 3u * UNIT); /* trigger word commit slot (FIFO empty) */
     cursor = trigger + 1u;
-    last = take(&cursor, 166, 64);                 /* one slot per fill byte */
+    last = take(m, &cursor, 64);                   /* one slot per fill byte */
     CHECK(m2 == last + UNIT, "data-port write waits for the last fill slot");
     gw_destroy(m);
     /* Copy: two slots per byte, started by the command itself, CPU continues. */
@@ -194,7 +221,7 @@ static void fill_and_copy_do_not_halt(void)
     m0 = marker_tick(m, 0); m1 = marker_tick(m, 1); m2 = marker_tick(m, 2);
     CHECK(m1 == m0 + 3u * UNIT, "copy runs with the CPU continuing (no halt)");
     cursor = m0 + 2u * UNIT;                       /* the second command word starts the copy */
-    last = take(&cursor, 166, 64);                 /* two slots per byte */
+    last = take(m, &cursor, 64);                   /* two slots per byte */
     CHECK(m2 == last + UNIT, "data-port write waits for the last copy slot");
     gw_destroy(m);
 }
@@ -302,6 +329,7 @@ static void dma_near_maximum_target_terminates(void)
 
 int main(void)
 {
+    slot_table_is_pinned();
     dma_near_maximum_target_terminates();
     fifo_burst(1);
     fifo_burst(0);

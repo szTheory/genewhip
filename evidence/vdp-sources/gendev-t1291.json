@@ -1,0 +1,18 @@
+{
+  "schema": "genewhip-vdp-retrieval-record-v1",
+  "schema_version": 1,
+  "source_id": "gendev-t1291",
+  "url": "https://gendev.spritesmind.net/forum/viewtopic.php?t=1291",
+  "author": "Mask of Destiny, Eke, Nemesis and Charles MacDonald",
+  "date": "2012-11",
+  "hardware_revision": "Genesis 2 VA1 (315-5708-01)",
+  "method": "Logic-analyser captures on the VDP bus",
+  "access_status": "secondary-recorded-not-reverified",
+  "retrieved": "2026-12-17",
+  "quotes": [
+    {
+      "fact": "sprite-cache",
+      "finding": "The SAT cache retains Y/size/order and is updated only by writes inside the current register-5 window, so a stale cache can survive a table-address change; traversal timing, VSRAM latching and the precise VBlank boundary remain inferred."
+    }
+  ]
+}

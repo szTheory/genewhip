@@ -5,7 +5,7 @@
 ## v0.4.0 package scope
 
 Package version 0.4.0 is a distinct release label, not an API version: this source
-header reports API 7, and input logs keep the independent `genewhip-input-log 1`
+header reports API 8, and input logs keep the independent `genewhip-input-log 1`
 format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
 the installed C API, static core, CMake package files, diagnostic runner/validator,
 consumer example, notices and metadata; it contains no admitted game corpus. The
@@ -36,9 +36,9 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 7, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 8, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
-The C17 API 7 core executes original diagnostic and independent-game guests through
+The C17 API 8 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
 connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, and deterministic
 PCM. See [video](video.md), [input](input.md), and [audio](audio.md) for component
@@ -52,11 +52,11 @@ master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
 registers are deterministic Genewhip policies, not power-on hardware claims.
 No firmware, TMSS bypass, environment configuration or runtime dependency is used.
 
-## Integrator contract (API 7)
+## Integrator contract (API 8)
 
-`GW_API_VERSION` is 7 and is independent of the published 0.1.0 package and local
+`GW_API_VERSION` is 8 and is independent of the published 0.1.0 package and local
 v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
-API 4 and remains historical; this source tree is API 7. Input logs use the separate
+API 4 and remains historical; this source tree is API 8. Input logs use the separate
 format string
 `genewhip-input-log 1`; neither contract changed for package version 0.2.0.
 Configuration/event/result structures must be
@@ -90,6 +90,13 @@ must be suitably aligned, valid for the stated size, and non-overlapping with on
 another or machine storage. Native structure layout is not a file format; no
 cross-compiler binary ABI, snapshot, or replay compatibility is promised. Because
 this is pre-1.0, rebuild consumers whenever the API version or header changes.
+
+### Field descriptor contract (API 8)
+
+`gw_video_field` remains a per-field descriptor at 224 lines; there is no 448-line
+descriptor. Field parity is `flags` bit 0, `GW_VIDEO_FIELD_FLAG_ODD` (1 = odd field,
+0 = even or first field), and every other `flags` bit stays zero. `docs/video.md` owns
+the interlace decision and its Phase 32 scope boundary.
 
 ## CPU and video contracts
 
@@ -195,7 +202,8 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 7 (API 7 adds the
+The structure contract is exact-size at source API version 8 (API 8 adds the
+observation fields; API 7 adds the
 typed load result; API 6 adds the
 cartridge mapper profile; API 5 added the save
 profile and exchange functions; API 4 added audio
@@ -490,7 +498,7 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current source and desktop metadata record API 7, while the already-published v0.2.0
+  current source and desktop metadata record API 8, while the already-published v0.2.0
   SDK artifact remains API 4 and their package smokes reject other values.
 
 STOP behavior (02-18; STOP wake per D-22 and research Open Question 5). Each entry names
@@ -537,6 +545,36 @@ file, assertion or sentence, old expectation, new expectation and reason:
 - Field stop while stopped: a zero-flag request still returns `GW_STOP_FIELD_COMPLETE`
   at a field end during STOP (option-d, 02-01); the `time_contract.c` STOP cases use the
   run-to-target helper and are unaffected.
+
+## API 8 observation additions
+
+API 8 grows `gw_vdp_observation` to exactly 480 bytes by appending ten
+`uint32_t` fields after `vsram` and before an untouched `reserved[8]`, which
+remains the last field and must be zero. The existing offsets 0..407 do not
+move. The new fields are `field_parity`, `display_height`, `vint_pending`,
+`vint_counter`, `hint_pending`, `hint_counter`, `hv_h`, `hv_v`,
+`sprite_overflow_entries` and `dma_bytes_remaining`; `docs/video.md` defines
+each field and its sampling semantics.
+
+Every new field is classified execution-affecting or observation-only.
+Execution-affecting mirrors (`vint_pending`, `hint_pending`, `hint_counter`,
+`dma_bytes_remaining`) report state that `src/state_digest.c` already hashes.
+Observation-only values (`field_parity`, `display_height`, `hv_h`, `hv_v`,
+`sprite_overflow_entries`) are derived from already-hashed state or latched per
+field and are never hashed themselves; the whole snapshot stays excluded from
+the digest. `vint_counter` is reserved and always 0 in this model: because the
+VINT sub-line offset is 0, a VINT scheduled at line 224 is asserted in the same
+advance, so no query can observe one pending. It becomes a live countdown only
+when Phase 31 gives the offset a nonzero value. For the same reason the
+idle-field fast-forward predicate does not test `vint_scheduled`: such a schedule
+cannot be pending at a field boundary, and the skip sets `vint_pending`
+unconditionally. Model conformance is not hardware truth; emulator output is a hypothesis only and is never a constant, a pass oracle or a denominator entry.
+
+The query keeps its rejection path: a wrong `struct_size` (including the old
+440-byte API 7 size) or `version` returns `GW_ERROR_VERSION` before any field is
+written, and NULL arguments return `GW_ERROR_ARGUMENT`, both leaving the
+caller's output byte-unchanged. `gw_get_observation` remains const and
+digest-neutral: it never advances time or mutates machine state.
 
 ## Diagnostic and oracle
 
@@ -630,6 +668,15 @@ still no public snapshot, so native layouts must not be serialized.
 | Audio rate, resampler integrator and delta ring | from `gw_config`; cleared | kept | yes |
 | PCM queue, first index, loss and clip observations | cleared | kept | no, output only |
 | Per-run scratch (`fields_this_run`, next line tick) | cleared | kept | no, derived each run |
+| Field parity (derived from `front_sequence`) | 0 | kept | no; the source `front_sequence` is hashed |
+| Display height (224) | constant | constant | no |
+| VINT counter (reserved; always 0) | 0 | 0 | no; constant 0 until Phase 31 gives the sub-line offset a nonzero value |
+| HINT counter (lines to the next HINT) | cleared | cleared | yes (already in the VINT/HINT row) |
+| HV position H/V | derived from tick | derived from tick | no |
+| Sprite overflow entry count | cleared at line 0 | kept (latched at publish) | no |
+| DMA bytes remaining | 0 | 0 | yes; mirror of hashed `dma.remaining` |
+
+The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `slot-spacing`, `dma-fill-rate-current`, `dma-copy-rate-current`, `dma-contention`, `dma-length-zero`, `vint-offset`, `hv-h-map-between-anchors`, `hblank-window` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
 
 Guest `RESET` resets neither the VDP, I/O devices nor PSG, and preserves the save
 buffer, enable latch and save profile. A successful load zeroes the save buffer,

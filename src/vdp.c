@@ -200,7 +200,10 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
             v->hint_counter == v->reg[10]) {
             /* Fast-forward whole fields: with no writes pending and no guest access
              * possible inside this call, every skipped field renders identically
-             * to the fully simulated field that follows. Phase is preserved. */
+             * to the fully simulated field that follows. Phase is preserved. With
+             * GW_VDP_VINT_OFFSET_TICKS == 0 a scheduled VINT cannot be pending at
+             * a field boundary (it is asserted in the same advance that schedules
+             * it), so no vint_scheduled guard is needed here. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
             if (pending >= 3u * GW_LINES_PER_FIELD) {
                 uint64_t skip;
@@ -339,7 +342,7 @@ static unsigned status_word(gw_machine *m)
  * 0x00..0xEA then 0xE5..0xFF over 262 lines (MacDonald, genvdp.txt). H is a
  * model-scoped linear map onto 0x00..0x93,0xE9..0xFF (H32) or 0x00..0xB6,0xE4..0xFF
  * (H40); the real H value at a given tick is not independently known. */
-static unsigned hv_word(const gw_machine *m)
+unsigned gw_vdp_hv_word(const gw_machine *m)
 {
     int h40 = m->vdp.reg[12] & 1u;
     uint32_t line = raster_line(m);
@@ -362,7 +365,7 @@ int gw_vdp_read(gw_machine *m, uint32_t address, unsigned size, uint32_t *value)
         m->vdp.sprite_flags = 0;
         return 1;
     default:
-        *value = hv_word(m);
+        *value = gw_vdp_hv_word(m);
         return 1;
     }
 }

@@ -1,0 +1,1371 @@
+{
+  "schema": "genewhip-vdp-sources-v1",
+  "schema_version": 1,
+  "sources": {
+    "technical-overview-1.00": {
+      "title": "Genesis Technical Overview",
+      "edition": "1.00",
+      "author": "Sega of America",
+      "date": "1991",
+      "authority": "primary",
+      "path": "build/refs/genesis-technical-overview.pdf",
+      "sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "bytes": 292381,
+      "pdf_pages": 120,
+      "printed_pages": 120,
+      "page_numbering": "printed = pdf",
+      "access_status": "local-scan",
+      "page": 22,
+      "note": "Canonical path; build/refs/genesis-technical-overview-segaretro.pdf is byte-identical (same SHA-256)."
+    },
+    "sdm-v2-1991-07-09": {
+      "title": "Genesis Software Development Manual v2",
+      "edition": "VER2.0, 1991-07-09 revision",
+      "author": "Sega Enterprises",
+      "date": "1991-07-09",
+      "authority": "primary",
+      "path": "build/refs/genesis-software-development-manual-v2-1991-07-09.pdf",
+      "sha256": "4352fb586e016f7bda4ff758bd7ac1b62e9396c95bac59e6cf914b357fad5d22",
+      "bytes": 22808561,
+      "pdf_pages": 26,
+      "printed_pages": 22,
+      "page_numbering": "printed = pdf - 4",
+      "access_status": "local-scan"
+    },
+    "sdm-1992-02-21": {
+      "title": "Genesis Sound Software Manual",
+      "edition": "1992-02-21",
+      "author": "Sega Enterprises",
+      "date": "1992-02-21",
+      "authority": "primary",
+      "path": "build/refs/genesis-sound-software-manual-1992-02-21.pdf",
+      "sha256": "7a99b1bca39306323580581f56517bbcb7a17499e4bef41890f483489de0a75f",
+      "bytes": 16702405,
+      "pdf_pages": 24,
+      "access_status": "local-scan",
+      "note": "This VDP ledger does not cite the sound software manual."
+    },
+    "sega-1992-genesis-software-manual": {
+      "title": "Sega Genesis Software Manual",
+      "edition": "Rev02/20/92",
+      "author": "Sega of America",
+      "date": "1992-02-20",
+      "authority": "primary",
+      "sha256": "b70081d47ab877024a6f06c1d2024cbfc94aebdc21f51972e51d038026bc146a",
+      "page": 34,
+      "digest_source": "docs/video.md:16-20",
+      "access_status": "not-available-locally",
+      "note": "The bytes are not in build/refs and were not re-checked here, so this is a candidate pin only."
+    },
+    "genewhip-docs-video": {
+      "title": "Genewhip video contract",
+      "edition": "current source",
+      "author": "Genewhip contributors",
+      "date": "2026-12-17",
+      "authority": "authored-convention",
+      "path": "docs/video.md",
+      "access_status": "authored-in-repo",
+      "note": "A project-authored convention, never hardware evidence."
+    },
+    "gendev-t519": {
+      "title": "Megadrive video timings",
+      "edition": "gendev forum thread",
+      "author": "Jorge Nuno",
+      "date": "2009-02-12",
+      "authority": "measured-secondary",
+      "thread_id": "519",
+      "hardware_revision": "53.2034 MHz PAL-frequency console switched to NTSC; board revision not recorded",
+      "method": "Oscilloscope on HSYNC/VSYNC/EDCLK",
+      "access_status": "secondary-recorded-not-reverified",
+      "retrieval_record": "evidence/vdp-sources/gendev-t519.json",
+      "sha256": "65c4470db8df1fd3aceea536a94f9fee527146ea8b55f3abfbb2423ca8d5120f"
+    },
+    "gendev-t740": {
+      "title": "Sega Genesis hardware notes",
+      "edition": "v0.8 / gendev thread",
+      "author": "Charles MacDonald",
+      "date": "2010-06",
+      "authority": "measured-secondary",
+      "thread_id": "740",
+      "hardware_revision": "Not stated; console revision not recorded",
+      "method": "Inferred line-buffer behaviour, not a direct measurement",
+      "access_status": "secondary-recorded-not-reverified",
+      "retrieval_record": "evidence/vdp-sources/gendev-t740.json",
+      "sha256": "c191e19cf0b2d30881e5d583125e1ca9cf81519e05a168432a25b6c8dbd5acb0"
+    },
+    "gendev-t768": {
+      "title": "VDP HV counter, status and timings",
+      "edition": "gendev forum thread",
+      "author": "Nemesis",
+      "date": "2010-07-26",
+      "authority": "measured-secondary",
+      "thread_id": "768",
+      "hardware_revision": "PAL and Japanese NTSC model-1 consoles",
+      "method": "Published HV counter, status and timing observations",
+      "access_status": "secondary-recorded-not-reverified",
+      "retrieval_record": "evidence/vdp-sources/gendev-t768.json",
+      "sha256": "86f7845f945db5a838c4db8580c4ce85469f80ae393650bc245fdb1f0fd70e8d"
+    },
+    "gendev-t787": {
+      "title": "VDP Interrupts & HVC tests",
+      "edition": "gendev forum thread",
+      "author": "Eke",
+      "date": "2010-08-15",
+      "authority": "measured-secondary",
+      "thread_id": "787",
+      "hardware_revision": "Krikzz devkit; controller-port 2 TH wired to 68000 /IPL2 or Z80 /INT",
+      "method": "Interrupt assertion timing measured through the controller port",
+      "access_status": "secondary-recorded-not-reverified",
+      "retrieval_record": "evidence/vdp-sources/gendev-t787.json",
+      "sha256": "535e6a843d2f53f89aa79bfaef6d4c34ff69eaaa32974225e3ecf73e2fbdcc43"
+    },
+    "gendev-t851": {
+      "title": "VDP VRAM access timing",
+      "edition": "gendev forum thread",
+      "author": "Nemesis",
+      "date": "2010-12-30",
+      "authority": "measured-secondary",
+      "thread_id": "851",
+      "hardware_revision": "Modified Mega Drive private VRAM bus; console revision not recorded",
+      "method": "Logic analyser on the VDP private VRAM bus",
+      "access_status": "secondary-recorded-not-reverified",
+      "retrieval_record": "evidence/vdp-sources/gendev-t851.json",
+      "sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580"
+    },
+    "gendev-t1291": {
+      "title": "VDP Internals",
+      "edition": "gendev forum thread",
+      "author": "Mask of Destiny, Eke, Nemesis and Charles MacDonald",
+      "date": "2012-11",
+      "authority": "measured-secondary",
+      "thread_id": "1291",
+      "hardware_revision": "Genesis 2 VA1 (315-5708-01)",
+      "method": "Logic-analyser captures on the VDP bus",
+      "access_status": "secondary-recorded-not-reverified",
+      "retrieval_record": "evidence/vdp-sources/gendev-t1291.json",
+      "sha256": "e53f13bddd38251dbbd36a2397a42e9f4633645c0fccd558810e0a7b90db4c2e"
+    },
+    "plutiedev": {
+      "title": "Plutiedev VDP pages",
+      "edition": "community documentation",
+      "author": "Plutiedev",
+      "date": "undated",
+      "authority": "measured-secondary",
+      "page_ids": [
+        "vdp-registers",
+        "sprites",
+        "screen-resolution",
+        "vdp-setup",
+        "vdp-commands",
+        "dma-transfer"
+      ],
+      "hardware_revision": "Not stated",
+      "method": "Community documentation summary; no measurement method stated",
+      "access_status": "secondary-recorded-not-reverified",
+      "retrieval_record": "evidence/vdp-sources/plutiedev.json",
+      "sha256": "85122e54f8efc1362dbfa407f169647ab955e0ed5f2de4e92cece021390aefe8"
+    }
+  },
+  "reproduction": {
+    "note": "The PDFs are local research material, ignored by /build/ and not redistributed. A reader must obtain the same edition and place it at the recorded project-relative path.",
+    "command": "shasum -a 256 build/refs/genesis-technical-overview.pdf",
+    "expected_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+    "expected_bytes": 292381,
+    "expected_pages": 120
+  },
+  "rows": [
+    {
+      "behavior": "plane-a-base",
+      "constant": "gw_vdp_plane_a_base",
+      "symbols": [
+        "gw_vdp_plane_a_base",
+        "reg[2]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.22, register #2",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 22,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/api/observation_contract.c",
+      "fixture_digest": "42742c974e37c6b7063ad22162e4ca4742e11563ac0cb44818fd450116a1d8de",
+      "control": {
+        "failing_before": "An observation fixture that expects the plane A base to move when reg[2] bits 7-6 change fails before the 0x38 mask is applied.",
+        "passing_after": "tests/api/observation_contract.c asserts plane_a_base == ((0x28 & 0x38) << 10) and the renderer shares the mask."
+      },
+      "note": "The base mask is shared by the renderer and the observation helper."
+    },
+    {
+      "behavior": "plane-b-base",
+      "constant": "gw_vdp_plane_b_base",
+      "symbols": [
+        "gw_vdp_plane_b_base",
+        "reg[4]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.23, register #4",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 23,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/api/observation_contract.c",
+      "fixture_digest": "42742c974e37c6b7063ad22162e4ca4742e11563ac0cb44818fd450116a1d8de",
+      "control": {
+        "failing_before": "An observation fixture that expects a reg[4] bit outside 2-0 to move the plane B base fails before the 0x07 mask is applied.",
+        "passing_after": "tests/api/observation_contract.c asserts plane_b_base == ((0x05 & 0x07) << 13)."
+      },
+      "note": "The base mask is shared by the renderer and the observation helper."
+    },
+    {
+      "behavior": "window-base",
+      "constant": "gw_vdp_window_base",
+      "symbols": [
+        "gw_vdp_window_base",
+        "reg[3]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.22, register #3",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 22,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/api/observation_contract.c",
+      "fixture_digest": "42742c974e37c6b7063ad22162e4ca4742e11563ac0cb44818fd450116a1d8de",
+      "control": {
+        "failing_before": "A fixture that expects the window base to depend on a masked-out reg[3] bit fails before the H32/H40 masks are applied.",
+        "passing_after": "tests/api/observation_contract.c asserts the H32 0x3e and H40 0x3c window-base masks."
+      },
+      "note": "The mask depends on the H32/H40 setting."
+    },
+    {
+      "behavior": "sat-base",
+      "constant": "gw_vdp_sat_base",
+      "symbols": [
+        "gw_vdp_sat_base",
+        "reg[5]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.23, register #5",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 23,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/api/observation_contract.c",
+      "fixture_digest": "42742c974e37c6b7063ad22162e4ca4742e11563ac0cb44818fd450116a1d8de",
+      "control": {
+        "failing_before": "A fixture that expects a masked-out reg[5] bit to move the SAT base fails before the 0x7f/0x7e mask is applied.",
+        "passing_after": "tests/api/observation_contract.c asserts the H32 0x7f and H40 0x7e SAT-base masks."
+      },
+      "note": "The mask depends on the H32/H40 setting."
+    },
+    {
+      "behavior": "hscroll-base",
+      "constant": "gw_vdp_hscroll_base",
+      "symbols": [
+        "gw_vdp_hscroll_base",
+        "reg[13]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.24, register #13",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 24,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/api/observation_contract.c",
+      "fixture_digest": "42742c974e37c6b7063ad22162e4ca4742e11563ac0cb44818fd450116a1d8de",
+      "control": {
+        "failing_before": "A fixture that expects a masked-out reg[13] bit to move the hscroll base fails before the 0x3f mask is applied.",
+        "passing_after": "tests/api/observation_contract.c asserts hscroll_base == ((0x15 & 0x3f) << 10)."
+      },
+      "note": "The base mask is shared by the renderer and the observation helper."
+    },
+    {
+      "behavior": "plane-size",
+      "constant": "gw_vdp_plane_size",
+      "symbols": [
+        "reg[16]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.25, register #16 plane size",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 25,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/raster_toy.py",
+      "fixture_digest": "03a2f1cbe32e8ff776ff99823e1d0b874a366c7ec22f3eaeb66af796af3d76b5",
+      "control": {
+        "failing_before": "A render fixture that expects a 64-cell plane width from code 1 fails before the H32/H40 size table is applied.",
+        "passing_after": "tests/devices/raster_toy.py renders codes 0, 1 and 3 and compares a scenario-derived pixel oracle."
+      },
+      "note": "Modeled for codes 0/1/3; code 2 is the separate plane-size-code-2 row."
+    },
+    {
+      "behavior": "plane-size-code-2",
+      "constant": "gw_vdp_plane_size_code_2",
+      "symbols": [
+        "reg[16]"
+      ],
+      "authority_class": "primary",
+      "status": "declared-unknown",
+      "citation": "Sega Technical Overview 1.00 p.25, register #16 PROHIBITED code",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 25,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Modeled subset: codes 0/1/3 are documented and modeled. Code 1-0 = 1 0 is PROHIBITED; Genewhip treats it as a 32-cell plane because no hardware behaviour is documented."
+    },
+    {
+      "behavior": "hscroll-modes",
+      "constant": "gw_vdp_hscroll_modes",
+      "symbols": [
+        "reg[11] HSCR"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.24, register #11 horizontal scroll mode",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 24,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/raster_toy.py",
+      "fixture_digest": "03a2f1cbe32e8ff776ff99823e1d0b874a366c7ec22f3eaeb66af796af3d76b5",
+      "control": {
+        "failing_before": "A render fixture that expects one hscroll value per line in cell mode fails before the mode-2 table is read.",
+        "passing_after": "tests/devices/raster_toy.py renders modes 0, 2 and 3 and compares a scenario-derived pixel oracle."
+      },
+      "note": "Modeled for modes 0/2/3; mode 1 is the separate hscroll-mode-1 row."
+    },
+    {
+      "behavior": "hscroll-mode-1",
+      "constant": "gw_vdp_hscroll_mode_1",
+      "symbols": [
+        "reg[11] HSCR"
+      ],
+      "authority_class": "primary",
+      "status": "declared-unknown",
+      "citation": "Sega Technical Overview 1.00 p.24, register #11 PROHIBITED code",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 24,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Modeled subset: modes 0/2/3 are documented and modeled. HSCR = 1 is PROHIBITED; Genewhip reads it as full-screen scroll because no hardware behaviour is documented."
+    },
+    {
+      "behavior": "vscroll-modes",
+      "constant": "gw_vdp_vscroll_modes",
+      "symbols": [
+        "reg[11] VSCR"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.24 and p.50, register #11 vertical scroll mode",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 24,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/raster_toy.py",
+      "fixture_digest": "03a2f1cbe32e8ff776ff99823e1d0b874a366c7ec22f3eaeb66af796af3d76b5",
+      "control": {
+        "failing_before": "A render fixture that expects one vscroll value per 16-pixel column in mode 1 fails before the per-2-cell table is read.",
+        "passing_after": "tests/devices/raster_toy.py renders the per-2-cell VSCR table and compares a scenario-derived pixel oracle."
+      },
+      "note": "VSCR 0 is full-screen; VSCR 1 is per two cells."
+    },
+    {
+      "behavior": "window-region",
+      "constant": "gw_vdp_window_region",
+      "symbols": [
+        "reg[17]",
+        "reg[18]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.25, window position and union",
+      "citation_ids": [
+        "technical-overview-1.00",
+        "plutiedev"
+      ],
+      "page": 25,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/raster_toy.py",
+      "fixture_digest": "03a2f1cbe32e8ff776ff99823e1d0b874a366c7ec22f3eaeb66af796af3d76b5",
+      "control": {
+        "failing_before": "A render fixture that expects the window only to the left of the split fails when RIGT is set.",
+        "passing_after": "tests/devices/raster_toy.py renders the window region above line 24 and compares a scenario-derived pixel oracle."
+      },
+      "note": "The promotable citation is the primary Technical Overview; plutiedev is a secondary cross-check."
+    },
+    {
+      "behavior": "tile-format",
+      "constant": "gw_vdp_tile_format",
+      "symbols": [
+        "tile word: priority 15, palette 14-13, V-flip 12, H-flip 11, tile 10-0"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.54 and p.79, tile format",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 54,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/raster_toy.py",
+      "fixture_digest": "03a2f1cbe32e8ff776ff99823e1d0b874a366c7ec22f3eaeb66af796af3d76b5",
+      "control": {
+        "failing_before": "A render fixture with a flipped tile that expects the undeformed pixels fails before the flip bits are honoured.",
+        "passing_after": "tests/devices/raster_toy.py renders 4bpp tiles with palette, priority and H/V flip bits and compares a scenario-derived pixel oracle."
+      },
+      "note": "4 bpp, 32 bytes per tile, high nibble is the leftmost pixel."
+    },
+    {
+      "behavior": "cram-format",
+      "constant": "gw_vdp_cram_format",
+      "symbols": [
+        "CRAM word 0000 BBB0 GGG0 RRR0",
+        "reg[7] backdrop"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.23, register #7 and CRAM format",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 23,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/cram_expansion.c",
+      "fixture_digest": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
+      "control": {
+        "failing_before": "A CRAM fixture that expects the low nibble of a channel to change the pixel fails before the channel mask is applied.",
+        "passing_after": "tests/devices/cram_expansion.c reads CRAM entries through the documented 0000 BBB0 GGG0 RRR0 layout."
+      },
+      "note": "Backdrop is CRAM entry 0 and register 7 selects the plane-1 colour."
+    },
+    {
+      "behavior": "cram-levels",
+      "constant": "gw_vdp_cram_levels",
+      "symbols": [
+        "genewhip 15-level expansion table"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, assumption A5",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. The 15-level table and S/TE indexing are authored."
+    },
+    {
+      "behavior": "shadow-highlight-enable",
+      "constant": "gw_vdp_shadow_highlight_enable",
+      "symbols": [
+        "reg[12] bit 3"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.24, register #12 bit 3",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 24,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/cram_expansion.c",
+      "fixture_digest": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
+      "control": {
+        "failing_before": "A shadow/highlight fixture that expects operators to apply with reg12 bit 3 clear fails before the enable gate.",
+        "passing_after": "tests/devices/cram_expansion.c enables the mode with reg12 bit 3 and observes the operator colours."
+      },
+      "note": "The intensity curve is a separate declared-approximate row."
+    },
+    {
+      "behavior": "shadow-highlight-operators",
+      "constant": "gw_vdp_shadow_highlight_operators",
+      "symbols": [
+        "palette 3 colours 14/15"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "declared-approximate",
+      "citation": "plutiedev sprites and vdp-registers, palette 3 operator colours",
+      "citation_ids": [
+        "plutiedev"
+      ],
+      "page": "quote:1",
+      "source_sha256": "85122e54f8efc1362dbfa407f169647ab955e0ed5f2de4e92cece021390aefe8",
+      "fixture": "tests/devices/cram_expansion.c",
+      "fixture_digest": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
+      "control": {
+        "failing_before": "A CRAM fixture that expects colour 14 to behave as a normal palette entry fails before the operator branch.",
+        "passing_after": "tests/devices/cram_expansion.c applies the highlight and shadow operators to plane A and checks the resulting pixels."
+      },
+      "note": "The operator roles are a community summary; the analog intensity curve is a separate authored convention."
+    },
+    {
+      "behavior": "sprite-entry-format",
+      "constant": "gw_vdp_sprite_entry_format",
+      "symbols": [
+        "8-byte sprite entry"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.79-81, sprite attribute entry",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 79,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/sprites.expect.json",
+      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "control": {
+        "failing_before": "A sprite fixture that expects Y/X to be unsigned fails before the +128 bias is applied.",
+        "passing_after": "tests/devices/roms/sprites.expect.json records sprite positions and link/order cases produced by the sprite ROM."
+      },
+      "note": "Y and X are biased by 128; the link field chains the table."
+    },
+    {
+      "behavior": "sprite-traversal-limit",
+      "constant": "gw_vdp_sprite_traversal_limit",
+      "symbols": [
+        "64 H32 / 80 H40 entries"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.79, sprite entry limit",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 79,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/sprites.expect.json",
+      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "control": {
+        "failing_before": "A fixture that traverses a 65th H32 entry fails before the 64-entry cap.",
+        "passing_after": "tests/devices/roms/sprites.expect.json exercises the 64/80 entry limits through status reads."
+      },
+      "note": "The per-line entry limit is a separate row."
+    },
+    {
+      "behavior": "sprite-line-limit",
+      "constant": "gw_vdp_sprite_line_limit",
+      "symbols": [
+        "16 H32 / 20 H40 entries per line"
+      ],
+      "authority_class": "primary",
+      "status": "declared-approximate",
+      "citation": "Sega Technical Overview 1.00 p.19 and p.79, sprite line limit",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/sprites.expect.json",
+      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "control": {
+        "failing_before": "A fixture that expects 16 H32 sprites on one line to overflow fails before the 17th-entry overflow rule.",
+        "passing_after": "tests/devices/roms/sprites.expect.json observes no overflow at 16/20 and overflow at 17/21."
+      },
+      "note": "The manual's status text conflicts (16/20 vs 17/21); the row stays declared-approximate."
+    },
+    {
+      "behavior": "sprite-pixel-budget",
+      "constant": "gw_vdp_sprite_pixel_budget",
+      "symbols": [
+        "256 H32 / 320 H40 pixels"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "declared-approximate",
+      "citation": "plutiedev sprites, per-line sprite limits",
+      "citation_ids": [
+        "plutiedev"
+      ],
+      "page": "quote:2",
+      "source_sha256": "85122e54f8efc1362dbfa407f169647ab955e0ed5f2de4e92cece021390aefe8",
+      "fixture": "tests/devices/roms/sprites.expect.json",
+      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "control": {
+        "failing_before": "A fixture that expects a 257th H32 sprite pixel to be drawn fails before the pixel budget clips it.",
+        "passing_after": "tests/devices/roms/sprites.expect.json exercises the pixel-limit phases and records the observed status."
+      },
+      "note": "The community summary states the budget; the exact dot-overflow cut is not measured."
+    },
+    {
+      "behavior": "sprite-overflow-source",
+      "constant": "gw_vdp_sprite_overflow_source",
+      "symbols": [
+        "SOVR status bit"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.19, SOVR status text",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/sprites.expect.json",
+      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "control": {
+        "failing_before": "A fixture that expects SOVR to stay clear on the 17th H32 entry fails before the overflow source is set.",
+        "passing_after": "tests/devices/roms/sprites.expect.json observes SOVR on the 17th H32 and 21st H40 entry."
+      },
+      "note": "The manual says over 17 in 32-cell and over 21 in 40-cell mode."
+    },
+    {
+      "behavior": "sprite-collision-source",
+      "constant": "gw_vdp_sprite_collision_source",
+      "symbols": [
+        "SCOL status bit"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.19, SCOL status text",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/sprites.expect.json",
+      "fixture_digest": "4c30cfa1615c033d673e0d9ac83c82eb367efdd7f40cd259ef3cb5a454789420",
+      "control": {
+        "failing_before": "A fixture with two transparent overlapping sprites that expects SCOL fails before opacity is checked.",
+        "passing_after": "tests/devices/roms/sprites.expect.json observes SCOL only on opaque overlap."
+      },
+      "note": "SCOL is set on opaque sprite overlap."
+    },
+    {
+      "behavior": "sprite-partial-pixel-budget",
+      "constant": "gw_vdp_sprite_partial_pixel_budget",
+      "symbols": [
+        "leftmost drawn columns"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, sprite clipping",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. The partial-budget clipping rule is authored."
+    },
+    {
+      "behavior": "line-length",
+      "constant": "gw_vdp_line_length",
+      "symbols": [
+        "GW_LINE_TICKS"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "modeled",
+      "citation": "gendev t=519, Jorge Nuno, Megadrive video timings",
+      "citation_ids": [
+        "gendev-t519"
+      ],
+      "page": "quote:1",
+      "source_sha256": "65c4470db8df1fd3aceea536a94f9fee527146ea8b55f3abfbb2423ca8d5120f",
+      "fixture": "tests/devices/vdp_timing_contract.c",
+      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "control": {
+        "failing_before": "A timing fixture that expects a line longer or shorter than 3420 master ticks fails the slot cadence.",
+        "passing_after": "tests/devices/vdp_timing_contract.c consumes slots from a 3420-tick line through gw_vdp_next_slot."
+      },
+      "note": "Measured on a PAL-frequency console switched to NTSC; the absolute frequency is not stock NTSC."
+    },
+    {
+      "behavior": "field-lines",
+      "constant": "gw_vdp_field_lines",
+      "symbols": [
+        "GW_LINES_PER_FIELD",
+        "GW_ACTIVE_LINES"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.3 and p.35, field structure",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 3,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/backdrop_field.c",
+      "fixture_digest": "856069e5ed52b4affad6977dab8aeea60ad9c167b9652ed7b698a89741a3ad54",
+      "control": {
+        "failing_before": "A field fixture that expects a published height other than 224 fails before the active-line constant is applied.",
+        "passing_after": "tests/devices/backdrop_field.c asserts an H40 V28 field of 224 lines and an end tick at line 224."
+      },
+      "note": "262 lines per field, 224 active."
+    },
+    {
+      "behavior": "access-slots",
+      "constant": "gw_vdp_access_slots",
+      "symbols": [
+        "GW_VDP_DMA_RATE_H32_ACTIVE",
+        "GW_VDP_DMA_RATE_H32_BLANK",
+        "GW_VDP_DMA_RATE_H40_ACTIVE",
+        "GW_VDP_DMA_RATE_H40_BLANK"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "declared-approximate",
+      "citation": "gendev t=851, Nemesis, VDP VRAM access timing; Technical Overview 1.00 p.34 access counts",
+      "citation_ids": [
+        "gendev-t851",
+        "technical-overview-1.00"
+      ],
+      "page": "quote:1",
+      "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
+      "fixture": "tests/devices/vdp_timing_contract.c",
+      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "control": {
+        "failing_before": "A timing fixture that expects 167 blank H32 slots fails the literal slot table because the model pins 166.",
+        "passing_after": "tests/devices/vdp_timing_contract.c pins the 16/166/18/204 counts and even spacing against literal expected ticks."
+      },
+      "note": "The model uses 166/204 external-access slots (vdp.h), not the 167/205 VBlank access counts reported in the cited thread by Eke and on Technical Overview p.34. The one-slot difference is definitional: the cited 167/205 figures are access counts, while the model counts external-access slots. This row is therefore declared-approximate and Phase 34 reconciles the two."
+    },
+    {
+      "behavior": "slot-spacing",
+      "constant": "gw_vdp_slot_spacing",
+      "symbols": [
+        "gw_vdp_next_slot"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, slot timing",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. Even slot spacing is a model-scoped choice."
+    },
+    {
+      "behavior": "fifo-depth",
+      "constant": "gw_vdp_fifo_depth",
+      "symbols": [
+        "GW_VDP_FIFO_DEPTH"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.34, four-word FIFO",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 34,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/fifo.expect.json",
+      "fixture_digest": "eca431d4afeba6ddeee5b327265d3c8ddb841b8ef626462d265829e02ed4f22c",
+      "control": {
+        "failing_before": "A FIFO fixture that expects a 48-word burst to complete at CPU speed fails before the 4-entry queue is applied.",
+        "passing_after": "tests/devices/roms/fifo.expect.json shows a burst held until the modeled slots drain the 4-entry FIFO."
+      },
+      "note": "The FIFO holds four entries."
+    },
+    {
+      "behavior": "dma-68k-rate",
+      "constant": "gw_vdp_dma_68k_rate",
+      "symbols": [
+        "GW_VDP_DMA_COST_VRAM_WORD",
+        "GW_VDP_DMA_COST_CRAM_WORD"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "modeled",
+      "citation": "gendev t=851, Nemesis, VDP VRAM access timing; Technical Overview p.45 DMA table",
+      "citation_ids": [
+        "gendev-t851"
+      ],
+      "page": "quote:2",
+      "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
+      "fixture": "tests/devices/vdp_timing_contract.c",
+      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "control": {
+        "failing_before": "A timing fixture that expects a 68k DMA word to land without waiting for an access slot fails before the slot cadence.",
+        "passing_after": "tests/devices/vdp_timing_contract.c drives 68k DMA through the accessor's slots and observes the halt."
+      },
+      "note": "A 68k VRAM word costs two slots and a CRAM word one slot in the current model."
+    },
+    {
+      "behavior": "dma-fill-rate-current",
+      "constant": "gw_vdp_dma_fill_rate_current",
+      "symbols": [
+        "GW_VDP_DMA_COST_FILL_BYTE"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, D-21 authored DMA model",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. One slot per fill byte is authored; Phase 34 reconciles it against the manual."
+    },
+    {
+      "behavior": "dma-copy-rate-current",
+      "constant": "gw_vdp_dma_copy_rate_current",
+      "symbols": [
+        "GW_VDP_DMA_COST_COPY_BYTE"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, D-21 authored DMA model",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. Two slots per copy byte are authored; Phase 34 reconciles it against the manual."
+    },
+    {
+      "behavior": "dma-capacity-manual",
+      "constant": "GW_VDP_DMA_CAPACITY_TABLE",
+      "symbols": [
+        "GW_VDP_DMA_RATE_H32_ACTIVE",
+        "GW_VDP_DMA_RATE_H32_BLANK",
+        "GW_VDP_DMA_RATE_H40_ACTIVE",
+        "GW_VDP_DMA_RATE_H40_BLANK",
+        "GW_VDP_DMA_COST_FILL_BYTE",
+        "GW_VDP_DMA_COST_COPY_BYTE"
+      ],
+      "authority_class": "primary",
+      "status": "not-implemented",
+      "citation": "Sega Technical Overview 1.00 p.45, DMA Transfer Capacity",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 45,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Not implemented until Phase 34. Memory to VRAM H32 16/167, H40 18/205; VRAM fill H32 15/166, H40 17/204; VRAM copy H32 8/83, H40 9/102."
+    },
+    {
+      "behavior": "dma-contention",
+      "constant": "gw_vdp_dma_contention",
+      "symbols": [
+        "data port / new command wait"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, DMA contention",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. Data-port/new-command contention is a model choice."
+    },
+    {
+      "behavior": "dma-length-zero",
+      "constant": "gw_vdp_dma_length_zero",
+      "symbols": [
+        "DMA length 0"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, assumption A10",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. A zero-length DMA transfers nothing."
+    },
+    {
+      "behavior": "vint-line",
+      "constant": "gw_vdp_vint_line",
+      "symbols": [
+        "VINT at line 224"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.19 and p.35; SDM v2 p.15",
+      "citation_ids": [
+        "technical-overview-1.00",
+        "sdm-v2-1991-07-09"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/irq.expect.json",
+      "fixture_digest": "54e7f3a820a38c9c4bb0a157d288fce6694d2a2dcfa53f8fb6ec6f007c139633",
+      "control": {
+        "failing_before": "An IRQ fixture that expects VINT on a line other than 224 fails the handler-count case.",
+        "passing_after": "tests/devices/roms/irq.expect.json observes one VINT per field at the start of vertical blanking."
+      },
+      "note": "VINT is raised at line 224; the sub-line offset is a separate declared-unknown row."
+    },
+    {
+      "behavior": "vint-offset",
+      "constant": "gw_vdp_vint_offset",
+      "symbols": [
+        "VINT sub-line offset"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, timing",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. Zero-tick sub-line offset is model-scoped; no sub-line fixture exists yet."
+    },
+    {
+      "behavior": "hint-counter",
+      "constant": "gw_vdp_hint_counter",
+      "symbols": [
+        "hint_counter",
+        "reg[10]"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "modeled",
+      "citation": "gendev t=787, Eke, VDP interrupts and HVC tests; SDM v2 p.15",
+      "citation_ids": [
+        "gendev-t787"
+      ],
+      "page": "quote:1",
+      "source_sha256": "535e6a843d2f53f89aa79bfaef6d4c34ff69eaaa32974225e3ecf73e2fbdcc43",
+      "fixture": "tests/devices/roms/irq.expect.json",
+      "fixture_digest": "54e7f3a820a38c9c4bb0a157d288fce6694d2a2dcfa53f8fb6ec6f007c139633",
+      "control": {
+        "failing_before": "An IRQ fixture that expects one HINT more or fewer than the reload schedule fails the handler count.",
+        "passing_after": "tests/devices/roms/irq.expect.json observes the per-line HINT cadence and reload behaviour."
+      },
+      "note": "Decrements on lines 0..224 and reloads on 225..261 in the model."
+    },
+    {
+      "behavior": "hv-v-sequence",
+      "constant": "gw_vdp_hv_v_sequence",
+      "symbols": [
+        "V counter sequence"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "modeled",
+      "citation": "gendev t=768, Nemesis, VDP HV counter, status and timings; Technical Overview p.35",
+      "citation_ids": [
+        "gendev-t768"
+      ],
+      "page": "quote:1",
+      "source_sha256": "86f7845f945db5a838c4db8580c4ce85469f80ae393650bc245fdb1f0fd70e8d",
+      "fixture": "tests/devices/roms/ports.expect.json",
+      "fixture_digest": "91bcdd4295e0ffb765fd233a803d7abd32cb689169e901aa4ae4e22194e4d35f",
+      "control": {
+        "failing_before": "A ports fixture that expects the V counter to skip a value in the documented NTSC sequence fails.",
+        "passing_after": "tests/devices/roms/ports.expect.json reads HV values across the documented ranges."
+      },
+      "note": "0x00..0xEA then 0xE5..0xFF in the model."
+    },
+    {
+      "behavior": "hv-h-map",
+      "constant": "gw_vdp_hv_h_map",
+      "symbols": [
+        "H counter sequence"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "modeled",
+      "citation": "gendev t=768, Nemesis, VDP HV counter, status and timings; Technical Overview p.35",
+      "citation_ids": [
+        "gendev-t768"
+      ],
+      "page": "quote:2",
+      "source_sha256": "86f7845f945db5a838c4db8580c4ce85469f80ae393650bc245fdb1f0fd70e8d",
+      "fixture": "tests/devices/roms/ports.expect.json",
+      "fixture_digest": "91bcdd4295e0ffb765fd233a803d7abd32cb689169e901aa4ae4e22194e4d35f",
+      "control": {
+        "failing_before": "A ports fixture that expects the H counter outside the documented linear range fails.",
+        "passing_after": "tests/devices/roms/ports.expect.json reads HV values across the H32/H40 ranges."
+      },
+      "note": "Modeled for the documented linear ranges; the between-anchor value is a separate row."
+    },
+    {
+      "behavior": "hv-h-map-between-anchors",
+      "constant": "gw_vdp_hv_h_map_between_anchors",
+      "symbols": [
+        "H counter interpolation"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "declared-unknown",
+      "citation": "gendev t=768, Nemesis, VDP HV counter, status and timings",
+      "citation_ids": [
+        "gendev-t768"
+      ],
+      "page": "quote:3",
+      "source_sha256": "86f7845f945db5a838c4db8580c4ce85469f80ae393650bc245fdb1f0fd70e8d",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "The linear interpolation between the measured H-counter anchors is a Genewhip model choice; no per-tick hardware value is published."
+    },
+    {
+      "behavior": "hblank-window",
+      "constant": "gw_vdp_hblank_window",
+      "symbols": [
+        "HBlank window"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, timing",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Implemented Genewhip convention; not hardware evidence. The linear HBlank map is model-scoped."
+    },
+    {
+      "behavior": "status-bits",
+      "constant": "gw_vdp_status_bits",
+      "symbols": [
+        "status register"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.19, status register bits",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 19,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/ports.expect.json",
+      "fixture_digest": "91bcdd4295e0ffb765fd233a803d7abd32cb689169e901aa4ae4e22194e4d35f",
+      "control": {
+        "failing_before": "A ports fixture that expects a status bit to ignore the documented condition fails.",
+        "passing_after": "tests/devices/roms/ports.expect.json reads the documented status bits across the seam phases."
+      },
+      "note": "VBLANK, HBLANK, FIFO, DMA, VINT, SOVR, SCOL and PAL."
+    },
+    {
+      "behavior": "mode5-stop",
+      "constant": "gw_vdp_mode5_stop",
+      "symbols": [
+        "reg[1] display enable"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.22, register #1",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 22,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/vdp_modes_contract.c",
+      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "control": {
+        "failing_before": "A mode fixture that expects display enabled outside Mode 5 to run instead of stopping fails.",
+        "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for display enabled outside Mode 5."
+      },
+      "note": "The core stops rather than approximating."
+    },
+    {
+      "behavior": "v30-stop",
+      "constant": "gw_vdp_v30_stop",
+      "symbols": [
+        "reg[1] bit 3"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.22; SDM v2 p.21, vertical 30-cell mode",
+      "citation_ids": [
+        "technical-overview-1.00",
+        "sdm-v2-1991-07-09"
+      ],
+      "page": 22,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/vdp_modes_contract.c",
+      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "control": {
+        "failing_before": "A mode fixture that expects V30 to run instead of stopping fails.",
+        "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for register 1 V30."
+      },
+      "note": "The core stops until Phase 32."
+    },
+    {
+      "behavior": "interlace-stop",
+      "constant": "gw_vdp_interlace_stop",
+      "symbols": [
+        "reg[12] LSM bits"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.24 and p.69, interlace modes",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 24,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/vdp_modes_contract.c",
+      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "control": {
+        "failing_before": "A mode fixture that expects LSM 01 or 11 to run instead of stopping fails.",
+        "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for register 12 values 0x83, 0x85 and 0x87."
+      },
+      "note": "The stop is paired with the per-field 224-line descriptor decision."
+    },
+    {
+      "behavior": "interlace-mode-2",
+      "constant": "gw_vdp_interlace_mode_2",
+      "symbols": [
+        "8x16 cells",
+        "448 source lines",
+        "field parity"
+      ],
+      "authority_class": "primary",
+      "status": "not-implemented",
+      "citation": "Sega Technical Overview 1.00 p.69-70 and p.54, interlace 2",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 69,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Not implemented until Phase 32 (ILACE-02). Each field is a frame at 224 lines with a parity flag; there is no 448-line descriptor."
+    },
+    {
+      "behavior": "lcb",
+      "constant": "gw_vdp_lcb",
+      "symbols": [
+        "reg[0] bit 5"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "not-implemented",
+      "citation": "gendev t=740, Charles MacDonald, inferred line-buffer behaviour",
+      "citation_ids": [
+        "gendev-t740"
+      ],
+      "page": "quote:1",
+      "source_sha256": "c191e19cf0b2d30881e5d583125e1ca9cf81519e05a168432a25b6c8dbd5acb0",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Not implemented until Phase 32/33. The stale-line explanation is inferred, not measured."
+    },
+    {
+      "behavior": "sprite-cache",
+      "constant": "gw_vdp_sprite_cache",
+      "symbols": [
+        "SAT cache"
+      ],
+      "authority_class": "measured-secondary",
+      "status": "not-implemented",
+      "citation": "gendev t=1291, Mask of Destiny et al., VDP Internals",
+      "citation_ids": [
+        "gendev-t1291"
+      ],
+      "page": "quote:1",
+      "source_sha256": "e53f13bddd38251dbbd36a2397a42e9f4633645c0fccd558810e0a7b90db4c2e",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Not implemented until Phase 33. The SAT cache retains Y/size/order and is invalidated only by writes inside the register-5 window."
+    },
+    {
+      "behavior": "hv-latch",
+      "constant": "gw_vdp_hv_latch",
+      "symbols": [
+        "reg[0] bit 1 M3"
+      ],
+      "authority_class": "primary",
+      "status": "not-implemented",
+      "citation": "Sega Technical Overview 1.00 p.35, register #0 M3 HV latch",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 35,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Not implemented. M3 freezes the HV counter when the HL trigger goes high."
+    },
+    {
+      "behavior": "reg6-8-9-14-inert",
+      "constant": "gw_vdp_reg6_8_9_14_inert",
+      "symbols": [
+        "reg[6]",
+        "reg[8]",
+        "reg[9]",
+        "reg[14]"
+      ],
+      "authority_class": "primary",
+      "status": "not-implemented",
+      "citation": "Sega Technical Overview 1.00 p.23-24, all-zero registers",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 23,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Not implemented. Registers 6, 8, 9 and 14 are documented as all-zero."
+    },
+    {
+      "behavior": "vsram-40",
+      "constant": "gw_vdp_vsram_40",
+      "symbols": [
+        "vsram[0..39]"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.79, vertical scroll RAM",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 79,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/roms/ports.expect.json",
+      "fixture_digest": "91bcdd4295e0ffb765fd233a803d7abd32cb689169e901aa4ae4e22194e4d35f",
+      "control": {
+        "failing_before": "A ports fixture that expects vsram entry 39 to read back wrong fails the VSRAM readback case.",
+        "passing_after": "tests/devices/roms/ports.expect.json reads the documented VSRAM entries."
+      },
+      "note": "Modeled for entries 0..39; entries 40 and above are the separate vsram-past-40 row."
+    },
+    {
+      "behavior": "vsram-past-40",
+      "constant": "gw_vdp_vsram_past_40",
+      "symbols": [
+        "vsram[40..]"
+      ],
+      "authority_class": "unknown",
+      "status": "declared-unknown",
+      "citation": "Genewhip video contract, VSRAM readback",
+      "citation_ids": [
+        "genewhip-docs-video"
+      ],
+      "page": 0,
+      "source_sha256": "",
+      "fixture": "",
+      "fixture_digest": "",
+      "control": {
+        "failing_before": "",
+        "passing_after": ""
+      },
+      "note": "Modeled subset: entries 0..39 are documented and modeled. Entries 40 and above are a Genewhip convention that reads 0; not hardware evidence."
+    },
+    {
+      "behavior": "vram-mapping",
+      "constant": "gw_vdp_vram_mapping",
+      "symbols": [
+        "VRAM table base addresses"
+      ],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.79, VRAM table mapping",
+      "citation_ids": [
+        "technical-overview-1.00"
+      ],
+      "page": 79,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/api/observation_contract.c",
+      "fixture_digest": "42742c974e37c6b7063ad22162e4ca4742e11563ac0cb44818fd450116a1d8de",
+      "control": {
+        "failing_before": "An observation fixture that expects a table base outside VRAM fails before the masking helpers are applied.",
+        "passing_after": "tests/api/observation_contract.c asserts the base masks that map registers to VRAM addresses."
+      },
+      "note": "Table bases are the register-derived masks."
+    }
+  ]
+}

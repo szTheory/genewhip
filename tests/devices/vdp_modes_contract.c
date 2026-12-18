@@ -45,6 +45,7 @@ int main(void)
     expect_stop(0x4c, 0x81, 1, 0x4c, "V30 (register 1 M2)");
     expect_stop(0x44, 0x83, 12, 0x83, "interlace LSM0");
     expect_stop(0x44, 0x85, 12, 0x85, "interlace LSM1");
+    expect_stop(0x44, 0x87, 12, 0x87, "interlace mode 2");
     expect_stop(0x44, 0x01, 12, 0x01, "RS0 without RS1");
     expect_stop(0x44, 0x80, 12, 0x80, "RS1 without RS0");
     expect_stop(0x40, 0x81, 1, 0x40, "display enabled outside Mode 5");

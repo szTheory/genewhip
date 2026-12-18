@@ -1,0 +1,18 @@
+{
+  "schema": "genewhip-vdp-retrieval-record-v1",
+  "schema_version": 1,
+  "source_id": "gendev-t740",
+  "url": "https://gendev.spritesmind.net/forum/viewtopic.php?t=740",
+  "author": "Charles MacDonald",
+  "date": "2010-06",
+  "hardware_revision": "Not stated; console revision not recorded",
+  "method": "Inferred line-buffer behaviour, not a direct measurement",
+  "access_status": "secondary-recorded-not-reverified",
+  "retrieved": "2026-12-17",
+  "quotes": [
+    {
+      "fact": "lcb",
+      "finding": "Register 0 bit 5 blanks the leftmost 8 pixels, and the explanation that blanking or re-enabling exposes a stale line is inferred line-buffer behaviour rather than a measurement."
+    }
+  ]
+}

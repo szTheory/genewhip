@@ -1,4 +1,4 @@
-# Video contract (API 7)
+# Video contract (API 8)
 
 This page is the contract for the field query, VDP timing, write FIFO, DMA,
 unsupported-mode stops, background planes A and B, the window plane, scrolling, priority,
@@ -47,7 +47,8 @@ borrows its pixels from core-owned storage.
 | `end_tick` | Start tick of line 224 of the same field, i.e. the publish tick `field_index * GW_FIELD_TICKS + 224 * GW_LINE_TICKS` |
 | `sequence` | Field index from zero since cold init |
 | `dropped` | Fields superseded inside one run call (see below) |
-| `flags`, `reserved` | Zero |
+| `flags` | Bit 0 is `GW_VIDEO_FIELD_FLAG_ODD` (1 = odd field, 0 = even or first field); every other `flags` bit is zero |
+| `reserved` | Zero |
 
 Pixel layout is defined byte-wise (a Genewhip convention, D-28): each pixel is one
 `uint32_t` holding `0x00RRGGBB` in host byte order. In memory the bytes are B, G, R,
@@ -73,14 +74,14 @@ or `gw_destroy` on that machine.
   for a given sequence) never depends on the request type or on how a run is split.
 - Unknown flag bits return `GW_ERROR_ARGUMENT` before any mutation.
 
-## Observation contract (API 7)
+## Observation contract (API 8)
 
 `gw_get_observation(const gw_machine *machine, gw_vdp_observation *observation)`
 copies a bounded, versioned VDP snapshot that `gw_peek_memory` cannot reach. It is
 const, copy-out, allocation-free and observation-only: it never advances time,
 never mutates machine state and never changes the execution digest. It is valid
 before a load, reporting `has_field` 0. `struct_size` must equal
-`sizeof(gw_vdp_observation)` (440 bytes) and `version` must equal
+`sizeof(gw_vdp_observation)` (480 bytes) and `version` must equal
 `GW_API_VERSION`; a mismatch returns `GW_ERROR_VERSION` before any field is
 written, NULL arguments return `GW_ERROR_ARGUMENT`, and both leave the caller's
 output byte-unchanged.
@@ -104,22 +105,63 @@ output byte-unchanged.
 | `plane_a_pixels`, `plane_b_pixels` | Pixels whose plane A or plane B layer index is nonzero (the window replaces plane A where it covers) |
 | `sprite_pixels` | Pixels whose sprite layer index is nonzero (operator colours included) |
 | `display_enabled_lines`, `display_disabled_lines` | Active lines rendered with register 1 bit 6 set or clear |
+| `field_parity` | `front_sequence` bit 0: 0 = even or first field, 1 = odd field; sampled at query time |
+| `display_height` | 224 (`GW_ACTIVE_LINES`) for every field; constant |
+| `vint_pending`, `hint_pending` | Live 1/0 mirrors of the VINT and HINT pending flags at query time |
+| `vint_counter` | Reserved: always 0 in this model because `GW_VDP_VINT_OFFSET_TICKS` is 0, so no scheduled VINT is visible at a query; becomes a live countdown when Phase 31 gives the offset a nonzero value |
+| `hint_counter` | Lines until the next HINT at query time |
+| `hv_h`, `hv_v` | Live HV counter H and V bytes at query time from `gw_vdp_hv_word` |
+| `sprite_overflow_entries` | Entries dropped by the per-line sprite entry limit in the newest completed field, latched at publish |
+| `dma_bytes_remaining` | Fill or copy bytes still to deliver at query time; 0 when idle |
 
-The ten counters are per field. They are reset to zero when line 0 renders and
-latched at `gw_render_publish`, so a query always describes the newest completed
-field, never a partial one. Cold init/load clears the counters; console reset
-preserves them, matching the diagnostics policy. The idle-field fast-forward
-skips fields without rendering them, but every skipped field would render
-identically to the fully simulated field that follows, so the latched counters
-stay chunk-invariant. Each count is a bounded integer: visited, drawn and clipped
-are at most 224 * 80, and every pixel counter is at most 224 * 320, so no
-`uint32_t` can wrap in one field.
+The eleven render/sprite counters are per field. They are reset to zero when
+line 0 renders and latched at `gw_render_publish`, so a query always describes
+the newest completed field, never a partial one. `sprite_overflow_entries`
+follows the same rule and counts only entries dropped by the per-line entry
+limit; pixel-budget clipping stays in `sprite_clipped`. The timing, HV and DMA
+observables (`vint_pending`, `hint_pending`, `hint_counter`,
+`hv_h`, `hv_v`, `dma_bytes_remaining`) are sampled at query time from
+already-hashed execution state, while the counters are latched. `vint_counter`
+is reserved and always 0 in this model: the zero VINT sub-line offset means a
+scheduled VINT is asserted in the same advance that schedules it, so no query
+can observe one pending. `reserved[8]`
+remains the last field and must be zero. Cold init/load clears the counters;
+console reset preserves them, matching the diagnostics policy. The idle-field
+fast-forward skips fields without rendering them, but every skipped field would
+render identically to the fully simulated field that follows, so the latched
+counters stay chunk-invariant. Each count is a bounded integer: visited, drawn
+and clipped are at most 224 * 80, and every pixel counter is at most 224 * 320,
+so no `uint32_t` can wrap in one field.
 
 The observation block is excluded from the private execution digest
 (`src/state_digest.c`), which continues to hash `sprite_flags` because that bit
 state already affects execution. The public single-thread-per-instance rule is
 unchanged: callers serialize access to one instance; independent instances may be
 queried concurrently.
+
+## Evidence status by behavior
+
+Model conformance is not hardware truth; emulator output is a hypothesis only and is never a constant, a pass oracle or a denominator entry. Only `primary` sources and measured `measured-secondary` sources back a modeled or declared-approximate row; every other behavior stays declared. The machine-checked ledger is [`evidence/vdp_sources.json`](../evidence/vdp_sources.json), validated by `tests/evidence/vdp_sources_contract.py`; the behavior ids below are copied verbatim from it.
+
+| Behavior id | Authority class | Status | Reason |
+|---|---|---|---|
+| `plane-size-code-2` | primary | declared-unknown | Register 16 code `1 0` is PROHIBITED; Genewhip reads it as 32 cells because no hardware behavior is documented |
+| `hscroll-mode-1` | primary | declared-unknown | Register 11 HSCR = 1 is PROHIBITED; Genewhip reads it as full-screen scroll |
+| `cram-levels` | unknown | declared-unknown | The 15-level table and S/TE indexing are an authored Genewhip convention (A5), not measured DAC output |
+| `shadow-highlight-operators` | measured-secondary | declared-approximate | The operator roles come from a community summary; the analog intensity curve is a separate authored convention |
+| `sprite-line-limit` | primary | declared-approximate | The manual's status text conflicts (16/20 versus 17/21), so the line limit stays approximate |
+| `sprite-pixel-budget` | measured-secondary | declared-approximate | A community summary states the budget; the exact dot-overflow cut is not measured |
+| `sprite-partial-pixel-budget` | unknown | declared-unknown | The leftmost-columns clipping rule is authored |
+| `access-slots` | measured-secondary | declared-approximate | The model's 166/204 external-access slots differ by definition from the cited 167/205 VBlank access counts; Phase 34 reconciles them |
+| `slot-spacing` | unknown | declared-unknown | Even slot spacing is a model-scoped choice, not a measured schedule |
+| `dma-fill-rate-current` | unknown | declared-unknown | One slot per fill byte is authored; Phase 34 reconciles it against the manual |
+| `dma-copy-rate-current` | unknown | declared-unknown | Two slots per copy byte is authored; Phase 34 reconciles it against the manual |
+| `dma-contention` | unknown | declared-unknown | Data-port and new-command contention is a model choice |
+| `dma-length-zero` | unknown | declared-unknown | A zero-length DMA transfers nothing in Genewhip; the hardware meaning is unknown (A10) |
+| `vint-offset` | unknown | declared-unknown | The zero-tick sub-line VINT offset is model-scoped; no sub-line fixture exists yet |
+| `hv-h-map-between-anchors` | measured-secondary | declared-unknown | The linear interpolation between measured H-counter anchors is a model choice |
+| `hblank-window` | unknown | declared-unknown | The linear HBLANK map is model-scoped |
+| `vsram-past-40` | unknown | declared-unknown | Entries 40 and above read 0 by Genewhip convention; not hardware evidence |
 
 ## Timing model
 
@@ -191,13 +233,13 @@ emulator, and Genewhip's table is authored independently.
 |---|---|---|
 | Line length | 3420 master ticks | gendev t=519 hardware video measurements |
 | Lines per field | 262 (224 active) | Sega documentation, NTSC raster |
-| Access slots per line, H32 | 16 active / 166 blank | gendev t=851 Nemesis VRAM-access measurements; model-scoped |
-| Access slots per line, H40 | 18 active / 204 blank | gendev t=851 Nemesis VRAM-access measurements; model-scoped |
+| Access slots per line, H32 | 16 active / 166 blank | model-scoped 166 external-access slots; gendev t=851 reports 167 VBlank access counts and Phase 34 reconciles them |
+| Access slots per line, H40 | 18 active / 204 blank | model-scoped 204 external-access slots; gendev t=851 reports 205 VBlank access counts and Phase 34 reconciles them |
 | Slot spacing within a line | even | model-scoped approximation, not a measured schedule |
-| 68000-to-VDP transfer rate, bytes per line | H32 16 active / 166 blank, H40 18 / 204 (`GW_VDP_DMA_RATE_*`) | gendev t=851 Nemesis VRAM-access hardware measurements, including the thread's follow-up correction of the blank figures to 166/204; model-scoped |
+| 68000-to-VDP transfer rate, bytes per line | H32 16 active / 166 blank, H40 18 / 204 (`GW_VDP_DMA_RATE_*`) | Technical Overview 1.00 p.45 (digest-bound, ledger row `dma-capacity-manual`) records memory-to-VRAM 16/167 H32 and 18/205 H40; the current model still uses the gendev t=851 166/204 slot counts, and Phase 34 performs the replacement |
 | 68000-to-VDP slot cost per word | VRAM 2 slots (two byte accesses); CRAM and VSRAM 1 slot (`GW_VDP_DMA_COST_*`) | VRAM word = two byte accesses per the same measurements; CRAM/VSRAM one slot per word is Genewhip-authored, model-scoped |
-| VRAM fill rate | 1 slot per byte, i.e. equal to the 68000-to-VDP byte rate | Genewhip-authored, model-scoped; absolute value `unknown` in the seam (see "Fill and copy citation gap") |
-| VRAM copy rate | 2 slots per byte, i.e. half the byte rate | Genewhip-authored, model-scoped, following the gendev forum report that copy runs at about half the transfer rate; absolute value `unknown` in the seam (see "Fill and copy citation gap") |
+| VRAM fill rate | 1 slot per byte, i.e. equal to the 68000-to-VDP byte rate | Technical Overview p.45 records fill 15/166 H32 and 17/204 H40; the authored one-slot-per-byte model remains until Phase 34 |
+| VRAM copy rate | 2 slots per byte, i.e. half the byte rate | Technical Overview p.45 records copy 8/83 H32 and 9/102 H40; the authored two-slots-per-byte model remains until Phase 34 |
 | FIFO depth | 4 | Sega documentation |
 | VINT assertion offset, `GW_VDP_VINT_OFFSET_TICKS` | 0 ticks into line 224, H32 and H40 | model-scoped; the documented fact is only "once per field at the start of vertical blanking" (plutiedev vdp-registers IE0; Sega documentation). The true sub-line offset is `unknown`: no independent primary or hardware-observation figure was found, and no reference-emulator figure is attributed |
 | HINT counter | decrement on lines 0..224, fire at 0 and reload from register 10, reload on lines 225..261 | assumption A3, community hardware observation (SpritesMind forum posts, Sega Retro VDP article); the sources disagree on the exact line range, so absolute counts are `REF-derived` in the seam |
@@ -255,6 +297,24 @@ V30 (register 1 bit 3), interlace (register 12 bits 2-1), mismatched RS0/RS1
 set, bit 2 clear). The stop is sticky until reset/load and
 `fault_address = 0x80000000 | (register << 8) | value` (bit 31 is never a 24-bit bus
 address). Transient writes between render points do not stop.
+
+### Interlace field descriptor decision (Phase 30)
+
+The descriptor is per-field 224 lines with an explicit parity flag. Each field is a
+frame at 224 lines and there is no 448-line descriptor; `gw_video_field.height` stays
+224 and `GW_FIELD_TICKS` stays 896040. `gw_video_field.flags` bit 0 is
+`GW_VIDEO_FIELD_FLAG_ODD` where 1 means an odd field and 0 means an even or first
+field, and all other flag bits stay zero. `gw_vdp_observation.field_parity` and
+`display_height` mirror the same published field. The first completed field
+(sequence 0) is even. Frontends keep per-field 224-line buffers and no consumer
+needs a 448-line allocation.
+
+Scope: Phase 30 does not clear the `mode_ok` interlace stop. Phase 32 implements
+interlace mode 2 geometry (8x16 cells, 448 lines of source data across two fields,
+sprite Y bits 9-1, VSRAM bit 0 ignored, two-line hscroll entries and the ODD status
+bit); interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior
+ids `interlace-stop` and `interlace-mode-2`; sources Technical Overview p.24, p.69-70,
+p.54, p.50, p.19 and p.35.
 
 ## Ports (plan GW-02-03)
 
@@ -583,9 +643,9 @@ needs two entries other than 0 that link to each other.
   are unknown.
 - CPU data-port access, and a new DMA command, while a fill or copy is running hold the CPU
   until it ends; the hardware behaviour is unknown.
-- **Fill and copy citation gap (D-21).** No independent primary source for the absolute VRAM
-  fill and VRAM copy rates was found. The fill rate equal to the 68000-to-VDP byte rate and the
-  copy rate at half of it are Genewhip-authored model-scoped values, following the gendev
-  forum report that copy runs at about half the transfer rate; the seam classes their absolute
-  values `unknown`. The gap closes only when a direct citation, such as the Sega Genesis
-  Software Manual DMA bandwidth table, is recorded; its figures would then replace these.
+- **Fill and copy citation gap (D-21).** The local Technical Overview 1.00 p.45 DMA
+  Transfer Capacity table is now digest-bound and recorded in the ledger (row
+  `dma-capacity-manual`), giving memory to VRAM 16/167 H32 and 18/205 H40, fill 15/166
+  and 17/204, and copy 8/83 and 9/102. The authored fill and copy rates remain in the
+  model until Phase 34; reconciling 166/204 with the manual's 167/205 is Phase 34's job,
+  not an evidence claim of this phase.

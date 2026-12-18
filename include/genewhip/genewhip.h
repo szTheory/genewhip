@@ -32,7 +32,7 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(7)
+#define GW_API_VERSION UINT32_C(8)
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
@@ -148,6 +148,8 @@ enum {
  * so the four bytes in memory are B, G, R, 0x00 on little-endian hosts and
  * 0x00, R, G, B on big-endian hosts. */
 enum { GW_PIXEL_XRGB8888 = 1 };
+/* gw_video_field.flags bit 0: 1 = odd field, 0 = even or first field. */
+#define GW_VIDEO_FIELD_FLAG_ODD UINT32_C(0x01)
 
 typedef struct gw_config {
     uint32_t struct_size;
@@ -216,7 +218,7 @@ typedef struct gw_load_result {
     uint32_t reserved[2];           /* Must be zero. */
 } gw_load_result;
 
-/* VDP observation capacities and identifiers (API 7). */
+/* VDP observation capacities and identifiers (API 8). */
 #define GW_OBSERVATION_VDP_REGISTERS UINT32_C(24)
 #define GW_OBSERVATION_CRAM_WORDS UINT32_C(64)
 #define GW_OBSERVATION_VSRAM_WORDS UINT32_C(40)
@@ -229,7 +231,7 @@ enum { GW_OBSERVATION_MODE_H32 = 1, GW_OBSERVATION_MODE_H40 = 2 };
 #define GW_OBSERVATION_STATUS_HINT_PENDING UINT32_C(0x08)
 #define GW_OBSERVATION_STATUS_PAL UINT32_C(0x10)
 
-/* Bounded, copy-out VDP observation snapshot. Exactly 440 bytes. Zero-initialize,
+/* Bounded, copy-out VDP observation snapshot. Exactly 480 bytes. Zero-initialize,
  * set struct_size = sizeof(struct) and version = GW_API_VERSION before passing to
  * gw_get_observation. A wrong size or version returns GW_ERROR_VERSION and NULL
  * arguments return GW_ERROR_ARGUMENT; on either failure the output bytes are
@@ -237,7 +239,8 @@ enum { GW_OBSERVATION_MODE_H32 = 1, GW_OBSERVATION_MODE_H40 = 2 };
  * machine state, returns no borrowed pointer, and its state is excluded from the
  * execution digest. It is valid before a load, reporting has_field 0.
  * registers, cram and vsram are complete copies of the current VDP memories. The
- * ten per-field counters describe the newest completed field (reset at line 0,
+ * eleven render/sprite counters plus live timing observables follow: the
+ * per-field counters describe the newest completed field (reset at line 0,
  * latched at publish); cold init/load clears them and console reset preserves
  * them. fifo_count and dma_mode are diagnostic extras frozen here. reserved must
  * be zero. */
@@ -269,6 +272,16 @@ typedef struct gw_vdp_observation {
     uint32_t dma_mode;
     uint16_t cram[GW_OBSERVATION_CRAM_WORDS];
     uint16_t vsram[GW_OBSERVATION_VSRAM_WORDS];
+    uint32_t field_parity;         /* front_sequence bit 0; 0 = even/first field. */
+    uint32_t display_height;       /* GW_ACTIVE_LINES (224). */
+    uint32_t vint_pending;         /* Live mirror of the VINT pending flag (1/0). */
+    uint32_t vint_counter;         /* Ticks until the scheduled VINT; 0 when none. */
+    uint32_t hint_pending;         /* Live mirror of the HINT pending flag (1/0). */
+    uint32_t hint_counter;         /* Lines until the next HINT. */
+    uint32_t hv_h;                 /* Live H counter byte. */
+    uint32_t hv_v;                 /* Live V counter byte. */
+    uint32_t sprite_overflow_entries; /* Newest field's entries dropped by the per-line limit. */
+    uint32_t dma_bytes_remaining;  /* Fill/copy bytes left; 0 idle. */
     uint32_t reserved[8];          /* Must be zero. */
 } gw_vdp_observation;
 
@@ -344,7 +357,7 @@ typedef struct gw_video_field {
     uint64_t end_tick;
     uint64_t sequence;
     uint64_t dropped;
-    uint32_t flags;        /* Zero. */
+    uint32_t flags;        /* Bit 0 = GW_VIDEO_FIELD_FLAG_ODD; other bits are zero. */
     uint32_t reserved[3];  /* Zero. */
 } gw_video_field;
 

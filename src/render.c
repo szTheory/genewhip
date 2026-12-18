@@ -164,6 +164,7 @@ static void render_sprites(gw_machine *m, unsigned line, uint8_t *priority, uint
             if (count == line_limit) {
                 v->sprite_flags |= SPRITE_OVERFLOW; /* sprite_overflow: line limit exceeded */
                 ++c->sprite_clipped; /* This sprite is dropped by the per-line limit. */
+                ++c->sprite_overflow_entries; /* Entries dropped by the per-line limit only. */
                 overflow = 1;
                 break;
             }

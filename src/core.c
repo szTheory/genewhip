@@ -474,7 +474,7 @@ gw_status gw_get_video_field(const gw_machine *m, gw_video_field *field, const u
     field->end_tick = field->start_tick + (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
     field->sequence = o->front_sequence;
     field->dropped = o->dropped;
-    field->flags = 0;
+    field->flags = (o->front_sequence & 1u) ? GW_VIDEO_FIELD_FLAG_ODD : 0u;
     memset(field->reserved, 0, sizeof(field->reserved));
     *pixels = &o->buffers[o->back ^ 1u][0][0];
     return GW_OK;
@@ -483,7 +483,7 @@ gw_status gw_get_video_field(const gw_machine *m, gw_video_field *field, const u
 gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
 {
     const gw_vdp *v;
-    unsigned i;
+    unsigned i, hv;
     /* Size/version are validated before any field write, so a rejected output is
      * completely unchanged. The query is valid before a load. */
     if (!m || !o) return GW_ERROR_ARGUMENT;
@@ -519,6 +519,28 @@ gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
     o->dma_mode = v->dma.mode;
     for (i = 0; i < GW_OBSERVATION_CRAM_WORDS; ++i) o->cram[i] = v->cram[i];
     for (i = 0; i < GW_OBSERVATION_VSRAM_WORDS; ++i) o->vsram[i] = v->vsram[i];
+    /* Live mirrors and derived values read from already-hashed state: the query
+     * mutates nothing. */
+    hv = gw_vdp_hv_word(m);
+    o->field_parity = (uint32_t)(m->video.front_sequence & 1u);
+    o->display_height = GW_ACTIVE_LINES;
+    o->vint_pending = v->vint_pending ? 1u : 0u;
+    /* GW_VDP_VINT_OFFSET_TICKS is 0, so a VINT scheduled at line 224 is asserted in
+     * the same advance and no observation point can see one pending. The field is
+     * therefore always 0 in this model; it becomes a live countdown only once Phase 31
+     * gives the sub-line offset a nonzero value. */
+    o->vint_counter = 0u;
+    o->hint_pending = v->hint_pending ? 1u : 0u;
+    o->hint_counter = v->hint_counter;
+    o->hv_v = (uint32_t)((hv >> 8) & 0xffu);
+    o->hv_h = (uint32_t)(hv & 0xffu);
+    o->sprite_overflow_entries = m->observation.last.sprite_overflow_entries;
+    /* Only a running fill or copy has bytes left to deliver. An armed-but-unstarted or
+     * disarmed fill keeps a stale programmed length while the engine is idle, which the
+     * public contract reports as 0. */
+    o->dma_bytes_remaining =
+        (v->dma.mode == GW_VDP_DMA_FILL || v->dma.mode == GW_VDP_DMA_COPY)
+            ? v->dma.remaining : 0u;
     memset(o->reserved, 0, sizeof(o->reserved));
     return GW_OK;
 }

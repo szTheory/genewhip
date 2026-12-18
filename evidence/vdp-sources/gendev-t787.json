@@ -1,0 +1,18 @@
+{
+  "schema": "genewhip-vdp-retrieval-record-v1",
+  "schema_version": 1,
+  "source_id": "gendev-t787",
+  "url": "https://gendev.spritesmind.net/forum/viewtopic.php?t=787",
+  "author": "Eke",
+  "date": "2010-08-15",
+  "hardware_revision": "Krikzz devkit; controller-port 2 TH wired to 68000 /IPL2 or Z80 /INT",
+  "method": "Interrupt assertion timing measured through the controller port",
+  "access_status": "secondary-recorded-not-reverified",
+  "retrieved": "2026-12-17",
+  "quotes": [
+    {
+      "fact": "hint-counter",
+      "finding": "The HINT counter decrements once per visible line from line 0 through 0xE0 (224-line) or 0xF0 (240-line), at HC 0xA6 (H40) / 0x86 (H32), and reloads on overflow and during VBlank; VINT is pending at line 0xE0, HC 0x02, independent of width."
+    }
+  ]
+}

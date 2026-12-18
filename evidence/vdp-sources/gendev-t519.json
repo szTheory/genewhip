@@ -1,0 +1,18 @@
+{
+  "schema": "genewhip-vdp-retrieval-record-v1",
+  "schema_version": 1,
+  "source_id": "gendev-t519",
+  "url": "https://gendev.spritesmind.net/forum/viewtopic.php?t=519",
+  "author": "Jorge Nuno",
+  "date": "2009-02-12",
+  "hardware_revision": "53.2034 MHz PAL-frequency console switched to NTSC; board revision not recorded",
+  "method": "Oscilloscope on HSYNC/VSYNC/EDCLK",
+  "access_status": "secondary-recorded-not-reverified",
+  "retrieved": "2026-12-17",
+  "quotes": [
+    {
+      "fact": "line-length",
+      "finding": "Full line is 3420 Mcycles / 420 pixel counts, with H40 and H32 blanking splits and about 59.92 fps derived. Measured on a PAL-frequency console switched to NTSC, so the absolute frequency must not be relabelled as stock NTSC."
+    }
+  ]
+}
