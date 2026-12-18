@@ -279,6 +279,22 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(sprite_cache_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Two-tap sprite evaluation order conformance (plan GW-33-02, SPR-04): hooks-gated;
+# proves the three FIFO commit-tick buckets around a line, the eval buffer's digest
+# sensitivity, and that console reset clears a pre-reset selection.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(sprite_evaluation_order_contract sprite_evaluation_order_contract.c)
+  target_include_directories(sprite_evaluation_order_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(sprite_evaluation_order_contract PRIVATE Genewhip::core)
+  target_compile_definitions(sprite_evaluation_order_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(sprite_evaluation_order_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(sprite_evaluation_order_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME sprite_evaluation_order_contract COMMAND sprite_evaluation_order_contract)
+  set_tests_properties(sprite_evaluation_order_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
