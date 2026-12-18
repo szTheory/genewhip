@@ -387,6 +387,15 @@ static void digest_sensitivity(void)
     MUTATES(c->vdp.sprite_eval.entries[0].x ^= 1u, "the fetched X is hashed");
 #undef MUTATES
 
+    /* The per-line deltas are derived observation scratch that only feed the
+     * counters; the digest inclusion contract keeps them out. */
+    *c = *m;
+    c->vdp.sprite_eval.visited_delta += 1u;
+    c->vdp.sprite_eval.clipped_delta += 1u;
+    c->vdp.sprite_eval.overflow_entries_delta += 1u;
+    CHECK(gw_test_state_digest(c) == base,
+          "the derived eval deltas are not hashed");
+
     *c = *m;
     c->observation.last.sprite_overflow_entries = 123u;
     CHECK(gw_test_state_digest(c) == base,
