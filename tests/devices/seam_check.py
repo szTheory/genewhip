@@ -29,6 +29,10 @@ CLASSES = ("documented", "documented-conflicted", "REF-derived", "guest-source-d
 OUTCOMES = ("pass", "fail", "unknown", "unsupported", "infrastructure-error")
 UNSUPPORTED_STOPS = (2, 3, 4)  # GW_STOP_UNSUPPORTED_{INSTRUCTION,ADDRESS,STATE}
 LEVELS = [0, 27, 49, 71, 87, 103, 119, 130, 146, 157, 174, 190, 206, 228, 255]  # docs/video.md
+# Every key the loader treats as an authored expectation, across all case kinds and
+# field samples. An unknown case may carry none of them (SPR-05, plan GW-33-04).
+EXPECTATION_KEYS = ("expected", "mask", "expected_hz", "tolerance_pct", "expected_cram",
+                    "records", "spacing_ticks", "field_window")
 
 
 def cram_to_xrgb(word):
@@ -39,6 +43,33 @@ def cram_to_xrgb(word):
 def reject(message):
     print("REJECT: " + message, file=sys.stderr)
     sys.exit(2)
+
+
+def unknown_expectation_violation(case):
+    """Return the named refusal an unknown case earns for its first expectation key.
+
+    The rejection is the union of every key the harness judges, so it stays a
+    closed check as new kinds add expectation payloads (``records`` for a trace,
+    ``tolerance_pct`` for a PCM frequency). A judged case is never refused.
+    """
+    if case.get("oracle_class") != "unknown":
+        return None
+    for key in EXPECTATION_KEYS:
+        if key in case:
+            return "unknown-case-has-expected: %s (%s)" % (case["id"], key)
+    return None
+
+
+def guard_self_check():
+    """Prove the unknown-case guard rejects each expectation key and no judged case."""
+    for key in EXPECTATION_KEYS:
+        case = {"id": "self-check", "oracle_class": "unknown", key: None}
+        violation = unknown_expectation_violation(case)
+        if violation is None or not violation.startswith("unknown-case-has-expected:"):
+            reject("unknown-case-has-expected: guard self-check missed " + key)
+        judged = {"id": "self-check", "oracle_class": "documented", key: None}
+        if unknown_expectation_violation(judged) is not None:
+            reject("unknown-guard-self-check: judged case carrying " + key + " was refused")
 
 
 def load_runs(spec):
@@ -84,9 +115,9 @@ def load_expectations(path):
             # SPR-05 (plan GW-33-04): an unknown case carries no expectation. The
             # load path is shared by every seam expectation file, so this guard is a
             # regression check for the whole set, not a re-authoring of one seam.
-            if case["oracle_class"] == "unknown" and any(
-                    key in case for key in ("expected", "mask", "expected_hz", "expected_cram")):
-                reject("unknown-case-has-expected: " + case["id"])
+            violation = unknown_expectation_violation(case)
+            if violation is not None:
+                reject(violation)
             if not case["citation"]:
                 reject("missing citation: " + case["id"])
             kind = case.get("kind", "ram")
@@ -148,8 +179,9 @@ def load_expectations(path):
             if sample["id"] in seen or sample["oracle_class"] not in CLASSES or not sample["citation"]:
                 reject("duplicate id, unknown oracle class or missing citation: " + str(sample["id"]))
             seen.add(sample["id"])
-            if sample["oracle_class"] == "unknown" and "expected_cram" in sample:
-                reject("unknown-case-has-expected: " + sample["id"])
+            violation = unknown_expectation_violation(sample)
+            if violation is not None:
+                reject(violation)
             if not (isinstance(sample["x"], int) and isinstance(sample["y"], int) and
                     0 <= sample["x"] < 320 and 0 <= sample["y"] < 224):
                 reject("sample outside the field: " + sample["id"])
@@ -446,6 +478,7 @@ def negative_control(spec, results):
 
 
 def main():
+    guard_self_check()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--runner")
     parser.add_argument("--rom")
