@@ -182,6 +182,21 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(display_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# Display-edge region model conformance (plan GW-32-02): hooks-gated; pins the four
+# inclusive region spans and the 223/224/225 and even/odd field boundaries.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(display_region_contract display_region_contract.c)
+  target_include_directories(display_region_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(display_region_contract PRIVATE Genewhip::core)
+  target_compile_definitions(display_region_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(display_region_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(display_region_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME display_region_contract COMMAND display_region_contract)
+  set_tests_properties(display_region_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # Seam diagnostics (D-30): a generic public-API runner plus per-seam authored expectations.
 add_test(NAME original_rom_bytes COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/original_rom_bytes.py ${PROJECT_SOURCE_DIR})
