@@ -349,9 +349,10 @@ both shadow and normal intensity.
 
 At each line render point (lines 0 to 223) the core stops with
 `GW_STOP_UNSUPPORTED_STATE` instead of approximating when the guest has programmed:
-V30 (register 1 bit 3), interlace (register 12 bits 2-1), mismatched RS0/RS1
-(register 12 bits 7 and 0), or a display-enabled non-Mode-5 setting (register 1 bit 6
-set, bit 2 clear). The stop is sticky until reset/load and
+V30 (register 1 bit 3), interlace mode 1 (register 12 LSM 01), the prohibited LSM 10
+(register 12 bits 2-1 = 10), mismatched RS0/RS1 (register 12 bits 7 and 0), or a
+display-enabled non-Mode-5 setting (register 1 bit 6 set, bit 2 clear). LSM 11 runs as
+interlace mode 2. The stop is sticky until reset/load and
 `fault_address = 0x80000000 | (register << 8) | value` (bit 31 is never a 24-bit bus
 address). Transient writes between render points do not stop.
 
@@ -366,12 +367,14 @@ field, and all other flag bits stay zero. `gw_vdp_observation.field_parity` and
 (sequence 0) is even. Frontends keep per-field 224-line buffers and no consumer
 needs a 448-line allocation.
 
-Scope: Phase 30 does not clear the `mode_ok` interlace stop. Phase 32 implements
-interlace mode 2 geometry (8x16 cells, 448 lines of source data across two fields,
-sprite Y bits 9-1, VSRAM bit 0 ignored, two-line hscroll entries and the ODD status
-bit); interlace mode 1 is a follow-on rather than part of ILACE-02. Ledger behavior
-ids `interlace-stop` and `interlace-mode-2`; sources Technical Overview p.24, p.69-70,
-p.54, p.50, p.19 and p.35.
+Scope: the `mode_ok` gate now admits interlace mode 2, and interlace mode 2 runs as
+two 224-line fields with an explicit parity flag. Phase 32 implements interlace mode 2
+geometry (8x16 cells, 448 lines of source data across two fields, sprite Y bits 9-1,
+VSRAM bit 0 ignored, two-line hscroll entries and the ODD status bit); interlace mode 1
+is a follow-on rather than part of ILACE-02. The geometry, sprite-Y, VSRAM and hscroll
+sub-behaviours are implemented and recorded in the following plan's evidence. Ledger
+behavior ids `interlace-stop` and `interlace-mode-2`; sources Technical Overview p.24,
+p.69-70, p.54, p.50, p.19 and p.35.
 
 ## Ports (plan GW-02-03)
 

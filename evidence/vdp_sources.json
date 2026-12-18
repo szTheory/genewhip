@@ -1352,10 +1352,10 @@
       "fixture": "tests/devices/vdp_modes_contract.c",
       "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
       "control": {
-        "failing_before": "A mode fixture that expects LSM 01 or 11 to run instead of stopping fails.",
-        "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for register 12 values 0x83, 0x85 and 0x87."
+        "failing_before": "A mode fixture that expects LSM 11 to stop, or LSM 01 to run, fails once the gate admits interlace mode 2.",
+        "passing_after": "tests/devices/vdp_modes_contract.c asserts stops for register 12 values 0x83 and 0x85 only, with 0x87 running."
       },
-      "note": "The stop is paired with the per-field 224-line descriptor decision."
+      "note": "Interlace mode 1 and the prohibited LSM 10 still stop; mode 2 runs with a per-field 224-line descriptor."
     },
     {
       "behavior": "interlace-mode-2",

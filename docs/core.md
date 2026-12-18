@@ -665,6 +665,7 @@ still no public snapshot, so native layouts must not be serialized.
 | DMA state (68000, fill, copy) | cleared | cleared | yes |
 | VINT/HINT pending, scheduled VINT and HINT, HINT counter, pending register-10 reload | cleared | cleared | yes |
 | Sprite overflow/collision flags | cleared | kept (cleared by a status read) | yes (status) |
+| Latched interlace mode 2 (register 12 LSM 11) | cleared | cleared (registers cleared) | yes |
 | VDP advance tick | cleared | kept | yes |
 | I/O data and control latches (two pads plus unconnected EXT GPIO) | cleared | cleared | yes |
 | CPU USP (explicit supervisor MOVE access only) | zero policy | zero policy | yes, tagged nonzero extension |
