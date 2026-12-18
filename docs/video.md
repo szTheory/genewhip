@@ -699,9 +699,11 @@ with X and pattern from the new one. Every VRAM byte enters through one source-t
 FIFO, 68k DMA and fill writes update the cache, while a VRAM copy writes VRAM only and leaves
 the cache untouched, so a copy-filled sprite table renders the pre-copy sprites until a
 rebuild. Evaluation runs one line ahead in two taps: select binds cached Y/size at the tail of
-line N, fetch reads live pattern/X at the head of N+1. The borrow point follows from that
-order: a write that lands during line N is visible on line N+1 because N+1 is evaluated after
-N renders, and a write after N+1's fetch first affects N+2's live fields. The exact H-border
+line N, fetch reads live pattern/X at the head of N+1. The commit tick therefore splits
+into three buckets. A write committed before N+1's select is visible on N+1 in both the
+cached and the live fields. A write committed between the taps leaves N+1's bound cached
+Y/size/link stale but is visible to its live X/pattern, so the cached fields first take
+effect on N+2. A write committed after N+1's fetch first affects N+2. The exact H-border
 positions of both taps are unknown, so the order stays declared-approximate. H32 entries 64-79
 and lists of 80 or more entries stay declared-unknown: Genewhip keeps the 64/80 traversal
 bound, updates all 80 slots on writes and never selects entries 64-79 in H32. The per-entry
