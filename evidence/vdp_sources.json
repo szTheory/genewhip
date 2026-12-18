@@ -1,0 +1,48 @@
+{
+  "schema": "genewhip-vdp-sources-v1",
+  "schema_version": 1,
+  "sources": {
+    "technical-overview-1.00": {
+      "title": "Genesis Technical Overview",
+      "edition": "1.00",
+      "author": "Sega of America",
+      "date": "1991",
+      "authority": "primary",
+      "path": "build/refs/genesis-technical-overview.pdf",
+      "sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "bytes": 292381,
+      "pdf_pages": 120,
+      "printed_pages": 120,
+      "page_numbering": "printed = pdf",
+      "access_status": "local-scan",
+      "page": 22
+    }
+  },
+  "reproduction": {
+    "note": "The PDFs are local research material, ignored by /build/ and not redistributed. A reader must obtain the same edition and place it at the recorded project-relative path.",
+    "command": "shasum -a 256 build/refs/genesis-technical-overview.pdf",
+    "expected_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+    "expected_bytes": 292381,
+    "expected_pages": 120
+  },
+  "rows": [
+    {
+      "behavior": "plane-a-base",
+      "constant": "gw_vdp_plane_a_base",
+      "symbols": ["gw_vdp_plane_a_base", "reg[2]"],
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.22, register #2",
+      "citation_ids": ["technical-overview-1.00"],
+      "page": 22,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/video_contract.c",
+      "fixture_digest": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
+      "control": {
+        "failing_before": "A fixture that changes reg[2] bits outside 5-3 and expects the plane A base to move fails before the mask is applied.",
+        "passing_after": "tests/devices/video_contract.c renders identical pixels when reg[2] changes outside bits 5-3, because the base mask is 0x38."
+      },
+      "note": "The renderer and observation helpers share the mask."
+    }
+  ]
+}
