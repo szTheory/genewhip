@@ -110,6 +110,10 @@ typedef struct gw_vdp {
     uint8_t hint_scheduled;
     uint8_t hint_reload;
     uint8_t sprite_flags; /* Status SOVR 0x40 / SCOL 0x20; set by the sprite engine, cleared by status reads. */
+    /* Latched interlace mode 2: register 12 LSM bits equal 0x06, latched at line 0
+     * when the field starts. Execution-affecting and hashed in src/state_digest.c.
+     * A mid-field LSM change is UNKNOWN: the field keeps its latched mode. */
+    uint8_t interlace2;
     uint64_t advanced_tick;
     /* Total fields synthesized by the whole-field fast-forward in gw_vdp_advance.
      * Not execution-affecting and never hashed; it exists so a contract can prove

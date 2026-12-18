@@ -190,7 +190,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "An observation fixture that expects the plane A base to move when reg[2] bits 7-6 change fails before the 0x38 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_a_base == ((0x28 & 0x38) << 10) and the renderer shares the mask."
@@ -213,7 +213,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "An observation fixture that expects a reg[4] bit outside 2-0 to move the plane B base fails before the 0x07 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_b_base == ((0x05 & 0x07) << 13)."
@@ -236,7 +236,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "A fixture that expects the window base to depend on a masked-out reg[3] bit fails before the H32/H40 masks are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x3e and H40 0x3c window-base masks."
@@ -259,7 +259,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[5] bit to move the SAT base fails before the 0x7f/0x7e mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x7f and H40 0x7e SAT-base masks."
@@ -282,7 +282,7 @@
       "page": 24,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[13] bit to move the hscroll base fails before the 0x3f mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts hscroll_base == ((0x15 & 0x3f) << 10)."
@@ -1305,7 +1305,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
       "control": {
         "failing_before": "A mode fixture that expects display enabled outside Mode 5 to run instead of stopping fails.",
         "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for display enabled outside Mode 5."
@@ -1328,7 +1328,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
       "control": {
         "failing_before": "A mode fixture that expects V30 to run instead of stopping fails.",
         "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for register 1 V30."
@@ -1350,7 +1350,7 @@
       "page": 24,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "b965a877f7e4d6d8ce4e6e95e1ffdd0095364e6020d90c95376ec97770d80bbc",
+      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
       "control": {
         "failing_before": "A mode fixture that expects LSM 01 or 11 to run instead of stopping fails.",
         "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for register 12 values 0x83, 0x85 and 0x87."
@@ -1556,7 +1556,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "4b85272623dc1bd3bb517574843005be10c77c6d84ea86d5f98616df20ea4b31",
+      "fixture_digest": "234f82f2ea4493d442bcd08463c02e3e9c327b24df183b171086e4fe7f5f78a6",
       "control": {
         "failing_before": "An observation fixture that expects a table base outside VRAM fails before the masking helpers are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the base masks that map registers to VRAM addresses."

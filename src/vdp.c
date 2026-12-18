@@ -43,6 +43,7 @@ void gw_vdp_console_reset(gw_machine *m)
     m->vdp.hint_scheduled = 0;
     m->vdp.hint_reload = 0;
     m->vdp.hint_tick = 0;
+    m->vdp.interlace2 = 0; /* Registers cleared: the latch clears with them. */
     memset(&m->vdp.dma, 0, sizeof(m->vdp.dma)); /* A8: reset also clears DMA. */
 }
 
@@ -244,17 +245,19 @@ static void dma_step(gw_machine *m, uint64_t tick)
     }
 }
 
-/* D-23: only V28 H32/H40 Mode 5 non-interlace output is modeled. Evaluated at
- * line render points so transient initialization writes never stop the guest.
- * Returns 1 when supported; otherwise sets the sticky unsupported-state stop
- * with fault_address = 0x80000000 | register << 8 | value (bit 31 is never a
+/* D-23: V28 H32/H40 Mode 5 output is modeled, including interlace mode 2 (LSM 11)
+ * as two 224-line fields; interlace mode 1 and the prohibited LSM 10 still stop.
+ * Evaluated at line render points so transient initialization writes never stop
+ * the guest. Returns 1 when supported; otherwise sets the sticky unsupported-state
+ * stop with fault_address = 0x80000000 | register << 8 | value (bit 31 is never a
  * 24-bit bus address). Non-Mode-5 is only fatal while the display is enabled. */
 static int mode_ok(gw_machine *m)
 {
     const uint8_t *r = m->vdp.reg;
+    unsigned lsm = (unsigned)(r[12] & 0x06u);
     unsigned reg = 0;
     if (r[1] & 0x08u) reg = 1;                                        /* V30 */
-    else if (r[12] & 0x06u) reg = 12;                                 /* interlace */
+    else if (lsm != 0u && lsm != 0x06u) reg = 12;                     /* interlace 1 / prohibited LSM 10 */
     else if (((r[12] & 1u) != 0) != ((r[12] & 0x80u) != 0)) reg = 12; /* RS0 != RS1 */
     else if ((r[1] & 0x40u) && !(r[1] & 0x04u)) reg = 1;              /* display, not Mode 5 */
     if (!reg) return 1;

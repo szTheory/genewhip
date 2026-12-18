@@ -263,6 +263,7 @@ void gw_render_line(gw_machine *m, uint32_t line)
     uint8_t s_pri[GW_VDP_MAX_WIDTH], s_idx[GW_VDP_MAX_WIDTH];
     if (line == 0) {
         o->back_width = (v->reg[12] & 1u) ? 320u : 256u; /* Latched per field. */
+        m->vdp.interlace2 = (v->reg[12] & 0x06u) == 0x06u; /* LSM 11 latched per field. */
         memset(&m->observation.partial, 0, sizeof(m->observation.partial));
     }
     backdrop_word = v->cram[v->reg[7] & 0x3fu];
