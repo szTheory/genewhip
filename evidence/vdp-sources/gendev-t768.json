@@ -1,0 +1,26 @@
+{
+  "schema": "genewhip-vdp-retrieval-record-v1",
+  "schema_version": 1,
+  "source_id": "gendev-t768",
+  "url": "https://gendev.spritesmind.net/forum/viewtopic.php?t=768",
+  "author": "Nemesis",
+  "date": "2010-07-26",
+  "hardware_revision": "PAL and Japanese NTSC model-1 consoles",
+  "method": "Published HV counter, status and timing observations",
+  "access_status": "secondary-recorded-not-reverified",
+  "retrieved": "2026-12-17",
+  "quotes": [
+    {
+      "fact": "hv-v-sequence",
+      "finding": "The V counter advances through the documented NTSC and PAL sequences; H32 H-counter is 0x00-0x93 then 0xE9-0xFF and H40 is 0x00-0xB6 then 0xE4-0xFF, with V incrementing at H 0x85 (H32) / 0xA5 (H40)."
+    },
+    {
+      "fact": "hv-h-map",
+      "finding": "HBlank and VBlank transitions and the documented linear H-counter ranges anchor the H map; the value between the measured anchors is not given by a per-tick measurement."
+    },
+    {
+      "fact": "hv-h-map-between-anchors",
+      "finding": "The linear interpolation between the measured H-counter anchors is a Genewhip model choice, not a measured per-tick value."
+    }
+  ]
+}

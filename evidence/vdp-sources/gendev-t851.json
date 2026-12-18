@@ -1,0 +1,22 @@
+{
+  "schema": "genewhip-vdp-retrieval-record-v1",
+  "schema_version": 1,
+  "source_id": "gendev-t851",
+  "url": "https://gendev.spritesmind.net/forum/viewtopic.php?t=851",
+  "author": "Nemesis",
+  "date": "2010-12-30",
+  "hardware_revision": "Modified Mega Drive private VRAM bus; console revision not recorded",
+  "method": "Logic analyser on the VDP private VRAM bus",
+  "access_status": "secondary-recorded-not-reverified",
+  "retrieved": "2026-12-17",
+  "quotes": [
+    {
+      "fact": "access-slots",
+      "finding": "Active-line external access is 16 CPU slots in H32 and 18 in H40; VBlank external slots are reported as 167+4 (H32) and 205+5 (H40) by Eke, with 4 SC per VRAM operation and the FIFO/refresh behaviour described in the thread."
+    },
+    {
+      "fact": "dma-68k-rate",
+      "finding": "A 68k DMA word advances at the measured external-access cadence (16 slots on an active H32 line, 18 on H40), and the thread documents the corrections and unresolved items around CRAM/VSRAM timing and flag timing."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schema": "genewhip-vdp-retrieval-record-v1",
+  "schema_version": 1,
+  "source_id": "plutiedev",
+  "url": "https://plutiedev.com",
+  "page_ids": ["vdp-registers", "sprites", "screen-resolution", "vdp-setup", "vdp-commands", "dma-transfer"],
+  "author": "Plutiedev",
+  "date": "undated",
+  "hardware_revision": "Not stated",
+  "method": "Community documentation summary; no measurement method stated",
+  "access_status": "secondary-recorded-not-reverified",
+  "retrieved": "2026-12-17",
+  "quotes": [
+    {
+      "fact": "shadow-highlight-operators",
+      "finding": "The sprites and VDP-registers pages describe palette 3 colours 14 and 15 as the highlight and shadow operators; the summary states the operator roles but not an analog intensity curve."
+    },
+    {
+      "fact": "sprite-pixel-budget",
+      "finding": "The sprites page states the per-line sprite limits as 80 entries / 20 per line / 320 pixels for H40 and 64 / 16 / 256 for H32, without documenting the dot-overflow mechanics."
+    }
+  ]
+}

@@ -134,6 +134,22 @@ def verify_source(source_id, source, root=ROOT, check_ignored=True):
               "source-path-missing: " + source_id)
         return "authored"
 
+    if access == "secondary-recorded-not-reverified":
+        # A measured-secondary thread is not a local scan. Its integrity is the
+        # committed retrieval record, re-hashed here; the recorded digest is the
+        # SHA-256 of that record, never of the (unheld) forum page.
+        relative = source.get("retrieval_record")
+        check(isinstance(relative, str) and evidence_authority._repository_relative(relative),
+              "source-path-not-relative: " + source_id)
+        digest = source.get("sha256")
+        check(isinstance(digest, str) and HEX64.fullmatch(digest) is not None,
+              "source-digest-missing: " + source_id)
+        absolute = pathlib.Path(root) / relative
+        check(absolute.is_file(), "retrieval-record-missing: " + source_id)
+        check(sha256_file(absolute) == digest,
+              "retrieval-record-digest-mismatch: " + source_id)
+        return "rehashed"
+
     raise ContractError("source-access-status-not-closed: " + source_id)
 
 
