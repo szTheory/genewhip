@@ -271,6 +271,59 @@ class BaseJudgeContract(unittest.TestCase):
                 module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
         self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
 
+    def test_append_and_indirect_writes_are_rejected(self):
+        # A count of `exclude=` occurrences misses every write that is not one:
+        # append, `read`, and `printf -v` all change the variable without a plain
+        # assignment, so the occurrence-wise check must refuse them.
+        shapes = {
+            "append": "  exclude+='|performance_gate$'\n",
+            "read": "  read -r exclude <<< '^performance_baseline_contract$'\n",
+            "printf-v": "  printf -v exclude '%s' '^performance_baseline_contract$'\n",
+        }
+        module = load_module(self)
+        for label, injected in shapes.items():
+            with self.subTest(shape=label):
+                write_tree(self.head, {"scripts/ci/required-gate.sh": GATE + injected})
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    self.assertEqual(
+                        module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+                self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
+
+    def test_quoted_decoy_literal_cannot_offset_an_unreadable_write(self):
+        # A literal inside a diagnostic string must not be counted as an
+        # assignment: pairing it with a real unreadable write would otherwise
+        # keep a count-based check balanced while the exclude widens.
+        decoy = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            "    echo \"repeat: exclude='^(performance_baseline_contract)$'\"\n"
+            "    exclude=^performance.*$")
+        module = load_module(self)
+        write_tree(self.head, {"scripts/ci/required-gate.sh": decoy})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(
+                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
+
+    def test_diagnostic_quoting_the_pattern_is_accepted(self):
+        # A message that quotes the pattern is text, not a write. Rejecting it
+        # would be a fail-closed false positive on a legitimate head.
+        message = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            "    echo \"set exclude='^performance_baseline_contract$' to narrow\"\n"
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'")
+        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": message}), [])
+
+    def test_escaped_quote_before_hash_is_not_a_comment(self):
+        # `echo "a \" # b"` keeps the `#` inside the string; truncating there
+        # would leave an unterminated quote and hide the real `fi`.
+        escaped = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            '    echo "a \\" # b"\n'
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'")
+        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": escaped}), [])
+
     def test_removed_literal_add_test_is_rejected(self):
         self.assertIn("add-test-removed:literal_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace(

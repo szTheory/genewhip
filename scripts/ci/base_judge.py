@@ -99,15 +99,30 @@ def string_set(root, relative, name, label):
 
 
 def _strip_shell_comments(text):
-    """Remove unquoted ``#`` comments so a commented assignment cannot be read."""
+    """Remove unquoted ``#`` comments so a commented assignment cannot be read.
+
+    Escapes are honoured the same way ``_mask_shell_strings`` honours them: a
+    ``#`` that follows a backslash inside a double-quoted string is text, not a
+    comment. Ignoring escapes here would truncate the line mid-string and leave
+    an unterminated quote for the masker, which would then swallow the rest of
+    the file and hide the real ``fi``.
+    """
     stripped = []
     for line in text.splitlines():
         quote = None
+        escaped = False
         cut = len(line)
         for index, character in enumerate(line):
+            if escaped:
+                escaped = False
+                continue
             if quote is not None:
-                if character == quote:
+                if quote == '"' and character == "\\":
+                    escaped = True
+                elif character == quote:
                     quote = None
+            elif character == "\\":
+                escaped = True
             elif character in {"'", '"'}:
                 quote = character
             elif character == "#" and (index == 0 or line[index - 1] in " \t"):
@@ -129,9 +144,13 @@ def _exclude_region_names(region, missing_token):
 
     A decoy assignment cannot be read instead of the real one: distinct
     literals are ambiguous, so we reject rather than guess which one the gate
-    actually uses.
+    actually uses. A literal quoted inside a diagnostic string is text, not an
+    assignment, so only matches whose ``exclude`` token is outside a quoted
+    span are considered.
     """
-    matches = list(EXCLUDE_LITERAL.finditer(region))
+    masked = _mask_shell_strings(region)
+    matches = [match for match in EXCLUDE_LITERAL.finditer(region)
+               if masked.startswith("exclude", match.start())]
     if not matches:
         raise Malformed(missing_token)
     values = [_exclude_literal_names(match) for match in matches]
@@ -216,8 +235,12 @@ def exclude_names(text):
         raise Malformed("exclude-unterminated")
     # A post-``fi`` assignment also runs on macOS: relocating the non-Darwin
     # literal there widens the macOS exclude while both region comparisons stay
-    # empty, so reject it instead of reading it as a non-Darwin assignment.
-    if EXCLUDE_LITERAL.search(text[end:]):
+    # empty, so reject it instead of reading it as a non-Darwin assignment. A
+    # literal quoted inside a diagnostic string is text, not an assignment.
+    tail = text[end:]
+    tail_masked = _mask_shell_strings(tail)
+    if any(tail_masked.startswith("exclude", match.start())
+           for match in EXCLUDE_LITERAL.finditer(tail)):
         raise Malformed("exclude-assignment-unexpected")
     region = text[marker:end]
     _reject_ambiguous_branch(region)
@@ -225,16 +248,20 @@ def exclude_names(text):
 
 
 def _reject_unquoted_assignments(text):
-    """Fail closed on an ``exclude=`` assignment this parser cannot read.
+    """Require every unquoted ``exclude`` token to start a readable literal.
 
-    ``EXCLUDE_LITERAL`` only recognises a quoted ``^...$`` literal. An unquoted
-    assignment (``exclude=^performance.*$``) or any other spelling would be
-    invisible here, so a head could widen the effective exclude without the
-    judge noticing. Every assignment must be one the parser reads.
+    Counting assignments was not enough: ``exclude+='...'``, ``read -r
+    exclude`` and ``printf -v exclude`` all write the variable without a plain
+    ``exclude=`` occurrence, so a count still passed while the effective exclude
+    widened. This checks occurrence-wise instead — after quoted spans are
+    masked, every surviving ``exclude`` token is a write, and each one must be
+    the start of an ``EXCLUDE_LITERAL`` match at that exact offset. A reference
+    such as ``-E "$exclude"`` is inside quotes and never reaches this check.
     """
-    assignments = re.findall(r"(?<![-\w])exclude\s*=", _mask_shell_strings(text))
-    if len(assignments) != len(EXCLUDE_LITERAL.findall(text)):
-        raise Malformed("exclude-unreadable-assignment")
+    masked = _mask_shell_strings(text)
+    for match in re.finditer(r"(?<![-\w])exclude\b", masked):
+        if not EXCLUDE_LITERAL.match(text, match.start()):
+            raise Malformed("exclude-unreadable-assignment")
 
 
 def darwin_exclude_names(text):
