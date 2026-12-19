@@ -61,6 +61,34 @@ V07_RELEASE_BODY = (
     "- The Phase 12 desktop stock-RetroArch lanes remain owner-deferred human items and are "
     "unknown.\n"
 )
+# The v0.7.0 delivery record's named unknowns and unproven claims. They are
+# policy declarations that back the release body above, kept here so the record
+# generator and its validator read one source instead of a hand-typed copy.
+V07_UNKNOWNS = {
+    "additional_mappers": "unknown",
+    "deferred_vdp_depth": [
+        "Interlace mode 1",
+        "window left-boundary disfigurement bug",
+        "VRAM-copy/sprite-cache corruption asymmetry",
+        "line-224 HINT/VINT race fallback",
+        "per-tick H table",
+        "CRAM mid-line effects",
+        "128 KiB VRAM",
+    ],
+    "machine_snapshots": "unknown",
+    "phase12_desktop_stock_retroarch_lanes": "owner-deferred human items, unknown",
+    "physical_device_acceptance": "unknown",
+    "private_commercial_rows": "43 named rows unknown (private-rom-not-available)",
+    "tas_genesis_write_completion": "unknown",
+    "unmeasured_platforms": "unknown",
+}
+V07_UNPROVEN_CLAIMS = [
+    "whole-game compatibility",
+    "physical display and audio quality",
+    "input latency",
+    "unmeasured host platforms",
+    "cycle accuracy",
+]
 
 
 @dataclasses.dataclass(frozen=True)

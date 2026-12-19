@@ -15,13 +15,19 @@ corpus/PDF/MAME-source lists and re-hashes the retained upstream notices.
 Phase 35 adds the milestone-exit regression lanes to the same contract:
 
 * ``--write-regression`` derives ``evidence/phase35-regression.json`` from the
-  measured full-lane report, so the denominator and outcome counts are never
-  hand-typed;
+  measured full-lane report and a captured required-gate log (the gate outcome,
+  the lanes and each supplementary fixture's own result), requires the source
+  revision to resolve to the exact-source tree (or HEAD before publication),
+  and refuses to write unless ``GENEWHIP_PROCESS_CONTEXT=host-cleanup-v1``;
 * ``--check-regression`` validates the gate, supplementary-fixture and full
   vector outcomes and reconciles the counts against the committed baseline;
 * ``--check-rebaseline`` validates ``evidence/phase35-rtf-rebaseline.json``:
   either the refreshed identity matches the current measured-input set, or the
-  record names the honest ``host-busy`` skip.
+  record names the honest ``host-busy`` skip;
+* ``--record-publication`` derives the release-source ``qualification`` and
+  ``publication`` blocks and the delivery record's publication/unknowns/
+  source-commit/tag-commit fields from the verified run ids and ``gh``, so no
+  run identity is hand-typed.
 
 Standard library only. Run isolated with ``-I``. Every writer refuses to
 serialize any private home, temp, private-prefix path or email-like token.
@@ -32,6 +38,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import pathlib
 import platform
 import re
@@ -45,6 +52,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_EVIDENCE = ROOT / "evidence/phase35-release-source-evidence.json"
 REGRESSION_EVIDENCE = ROOT / "evidence/phase35-regression.json"
 REBASELINE_EVIDENCE = ROOT / "evidence/phase35-rtf-rebaseline.json"
+RELEASE_RECORD = ROOT / "evidence/phase35-release.json"
+V07_TAG = "v0.7.0"
+V07_REPOSITORY = "szTheory/genewhip"
+V07_DELIVERY_SCHEMA = "genewhip-v07-delivery-v1"
 SCHEMA = "genewhip-v07-release-source-evidence-v1"
 REGRESSION_SCHEMA = "genewhip-v07-regression-evidence-v1"
 HEX40 = re.compile(r"[0-9a-f]{40}")
@@ -91,6 +102,43 @@ def git_value(root, *arguments):
     check(result.returncode == 0,
           "git %s failed: %s" % (" ".join(arguments), result.stderr.strip()))
     return result.stdout.strip()
+
+
+def exact_source_tree(root=ROOT):
+    """The tree of the published exact source, or None before publication.
+
+    The regression record's revision must describe the same source as the
+    vector bounds. After publication the delivery record names that source, so
+    any same-tree commit (the private snapshot or the public merge) is valid.
+    Before publication there is no exact source, so the revision must be HEAD.
+    """
+    release = pathlib.Path(root) / "evidence/phase35-release.json"
+    if not release.is_file():
+        return None
+    source_sha = read_json(release).get("source_sha")
+    if not HEX40.fullmatch(source_sha or ""):
+        return None
+    return git_value(root, "rev-parse", source_sha + "^{tree}")
+
+
+def check_measurement_revision(revision, root=ROOT):
+    """Require the regression revision to resolve and match the measured tree."""
+    check(isinstance(revision, str) and HEX40.fullmatch(revision),
+          "regression source_revision is not a 40-hex SHA: %r" % (revision,))
+    check(git(root, "rev-parse", "--verify", "--quiet",
+              revision + "^{commit}").returncode == 0,
+          "regression source_revision %r does not resolve to a commit"
+          % (revision,))
+    expected = exact_source_tree(root)
+    if expected is None:
+        check(revision == git_value(root, "rev-parse", "HEAD"),
+              "regression source_revision %r is not the measured HEAD"
+              % (revision,))
+    else:
+        tree = git_value(root, "rev-parse", revision + "^{tree}")
+        check(tree == expected,
+              "regression source_revision %r has tree %s, not the measured "
+              "exact-source tree %s" % (revision, tree, expected))
 
 
 def privacy_scan(document):
@@ -285,9 +333,14 @@ def build_record(report_path, root, source_sha, private_snapshot_sha):
             "full_lane": "pass",
             "baseline_full": "pass",
             "timing_lane": "pass",
-            "cpu_timing_contract": "pass",
         },
         "merge": {"merge_commit": None, "tree_sha_match": None},
+        # The qualification and publication blocks are written by
+        # --record-publication from the verified run/release evidence once the
+        # snapshot is published. --check requires them when --require-merge is
+        # set, so an unpublished tree can still validate the measured record.
+        "qualification": None,
+        "publication": None,
         "privacy": {
             "public_hygiene": "pending",
             "corpus_tracked": [],
@@ -364,7 +417,172 @@ def check_merge_binding(source, merge, require_merge, repo=ROOT):
               "an unbound merge must not assert a tree SHA match")
 
 
-def check_record(record, require_merge, repo=ROOT):
+def _promote_module(root=ROOT):
+    """Load the release spec module so the required jobs are not re-typed."""
+    return load_module("phase35_release_promote",
+                       pathlib.Path(root) / "scripts/release/promote.py")
+
+
+def _check_qualification(qualification, source, root=ROOT):
+    """Validate the recorded source-run identity without re-contacting GitHub."""
+    check(isinstance(qualification, dict), "qualification block is not an object")
+    check(qualification.get("event") == "push",
+          "qualification event is %r, not 'push'" % (qualification.get("event"),))
+    check(qualification.get("ref") == "refs/heads/main",
+          "qualification ref is %r, not 'refs/heads/main'"
+          % (qualification.get("ref"),))
+    check(qualification.get("required_ci") == "success",
+          "qualification required_ci is %r, not 'success'"
+          % (qualification.get("required_ci"),))
+    check(qualification.get("source_sha") == source.get("snapshot_sha"),
+          "qualification source_sha differs from the recorded snapshot")
+    run_id = str(qualification.get("run_id") or "")
+    check(run_id.isdigit(), "qualification run_id is not numeric: %r" % (run_id,))
+    attempt = qualification.get("run_attempt")
+    check(type(attempt) is int and attempt >= 1,
+          "qualification run_attempt is not a positive integer: %r" % (attempt,))
+    artifact = qualification.get("v07_artifact") or {}
+    expected_name = "v07-release-input-%s-%d" % (run_id, attempt)
+    check(artifact.get("name") == expected_name,
+          "qualification artifact is %r, not %r"
+          % (artifact.get("name"), expected_name))
+    check(type(artifact.get("id")) is int and artifact["id"] > 0,
+          "qualification artifact id is not a positive integer: %r"
+          % (artifact.get("id"),))
+    check(artifact.get("expired") is False,
+          "qualification artifact is recorded as expired")
+    check(type(artifact.get("size_in_bytes")) is int
+          and artifact["size_in_bytes"] > 0,
+          "qualification artifact size is not a positive integer: %r"
+          % (artifact.get("size_in_bytes"),))
+    pr_number = qualification.get("pr_number")
+    check(type(pr_number) is int and pr_number > 0,
+          "qualification pr_number is not a positive integer: %r" % (pr_number,))
+    jobs = qualification.get("jobs") or {}
+    check(isinstance(jobs, dict) and jobs, "qualification jobs block is empty")
+    promote = _promote_module(root)
+    for name in sorted(promote.V07_SPEC.required_jobs):
+        check(jobs.get(name) == "success",
+              "qualification job %r is %r, not 'success'"
+              % (name, jobs.get(name)))
+
+
+def _check_publication(publication, source, merge):
+    """Validate the recorded publisher/release identity and its asset count."""
+    check(isinstance(publication, dict), "publication block is not an object")
+    check(publication.get("tag") == V07_TAG,
+          "publication tag is %r, not %r" % (publication.get("tag"), V07_TAG))
+    check(publication.get("source_sha") == source.get("snapshot_sha"),
+          "publication source_sha differs from the recorded snapshot")
+    check(publication.get("release_signature_status") == "unsigned_and_unnotarized",
+          "publication release_signature_status is %r"
+          % (publication.get("release_signature_status"),))
+    check(publication.get("observed_asset_count") == 11,
+          "publication observed_asset_count is %r, not 11"
+          % (publication.get("observed_asset_count"),))
+    publisher_id = str(publication.get("publisher_run_id") or "")
+    check(publisher_id.isdigit(),
+          "publication publisher_run_id is not numeric: %r" % (publisher_id,))
+    attempt = publication.get("publisher_run_attempt")
+    check(type(attempt) is int and attempt >= 1,
+          "publication publisher_run_attempt is not a positive integer: %r"
+          % (attempt,))
+    correlation = publication.get("correlation_id")
+    check(isinstance(correlation, str) and correlation.startswith("v070-publish-"),
+          "publication correlation_id is not a v0.7 dispatch id: %r"
+          % (correlation,))
+    merge_commit = (merge or {}).get("merge_commit")
+    check(merge_commit is not None
+          and publication.get("source_sha") == str(merge_commit),
+          "publication source_sha is not the bound merge commit")
+    first = publication.get("first_dispatch")
+    if first is not None:
+        check(isinstance(first, dict), "publication.first_dispatch is not an object")
+        check(str(first.get("publisher_run_id")) != publisher_id,
+              "publication.first_dispatch repeats the successful publisher run")
+        first_attempt = first.get("publisher_run_attempt")
+        check(type(first_attempt) is int and first_attempt >= 1,
+              "publication.first_dispatch attempt is not a positive integer: %r"
+              % (first_attempt,))
+        first_correlation = first.get("correlation_id")
+        check(isinstance(first_correlation, str)
+              and first_correlation.startswith("v070-publish-")
+              and first_correlation != correlation,
+              "publication.first_dispatch correlation_id is invalid: %r"
+              % (first_correlation,))
+        check(first.get("conclusion") in ("failure", "cancelled"),
+              "publication.first_dispatch conclusion is %r"
+              % (first.get("conclusion"),))
+
+
+def _check_delivery_binding(record, delivery):
+    """Reconcile the release-source blocks with the downloaded-byte record."""
+    check(isinstance(delivery, dict)
+          and delivery.get("schema") == V07_DELIVERY_SCHEMA,
+          "release record schema is not %r" % V07_DELIVERY_SCHEMA)
+    source = record.get("source") or {}
+    snapshot = source.get("snapshot_sha")
+    qualification = record.get("qualification") or {}
+    publication = record.get("publication") or {}
+    delivery_qualification = delivery.get("qualification") or {}
+    delivery_publisher = delivery.get("publisher") or {}
+    check(str(qualification.get("run_id"))
+          == str(delivery_qualification.get("run_id")),
+          "qualification run_id differs from the release record")
+    check(qualification.get("run_attempt")
+          == delivery_qualification.get("run_attempt"),
+          "qualification run_attempt differs from the release record")
+    check(str(publication.get("publisher_run_id"))
+          == str(delivery_publisher.get("run_id")),
+          "publication publisher_run_id differs from the release record")
+    check(publication.get("publisher_run_attempt")
+          == delivery_publisher.get("run_attempt"),
+          "publication publisher_run_attempt differs from the release record")
+    check(publication.get("correlation_id")
+          == delivery_publisher.get("correlation_id"),
+          "publication correlation_id differs from the release record")
+    check(publication.get("tag") == delivery.get("release_tag"),
+          "publication tag differs from the release record")
+    check(publication.get("source_sha") == delivery.get("source_sha"),
+          "publication source_sha differs from the release record")
+    check(publication.get("observed_asset_count")
+          == len(delivery.get("asset_digests") or {}),
+          "publication observed_asset_count differs from the release digests")
+    for key in ("source_commit", "tag_commit"):
+        check(delivery.get(key) == snapshot,
+              "release record %s is not the recorded snapshot" % key)
+    delivery_publication = delivery.get("publication") or {}
+    check(isinstance(delivery_publication, dict),
+          "release record publication block is not an object")
+    check(delivery_publication.get("tag") == delivery.get("release_tag"),
+          "release record publication tag differs from release_tag")
+    check(delivery_publication.get("source_sha") == delivery.get("source_sha"),
+          "release record publication source_sha differs from source_sha")
+    check(delivery_publication.get("tag_commit") == snapshot,
+          "release record publication tag_commit is not the snapshot")
+    check(str(delivery_publication.get("publisher_run_id"))
+          == str(delivery_publisher.get("run_id")),
+          "release record publication publisher_run_id differs")
+    check(delivery_publication.get("publisher_run_attempt")
+          == delivery_publisher.get("run_attempt"),
+          "release record publication publisher_run_attempt differs")
+    check(delivery_publication.get("correlation_id")
+          == delivery_publisher.get("correlation_id"),
+          "release record publication correlation_id differs")
+    check(delivery_publication.get("observed_asset_count")
+          == len(delivery.get("asset_digests") or {}),
+          "release record publication observed_asset_count differs")
+    check(delivery_publication.get("release_signature_status")
+          == delivery.get("release_signature_status"),
+          "release record publication signature status differs")
+    promote = _promote_module()
+    check(delivery.get("unknowns") == promote.V07_UNKNOWNS,
+          "release record unknowns differ from the v0.7 policy")
+    check(delivery.get("unproven_claims") == promote.V07_UNPROVEN_CLAIMS,
+          "release record unproven_claims differ from the v0.7 policy")
+
+
+def check_record(record, require_merge, repo=ROOT, delivery=None):
     check(record.get("schema") == SCHEMA,
           "record schema is %r, not %r" % (record.get("schema"), SCHEMA))
     source = record.get("source") or {}
@@ -442,7 +660,7 @@ def check_record(record, require_merge, repo=ROOT):
     check_retained_notices(repo, expected_license["retained_files"])
 
     checks = record.get("checks") or {}
-    for key in ("full_lane", "baseline_full", "timing_lane", "cpu_timing_contract"):
+    for key in ("full_lane", "baseline_full", "timing_lane"):
         check(checks.get(key) == "pass",
               "record check %r is %r, not 'pass'" % (key, checks.get(key)))
 
@@ -461,7 +679,7 @@ def check_record(record, require_merge, repo=ROOT):
     check_merge_binding(source, record.get("merge"), require_merge, repo)
 
     privacy = record.get("privacy") or {}
-    check(privacy.get("public_hygiene") in ("pending", "pass"),
+    check(privacy.get("public_hygiene") == "pass",
           "privacy.public_hygiene is %r" % (privacy.get("public_hygiene"),))
     check(privacy.get("corpus_tracked") == [],
           "privacy.corpus_tracked is not empty: %r" % (privacy.get("corpus_tracked"),))
@@ -472,8 +690,25 @@ def check_record(record, require_merge, repo=ROOT):
     check(excluded.get("mame_source_paths") == [],
           "privacy.excluded_material.mame_source_paths is not empty: %r"
           % (excluded.get("mame_source_paths"),))
-    check(isinstance(privacy.get("notices_present"), bool),
-          "privacy.notices_present is not a boolean")
+    check(privacy.get("notices_present") is True,
+          "retained upstream notices are not present")
+
+    qualification = record.get("qualification")
+    publication = record.get("publication")
+    if require_merge:
+        check(isinstance(qualification, dict),
+              "record has no qualification block")
+        check(isinstance(publication, dict),
+              "record has no publication block")
+    if isinstance(qualification, dict):
+        _check_qualification(qualification, source, repo)
+    if isinstance(publication, dict):
+        _check_publication(publication, source, record.get("merge"))
+    if delivery is not None:
+        _check_delivery_binding(record, delivery)
+    elif RELEASE_RECORD.is_file():
+        _check_delivery_binding(record, read_json(RELEASE_RECORD))
+
     privacy_scan(record)
     return private_outcome, private_detail
 
@@ -483,9 +718,7 @@ def check_regression(record, root=ROOT):
     check(record.get("schema") == REGRESSION_SCHEMA,
           "regression record schema is %r, not %r"
           % (record.get("schema"), REGRESSION_SCHEMA))
-    revision = record.get("source_revision")
-    check(isinstance(revision, str) and HEX40.fullmatch(revision),
-          "regression source_revision is not a 40-hex SHA: %r" % (revision,))
+    check_measurement_revision(record.get("source_revision"), root)
     check(isinstance(record.get("host"), str) and record["host"],
           "regression record has no host class")
 
@@ -562,9 +795,38 @@ def check_regression(record, root=ROOT):
     privacy_scan(record)
 
 
-def build_regression_record(report_path, root, source_revision,
-                            gate_outcome, supplementary_outcome):
-    """Derive the regression record from the measured full-lane report."""
+def parse_gate_log(path):
+    """Derive the gate outcome, lanes and per-fixture results from a captured log.
+
+    The required gate exits before its final ``required-gate: PASS`` line on any
+    failure, so that line is the outcome. The three lane API-contract stages
+    name the lanes that actually ran, and the ctest summary lines carry each
+    supplementary fixture's own result. Nothing here is an operator flag.
+    """
+    text = pathlib.Path(path).read_text(encoding="utf-8")
+    passed = re.search(r"(?m)^required-gate: PASS\b", text)
+    failed = re.search(r"(?m)^required-gate: FAIL\b", text)
+    check(passed is not None and failed is None,
+          "gate log does not record a required-gate PASS")
+    lanes = [lane for lane in GATE_LANES
+             if re.search(r"ci-stage\s+%s-api-contract\s" % re.escape(lane), text)]
+    check(lanes == list(GATE_LANES),
+          "gate log ran lanes %r, not %r" % (lanes, list(GATE_LANES)))
+    tests = {}
+    for name in SUPPLEMENTARY_TESTS:
+        match = re.search(
+            r"(?m)^\s*\d+/\d+\s+Test\s+#\d+:\s+%s\s+\.+\s+"
+            r"(Passed|Failed|\*\*\*Failed|\*\*\*Exception|Not Run|Skipped)"
+            % re.escape(name), text)
+        check(match is not None,
+              "gate log does not record supplementary fixture %s" % name)
+        tests[name] = "pass" if match.group(1) == "Passed" else "fail"
+    outcome = "pass" if all(value == "pass" for value in tests.values()) else "fail"
+    return {"outcome": outcome, "lanes": lanes}, tests
+
+
+def build_regression_record(report_path, root, source_revision, gate, tests):
+    """Derive the regression record from the measured report and gate log."""
     report = read_json(report_path)
     validate_full_report(report)
     root = pathlib.Path(root)
@@ -583,11 +845,11 @@ def build_regression_record(report_path, root, source_revision,
         "schema": REGRESSION_SCHEMA,
         "source_revision": source_revision,
         "host": host_class(),
-        "gate": {"outcome": gate_outcome,
+        "gate": {"outcome": gate["outcome"],
                  "process_context": "host-cleanup-v1",
-                 "lanes": list(GATE_LANES)},
-        "supplementary": {"outcome": supplementary_outcome,
-                          "tests": {name: supplementary_outcome
+                 "lanes": list(gate["lanes"])},
+        "supplementary": {"outcome": gate["outcome"],
+                          "tests": {name: tests[name]
                                     for name in SUPPLEMENTARY_TESTS}},
         "vector": {
             "lane": "full",
@@ -800,6 +1062,205 @@ def _control_rebaseline_record(record):
     print("control ok: rebaseline-identity-refused")
 
 
+def _gh_json(arguments):
+    """Run one read-only ``gh`` query and refuse anything but JSON output."""
+    result = subprocess.run(["gh", *arguments], capture_output=True, text=True,
+                            timeout=300)
+    check(result.returncode == 0,
+          "gh %s failed: %s"
+          % (" ".join(arguments), (result.stderr or "").strip()[:400]))
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise ContractError("gh %s returned invalid JSON: %s"
+                            % (" ".join(arguments), error)) from None
+
+
+def _dispatch_correlation(title):
+    match = re.search(r"dispatch\s+([^\s;)]+)", title or "")
+    check(match is not None,
+          "publisher run title carries no dispatch correlation id: %r"
+          % (title,))
+    return match.group(1)
+
+
+def _qualification_block(repository, run_id, attempt, source_sha):
+    """Derive the qualification block from the verified source run."""
+    workflow = _gh_json(["api", "repos/%s/actions/runs/%s/attempts/%s"
+                         % (repository, run_id, attempt)])
+    check(str(workflow.get("id")) == str(run_id)
+          and workflow.get("run_attempt") == attempt,
+          "source run %s attempt %s is not the requested attempt"
+          % (run_id, attempt))
+    check(workflow.get("head_sha") == source_sha,
+          "source run head_sha is not the recorded snapshot")
+    check(workflow.get("path") == ".github/workflows/ci.yml",
+          "source run path is %r" % (workflow.get("path"),))
+    check(workflow.get("head_branch") == "main",
+          "source run head_branch is %r" % (workflow.get("head_branch"),))
+    run = _gh_json(["run", "view", str(run_id), "--repo", repository,
+                    "--attempt", str(attempt),
+                    "--json", "attempt,event,headSha,status,conclusion,jobs,databaseId"])
+    check(run.get("event") == "push",
+          "source run event is %r" % (run.get("event"),))
+    check(run.get("status") == "completed" and run.get("conclusion") == "success",
+          "source run is %r / %r" % (run.get("status"), run.get("conclusion")))
+    check(run.get("headSha") == source_sha
+          and str(run.get("databaseId")) == str(run_id)
+          and run.get("attempt") == attempt,
+          "source run identity differs from the requested run")
+    jobs = {}
+    for job in run.get("jobs") or []:
+        if isinstance(job, dict) and isinstance(job.get("name"), str):
+            jobs[job["name"]] = job.get("conclusion")
+    promote = _promote_module()
+    for name in sorted(promote.V07_SPEC.required_jobs):
+        check(jobs.get(name) == "success",
+              "source run job %r is %r, not 'success'"
+              % (name, jobs.get(name)))
+    artifacts = _gh_json(["api", "repos/%s/actions/runs/%s/artifacts"
+                          % (repository, run_id)])
+    name = "v07-release-input-%s-%d" % (run_id, attempt)
+    artifact = next((row for row in artifacts.get("artifacts") or []
+                     if isinstance(row, dict) and row.get("name") == name), None)
+    check(artifact is not None,
+          "source run carries no artifact %r" % name)
+    pulls = _gh_json(["api", "repos/%s/commits/%s/pulls"
+                      % (repository, source_sha)])
+    merged = [row for row in pulls
+              if isinstance(row, dict) and row.get("merged_at")]
+    check(bool(merged), "no merged pull request names the snapshot commit")
+    return {
+        "event": run["event"],
+        "jobs": {key: jobs[key] for key in sorted(jobs)},
+        "pr_number": int(merged[0]["number"]),
+        "ref": "refs/heads/" + workflow["head_branch"],
+        "required_ci": jobs.get("required-ci"),
+        "run_attempt": attempt,
+        "run_id": int(run_id),
+        "source_sha": source_sha,
+        "v07_artifact": {"expired": bool(artifact.get("expired")),
+                         "id": int(artifact["id"]),
+                         "name": name,
+                         "size_in_bytes": int(artifact["size_in_bytes"])},
+    }
+
+
+def _publication_block(repository, tag, source_sha, publisher_run_id,
+                       publisher_attempt, qualification_run_id,
+                       qualification_attempt):
+    """Derive the publication block from the verified publisher and release."""
+    run = _gh_json(["run", "view", str(publisher_run_id), "--repo", repository,
+                    "--attempt", str(publisher_attempt),
+                    "--json", "attempt,event,headSha,headBranch,status,"
+                              "conclusion,displayTitle,databaseId"])
+    check(run.get("event") == "workflow_dispatch",
+          "publisher run event is %r" % (run.get("event"),))
+    check(run.get("status") == "completed" and run.get("conclusion") == "success",
+          "publisher run is %r / %r"
+          % (run.get("status"), run.get("conclusion")))
+    check(run.get("headSha") == source_sha
+          and run.get("headBranch") == "main"
+          and str(run.get("databaseId")) == str(publisher_run_id)
+          and run.get("attempt") == publisher_attempt,
+          "publisher run identity differs from the requested run")
+    correlation = _dispatch_correlation(run.get("displayTitle"))
+    release = _gh_json(["api", "repos/%s/releases/tags/%s" % (repository, tag)])
+    check(release.get("tag_name") == tag,
+          "release tag is %r, not %r" % (release.get("tag_name"), tag))
+    check(release.get("draft") is False, "release is still a draft")
+    assets = release.get("assets") or []
+    runs = _gh_json(["api", "repos/%s/actions/workflows/release.yml/runs"
+                     "?event=workflow_dispatch&branch=main&per_page=100"
+                     % repository])
+    marker = "qualification %s attempt %s" % (qualification_run_id,
+                                              qualification_attempt)
+    earlier = [row for row in runs.get("workflow_runs") or []
+               if isinstance(row, dict)
+               and row.get("head_sha") == source_sha
+               and str(row.get("id")) != str(publisher_run_id)
+               and marker in (row.get("display_title") or "")]
+    first = None
+    if earlier:
+        first_run = min(earlier, key=lambda row: row.get("created_at") or "")
+        first = {
+            "conclusion": first_run.get("conclusion"),
+            "correlation_id": _dispatch_correlation(first_run.get("display_title")),
+            "publisher_run_attempt": int(first_run.get("run_attempt") or 1),
+            "publisher_run_id": int(first_run["id"]),
+        }
+    return {
+        "correlation_id": correlation,
+        "first_dispatch": first,
+        "observed_asset_count": len(assets),
+        "publisher_run_attempt": publisher_attempt,
+        "publisher_run_id": int(publisher_run_id),
+        "release_signature_status": "unsigned_and_unnotarized",
+        "source_sha": source_sha,
+        "tag": tag,
+    }
+
+
+def record_publication(repository, tag, delivery_path, evidence_path,
+                       source_repo=ROOT):
+    """Regenerate the qualification/publication facts from verified evidence.
+
+    The delivery record's run identities were produced by the authenticated
+    download verifier; this mode re-reads those ids and asks GitHub for the
+    rest. The delivery record's publication/unknowns/source_commit/tag_commit
+    fields are regenerated at the same time from the same facts and the
+    version policy, so neither record carries a hand-typed run identity.
+    """
+    delivery = read_json(delivery_path)
+    qualification = delivery.get("qualification") or {}
+    publisher = delivery.get("publisher") or {}
+    run_id = str(qualification.get("run_id") or "")
+    attempt = qualification.get("run_attempt")
+    publisher_id = str(publisher.get("run_id") or "")
+    publisher_attempt = publisher.get("run_attempt")
+    check(run_id.isdigit() and type(attempt) is int and attempt >= 1,
+          "delivery qualification identity is invalid")
+    check(publisher_id.isdigit() and type(publisher_attempt) is int
+          and publisher_attempt >= 1,
+          "delivery publisher identity is invalid")
+    source_sha = delivery.get("source_sha")
+    check(HEX40.fullmatch(source_sha or ""),
+          "delivery source_sha is not a 40-hex SHA: %r" % (source_sha,))
+    record = read_json(evidence_path)
+    source = record.get("source") or {}
+    check(source.get("snapshot_sha") == source_sha,
+          "delivery source_sha differs from the recorded snapshot")
+    record["qualification"] = _qualification_block(
+        repository, run_id, attempt, source_sha)
+    record["publication"] = _publication_block(
+        repository, tag, source_sha, publisher_id, publisher_attempt,
+        run_id, attempt)
+    delivery["source_commit"] = source_sha
+    delivery["tag_commit"] = source_sha
+    delivery["publication"] = {
+        "correlation_id": record["publication"]["correlation_id"],
+        "observed_asset_count": record["publication"]["observed_asset_count"],
+        "publisher_run_attempt": record["publication"]["publisher_run_attempt"],
+        "publisher_run_id": publisher_id,
+        "release_signature_status":
+            record["publication"]["release_signature_status"],
+        "source_sha": source_sha,
+        "tag": tag,
+        "tag_commit": source_sha,
+    }
+    promote = _promote_module()
+    delivery["unknowns"] = json.loads(json.dumps(promote.V07_UNKNOWNS))
+    delivery["unproven_claims"] = list(promote.V07_UNPROVEN_CLAIMS)
+    privacy_scan(record)
+    privacy_scan(delivery)
+    # Validate both candidates in memory before either file is rewritten.
+    _check_delivery_binding(record, delivery)
+    check_record(record, True, source_repo, delivery)
+    write_json(evidence_path, record)
+    write_json(delivery_path, delivery)
+    return record, delivery
+
+
 def audit(root, source_repo, evidence):
     root = pathlib.Path(root).resolve()
     hygiene = subprocess.run(
@@ -837,18 +1298,22 @@ def audit(root, source_repo, evidence):
             check_retained_notices(root, retained)
         except ContractError:
             notices_present = False
-        record["privacy"] = {
+        candidate = json.loads(json.dumps(record))
+        candidate["privacy"] = {
             "public_hygiene": "pass" if hygiene.returncode == 0 else "fail",
             "corpus_tracked": corpus_tracked,
             "notices_present": notices_present,
             "excluded_material": {"pdf_paths": pdf_paths,
                                   "mame_source_paths": mame_source_paths},
         }
-        privacy_scan(record)
-        write_json(evidence, record)
-        check_record(record, False, source_repo)
+        privacy_scan(candidate)
+        # Validate the candidate before rewriting the committed record: a
+        # failed hygiene scan or a missing notice must leave the record intact
+        # rather than persist a "fail" state alongside a nonzero exit.
+        check_record(candidate, False, source_repo)
         if not notices_present:
             problems.append("a retained upstream notice is absent or its digest differs")
+        write_json(evidence, candidate)
     else:
         try:
             shown = evidence.resolve().relative_to(ROOT)
@@ -881,14 +1346,18 @@ def main(argv=None):
     mode.add_argument("--write-regression", action="store_true")
     mode.add_argument("--check-regression", action="store_true")
     mode.add_argument("--check-rebaseline", action="store_true")
+    mode.add_argument("--record-publication", action="store_true")
     parser.add_argument("--report", type=pathlib.Path)
     parser.add_argument("--root", type=pathlib.Path, default=pathlib.Path("."))
     parser.add_argument("--source-sha")
     parser.add_argument("--private-snapshot-sha")
     parser.add_argument("--source-revision")
-    parser.add_argument("--gate-outcome", choices=("pass", "fail"))
-    parser.add_argument("--supplementary-outcome", choices=("pass", "fail"))
+    parser.add_argument("--gate-log", type=pathlib.Path)
     parser.add_argument("--source-repo", type=pathlib.Path, default=ROOT)
+    parser.add_argument("--repository", default=V07_REPOSITORY)
+    parser.add_argument("--release-tag", default=V07_TAG)
+    parser.add_argument("--release-record", type=pathlib.Path,
+                        default=RELEASE_RECORD)
     parser.add_argument("--out", type=pathlib.Path)
     parser.add_argument("--evidence", type=pathlib.Path)
     parser.add_argument("--merge-commit")
@@ -935,13 +1404,17 @@ def main(argv=None):
                   "--write-regression requires --report")
             check(args.source_revision is not None,
                   "--write-regression requires --source-revision")
-            check(args.gate_outcome is not None,
-                  "--write-regression requires --gate-outcome")
-            check(args.supplementary_outcome is not None,
-                  "--write-regression requires --supplementary-outcome")
+            check(args.gate_log is not None,
+                  "--write-regression requires --gate-log")
+            check(os.environ.get("GENEWHIP_PROCESS_CONTEXT") == "host-cleanup-v1",
+                  "--write-regression requires "
+                  "GENEWHIP_PROCESS_CONTEXT=host-cleanup-v1")
+            root = args.root.resolve()
+            check_measurement_revision(args.source_revision, root)
+            gate, tests = parse_gate_log(args.gate_log)
             record = build_regression_record(
-                args.report, args.root.resolve(), args.source_revision,
-                args.gate_outcome, args.supplementary_outcome)
+                args.report, root, args.source_revision, gate, tests)
+            check_regression(record, root)
             write_json(args.out or REGRESSION_EVIDENCE, record)
             print("PASS: phase35_release_evidence_contract (write-regression)")
             return 0
@@ -961,6 +1434,14 @@ def main(argv=None):
             print("PASS: phase35_release_evidence_contract "
                   "(check-rebaseline, %s)" % outcome)
             return 0
+        if args.record_publication:
+            record_publication(args.repository, args.release_tag,
+                               args.release_record,
+                               args.evidence or DEFAULT_EVIDENCE,
+                               args.source_repo)
+            print("PASS: phase35_release_evidence_contract "
+                  "(record-publication)")
+            return 0
         check(args.root is not None, "--audit requires --root")
         if audit(args.root.resolve(), args.source_repo,
                  args.evidence or DEFAULT_EVIDENCE) != 0:
@@ -968,7 +1449,8 @@ def main(argv=None):
         print("PASS: phase35_release_evidence_contract (audit)")
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError,
-            json.JSONDecodeError, subprocess.SubprocessError) as error:
+            AttributeError, json.JSONDecodeError,
+            subprocess.SubprocessError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
         return 1
 

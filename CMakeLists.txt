@@ -594,6 +594,30 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_adoption_contract.py)
   set_tests_properties(v07_adoption_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 35 adoption records are written after the published release is
+  # adopted, so they are guarded on presence. Register each record as its own
+  # named check so a lane cannot pass by running only the combined summary.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-adoption-macos.json)
+    add_test(NAME phase35_adoption_macos_record COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_adoption_contract.py
+      --check-macos ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-adoption-macos.json)
+    set_tests_properties(phase35_adoption_macos_record PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-adoption-linux.json)
+    add_test(NAME phase35_adoption_linux_record COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_adoption_contract.py
+      --check-linux ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-adoption-linux.json)
+    set_tests_properties(phase35_adoption_linux_record PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-adoption.json)
+    add_test(NAME phase35_adoption_combined_record COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_adoption_contract.py
+      --check-combined ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-adoption.json)
+    set_tests_properties(phase35_adoption_combined_record PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
   # The Phase 28 adoption validator implements per-record modes; register each
   # committed record as its own named check so a lane cannot pass by running
   # only the combined summary.
@@ -643,6 +667,16 @@ if(BUILD_TESTING)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_evidence_contract.py
       --check-regression --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-regression.json)
     set_tests_properties(phase35_regression_evidence_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
+  # The refreshed baseline identity is the only proof that the rebaseline record
+  # binds the current measured-input set, so register the mode guarded on the
+  # record's presence. A skipped host-busy record is accepted by the contract.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+    add_test(NAME phase35_rebaseline_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_evidence_contract.py
+      --check-rebaseline --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+    set_tests_properties(phase35_rebaseline_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
   # The v0.7.0 release documentation contract recomputes the ledger delta, the

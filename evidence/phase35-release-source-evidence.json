@@ -1,0 +1,160 @@
+{
+  "bounds": {
+    "corpus_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+    "max_rss_mib": 256,
+    "max_seconds": 120,
+    "measured_peak_rss_mib": 84.64,
+    "measured_wall_seconds": 5.43
+  },
+  "calibration": {
+    "exact_forms": 54,
+    "max_rss_mib": 256,
+    "max_seconds": 120,
+    "measured_peak_rss_mib": 84.64,
+    "measured_wall_seconds": 5.43
+  },
+  "checks": {
+    "baseline_full": "pass",
+    "full_lane": "pass",
+    "timing_lane": "pass"
+  },
+  "class_counts": {
+    "address-error-frame": 13949,
+    "exception-frame": 1891,
+    "instruction-form": 920,
+    "state-supervisor-write": 2312,
+    "state-user-trace": 237898
+  },
+  "denominator": {
+    "admitted_files": 125,
+    "excluded_files": 2,
+    "records": 317500,
+    "upstream_files": 127
+  },
+  "exact_roster": {
+    "family_tokens": 40,
+    "rows": 54
+  },
+  "license_binding": {
+    "manifest_license": "MIT",
+    "retained_files": [
+      {
+        "path": "upstream/LICENSE",
+        "sha256": "9b9e332ee11019f131e945d40e20ab0c48b52921754dc03fe62cc85b579e6c61"
+      },
+      {
+        "path": "upstream/README.md",
+        "sha256": "7f36eed9cb93f061d13bfd18dc310c9bda7b5f3ac96b6d0dfe292e00612c46b6"
+      },
+      {
+        "path": "upstream/decode.py",
+        "sha256": "ff1302cd475840765c5afa86563c90c42bce47a6684c208b7f2df1efed1e827b"
+      }
+    ],
+    "rows": 127,
+    "rows_with_license_and_sha256": 127
+  },
+  "merge": {
+    "merge_commit": "090d7c525b7f979eb9e0b61c326a9d95b300ae54",
+    "tree_sha_match": true
+  },
+  "outcomes": {
+    "excluded": 240054,
+    "fail": 0,
+    "pass": 60530,
+    "total": 317500,
+    "unsupported": 16916
+  },
+  "privacy": {
+    "corpus_tracked": [],
+    "excluded_material": {
+      "mame_source_paths": [],
+      "pdf_paths": []
+    },
+    "notices_present": true,
+    "public_hygiene": "pass"
+  },
+  "publication": {
+    "correlation_id": "v070-publish-20261219T055734Z",
+    "first_dispatch": {
+      "conclusion": "failure",
+      "correlation_id": "v070-publish-20261219T055145Z",
+      "publisher_run_attempt": 1,
+      "publisher_run_id": 50451114638
+    },
+    "observed_asset_count": 11,
+    "publisher_run_attempt": 1,
+    "publisher_run_id": 50451611494,
+    "release_signature_status": "unsigned_and_unnotarized",
+    "source_sha": "090d7c525b7f979eb9e0b61c326a9d95b300ae54",
+    "tag": "v0.7.0"
+  },
+  "qualification": {
+    "event": "push",
+    "jobs": {
+      "attestation": "success",
+      "desktop": "skipped",
+      "extended": "skipped",
+      "gameplay": "skipped",
+      "libretro": "success",
+      "package": "skipped",
+      "performance": "success",
+      "phase7-fast": "skipped",
+      "product-smoke": "success",
+      "release-source": "success",
+      "required-ci": "success",
+      "safety": "success",
+      "safety-linux": "skipped",
+      "schedule-changed": "skipped",
+      "v02-benchmark-control": "skipped",
+      "v02-benchmark-recursion94": "skipped",
+      "v02-benchmark-tank-battle": "skipped",
+      "v02-package": "skipped",
+      "v02-release-qualification": "skipped",
+      "v02-runtime": "skipped",
+      "v07-package": "success"
+    },
+    "pr_number": 120,
+    "ref": "refs/heads/main",
+    "required_ci": "success",
+    "run_attempt": 2,
+    "run_id": 50448319542,
+    "source_sha": "090d7c525b7f979eb9e0b61c326a9d95b300ae54",
+    "v07_artifact": {
+      "expired": false,
+      "id": 17293219646,
+      "name": "v07-release-input-50448319542-2",
+      "size_in_bytes": 1613697
+    }
+  },
+  "schema": "genewhip-v07-release-source-evidence-v1",
+  "source": {
+    "corpus_revision": "64b253116a3de04aaac4346c43680960dc9b67e5",
+    "private_snapshot_sha": "742cb278ca54ad43e57f3513c6d27a0096a9fe39",
+    "snapshot_sha": "090d7c525b7f979eb9e0b61c326a9d95b300ae54",
+    "tree_sha": "01ef0648f6bac062d7bdfd59405de619ef2070c8"
+  },
+  "timing_classes": {
+    "approximate": {
+      "names": 54,
+      "pairs": 96
+    },
+    "exact": {
+      "names": 54,
+      "pairs": 79
+    },
+    "excluded": {
+      "excluded_names": [
+        "LINEA",
+        "LINEF",
+        "SUBX.reg"
+      ],
+      "names": 3,
+      "pairs": 5
+    },
+    "unmodeled": {
+      "names": 0,
+      "pairs": 0
+    }
+  }
+}

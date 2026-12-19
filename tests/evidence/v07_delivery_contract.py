@@ -40,11 +40,21 @@ class V07DeliveryContract(unittest.TestCase):
             "schema": "genewhip-v07-delivery-v1", "outcome": "qualified",
             "repository": "szTheory/genewhip", "version": "0.7.0",
             "release_tag": "v0.7.0", "source_sha": SOURCE_SHA,
+            "source_commit": SOURCE_SHA, "tag_commit": SOURCE_SHA,
             "qualification": {"run_id": "123", "run_attempt": 2,
                               "workflow": ".github/workflows/ci.yml"},
             "publisher": {"run_id": "456", "run_attempt": 1,
                           "workflow": ".github/workflows/release.yml",
                           "correlation_id": "phase35-v070-aaaaaaaaaaaa-20261218T000000Z"},
+            "publication": {
+                "correlation_id": "phase35-v070-aaaaaaaaaaaa-20261218T000000Z",
+                "observed_asset_count": 11, "publisher_run_attempt": 1,
+                "publisher_run_id": "456",
+                "release_signature_status": "unsigned_and_unnotarized",
+                "source_sha": SOURCE_SHA, "tag": "v0.7.0",
+                "tag_commit": SOURCE_SHA},
+            "unknowns": self.promote.V07_UNKNOWNS,
+            "unproven_claims": self.promote.V07_UNPROVEN_CLAIMS,
             "asset_digests": {name: "0" * 64
                               for name in self.qualify._v07_expected_files()},
             "release": {"tag": "v0.7.0", "version": "0.7.0", "source_sha": SOURCE_SHA,
@@ -52,6 +62,15 @@ class V07DeliveryContract(unittest.TestCase):
                         "assets": []},
             "downloaded_bytes": "verified", "adoption": "not_run",
             "release_signature_status": "unsigned_and_unnotarized"}
+
+    def downloaded_record(self):
+        """The pre-publication downloaded-bytes record: base shape only."""
+        record = self.record()
+        for key in ("source_commit", "tag_commit", "publication",
+                    "unknowns", "unproven_claims"):
+            record.pop(key)
+        record["adoption"] = "not_run"
+        return record
 
     def test_v07_expected_files_are_eleven(self):
         self.assertEqual(len(self.qualify._v07_expected_files()), 11)
@@ -66,6 +85,8 @@ class V07DeliveryContract(unittest.TestCase):
     def test_v07_record_validator_accepts_and_rejects(self):
         record = self.record()
         self.assertEqual(self.qualify.validate_v07_delivery_record(record), [])
+        self.assertEqual(self.qualify.validate_v07_delivery_record(
+            record, require_publication=True), [])
         for mutation, expected in (
                 ({**record, "schema": "genewhip-v06-delivery-v1"},
                  "v07-record-schema-invalid"),
@@ -87,12 +108,42 @@ class V07DeliveryContract(unittest.TestCase):
                 ({**record, "release": {**record["release"], "release_url": "wrong"}},
                  "v07-record-release-url-invalid"),
                 ({**record, "publisher": {"run_id": "x"}}, "v07-record-publisher-invalid"),
+                ({**record, "publication": {**record["publication"],
+                                            "publisher_run_id": "999"}},
+                 "v07-record-publication-invalid"),
+                ({**record, "publication": {**record["publication"],
+                                            "observed_asset_count": 10}},
+                 "v07-record-publication-invalid"),
+                ({**record, "unknowns": {}}, "v07-record-unknowns-invalid"),
+                ({**record, "unproven_claims": []},
+                 "v07-record-unproven-claims-invalid"),
+                ({**record, "source_commit": "b" * 40},
+                 "v07-record-source-commit-invalid"),
+                ({**record, "tag_commit": "b" * 40},
+                 "v07-record-tag-commit-invalid"),
                 ({**record, "repository": "not a repository"},
                  "v07-record-repository-invalid"),
                 ({**record, "source_sha": "short"}, "v07-record-source-invalid")):
             with self.subTest(mutation=expected):
                 self.assertIn(expected,
                               self.qualify.validate_v07_delivery_record(mutation))
+
+    def test_v07_downloaded_record_uses_the_base_shape(self):
+        downloaded = self.downloaded_record()
+        self.assertEqual(
+            self.qualify.validate_v07_delivery_record(downloaded), [])
+        self.assertEqual(
+            self.qualify.validate_v07_delivery_record(
+                downloaded, require_publication=True),
+            ["v07-record-source-commit-invalid"])
+        # A release record always carries the publication block, so it is
+        # checked even without the opt-in flag; deleting it cannot downgrade
+        # the record to the base shape.
+        missing = self.record()
+        del missing["publication"]
+        self.assertIn(
+            "v07-record-publication-invalid",
+            self.qualify.validate_v07_delivery_record(missing))
 
     def test_v07_download_identity_is_rejected_before_any_network(self):
         bad = argparse.Namespace(version="0.6.0", release_tag="v0.6.0",
