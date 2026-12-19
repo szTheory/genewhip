@@ -42,6 +42,9 @@ def emit_marker(test):
     print(marker, flush=True)
     path = os.environ.get(RESULT_FILE_ENV)
     if path:
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         with open(path, "a", encoding="utf-8") as stream:
             stream.write(marker + "\n")
 

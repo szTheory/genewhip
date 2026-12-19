@@ -12,7 +12,7 @@ if [[ "${1:-}" == "--phase7-fast" ]]; then
     exit 2
   fi
   mkdir -p build/ci
-  export GENEWHIP_TEST_RESULT_FILE=build/ci/inprocess-skips.txt
+  export GENEWHIP_TEST_RESULT_FILE="$PWD/build/ci/inprocess-skips.txt"
   : > "$GENEWHIP_TEST_RESULT_FILE"
   TIMEFORMAT='ci-stage phase7-process-admission %3R seconds'; time python3 -I tests/evidence/phase7_process_admission_contract.py
   TIMEFORMAT='ci-stage phase7-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_diagnostic_contract.py
@@ -97,7 +97,7 @@ if [[ "$#" -ne 0 ]]; then
   exit 2
 fi
 mkdir -p build/ci
-export GENEWHIP_TEST_RESULT_FILE=build/ci/inprocess-skips.txt
+export GENEWHIP_TEST_RESULT_FILE="$PWD/build/ci/inprocess-skips.txt"
 : > "$GENEWHIP_TEST_RESULT_FILE"
 run_required_ctest() {
   local lane=$1 junit=$2 leaks=$3 ctest_status=0 jobs
