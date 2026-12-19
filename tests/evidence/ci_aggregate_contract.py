@@ -560,5 +560,21 @@ class AggregateContract(unittest.TestCase):
                       "package-source-dirty-check-no-longer-excludes-only-planning-notes")
 
 
+    def test_workflow_does_not_filter_the_required_run_at_the_trigger(self):
+        # A trigger-level `paths:` filter leaves the required aggregate
+        # unreported on a filtered-out PR, so lane selection stays inside the
+        # always-triggered `changes` job.
+        text = WORKFLOW.read_text()
+        match = re.search(r"(?ms)^on:\n(?P<body>.*?)(?=^[A-Za-z])", text)
+        self.assertIsNotNone(match, "workflow-trigger-block-missing")
+        body = match.group("body")
+        self.assertNotRegex(body, r"(?m)^\s+paths(-ignore)?:",
+                            "trigger-level-paths-filter-present")
+        self.assertRegex(body, r"(?m)^  pull_request:\s*$",
+                         "pull-request-trigger-missing")
+        self.assertRegex(body, r"(?m)^  merge_group:\s*$",
+                         "merge-group-trigger-missing")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

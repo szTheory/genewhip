@@ -15,6 +15,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -416,6 +417,28 @@ class BaseJudgeContract(unittest.TestCase):
         with contextlib.redirect_stderr(stderr):
             self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
         self.assertIn("REJECT: base-judge-input-invalid:", stderr.getvalue())
+
+    def test_workflow_runs_the_judge_from_the_base_tree(self):
+        text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        match = re.search(
+            r"(?ms)^  base-judge:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)",
+            text)
+        self.assertIsNotNone(match, "base-judge-job-missing")
+        body = match.group("body")
+        self.assertIn("path: head", body, "base-judge-head-checkout-missing")
+        self.assertIn("path: base", body, "base-judge-base-checkout-missing")
+        self.assertIn("persist-credentials: false", body,
+                      "base-judge-credentials-not-disabled")
+        self.assertIn(
+            "python3 -I base/scripts/ci/base_judge.py --base base --head head",
+            body, "base-judge-not-run-from-the-base-tree")
+        self.assertNotIn("head/scripts/ci/base_judge.py", body,
+                         "base-judge-runs-head-code")
+        self.assertIn("if [ ! -f base/scripts/ci/base_judge.py ]", body,
+                      "base-judge-bootstrap-missing")
+        self.assertIn("github.event_name == 'pull_request' || "
+                      "github.event_name == 'merge_group'", body,
+                      "base-judge-event-policy-mismatch")
 
 
 if __name__ == "__main__":

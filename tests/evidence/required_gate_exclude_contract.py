@@ -15,9 +15,12 @@ Negative controls exercise each rejection by name: a widened set, a removed
 name, an undocumented name and a reordered alternation.
 """
 import json
+import os
 import re
+import shlex
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -169,6 +172,33 @@ def validate_roster(darwin, non_darwin, apple_names, reasons):
     return problems
 
 
+def ctest_job_snippet(body):
+    """The gate's job-sizing block, from the override through its report line.
+
+    The block is executed as-is so the test fails when the floor, cap or
+    sanitizer clamp is removed rather than re-implementing the formula.
+    """
+    start = body.find('jobs="${CTEST_JOBS:-}"')
+    if start == -1:
+        raise AssertionError("ctest-job-sizing-missing")
+    marker = 'echo "ci-stage $lane-ctest-jobs $jobs"'
+    end = body.find(marker, start)
+    if end == -1:
+        raise AssertionError("ctest-job-report-missing")
+    return body[start:end + len(marker)]
+
+
+def _stub_tool(directory, name, output):
+    """Write a PATH stub that prints ``output`` or fails when it is None."""
+    path = Path(directory) / name
+    if output is None:
+        path.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    else:
+        path.write_text("#!/bin/sh\nprintf '%s\\n' " + shlex.quote(output) + "\n",
+                        encoding="utf-8")
+    path.chmod(0o755)
+
+
 class RequiredGateExcludeContract(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -179,6 +209,7 @@ class RequiredGateExcludeContract(unittest.TestCase):
             CMAKE.read_text(encoding="utf-8"))
         cls.darwin = derive_exclude(cls.roster["darwin"])
         cls.non_darwin = derive_exclude(cls.roster["non_darwin"])
+        cls.job_snippet = ctest_job_snippet(cls.body)
 
     def test_roster_file_is_exact(self):
         self.assertEqual(self.roster, {
@@ -264,6 +295,97 @@ class RequiredGateExcludeContract(unittest.TestCase):
                                    DOCUMENTED_EXCLUDE_REASONS)
         self.assertIn("darwin-exclude-mismatch", problems,
                       "widened-darwin-exclude-not-rejected")
+
+    def test_ctest_parallelism_is_bounded_before_the_exclude(self):
+        line = next((item for item in self.body.splitlines()
+                     if "ctest --test-dir" in item), None)
+        self.assertIsNotNone(line, "ctest-invocation-missing")
+        self.assertIn('-j "$jobs"', line, "ctest-jobs-flag-missing")
+        self.assertIn('-E "$exclude"', line, "ctest-exclude-flag-missing")
+        self.assertLess(line.index('-j "$jobs"'), line.index('-E "$exclude"'),
+                        "ctest-jobs-flag-after-exclude")
+        for token in ("--no-tests=error", "--stop-on-failure",
+                      "--output-junit"):
+            self.assertIn(token, line, f"ctest-contract-token-missing:{token}")
+
+    def compute_jobs(self, lane, ctest_jobs=None, getconf="8", sysctl="8"):
+        """Execute the gate's real job-sizing block with a stubbed host."""
+        with tempfile.TemporaryDirectory() as directory:
+            bin_dir = Path(directory)
+            _stub_tool(bin_dir, "getconf", getconf)
+            _stub_tool(bin_dir, "sysctl", sysctl)
+            environment = dict(os.environ)
+            environment["PATH"] = str(bin_dir) + os.pathsep + environment.get("PATH", "")
+            environment.pop("CTEST_JOBS", None)
+            if ctest_jobs is not None:
+                environment["CTEST_JOBS"] = str(ctest_jobs)
+            script = "set -eu\nlane=%s\n%s\n" % (shlex.quote(lane), self.job_snippet)
+            completed = subprocess.run(
+                ["bash", "-c", script], cwd=ROOT, env=environment,
+                capture_output=True, text=True, timeout=30)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            match = re.search(r"^ci-stage (\S+)-ctest-jobs (\d+)$",
+                              completed.stdout, re.MULTILINE)
+            self.assertIsNotNone(match, completed.stdout)
+            self.assertEqual(match.group(1), lane)
+            return int(match.group(2))
+
+    def test_job_count_override_is_numeric_floored_and_capped(self):
+        cases = [
+            ("native", "9", "8", "8", 4),
+            ("native", "4", "8", "8", 4),
+            ("native", "2", "8", "8", 2),
+            ("native", "0", "8", "8", 1),
+            ("native", "abc", "8", "8", 1),
+            ("sanitizer", "9", "8", "8", 2),
+            ("sanitizer", "1", "8", "8", 1),
+            ("production", "3", "8", "8", 3),
+        ]
+        for lane, override, getconf, sysctl, expected in cases:
+            with self.subTest(lane=lane, override=override):
+                self.assertEqual(
+                    self.compute_jobs(lane, override, getconf, sysctl),
+                    expected, f"ctest-jobs-wrong:{lane}:{override}")
+
+    def test_job_count_falls_back_from_the_online_cpu_count(self):
+        cases = [
+            ("native", None, "3", "8", 3),
+            ("native", None, "12", "8", 4),
+            ("native", None, None, "3", 3),
+            ("native", None, None, None, 1),
+            ("native", None, "not-a-number", "8", 1),
+        ]
+        for lane, override, getconf, sysctl, expected in cases:
+            with self.subTest(getconf=getconf, sysctl=sysctl):
+                self.assertEqual(
+                    self.compute_jobs(lane, override, getconf, sysctl),
+                    expected, f"ctest-jobs-wrong:{lane}:{getconf}:{sysctl}")
+
+    def test_advisory_target_keeps_its_properties_and_docs(self):
+        cmake = CMAKE.read_text(encoding="utf-8")
+        match = re.search(
+            r"set_tests_properties\(performance_baseline_contract PROPERTIES "
+            r"(?P<props>[^)]*)\)", cmake, re.DOTALL)
+        self.assertIsNotNone(match, "advisory-target-properties-missing")
+        props = " ".join(match.group("props").split())
+        self.assertIn("TIMEOUT 900", props, "advisory-timeout-changed")
+        self.assertIn("SKIP_RETURN_CODE 77", props,
+                      "advisory-skip-return-code-changed")
+        self.assertIn('LABELS "performance;performance-live"', props,
+                      "advisory-labels-changed")
+        for path in (CMAKE, GATE,
+                     ROOT / "tools/evidence/performance_gate.py",
+                     ROOT / "docs/performance.md"):
+            with self.subTest(path=path.name):
+                self.assertNotIn("performance_gate_measure",
+                                 path.read_text(encoding="utf-8"),
+                                 f"retired-target-name-present:{path.name}")
+        docs = (ROOT / "docs/performance.md").read_text(encoding="utf-8")
+        self.assertIn("performance_baseline_contract", docs,
+                      "advisory-target-not-documented")
+        self.assertIn("advisory", docs, "advisory-status-not-documented")
+        self.assertIn("10 percent", docs,
+                      "advisory-tolerance-not-documented")
 
 
 if __name__ == "__main__":
