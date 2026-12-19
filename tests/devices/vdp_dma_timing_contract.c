@@ -312,23 +312,27 @@ static void capacity_table_is_manual(void)
  * match. No slot count changes and this block is not a pacing input. */
 static void capacity_reconciliation(void)
 {
+    /* Classify each row by the cell it reconciles so a reordered or extended table
+     * cannot attribute the differences to the wrong cells. */
+    enum { CELL_MATCH, CELL_MEMORY_BLANK, CELL_FILL_ACTIVE };
     static const struct {
         int manual, model;
         int delta;
+        int kind;
         const char *name;
     } rows[] = {
-        {GW_VDP_DMA_CAPACITY_H32_MEMORY_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE, 0, "H32 memory active matches"},
-        {GW_VDP_DMA_CAPACITY_H32_MEMORY_BLANK, GW_VDP_DMA_RATE_H32_BLANK, 1, "H32 memory VBlank is model + 1"},
-        {GW_VDP_DMA_CAPACITY_H32_FILL_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE / GW_VDP_DMA_COST_FILL_BYTE, -1, "H32 fill active is model - 1"},
-        {GW_VDP_DMA_CAPACITY_H32_FILL_BLANK, GW_VDP_DMA_RATE_H32_BLANK / GW_VDP_DMA_COST_FILL_BYTE, 0, "H32 fill VBlank matches"},
-        {GW_VDP_DMA_CAPACITY_H32_COPY_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE / GW_VDP_DMA_COST_COPY_BYTE, 0, "H32 copy active matches"},
-        {GW_VDP_DMA_CAPACITY_H32_COPY_BLANK, GW_VDP_DMA_RATE_H32_BLANK / GW_VDP_DMA_COST_COPY_BYTE, 0, "H32 copy VBlank matches"},
-        {GW_VDP_DMA_CAPACITY_H40_MEMORY_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE, 0, "H40 memory active matches"},
-        {GW_VDP_DMA_CAPACITY_H40_MEMORY_BLANK, GW_VDP_DMA_RATE_H40_BLANK, 1, "H40 memory VBlank is model + 1"},
-        {GW_VDP_DMA_CAPACITY_H40_FILL_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE / GW_VDP_DMA_COST_FILL_BYTE, -1, "H40 fill active is model - 1"},
-        {GW_VDP_DMA_CAPACITY_H40_FILL_BLANK, GW_VDP_DMA_RATE_H40_BLANK / GW_VDP_DMA_COST_FILL_BYTE, 0, "H40 fill VBlank matches"},
-        {GW_VDP_DMA_CAPACITY_H40_COPY_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE / GW_VDP_DMA_COST_COPY_BYTE, 0, "H40 copy active matches"},
-        {GW_VDP_DMA_CAPACITY_H40_COPY_BLANK, GW_VDP_DMA_RATE_H40_BLANK / GW_VDP_DMA_COST_COPY_BYTE, 0, "H40 copy VBlank matches"},
+        {GW_VDP_DMA_CAPACITY_H32_MEMORY_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE, 0, CELL_MATCH, "H32 memory active matches"},
+        {GW_VDP_DMA_CAPACITY_H32_MEMORY_BLANK, GW_VDP_DMA_RATE_H32_BLANK, 1, CELL_MEMORY_BLANK, "H32 memory VBlank is model + 1"},
+        {GW_VDP_DMA_CAPACITY_H32_FILL_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE / GW_VDP_DMA_COST_FILL_BYTE, -1, CELL_FILL_ACTIVE, "H32 fill active is model - 1"},
+        {GW_VDP_DMA_CAPACITY_H32_FILL_BLANK, GW_VDP_DMA_RATE_H32_BLANK / GW_VDP_DMA_COST_FILL_BYTE, 0, CELL_MATCH, "H32 fill VBlank matches"},
+        {GW_VDP_DMA_CAPACITY_H32_COPY_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE / GW_VDP_DMA_COST_COPY_BYTE, 0, CELL_MATCH, "H32 copy active matches"},
+        {GW_VDP_DMA_CAPACITY_H32_COPY_BLANK, GW_VDP_DMA_RATE_H32_BLANK / GW_VDP_DMA_COST_COPY_BYTE, 0, CELL_MATCH, "H32 copy VBlank matches"},
+        {GW_VDP_DMA_CAPACITY_H40_MEMORY_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE, 0, CELL_MATCH, "H40 memory active matches"},
+        {GW_VDP_DMA_CAPACITY_H40_MEMORY_BLANK, GW_VDP_DMA_RATE_H40_BLANK, 1, CELL_MEMORY_BLANK, "H40 memory VBlank is model + 1"},
+        {GW_VDP_DMA_CAPACITY_H40_FILL_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE / GW_VDP_DMA_COST_FILL_BYTE, -1, CELL_FILL_ACTIVE, "H40 fill active is model - 1"},
+        {GW_VDP_DMA_CAPACITY_H40_FILL_BLANK, GW_VDP_DMA_RATE_H40_BLANK / GW_VDP_DMA_COST_FILL_BYTE, 0, CELL_MATCH, "H40 fill VBlank matches"},
+        {GW_VDP_DMA_CAPACITY_H40_COPY_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE / GW_VDP_DMA_COST_COPY_BYTE, 0, CELL_MATCH, "H40 copy active matches"},
+        {GW_VDP_DMA_CAPACITY_H40_COPY_BLANK, GW_VDP_DMA_RATE_H40_BLANK / GW_VDP_DMA_COST_COPY_BYTE, 0, CELL_MATCH, "H40 copy VBlank matches"},
     };
     unsigned i, differences = 0, memory_blank = 0, fill_active = 0;
     CHECK(GW_VDP_DMA_CAPACITY_H32_MEMORY_BLANK == 167 &&
@@ -340,8 +344,8 @@ static void capacity_reconciliation(void)
         CHECK(difference == rows[i].delta, rows[i].name);
         if (difference != 0) {
             ++differences;
-            if (i == 1u || i == 7u) ++memory_blank;
-            if (i == 2u || i == 8u) ++fill_active;
+            if (rows[i].kind == CELL_MEMORY_BLANK) ++memory_blank;
+            if (rows[i].kind == CELL_FILL_ACTIVE) ++fill_active;
         }
     }
     CHECK(differences == 4u, "exactly two differences, each present in both widths");
