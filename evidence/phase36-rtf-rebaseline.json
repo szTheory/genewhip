@@ -1,0 +1,25 @@
+{
+  "attempts": [
+    {
+      "attempt": 1,
+      "cores": 18,
+      "load1": 38.27,
+      "load_budget": 9.0,
+      "outcome": "skipped",
+      "reason": "host-busy"
+    }
+  ],
+  "baseline": "evidence/phase27-rtf-baseline.json",
+  "current_measurement_identity_sha256": "67ed9944fb01a3926336650bd69a5f1d43be905ef6461c9552b32ea5f86466b5",
+  "floor_rtf": 1.0,
+  "host": "Darwin 25.6.0 arm64",
+  "max_relative_drop": 0.1,
+  "measurement_note": "Phase 36 plan 36-02 changed scripts/evidence/phase4_report.py, a declared measured input, so the committed baseline no longer binds the current tree. One bounded refresh attempt ran and was skipped host-busy at a 1-minute load average of 38.27 on 18 cores against the 9.00 budget; the guard refused before measuring, so no new medians exist and the committed baseline stays stale by design rather than by claim. The v0.7 rebaseline record at evidence/phase35-rtf-rebaseline.json is preserved unchanged as history. The re-measurement belongs to the v0.8 evidence refresh and must run on a quiet macOS arm64 host.",
+  "new_baseline": "evidence/phase27-rtf-baseline.json",
+  "old_measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
+  "outcome": "skipped",
+  "playable_denominator": 3,
+  "reason": "host-busy",
+  "schema": "genewhip-phase36-rtf-rebaseline-v1",
+  "trigger": "Phase 36 plan 36-02 changed a declared measured input (scripts/evidence/phase4_report.py)"
+}

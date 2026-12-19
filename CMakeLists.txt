@@ -696,10 +696,18 @@ if(BUILD_TESTING)
   # The refreshed baseline identity is the only proof that the rebaseline record
   # binds the current measured-input set, so register the mode guarded on the
   # record's presence. A skipped host-busy record is accepted by the contract.
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+  # The newest record wins: a later phase that changes a measured input writes
+  # its own record rather than rewriting an earlier phase's history.
+  set(GENEWHIP_REBASELINE_RECORD "")
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
+    set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
+  elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+    set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+  endif()
+  if(GENEWHIP_REBASELINE_RECORD)
     add_test(NAME phase35_rebaseline_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_evidence_contract.py
-      --check-rebaseline --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+      --check-rebaseline --evidence ${GENEWHIP_REBASELINE_RECORD})
     set_tests_properties(phase35_rebaseline_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
