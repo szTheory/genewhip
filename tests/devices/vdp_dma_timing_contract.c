@@ -76,6 +76,7 @@ static gw_machine *load(const uint8_t *rom)
 
 /* Stores marker `n` (a word to work RAM 0xFF0000 + 2n); each marker is one UNIT long. */
 static void marker(rom_emit *e, unsigned n) { emit_move_w(e, n, 0x00ff0000u + 2u * n); }
+static void data_word(rom_emit *e, unsigned w) { emit_move_w(e, w, VDP_DATA); }
 
 /* Commands below use VRAM destinations; vdp registers 19-23 are programmed first. */
 static void dma_regs(rom_emit *e, unsigned len, unsigned src, unsigned r23)
@@ -130,6 +131,115 @@ static void dma68k_halts_to_last_slot(void)
         CHECK(m->vdp.dma.remaining == 0, cases[i].name);
         gw_destroy(m);
     }
+}
+
+/* Fill ROM: 0x0080 arms a 64-byte fill and the 0xAAAA data word starts it; the later
+ * 0x7777 data-port word is the access that must wait. */
+static void author_fill_rom(uint8_t *rom)
+{
+    rom_emit e;
+    rom_begin(&e, rom);
+    emit_reg(&e, 15, 1);
+    emit_reg(&e, 1, 0x14);                     /* M1, Mode 5, display off */
+    dma_regs(&e, 64, 0, 0x80);                 /* DMD = fill, 64 bytes */
+    marker(&e, 0);
+    emit_move_w(&e, 0x7010, VDP_CTRL);         /* fill destination 0x3010 */
+    emit_move_w(&e, 0x0080, VDP_CTRL);         /* arms the fill */
+    data_word(&e, 0xaaaa);                     /* trigger */
+    marker(&e, 1);
+    emit_move_w(&e, 0x7500, VDP_CTRL);         /* ordinary VRAM write command, 0x3500 */
+    emit_move_w(&e, 0x0000, VDP_CTRL);
+    data_word(&e, 0x7777);                     /* waits for the fill to finish */
+    marker(&e, 2);
+    emit_bra_self(&e);
+}
+
+/* Copy ROM: 0x00c0 starts a 32-byte copy from VRAM 0x2000; the later 0x7777 data-port
+ * word is the access that must wait. */
+static void author_copy_rom(uint8_t *rom)
+{
+    rom_emit e;
+    rom_begin(&e, rom);
+    emit_reg(&e, 15, 1);
+    emit_reg(&e, 1, 0x14);
+    dma_regs(&e, 32, 0x2000, 0xc0);            /* DMD = copy, 32 bytes from VRAM 0x2000 */
+    marker(&e, 0);
+    emit_move_w(&e, 0x3100, VDP_CTRL);         /* copy destination 0x3100 */
+    emit_move_w(&e, 0x00c0, VDP_CTRL);         /* starts the copy */
+    marker(&e, 1);
+    emit_move_w(&e, 0x7500, VDP_CTRL);
+    emit_move_w(&e, 0x0000, VDP_CTRL);
+    data_word(&e, 0x7777);                     /* waits for the copy to finish */
+    marker(&e, 2);
+    emit_bra_self(&e);
+}
+
+/* Fill and copy return to the CPU immediately (DMA-04): the marker after the trigger or
+ * command is a fixed instruction count later while the transfer is still running, and a
+ * second machine stopped just after that marker is still mid-transfer. */
+static void fill_copy_run_with_cpu(void)
+{
+    uint8_t rom[1024];
+    gw_machine *m;
+    uint64_t m0, m1;
+    /* Fill: three intervening instructions run without waiting. */
+    author_fill_rom(rom);
+    m = load(rom);
+    (void)run(m, 200000);
+    m0 = marker_tick(m, 0); m1 = marker_tick(m, 1);
+    CHECK(m1 == m0 + 4u * UNIT, "fill runs with the CPU continuing (no halt)");
+    {
+        gw_machine *mid = load(rom);
+        (void)run(mid, m1 + 1u);
+        CHECK(mid->vdp.dma.mode == GW_VDP_DMA_FILL, "fill is still running after the CPU continues");
+        CHECK(mid->vdp.dma.remaining != 0, "fill has bytes left after the CPU continues");
+        gw_destroy(mid);
+    }
+    gw_destroy(m);
+    /* Copy: two intervening command words run without waiting. */
+    author_copy_rom(rom);
+    m = load(rom);
+    (void)run(m, 200000);
+    m0 = marker_tick(m, 0); m1 = marker_tick(m, 1);
+    CHECK(m1 == m0 + 3u * UNIT, "copy runs with the CPU continuing (no halt)");
+    {
+        gw_machine *mid = load(rom);
+        (void)run(mid, m1 + 1u);
+        CHECK(mid->vdp.dma.mode == GW_VDP_DMA_COPY, "copy is still running after the CPU continues");
+        CHECK(mid->vdp.dma.remaining != 0, "copy has bytes left after the CPU continues");
+        gw_destroy(mid);
+    }
+    gw_destroy(m);
+}
+
+/* A data-port write issued after the marker waits for the last delivery slot of the
+ * running fill or copy. This wait is the model's model-scoped contention rule
+ * (src/vdp.c vdp_dma_wait_idle): what hardware does with a data-port access during fill
+ * or copy is unknown, so the ledger row dma-contention stays declared-unknown. These
+ * cases state model conformance, not hardware evidence, and program no register that
+ * would promote the contention rule. */
+static void data_port_waits_for_fill_copy(void)
+{
+    uint8_t rom[1024];
+    gw_machine *m;
+    uint64_t m0, m2, cursor, trigger, last;
+    author_fill_rom(rom);
+    m = load(rom);
+    (void)run(m, 200000);
+    m0 = marker_tick(m, 0); m2 = marker_tick(m, 2);
+    trigger = gw_vdp_next_slot(m, m0 + 3u * UNIT); /* trigger word commit slot */
+    cursor = trigger + 1u;
+    last = take(m, &cursor, 64);                   /* one slot per fill byte */
+    CHECK(m2 == last + UNIT, "data-port write waits for the last fill slot");
+    gw_destroy(m);
+    author_copy_rom(rom);
+    m = load(rom);
+    (void)run(m, 200000);
+    m0 = marker_tick(m, 0); m2 = marker_tick(m, 2);
+    cursor = m0 + 2u * UNIT;                       /* the second command word starts the copy */
+    last = take(m, &cursor, 64);                   /* two slots per byte, 32 bytes */
+    CHECK(m2 == last + UNIT, "data-port write waits for the last copy slot");
+    gw_destroy(m);
 }
 
 /* Independent literal anchors for the modelled slot table. The accessor stays the single
@@ -405,6 +515,8 @@ int main(void)
 {
     slot_table_is_pinned();
     dma68k_halts_to_last_slot();
+    fill_copy_run_with_cpu();
+    data_port_waits_for_fill_copy();
     memory_per_line_boundary();
     fill_per_line();
     copy_per_line();
