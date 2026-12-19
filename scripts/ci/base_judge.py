@@ -89,14 +89,39 @@ def string_set(root, relative, name, label):
     return literal_strings(assignments[name], assignments)
 
 
+def _strip_shell_comments(text):
+    """Remove unquoted ``#`` comments so a commented assignment cannot be read."""
+    stripped = []
+    for line in text.splitlines():
+        quote = None
+        cut = len(line)
+        for index, character in enumerate(line):
+            if quote is not None:
+                if character == quote:
+                    quote = None
+            elif character in {"'", '"'}:
+                quote = character
+            elif character == "#" and (index == 0 or line[index - 1] in " \t"):
+                cut = index
+                break
+        stripped.append(line[:cut])
+    return "\n".join(stripped)
+
+
 def exclude_names(text):
+    text = _strip_shell_comments(text)
     marker = text.find('!= "Darwin"')
     if marker == -1:
         raise Malformed("exclude-marker-missing")
-    match = EXCLUDE_LITERAL.search(text, marker)
-    if not match:
+    # The shell's effective value is the last assignment after the marker, so a
+    # decoy assignment cannot be read instead. Distinct literals are ambiguous:
+    # reject rather than guess which one the gate actually uses.
+    matches = EXCLUDE_LITERAL.findall(text[marker:])
+    if not matches:
         raise Malformed("exclude-unparseable")
-    return {name for name in match.group(1).split("|") if name}
+    if len(set(matches)) != 1:
+        raise Malformed("exclude-ambiguous")
+    return {name for name in matches[-1].split("|") if name}
 
 
 def _matching_paren(text, open_index):

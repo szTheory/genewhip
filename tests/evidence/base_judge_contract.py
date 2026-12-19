@@ -155,6 +155,31 @@ class BaseJudgeContract(unittest.TestCase):
             self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
         self.assertIn("exclude-marker-missing", stderr.getvalue())
 
+    def test_decoy_exclude_assignment_is_rejected_as_ambiguous(self):
+        # The shell's effective value is the last assignment, so a narrow decoy
+        # placed before the widened one must not be the one the judge reads.
+        decoy = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            "    exclude='^(performance_baseline_contract)$'\n"
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract"
+            "|extra_contract)$'")
+        module = load_module(self)
+        write_tree(self.head, {"scripts/ci/required-gate.sh": decoy})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn("exclude-ambiguous", stderr.getvalue())
+
+    def test_commented_exclude_assignment_is_not_parsed(self):
+        # A commented-out narrow literal must not shadow the real widened one.
+        commented = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            "    # exclude='^performance_baseline_contract$'\n"
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract"
+            "|extra_contract)$'")
+        self.assertIn("exclude-name-added:extra_contract", self.judge({
+            "scripts/ci/required-gate.sh": commented}))
+
     def test_removed_literal_add_test_is_rejected(self):
         self.assertIn("add-test-removed:literal_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace(
