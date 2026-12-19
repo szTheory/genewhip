@@ -51,15 +51,6 @@ static gw_machine *load_machine(void)
 
 #define UNIT UINT64_C(140) /* move.w #imm,(abs).l: five 4-clock transfers of 28 ticks */
 
-/* Consume `count` consecutive slots from *cursor; returns the last slot tick. The slot
- * schedule comes only from the production accessor, never from a local formula. */
-static uint64_t take(gw_machine *m, uint64_t *cursor, unsigned count)
-{
-    uint64_t at = *cursor;
-    while (count--) { at = gw_vdp_next_slot(m, *cursor); *cursor = at + 1; }
-    return at;
-}
-
 static uint64_t marker_tick(gw_machine *m, size_t index)
 {
     uint64_t tick; uint32_t address, value, prior;
@@ -89,8 +80,10 @@ static void dma_regs(rom_emit *e, unsigned len, unsigned src, unsigned r23)
 /* 68000-to-VDP transfer halts the CPU through bus time (DMA-04). The transfer is
  * synchronous inside the halting bus write (src/vdp.c vdp_dma_68k), so it cannot be
  * observed mid-flight: the marker after the command proves the halt by landing exactly
- * one instruction (UNIT) after the last delivery slot. The slot schedule itself is pinned
- * independently by slot_table_is_pinned; take() only walks the production accessor.
+ * one instruction (UNIT) after the last delivery slot. The marker ticks and the last
+ * delivery slot are independent literals anchored by slot_table_is_pinned, so a slot
+ * spacing or instruction-cadence regression fails here instead of being echoed from
+ * gw_vdp_next_slot.
  * Register 12 is 0x00 for H32 and 0x81 for H40 (RS0 = RS1 = 1; the bare width bit 0x01 is
  * an RS0/RS1 mismatch that mode_ok rejects on the first active line, which would stop the
  * transfer before marker 1). */
@@ -98,18 +91,19 @@ static void dma68k_halts_to_last_slot(void)
 {
     static const struct {
         int h40;
-        unsigned words, slots;
+        unsigned words;
+        uint64_t marker0, last, marker1;
         const char *name;
     } cases[] = {
-        {0, 8, 16, "H32 active 68000 transfer halts to the last slot"},
-        {1, 9, 18, "H40 active 68000 transfer halts to the last slot"},
+        {0, 8, 1372, 4916, 5056, "H32 active 68000 transfer halts to the last slot"},
+        {1, 9, 1372, 4940, 5080, "H40 active 68000 transfer halts to the last slot"},
     };
     unsigned i;
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         uint8_t rom[1024];
         rom_emit e;
         gw_machine *m;
-        uint64_t m0, m1, cursor, last;
+        uint64_t m0, m1;
         rom_begin(&e, rom);
         emit_reg(&e, 15, 2);
         emit_reg(&e, 1, 0x54);                     /* DISP, M1, Mode 5: active slots */
@@ -124,9 +118,9 @@ static void dma68k_halts_to_last_slot(void)
         (void)run(m, 200000);
         m0 = marker_tick(m, 0);
         m1 = marker_tick(m, 1);
-        cursor = m0 + 2u * UNIT;                   /* tick at the second command write */
-        last = take(m, &cursor, cases[i].slots);   /* two slots per VRAM word */
-        CHECK(m1 == last + UNIT, cases[i].name);
+        CHECK(m0 == cases[i].marker0, cases[i].name);
+        CHECK(m1 == cases[i].marker1, cases[i].name);
+        CHECK(m1 == cases[i].last + UNIT, cases[i].name);
         CHECK(m->vdp.dma.mode == GW_VDP_DMA_IDLE, cases[i].name);
         CHECK(m->vdp.dma.remaining == 0, cases[i].name);
         gw_destroy(m);
@@ -217,28 +211,31 @@ static void fill_copy_run_with_cpu(void)
  * (src/vdp.c vdp_dma_wait_idle): what hardware does with a data-port access during fill
  * or copy is unknown, so the ledger row dma-contention stays declared-unknown. These
  * cases state model conformance, not hardware evidence, and program no register that
- * would promote the contention rule. */
+ * would promote the contention rule. The marker and resume ticks are independent
+ * literals anchored by slot_table_is_pinned; gw_vdp_next_slot is not called here. */
 static void data_port_waits_for_fill_copy(void)
 {
     uint8_t rom[1024];
     gw_machine *m;
-    uint64_t m0, m2, cursor, trigger, last;
+    uint64_t m0, m2;
+    /* Fill: marker 0 at 1232, the trigger word commits at 1668, 64 fill bytes occupy
+     * slots 1668..2987, and the waiting data-port write resumes one UNIT later. */
     author_fill_rom(rom);
     m = load(rom);
     (void)run(m, 200000);
     m0 = marker_tick(m, 0); m2 = marker_tick(m, 2);
-    trigger = gw_vdp_next_slot(m, m0 + 3u * UNIT); /* trigger word commit slot */
-    cursor = trigger + 1u;
-    last = take(m, &cursor, 64);                   /* one slot per fill byte */
-    CHECK(m2 == last + UNIT, "data-port write waits for the last fill slot");
+    CHECK(m0 == 1232u, "fill marker 0 tick");
+    CHECK(m2 == 2987u + UNIT, "data-port write waits for the last fill slot");
     gw_destroy(m);
+    /* Copy: marker 0 at 1232, the second command word starts the copy at 1512, 32 bytes
+     * (64 slots) occupy 1512..2822, and the waiting data-port write resumes one UNIT
+     * later. */
     author_copy_rom(rom);
     m = load(rom);
     (void)run(m, 200000);
     m0 = marker_tick(m, 0); m2 = marker_tick(m, 2);
-    cursor = m0 + 2u * UNIT;                       /* the second command word starts the copy */
-    last = take(m, &cursor, 64);                   /* two slots per byte, 32 bytes */
-    CHECK(m2 == last + UNIT, "data-port write waits for the last copy slot");
+    CHECK(m0 == 1232u, "copy marker 0 tick");
+    CHECK(m2 == 2822u + UNIT, "data-port write waits for the last copy slot");
     gw_destroy(m);
 }
 
