@@ -21,6 +21,28 @@ int main(void) { puts("vdp_dma_timing_contract: SKIPPED (hooks off)"); return 0;
 
 extern int gw_test_bus_write(const gw_machine *, size_t, uint64_t *, uint32_t *, uint32_t *, uint32_t *);
 
+/* Direct-seam helpers in the shape of tests/devices/vdp_dma_m1_contract.c:22-30. A word
+ * write to the VDP ports charges the modeled bus time and brings the VDP to it, exactly
+ * as the guest path does, so these cases observe the production schedule. */
+static void write_word(gw_machine *m, uint32_t address, uint16_t value)
+{
+    CHECK(gw_bus_write(m, address, 2, value), "word write accepted");
+}
+
+static void write_reg(gw_machine *m, unsigned reg, unsigned value)
+{
+    write_word(m, VDP_CTRL, (uint16_t)(0x8000u | (reg << 8) | value));
+}
+
+static gw_machine *load_machine(void)
+{
+    uint8_t rom[1024];
+    gw_machine *m = machine();
+    rom_init(rom, sizeof(rom));
+    CHECK(gw_load_rom(m, rom, 1024) == GW_OK, "load");
+    return m;
+}
+
 /* Independent literal anchors for the modelled slot table. The accessor stays the single
  * schedule authority; this table states the expected results on its own, so a regression
  * in GW_VDP_DMA_RATE_* (16/166/18/204), in slots_for_line or in the even spacing is
@@ -131,9 +153,64 @@ static void capacity_reconciliation(void)
           "the four are the two memory VBlank cells and the two fill active cells");
 }
 
+/* Memory-to-VRAM per-line capacity (DMA-03). The 68000 transfer is synchronous inside
+ * the halting bus write (src/vdp.c vdp_dma_68k) and cannot be paused mid-flight, so this
+ * case proves the per-line capacity at the line boundary instead of observing a transfer
+ * in progress: a transfer of exactly one line's byte capacity ends at that line's last
+ * access slot, and one more word lands in the following line. Every expected tick is an
+ * independent literal restating the slot pin above, never a call to gw_vdp_next_slot.
+ * Register 12 is 0x81 for H40 (RS0 = RS1 = 1; the bare width bit 0x01 is an RS0/RS1
+ * mismatch that mode_ok rejects on the first active line) and 0x00 for H32. */
+static void memory_per_line_boundary(void)
+{
+    static const struct {
+        int h40, display;
+        uint64_t start;
+        unsigned words;
+        uint64_t capacity_last, one_more_last;
+        const char *name;
+    } cases[] = {
+        {0, 1, 3420, 8, 6626, 7053, "H32 active memory"},
+        {1, 1, 3420, 9, 6650, 7030, "H40 active memory"},
+        {0, 1, 766080, 83, 769479, 769520, "H32 VBlank memory"},
+        {1, 1, 766080, 102, 769483, 769516, "H40 VBlank memory"},
+        {0, 0, 3420, 83, 6819, 6860, "H32 display-disabled memory"},
+        {1, 0, 3420, 102, 6823, 6856, "H40 display-disabled memory"},
+    };
+    unsigned i, k;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        gw_machine *m = load_machine();
+        uint64_t expect[2];
+        expect[0] = cases[i].capacity_last;
+        expect[1] = cases[i].one_more_last;
+        for (k = 0; k < 2; ++k) {
+            unsigned words = cases[i].words + k;
+            write_reg(m, 15, 2);
+            write_reg(m, 12, cases[i].h40 ? 0x81 : 0x00);
+            write_reg(m, 1, cases[i].display ? 0x54 : 0x14);
+            write_reg(m, 19, words & 0xffu);
+            write_reg(m, 20, (words >> 8) & 0xffu);
+            write_reg(m, 21, 0x00); /* source word 0x7f8000 -> byte 0xff0000 (work RAM) */
+            write_reg(m, 22, 0x80);
+            write_reg(m, 23, 0x7f);
+            /* The two control words below charge 2 * 4 * GW_CPU_DIVIDER ticks, so the
+             * transfer starts exactly at the case's start tick. */
+            m->tick = cases[i].start - 2u * 4u * GW_CPU_DIVIDER;
+            gw_vdp_advance(m, m->tick);
+            write_word(m, VDP_CTRL, 0x6000); /* VRAM DMA to 0x2000 */
+            write_word(m, VDP_CTRL, 0x0080); /* starts the transfer */
+            CHECK(m->tick == expect[k], cases[i].name);
+            CHECK(m->vdp.dma.mode == GW_VDP_DMA_IDLE, cases[i].name);
+            CHECK(m->vdp.dma.remaining == 0, cases[i].name);
+        }
+        gw_destroy(m);
+    }
+}
+
 int main(void)
 {
     slot_table_is_pinned();
+    memory_per_line_boundary();
     capacity_table_is_manual();
     capacity_reconciliation();
     puts("vdp_dma_timing_contract: PASS (Genewhip model conformance, not hardware evidence)");
