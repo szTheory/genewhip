@@ -585,7 +585,7 @@ class ReportContract(unittest.TestCase):
 
     def test_ci_safety_job_uploads_only_curated_sanitized_evidence(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        safety_job = workflow.split("  safety:\n", 1)[1].split("\n  gameplay:", 1)[0]
+        safety_job = workflow.split("  safety:\n", 1)[1].split("\n  safety-linux:", 1)[0]
         self.assertIn("name: Export exact-source safety evidence", safety_job)
         self.assertIn("if: always()", safety_job)
         self.assertIn("name: safety-evidence-${{ github.run_id }}-${{ github.run_attempt }}", safety_job)

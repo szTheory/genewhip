@@ -201,7 +201,7 @@ class CIDependencyContract(unittest.TestCase):
 
     def test_safety_and_desktop_provision_dependencies_before_ctest(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        safety = workflow.split("  safety:\n", 1)[1].split("  gameplay:\n", 1)[0]
+        safety = workflow.split("  safety:\n", 1)[1].split("\n  safety-linux:", 1)[0]
         desktop = workflow.split("  desktop:\n", 1)[1].split("  package:\n", 1)[0]
         self.assertLess(safety.index("prepare_evidence_dependencies.sh"),
                         safety.index("scripts/ci/required-gate.sh"))
