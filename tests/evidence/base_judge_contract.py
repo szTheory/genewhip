@@ -214,6 +214,30 @@ class BaseJudgeContract(unittest.TestCase):
             "CMakeLists.txt": CMAKE_COMMENTED.replace(
                 "\n    gamma_contract", "")}))
 
+    def test_apostrophe_does_not_hide_a_commented_out_add_test(self):
+        # CMake has no single-quoted strings, so `'` in an unquoted argument
+        # must not open a quote that swallows a following `#` comment. A head
+        # that comments a real registration out must still be rejected.
+        (self.base / "CMakeLists.txt").write_text(
+            "set(X it's)\n"
+            "add_test(NAME apostrophe_contract COMMAND true)\n", encoding="utf-8")
+        self.assertIn("add-test-removed:apostrophe_contract", self.judge({
+            "CMakeLists.txt": (
+                "set(X it's)\n"
+                "# add_test(NAME apostrophe_contract COMMAND true)\n")}))
+
+    def test_apostrophe_before_comment_inside_foreach_keeps_generated_names(self):
+        # The same apostrophe desync must not let a comment-mentioned
+        # `foreach(` unbalance a real registration loop and drop its names.
+        commented = CMAKE.replace(
+            "  add_test(NAME ${contract}",
+            "  set(X it's)\n"
+            "    # foreach(dummy unused) note\n"
+            "  add_test(NAME ${contract}")
+        self.assertEqual(self.judge({"CMakeLists.txt": commented}), [])
+        self.assertIn("add-test-removed:gamma_contract", self.judge({
+            "CMakeLists.txt": commented.replace("\n    gamma_contract", "")}))
+
     def test_widened_allowlists_are_rejected_by_name(self):
         cases = (
             ("safety-allowed-skips", "scripts/evidence/phase4_report.py",

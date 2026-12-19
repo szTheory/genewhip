@@ -160,7 +160,11 @@ def _strip_cmake_comments(text):
                 quote = None
             index += 1
             continue
-        if character in {'"', "'"}:
+        # CMake has no single-quoted strings: ``'`` is an ordinary character
+        # and is legal in an unquoted argument (``set(X it's)`` parses). Only
+        # ``"`` opens a quoted string, so an apostrophe must not desynchronize
+        # comment stripping and hide a later ``#`` comment.
+        if character == '"':
             quote = character
             result.append(character)
             index += 1
