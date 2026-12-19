@@ -203,6 +203,10 @@ if rebaseline.get("outcome") == "refreshed":
     identity = rebaseline.get("new_measurement_identity_sha256") or ""
     if not re.fullmatch(r"[0-9a-f]{12,64}", identity):
         fail("rebaseline record has no measured new identity")
+    baseline_record = read_json("evidence/phase27-rtf-baseline.json")
+    if identity != baseline_record.get("measurement_identity_sha256"):
+        fail("rebaseline new identity %r does not match the committed baseline identity %r"
+             % (identity, baseline_record.get("measurement_identity_sha256")))
     identity_sentence = "measured at the refreshed baseline identity `%s`" % identity[:12]
 elif rebaseline.get("outcome") == "skipped":
     reason = rebaseline.get("reason") or "host-busy"
@@ -308,5 +312,13 @@ for token in ("v0.7.0", "v0.6.0", "unsigned and unnotarized",
               "macOS 26.6.2 arm64", "hosted Ubuntu 24.04 x86_64"):
     if token not in distribution:
         fail("README.md Distribution row lacks %r" % token)
+# The task-path paragraph names every release whose downloaded-byte adoption
+# passed. v0.7.0 must be in that list, not only in the Distribution row.
+adoption_sentence = (
+    "Those checks and the independent downloaded-byte adoption passed for "
+    "v0.4.0, v0.5.0, v0.6.0 and v0.7.0 on macOS arm64 and hosted Linux."
+)
+if normalized(adoption_sentence) not in normalized(readme):
+    fail("README.md release-task paragraph omits v0.7.0 from the adoption-passed list")
 
 print("PASS: phase35_release_docs_contract")

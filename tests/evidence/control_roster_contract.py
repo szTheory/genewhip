@@ -11,11 +11,12 @@ This contract closes that gap. For every bound row it requires a non-empty
 fixture path, both control halves and a registration in
 ``tests/devices/CMakeLists.txt`` or the root ``CMakeLists.txt``:
 
-* a ``.c`` fixture needs an ``add_executable`` or ``add_test`` name equal to its
-  basename (``tests/devices/vdp_dma_timing_contract.c`` ->
-  ``vdp_dma_timing_contract``);
-* a ``.py`` or ``.json`` fixture must appear in an ``add_test`` command line
-  (``tests/devices/raster_toy.py``, ``tests/devices/roms/sprites.expect.json``).
+* a ``.c`` fixture needs both an ``add_executable`` target equal to its
+  basename and an ``add_test`` ``COMMAND`` that names that target
+  (``tests/devices/vdp_dma_timing_contract.c`` -> ``vdp_dma_timing_contract``);
+* a ``.py`` or ``.json`` fixture path must resolve to an exact token inside an
+  ``add_test`` ``COMMAND`` (``tests/devices/raster_toy.py``,
+  ``tests/devices/roms/sprites.expect.json``).
 
 The same pass generates ``evidence/phase35-ledger-delta.json``: the status
 counts, the per-phase history and the v0.7 delta against the Phase 30 start.
@@ -56,8 +57,6 @@ COUNT_KEYS = ("rows",) + STATUS_KEYS
 # The two registration sources the plan names. tests/api has no CMakeLists.txt;
 # observation_contract is registered in the root file.
 REGISTRATION_SOURCES = ("tests/devices/CMakeLists.txt", "CMakeLists.txt")
-EXECUTABLE_RE = re.compile(r"add_executable\(\s*([A-Za-z0-9_.+-]+)")
-TEST_NAME_RE = re.compile(r"add_test\(\s*NAME\s+([A-Za-z0-9_.+-]+)")
 
 # The Phase 30 boundary the v0.7 delta is measured from.
 PHASE30_START = {"rows": 53, "modeled": 30, "declared-approximate": 4,
@@ -126,6 +125,7 @@ def status_counts(rows):
     """Count rows per closed status, refusing an unknown status by name."""
     counts = {key: 0 for key in STATUS_KEYS}
     for row in rows:
+        check(isinstance(row, dict), "authority-row-not-an-object")
         status = row.get("status")
         check(status in counts, "authority-status-not-closed: %s" % (status,))
         counts[status] += 1
@@ -136,30 +136,114 @@ def delta_from(counts):
     return {key: counts[key] - PHASE30_START[key] for key in COUNT_KEYS}
 
 
+def strip_cmake_comments(text):
+    """Drop full-line CMake comments so a commented-out command never counts.
+
+    Only whole comment lines are removed: a ``#`` inside a quoted argument
+    (for example a URL or a preprocessor define) is part of a real command and
+    must survive.
+    """
+    return "\n".join(line for line in text.splitlines()
+                     if not line.lstrip().startswith("#"))
+
+
+def cmake_commands(text, keyword):
+    """Yield the parenthesised body of every ``keyword(...)`` invocation.
+
+    A balanced, quote-aware scan is required because an ``add_test`` command
+    spans lines and its arguments may contain generator expressions. Matching
+    the whole file as one string cannot tell a real registration from a comment
+    or a ``set(...)`` list, which is exactly the gap this contract closes.
+    """
+    pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(keyword) + r"\s*\(")
+    for match in pattern.finditer(text):
+        depth = 1
+        index = match.end()
+        quoted = False
+        while index < len(text) and depth:
+            char = text[index]
+            if char == '"' and text[index - 1] != "\\":
+                quoted = not quoted
+            elif not quoted:
+                if char == "(":
+                    depth += 1
+                elif char == ")":
+                    depth -= 1
+            index += 1
+        check(depth == 0, "unbalanced-cmake-command: " + keyword)
+        yield text[match.end():index - 1]
+
+
+def command_tokens(body):
+    return [token.strip('"') for token in body.split() if token.strip('"')]
+
+
+def foreach_variables(text):
+    """Map a ``foreach`` loop variable to its literal expansion."""
+    loops = {}
+    for match in re.finditer(r"foreach\(\s*([A-Za-z0-9_]+)\s+([^)]*)\)", text):
+        loops.setdefault(match.group(1), []).extend(match.group(2).split())
+    return loops
+
+
+def expand_target(token, loops):
+    """Expand a ``${variable}`` target through a foreach loop, or keep it."""
+    match = re.fullmatch(r"\$\{([A-Za-z0-9_]+)\}", token)
+    if match:
+        return list(loops.get(match.group(1), []))
+    return [token]
+
+
+def resolve_token(token, source_dir):
+    """Resolve a CMake source-dir variable so a fixture path compares exactly."""
+    for variable, base in (("${CMAKE_CURRENT_SOURCE_DIR}", source_dir),
+                           ("${PROJECT_SOURCE_DIR}", pathlib.PurePosixPath(".")),
+                           ("${CMAKE_SOURCE_DIR}", pathlib.PurePosixPath("."))):
+        if token.startswith(variable):
+            rest = token[len(variable):].lstrip("/")
+            return str(pathlib.PurePosixPath(base) / rest)
+    return token
+
+
 def registration_index():
-    """The literal add_executable/add_test names and the full command text."""
-    names = set()
+    """The add_executable targets and every add_test command's resolved tokens."""
+    executables = set()
     commands = []
     for relative in REGISTRATION_SOURCES:
-        text = (ROOT / relative).read_text(encoding="utf-8")
-        names.update(EXECUTABLE_RE.findall(text))
-        names.update(TEST_NAME_RE.findall(text))
-        commands.append(text)
-    return names, "\n".join(commands)
+        text = strip_cmake_comments(
+            (ROOT / relative).read_text(encoding="utf-8"))
+        source_dir = pathlib.PurePosixPath(relative).parent
+        loops = foreach_variables(text)
+        for body in cmake_commands(text, "add_executable"):
+            tokens = command_tokens(body)
+            if tokens:
+                executables.update(expand_target(tokens[0], loops))
+        for body in cmake_commands(text, "add_test"):
+            tokens = command_tokens(body)
+            if "COMMAND" not in tokens:
+                continue
+            commands.append([resolve_token(token, source_dir)
+                             for token in tokens[tokens.index("COMMAND") + 1:]])
+    return executables, commands
 
 
-def check_registration(row, names, commands):
+def check_registration(row, executables, commands):
     """Require the row's fixture to be reachable from a registered CTest entry."""
     fixture = pathlib.PurePosixPath(row["fixture"])
     constant = row.get("constant")
     if fixture.suffix == ".c":
-        check(fixture.stem in names, "fixture-not-registered: " + str(constant))
+        # A compiled fixture needs both an add_executable target and an
+        # add_test COMMAND that names it; a bare executable is never run.
+        check(fixture.stem in executables,
+              "fixture-not-registered: " + str(constant))
+        check(any(fixture.stem in command for command in commands),
+              "fixture-not-registered: " + str(constant))
     else:
-        check(fixture.name in commands,
+        check(any(str(fixture) in command for command in commands),
               "fixture-not-registered: " + str(constant))
 
 
-def check_roster(document, names, commands):
+def check_roster(document, executables, commands):
     """Validate every bound row's fixture, control halves and registration.
 
     The bound-row checks run before the shared validator so this contract's
@@ -169,6 +253,7 @@ def check_roster(document, names, commands):
     bound = 0
     with_halves = 0
     for row in rows:
+        check(isinstance(row, dict), "ledger-row-not-an-object")
         if row.get("status") not in BOUND_STATUSES:
             continue
         bound += 1
@@ -187,7 +272,7 @@ def check_roster(document, names, commands):
             halves += 1
         if halves == 2:
             with_halves += 1
-        check_registration(row, names, commands)
+        check_registration(row, executables, commands)
     # REG-03's empty case: a roster with nothing to check is invalid, not a
     # vacuous pass. The same holds for the unknown half of the report.
     check(bound > 0, "bound-roster-empty")
@@ -263,6 +348,7 @@ def check_record(record, document, bound, with_halves):
     check(isinstance(phases, list) and phases,
           "delta-record-mismatch: phases")
     current = phases[-1] or {}
+    check(isinstance(current, dict), "delta-record-mismatch: phases.current")
     check(current.get("phase") == "current",
           "delta-record-mismatch: phases.current")
     check(current.get("counts") == counts,
@@ -311,26 +397,28 @@ def expect_refusal(token, function, *arguments, **keywords):
         raise ContractError("corrupt ledger accepted: " + token)
 
 
-def check_controls(document, record, names, commands):
+def check_controls(document, record, executables, commands):
     """Each control changes exactly one invariant the contract must catch."""
     dropped = copy.deepcopy(document)
     target = next(row for row in dropped["rows"]
                   if row.get("status") in BOUND_STATUSES)
     target["control"]["passing_after"] = ""
-    expect_refusal("control-half-missing", check_roster, dropped, names, commands)
+    expect_refusal("control-half-missing", check_roster, dropped, executables,
+                   commands)
 
     unregistered = copy.deepcopy(document)
     target = next(row for row in unregistered["rows"]
                   if row.get("status") in BOUND_STATUSES)
     target["fixture"] = UNREGISTERED_FIXTURE
     expect_refusal("fixture-not-registered", check_roster, unregistered,
-                   names, commands)
+                   executables, commands)
 
     emptied = copy.deepcopy(document)
     for row in emptied["rows"]:
         if row.get("status") in BOUND_STATUSES:
             row["status"] = "declared-unknown"
-    expect_refusal("bound-roster-empty", check_roster, emptied, names, commands)
+    expect_refusal("bound-roster-empty", check_roster, emptied, executables,
+                   commands)
 
     # REG-03's ordering case: a shuffled ledger computes the same counts.
     shuffled = copy.deepcopy(document)
@@ -359,8 +447,8 @@ def main(argv=None):
         document = read_json(args.ledger)
         check(document.get("schema") == LEDGER_SCHEMA,
               "ledger-schema-mismatch: %r" % (document.get("schema"),))
-        names, commands = registration_index()
-        bound, with_halves = check_roster(document, names, commands)
+        executables, commands = registration_index()
+        bound, with_halves = check_roster(document, executables, commands)
         if args.write:
             record = build_record(document, bound, with_halves)
             write_json(args.out, record)
@@ -371,7 +459,7 @@ def main(argv=None):
               "delta-record-missing: %s" % args.out)
         record = read_json(args.out)
         check_record(record, document, bound, with_halves)
-        check_controls(document, record, names, commands)
+        check_controls(document, record, executables, commands)
         counts = record["counts"]
         print("PASS: control_roster_contract (%d rows: %d modeled, "
               "%d declared-approximate, %d declared-unknown, %d "
@@ -387,7 +475,8 @@ def main(argv=None):
                  record["delta"]["not-implemented"]))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError,
-            json.JSONDecodeError, subprocess.SubprocessError) as error:
+            AttributeError, json.JSONDecodeError,
+            subprocess.SubprocessError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
         return 2
 

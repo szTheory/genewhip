@@ -13,7 +13,7 @@
     "scan": "pass"
   },
   "schema": "genewhip-v07-regression-evidence-v1",
-  "source_revision": "e17858c880cc20c21f48587af1a75d6ab6627dbe",
+  "source_revision": "090d7c525b7f979eb9e0b61c326a9d95b300ae54",
   "supplementary": {
     "outcome": "pass",
     "tests": {
@@ -32,8 +32,8 @@
     "bounds": {
       "max_rss_mib": 256.0,
       "max_seconds": 120.0,
-      "peak_rss_mib": 87.83,
-      "wall_seconds": 4.6
+      "peak_rss_mib": 92.8,
+      "wall_seconds": 5.87
     },
     "denominator": {
       "excluded": 240054,

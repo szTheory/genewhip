@@ -25,7 +25,6 @@ from __future__ import annotations
 import argparse
 import os
 import platform
-import re
 import shutil
 import subprocess
 import sys
@@ -39,29 +38,22 @@ if str(ROOT) not in sys.path:
 from scripts.release import adopt_common  # noqa: E402
 from scripts.release.adopt_common import (  # noqa: E402
     AdoptionError,
-    CONTAINER_SIZE,
     DESKTOP_FIELDS,
     DESKTOP_MEMBER,
-    EXPECTED_CONTROL,
     FIELDS,
     FINAL_SEQUENCE,
-    HEADER_SIZE,
     HEADLESS_MEMBER,
     LINUX_MODULE,
+    # Deliberate re-export: the adoption contract imports this name from here.
     LINUX_QUALIFICATION_SCHEMA,
     MANIFEST_MEMBER,
     MAPPER_FIXTURE_MEMBER,
-    MAX_ARCHIVE_BYTES,
-    MAX_MEMBER_BYTES,
-    MAX_MEMBERS,
-    MAX_TOTAL_BYTES,
     PAGE0_FIELDS,
     PAGE0_SEQUENCE,
     PAGE1_FIELDS,
     PAGE1_SEQUENCE,
     PAYLOAD_SIZE,
     PEEK_ADDRESS,
-    PRIVATE_PATTERNS,
     SAVE_FIXTURE_MEMBER,
     TRIAGE_CHECKPOINT_MEMBER,
     TRIAGE_CONTROL_MEMBER,
@@ -73,10 +65,8 @@ from scripts.release.adopt_common import (  # noqa: E402
     assert_privacy,
     display,
     field_hashes,
-    field_observation,
     final_record,
     host_class,
-    json_lines,
     packaged_path,
     payload_size,
     read_capture,
@@ -87,13 +77,8 @@ from scripts.release.adopt_common import (  # noqa: E402
     runner_env,
     run_command,
     safe_extract,
-    sha256_bytes,
     sha256_file,
     sram_word,
-    summarize_lane,
-    visible_field_records,
-    visible_observation,
-    first_visible_transition,
     write_json,
 )
 

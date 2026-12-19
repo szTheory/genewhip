@@ -50,9 +50,6 @@ MAX_V05_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
 MAX_V06_ARCHIVE_BYTES = MAX_DELIVERY_ARCHIVE_BYTES
 MAX_V06_JSON_BYTES = MAX_DELIVERY_JSON_BYTES
 MAX_V06_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
-MAX_V07_ARCHIVE_BYTES = MAX_DELIVERY_ARCHIVE_BYTES
-MAX_V07_JSON_BYTES = MAX_DELIVERY_JSON_BYTES
-MAX_V07_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
 
 
 class DeliveryError(RuntimeError):
@@ -1284,9 +1281,12 @@ def size_limit(spec, name: str) -> int:
 
 
 def verify_download(args: argparse.Namespace, spec) -> dict[str, Any]:
-    context = (getattr(args, "context", None)
-               or getattr(args, f"{spec.blocker_prefix}_context", None)
-               or resolve_download_context(args, spec))
+    # The side effect that matters is the context resolution itself: it sets
+    # args.source_run/args.source_workflow, which the publisher checks below
+    # read. Callers may have resolved it already, so only resolve when absent.
+    if (getattr(args, "context", None) is None
+            and getattr(args, f"{spec.blocker_prefix}_context", None) is None):
+        resolve_download_context(args, spec)
     prefix = spec.blocker_prefix
     directory = _safe_path(args.download_dir)
     if directory.exists() and (directory.is_symlink() or any(directory.iterdir())):
@@ -1530,16 +1530,52 @@ def _v07_expected_files() -> set[str]:
     return expected_files(promote.V07_SPEC)
 
 
-def _v07_size_limit(name: str) -> int:
-    return size_limit(promote.V07_SPEC, name)
-
-
 def verify_v07_download(args: argparse.Namespace) -> dict[str, Any]:
     return verify_download(args, promote.V07_SPEC)
 
 
-def validate_v07_delivery_record(evidence: Any) -> list[str]:
-    return validate_delivery_record(evidence, promote.V07_SPEC)
+def validate_v07_delivery_record(evidence: Any,
+                                 require_publication: bool = False) -> list[str]:
+    """Validate the v0.7 record, optionally requiring the publication blocks.
+
+    The downloaded-bytes record (``adoption: not_run``) predates publication and
+    carries only the base shape. The release record adds the generated
+    publication/source-commit/tag-commit/unknowns fields. Callers that validate
+    a release record pass ``require_publication=True``; a record that already
+    carries the publication fields is always checked for them, so removing the
+    block from a release record cannot downgrade it to the base shape.
+    """
+    problems = validate_delivery_record(evidence, promote.V07_SPEC)
+    if problems:
+        return problems
+    if not (require_publication or "publication" in evidence
+            or "source_commit" in evidence):
+        return []
+    prefix = promote.V07_SPEC.blocker_prefix
+    for key in ("source_commit", "tag_commit"):
+        if evidence.get(key) != evidence.get("source_sha"):
+            return [f"{prefix}-record-{key.replace('_', '-')}-invalid"]
+    publication = evidence.get("publication")
+    if not isinstance(publication, dict):
+        return [f"{prefix}-record-publication-invalid"]
+    if (publication.get("tag") != evidence.get("release_tag")
+            or publication.get("source_sha") != evidence.get("source_sha")
+            or publication.get("tag_commit") != evidence.get("source_sha")):
+        return [f"{prefix}-record-publication-invalid"]
+    publisher = evidence["publisher"]
+    if (str(publication.get("publisher_run_id")) != str(publisher.get("run_id"))
+            or publication.get("publisher_run_attempt") != publisher.get("run_attempt")
+            or publication.get("correlation_id") != publisher.get("correlation_id")):
+        return [f"{prefix}-record-publication-invalid"]
+    if publication.get("observed_asset_count") != len(evidence["asset_digests"]):
+        return [f"{prefix}-record-publication-invalid"]
+    if publication.get("release_signature_status") != evidence.get("release_signature_status"):
+        return [f"{prefix}-record-publication-invalid"]
+    if evidence.get("unknowns") != promote.V07_UNKNOWNS:
+        return [f"{prefix}-record-unknowns-invalid"]
+    if evidence.get("unproven_claims") != promote.V07_UNPROVEN_CLAIMS:
+        return [f"{prefix}-record-unproven-claims-invalid"]
+    return []
 
 
 def make_v07_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
@@ -1673,6 +1709,8 @@ def main() -> int:
     parser.add_argument("--validate-v05-evidence", type=pathlib.Path)
     parser.add_argument("--validate-v06-evidence", type=pathlib.Path)
     parser.add_argument("--validate-v07-evidence", type=pathlib.Path)
+    parser.add_argument("--require-publication", action="store_true",
+                        help="require the v0.7 publication/source-commit blocks")
     args = parser.parse_args()
     try:
         if not (args.self_test or args.prepare_merge or args.run or args.verify or args.contracts_only
@@ -1716,7 +1754,8 @@ def main() -> int:
             return 0
         if args.validate_v07_evidence:
             evidence = _read_json(args.validate_v07_evidence)
-            problems = validate_v07_delivery_record(evidence)
+            problems = validate_v07_delivery_record(
+                evidence, require_publication=args.require_publication)
             if problems:
                 raise DeliveryError(problems[0])
             print(json.dumps({"valid": True, "record_complete": True,

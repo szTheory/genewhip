@@ -326,6 +326,54 @@ for the Tank Battle route, 12.085x for the RECURSION94 route and 19.913x for the
 independent-game-v2 control, measured at the refreshed baseline identity `a253eda6c5b6`; two
 bounded attempts skipped at `host-busy` and the third measured, so no stale baseline is carried.
 
+## v0.7.0 published release evidence
+
+### Published v0.7.0 release
+
+The [v0.7.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.7.0)
+was published from source commit
+[`090d7c525b7f979eb9e0b61c326a9d95b300ae54`](https://github.com/szTheory/genewhip/commit/090d7c525b7f979eb9e0b61c326a9d95b300ae54),
+the single-parent sanitized snapshot whose tree matches the release-source
+snapshot. Exact-source qualification passed as
+[`ci.yml` run 50448319542, attempt 2](https://github.com/szTheory/genewhip/actions/runs/50448319542/attempts/2);
+the publisher ran as
+[`release.yml` run 50451611494, attempt 1](https://github.com/szTheory/genewhip/actions/runs/50451611494/attempts/1).
+Downloaded-byte qualification recorded `qualified` with `downloaded_bytes`
+verified and `release_signature_status` `unsigned_and_unnotarized`.
+
+The release carries eleven digest-bound files:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `53f232ace53bff4d45aa546865d9ab9621c1af0e804a580313bcdd4ed435f263` |
+| `genewhip-0.7.0-linux-x86_64-libretro.tar.gz` | `317ef2b729b4c7c8ce3332a0843773860fa8798836076a41b3b18c35d88124d6` |
+| `genewhip-0.7.0-linux-x86_64-libretro.tar.gz.qualification.json` | `6c4d10c2fa8071c0f96d0c6fc817492f620c1dc9b26c7dde4a1d0d6e13cbabe7` |
+| `genewhip-0.7.0-linux-x86_64-libretro.tar.gz.sha256` | `df45093fc17f4b0a49fc22009c57dd3a84b8fa4565fc5da59b84e15dcf812008` |
+| `genewhip-0.7.0-playable-preview-macos-arm64.tar.gz` | `1423cfb58b709687add41bd8bb83b55d3676436ac419377106e37883a91b2278` |
+| `genewhip-0.7.0-playable-preview-macos-arm64.tar.gz.qualification.json` | `d74fa08bd404ac40bad665a3c9e767506ce3bb79f401616a760660961b0b5375` |
+| `genewhip-0.7.0-playable-preview-macos-arm64.tar.gz.sha256` | `7276d064257bbd2dd7f261da78baf29055978384610c3a0376ab7293683ecc66` |
+| `genewhip-0.7.0-sdk-diagnostic-darwin-arm64.tar.gz` | `6850e36a1542c3d08e70e8a60690a26f4af6a9e35fc11b5b8f4c4d5315b67822` |
+| `genewhip-0.7.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json` | `df60deb01b0d5a1f2b78cb682590ece81ab5b22450f3e431026963be5e139248` |
+| `genewhip-0.7.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256` | `1da216e6f48c5fc784d54f52af7a2626f99501337185e78f0ea8fa765e17dde2` |
+| `inventory.json` | `29ebaddf7f55e837431497846edb8b4476ec6209634d634a0ed44c1791a8d954` |
+
+Downloaded-byte adoption passed on both lanes and the combined adoption outcome
+is `pass`. On macOS 26.6.2 arm64 the digest-verified Desktop archive reproduced
+the recorded visible checkpoint, and the downloaded SDK's shipped consumer
+configured with `find_package(Genewhip 0.7.0 EXACT CONFIG REQUIRED)`, built,
+linked and passed its CTest suite. The hosted Ubuntu 24.04 x86_64 lane
+([run 50453610699, attempt 1](https://github.com/szTheory/genewhip/actions/runs/50453610699/attempts/1))
+built only `libretro_host` from the exact source checkout and passed the smoke,
+save-memory and mapper modes against the downloaded Linux core. Each lane is
+recorded separately in
+[`evidence/phase35-adoption.json`](../evidence/phase35-adoption.json) and
+neither is promoted from the other.
+
+The release remains unsigned and unnotarized. The sanitized source-bound
+release record, the eleven asset digests and every remaining unproven claim and
+named unknown are in
+[`evidence/phase35-release.json`](../evidence/phase35-release.json).
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation
