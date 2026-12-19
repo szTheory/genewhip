@@ -175,6 +175,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ci_baseline_contract.py)
   set_tests_properties(ci_baseline_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME required_gate_exclude_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/required_gate_exclude_contract.py)
+  set_tests_properties(required_gate_exclude_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   if(TARGET gw_headless)
     add_test(NAME save_fresh_process_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/save_fresh_process_contract.py
