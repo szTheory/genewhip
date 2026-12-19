@@ -26,6 +26,13 @@ SAFETY_LINUX_LANE = "safety-linux"
 CHANGES_LANE = "changes"
 BASE_JUDGE_LANE = "base-judge"
 MACOS_PR_LANE = "macos-pr"
+MACOS_PR_TESTS = (
+    "benchmark_contract",
+    "corpus_rtf_contract",
+    "performance_gate",
+    "performance_gate_contract",
+    "corpus_checkpoint_record",
+)
 V07_LANE = "v07-package"
 RELEASE_SOURCE_LANE = "release-source"
 V02_LANE = "v02-release-qualification"
@@ -414,6 +421,29 @@ class AggregateContract(unittest.TestCase):
         self.assertIn("policy/", body, "changes-macos-policy-token-missing")
         self.assertIn('echo \'image=false\' >> "$GITHUB_OUTPUT"', body,
                       "changes-image-default-not-false")
+
+    def test_macos_pr_lane_path_group_and_roster_are_pinned(self):
+        text = WORKFLOW.read_text()
+        changes = re.search(r"(?ms)^  changes:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
+        macos_pr = re.search(r"(?ms)^  macos-pr:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
+        self.assertIsNotNone(changes, "changes-job-missing")
+        self.assertIsNotNone(macos_pr, "macos-pr-job-missing")
+        changes_body, macos_body = changes["body"], macos_pr["body"]
+        # The macOS path alternation is the entire pre-merge macOS trigger.
+        for token in ("src/", "include/", "tools/", "tests/", "fixtures/",
+                      "evidence/", "scripts/", "cmake/", r"CMakeLists\.txt$",
+                      r"\.github/", r"docs/(image\.md"):
+            self.assertIn(token, changes_body, f"macos-path-token-missing:{token}")
+        self.assertIn("echo 'macos=false' >> \"$GITHUB_OUTPUT\"", changes_body,
+                      "macos-default-not-false")
+        # The -R roster is the entire pre-merge macOS test set.
+        roster = re.search(r"-R '(\^\([^']*\)\$)'", macos_body)
+        self.assertIsNotNone(roster, "macos-roster-missing")
+        names = tuple(roster.group(1).strip("^$()").split("|"))
+        self.assertEqual(sorted(names), sorted(MACOS_PR_TESTS),
+                         f"macos-roster-changed:{names}")
+        self.assertIn("check_ctest_skips.py", macos_body,
+                      "macos-skip-policy-missing")
 
     def test_attestation_permissions_are_isolated_to_trusted_main_job(self):
         text = WORKFLOW.read_text()
