@@ -69,20 +69,26 @@ typedef struct gw_vdp_fifo_entry {
 } gw_vdp_fifo_entry;
 
 /* External-access slots per line. Independent hardware observation: Nemesis VRAM-access
- * measurements, gendev forum thread t=851 (H32 16 active / 166 blank, H40 18 / 204 after
- * the thread's follow-up correction). Model-scoped approximations; see docs/video.md.
- * Each enumerator carries one tagged authority class so a reviewer can classify it
- * without reading prose. */
+ * measurements, gendev forum thread t=851 (H32 16 active / 166 blank, H40 18 / 204).
+ * The blank counts are the model's 166/204 external-access slot table; the measured
+ * record reports 167+4 (H32) and 205+5 (H40) VBlank external slots, and Technical
+ * Overview p.45 reports 167/205 transfer bytes (Phase 34 reconciles both). Model-scoped
+ * approximations; see docs/video.md. Each enumerator carries one tagged authority class
+ * so a reviewer can classify it without reading prose. */
 enum {
-    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H32 active slots. */
+    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H32 active slots;
+     * the measured record reports 16 active external slots. */
     GW_VDP_DMA_RATE_H32_ACTIVE = 16,
-    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H32 blank slots;
-     * Technical Overview p.45 reports 167 and Phase 34 reconciles the difference. */
+    /* provenance: measured-secondary; the model's 166/204 external-access slot table (H32
+     * 166); the measured record reports 167+4 (H32) and 205+5 (H40) VBlank external slots
+     * and Technical Overview p.45 reports 167/205 transfer bytes. */
     GW_VDP_DMA_RATE_H32_BLANK = 166,
-    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H40 active slots. */
+    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H40 active slots;
+     * the measured record reports 18 active external slots. */
     GW_VDP_DMA_RATE_H40_ACTIVE = 18,
-    /* provenance: measured-secondary; gendev t=851 (Nemesis, 2010-12-30) H40 blank slots;
-     * Technical Overview p.45 reports 205 and Phase 34 reconciles the difference. */
+    /* provenance: measured-secondary; the model's 166/204 external-access slot table (H40
+     * 204); the measured record reports 167+4 (H32) and 205+5 (H40) VBlank external slots
+     * and Technical Overview p.45 reports 167/205 transfer bytes. */
     GW_VDP_DMA_RATE_H40_BLANK = 204,
 };
 /* Slots consumed per transfer unit (model-scoped): a VRAM word is two byte accesses, a
@@ -93,12 +99,38 @@ enum {
     GW_VDP_DMA_COST_VRAM_WORD = 2,
     /* provenance: authored; one word access for CRAM/VSRAM. */
     GW_VDP_DMA_COST_CRAM_WORD = 1,
-    /* provenance: authored; one slot per fill byte; the absolute fill rate is unknown
-     * until Phase 34. */
+    /* provenance: primary; Technical Overview 1.00 p.45 fill rate 15/166 (H32) and 17/204
+     * (H40) bytes per line; one slot per fill byte. */
     GW_VDP_DMA_COST_FILL_BYTE = 1,
-    /* provenance: authored; two slots per copy byte, from the gendev report that a copy
-     * runs at about half the transfer rate; the absolute value is unknown until Phase 34. */
+    /* provenance: primary; Technical Overview 1.00 p.45 copy rate 8/83 (H32) and 9/102
+     * (H40) bytes per line; two slots per copy byte (read plus write). */
     GW_VDP_DMA_COST_COPY_BYTE = 2,
+};
+
+/* DMA Transfer Capacity, Sega Technical Overview 1.00 p.45 (primary, digest-bound; ledger row dma-capacity-manual).
+ * TRANSFER BYTES PER LINE, quoted:
+ *   MEMORY TO VRAM  H32 16 active / 167 VBlank; H40 18 / 205
+ *   VRAM FILL       H32 15 active / 166 VBlank; H40 17 / 204
+ *   VRAM COPY       H32  8 active /  83 VBlank; H40  9 / 102
+ * Model bytes per line derive from the sole slot authority (a VRAM word is two slots and
+ * two bytes, a fill byte one slot, a copy byte two slots). The manual's memory VBlank
+ * count is one above the model's 166/204 slot table and its fill active count is one
+ * below the model's 16/18; both differences are declared in docs/video.md and no slot
+ * count changes. This block is evidence, not a pacing input: slots_for_line reads
+ * GW_VDP_DMA_RATE_*. */
+enum {
+    GW_VDP_DMA_CAPACITY_H32_MEMORY_ACTIVE = 16,
+    GW_VDP_DMA_CAPACITY_H32_MEMORY_BLANK  = 167,
+    GW_VDP_DMA_CAPACITY_H32_FILL_ACTIVE   = 15,
+    GW_VDP_DMA_CAPACITY_H32_FILL_BLANK    = 166,
+    GW_VDP_DMA_CAPACITY_H32_COPY_ACTIVE   = 8,
+    GW_VDP_DMA_CAPACITY_H32_COPY_BLANK    = 83,
+    GW_VDP_DMA_CAPACITY_H40_MEMORY_ACTIVE = 18,
+    GW_VDP_DMA_CAPACITY_H40_MEMORY_BLANK  = 205,
+    GW_VDP_DMA_CAPACITY_H40_FILL_ACTIVE   = 17,
+    GW_VDP_DMA_CAPACITY_H40_FILL_BLANK    = 204,
+    GW_VDP_DMA_CAPACITY_H40_COPY_ACTIVE   = 9,
+    GW_VDP_DMA_CAPACITY_H40_COPY_BLANK    = 102,
 };
 
 /* VINT assertion offset inside line 224, in master ticks, per display width. The

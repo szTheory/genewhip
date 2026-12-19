@@ -696,7 +696,7 @@ The raw digest includes all 24 VDP registers, so writes to registers 6, 8, 9 and
 contract compares a four-byte-normalized copy and the rendered behavior, and the
 digest is not weakened.
 
-The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `sprite-evaluation-order`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `sprite-x0-masking`, `sprite-overflow-pixel-source`, `sprite-cache-copy-mechanism`, `sprite-cache-erratic`, `slot-spacing`, `dma-fill-rate-current`, `dma-copy-rate-current`, `dma-contention`, `dma-length-zero`, `vint-band`, `vint-tick`, `hint-tick`, `hv-v-interlace-field`, `line-224-race`, `line-event-order`, `hv-h-map-between-anchors`, `hblank-window`, `interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`, `interlace-mode2-midframe` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
+The declared-approximate and declared-unknown behaviors are `access-slots`, `shadow-highlight-operators`, `sprite-line-limit`, `sprite-pixel-budget`, `sprite-evaluation-order`, `plane-size-code-2`, `hscroll-mode-1`, `cram-levels`, `sprite-partial-pixel-budget`, `sprite-x0-masking`, `sprite-overflow-pixel-source`, `sprite-cache-copy-mechanism`, `sprite-cache-erratic`, `slot-spacing`, `dma-fill-rate-current`, `dma-contention`, `dma-length-zero`, `vint-band`, `vint-tick`, `hint-tick`, `hv-v-interlace-field`, `line-224-race`, `line-event-order`, `hv-h-map-between-anchors`, `hblank-window`, `interlace-mode2-sprite-y`, `interlace-mode2-vsram-bit0`, `interlace-mode2-hscroll`, `interlace-mode2-midframe` and `vsram-past-40`; [video.md](video.md#evidence-status-by-behavior) gives the authority class and reason for each.
 
 Guest `RESET` resets neither the VDP, I/O devices nor PSG, and preserves the save
 buffer, enable latch and save profile. A successful load zeroes the save buffer,
@@ -747,7 +747,10 @@ the source-bound Phase 4 reports described in `evidence/README.md`.
   reported unsupported. Timing is a deterministic transaction model, not cycle accuracy.
 - Video ([docs/video.md](video.md)): FIFO/DMA slot rates, the VINT sub-line tick, the HINT
   due tick, the HV counter anchors and between-anchor map, and sprite
-  limits are model-scoped; the exact VINT tick, the line-224 interrupt race and the exact
+  limits are model-scoped; the p.45 DMA Transfer Capacity table is reconciled against the
+  model's 166/204 slot table with only memory-VBlank and fill-active differing; the fill
+  active rate stays declared-approximate against the manual's 15/17 while VBlank fill and
+  both copy rates match; the exact VINT tick, the line-224 interrupt race and the exact
   interlace V sequence are `unknown`; shadow/highlight is a Genewhip convention; several
   status bits and edge cases are class unknown in the seams; left-column blanking and
   interlace mode 2 are model-scoped, while mid-line effects are not implemented.

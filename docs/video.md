@@ -166,10 +166,11 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 | `sprite-cache-copy-mechanism` | unknown | declared-unknown | Only the coarse copy-bypasses-cache rule is modeled; the per-entry corruption mechanism is unknown |
 | `sprite-overflow-pixel-source` | unknown | declared-unknown | The pixel limit does not set SOVR in Genewhip; whether hardware's pixel limit does is unresolved, with both candidates recorded |
 | `sprite-cache-erratic` | unknown | declared-unknown | H32 entries 64-79 and lists of 80 or more entries stay unresolved; the 64/80 bound is what Genewhip does, not measured behaviour |
-| `access-slots` | measured-secondary | declared-approximate | The model's 166/204 external-access slots differ by definition from the cited 167/205 VBlank access counts; Phase 34 reconciles them |
+| `access-slots` | measured-secondary | declared-approximate | The model's 166/204 slot table is a model-scoped one-slot reservation; the measured record reports 167+4/205+5 VBlank external slots and the manual reports 167/205 transfer bytes |
 | `slot-spacing` | unknown | declared-unknown | Even slot spacing is a model-scoped choice, not a measured schedule |
-| `dma-fill-rate-current` | unknown | declared-unknown | One slot per fill byte is authored; Phase 34 reconciles it against the manual |
-| `dma-copy-rate-current` | unknown | declared-unknown | Two slots per copy byte is authored; Phase 34 reconciles it against the manual |
+| `dma-fill-rate-current` | primary | declared-approximate | Technical Overview p.45 records fill 15/166 H32 and 17/204 H40; the model's one-slot cost gives 16/166 and 18/204, so active is one above the manual while VBlank matches |
+| `dma-copy-rate-current` | primary | modeled | Technical Overview p.45 records copy 8/83 H32 and 9/102 H40; two slots per copy byte give exactly those values |
+| `dma-capacity-manual` | primary | modeled | The p.45 DMA Transfer Capacity table is encoded as `GW_VDP_DMA_CAPACITY_*`; the model's 166/204 slot table remains the sole pacing authority |
 | `dma-contention` | unknown | declared-unknown | Data-port and new-command contention is a model choice |
 | `dma-length-zero` | unknown | declared-unknown | A zero-length DMA transfers nothing in Genewhip; the hardware meaning is unknown (A10) |
 | `vint-band` | primary | declared-approximate | The manual's 14.7 usec interval converts to about 789 master ticks; the exact tick inside it is unknown |
@@ -262,12 +263,17 @@ emulator, and Genewhip's table is authored independently.
   destination at an odd address stays fail-closed like a data-port write.
 - **Fill.** The command only arms the fill. The data-port write that follows lands as an
   ordinary VRAM word through the FIFO; the high byte of that word then fills `length`
-  bytes from the next address, stepping by register 15, one byte per slot. The CPU keeps
+  bytes from the next address, stepping by register 15, one byte per slot. That gives
+  H32 16 active / 166 blank and H40 18 / 204 bytes per line; Technical Overview p.45
+  records fill 15/166 and 17/204, so VBlank matches exactly and active is one byte higher
+  (declared-approximate, ledger row `dma-fill-rate-current`). The CPU keeps
   running and the status DMA bit (`0x02`) is set until the last byte lands. Any other
   command disarms an unstarted fill.
 - **Copy.** The command itself starts a copy of `length` VRAM bytes from the byte address in
   registers 21/22 to the command address, destination stepping by register 15, two slots
-  per byte. The CPU keeps running and the DMA bit is set while it runs.
+  per byte. That gives H32 8 active / 83 blank and H40 9 / 102 bytes per line, exactly the
+  Technical Overview p.45 values (ledger row `dma-copy-rate-current`). The CPU keeps
+  running and the DMA bit is set while it runs.
 - **Contention (model-scoped).** While a fill or copy is running, a data-port write or read
   and a new DMA command hold the CPU until it finishes. Hardware behaviour here is not
   independently sourced and the seam reports it `unknown`. Length 0 transfers nothing in
@@ -279,13 +285,13 @@ emulator, and Genewhip's table is authored independently.
 |---|---|---|
 | Line length | 3420 master ticks | gendev t=519 hardware video measurements |
 | Lines per field | 262 (224 active) | Sega documentation, NTSC raster |
-| Access slots per line, H32 | 16 active / 166 blank | model-scoped 166 external-access slots; gendev t=851 reports 167 VBlank access counts and Phase 34 reconciles them |
-| Access slots per line, H40 | 18 active / 204 blank | model-scoped 204 external-access slots; gendev t=851 reports 205 VBlank access counts and Phase 34 reconciles them |
+| Access slots per line, H32 | 16 active / 166 blank | model-scoped 166 external-access slots; the measured record reports 16 active and 167+4 VBlank external slots, and Technical Overview p.45 reports 167 memory-to-VRAM transfer bytes |
+| Access slots per line, H40 | 18 active / 204 blank | model-scoped 204 external-access slots; the measured record reports 18 active and 205+5 VBlank external slots, and Technical Overview p.45 reports 205 memory-to-VRAM transfer bytes |
 | Slot spacing within a line | even | model-scoped approximation, not a measured schedule |
-| 68000-to-VDP transfer rate, bytes per line | H32 16 active / 166 blank, H40 18 / 204 (`GW_VDP_DMA_RATE_*`) | Technical Overview 1.00 p.45 (digest-bound, ledger row `dma-capacity-manual`) records memory-to-VRAM 16/167 H32 and 18/205 H40; the current model still uses the gendev t=851 166/204 slot counts, and Phase 34 performs the replacement |
+| 68000-to-VDP transfer rate, bytes per line | H32 16 active / 166 blank, H40 18 / 204 (`GW_VDP_DMA_RATE_*`) | Technical Overview 1.00 p.45 (digest-bound, ledger row `dma-capacity-manual`) records memory-to-VRAM 16/167 H32 and 18/205 H40; the plus-one VBlank difference is definitional (transfer bytes versus external-access slots) and no slot count changes |
 | 68000-to-VDP slot cost per word | VRAM 2 slots (two byte accesses); CRAM and VSRAM 1 slot (`GW_VDP_DMA_COST_*`) | VRAM word = two byte accesses per the same measurements; CRAM/VSRAM one slot per word is Genewhip-authored, model-scoped |
-| VRAM fill rate | 1 slot per byte, i.e. equal to the 68000-to-VDP byte rate | Technical Overview p.45 records fill 15/166 H32 and 17/204 H40; the authored one-slot-per-byte model remains until Phase 34 |
-| VRAM copy rate | 2 slots per byte, i.e. half the byte rate | Technical Overview p.45 records copy 8/83 H32 and 9/102 H40; the authored two-slots-per-byte model remains until Phase 34 |
+| VRAM fill rate | 1 slot per byte: H32 16 active / 166 blank, H40 18 / 204 | Technical Overview p.45 records fill 15/166 H32 and 17/204 H40; VBlank matches exactly and the minus-one active difference is declared-approximate (`dma-fill-rate-current`) |
+| VRAM copy rate | 2 slots per byte: H32 8 active / 83 blank, H40 9 / 102 | Technical Overview p.45 records copy 8/83 H32 and 9/102 H40; the model matches exactly (`dma-copy-rate-current`) |
 | FIFO depth | 4 | Sega documentation |
 | VINT assertion tick, `GW_VDP_VINT_OFFSET_TICKS_H32` / `_H40` | 770 ticks into line 224 (H32), 788 (H40) | model-scoped; the exact tick is `unknown`. The documented 14.7 usec interval (SDM v2 p.15) is about 789 master ticks, and the model asserts at the start of that band. Genesis Plus GX 770/788 is an emulator-derived hypothesis, Eke's gendev t=787 pending VINT is at HC 0x02 and Charles MacDonald's recalled genvdp.txt value is roughly HC 0x08; the conflict is recorded, not resolved |
 | HINT due tick, `GW_VDP_HINT_OFFSET_TICKS_H32` / `_H40` | 2680 ticks (H32, HC 0x86), 2690 (H40, rounded HC 0xA6), with a latched register-10 reload | measured H point (gendev t=787, Eke); the tick conversion through the linear H map is model-scoped. The floor H map reports HC 0xA5 at 2690 |
@@ -295,6 +301,18 @@ emulator, and Genewhip's table is authored independently.
 | HV counter V | `0x00..0xEA` then `0xE5..0xFF` over the 262 NTSC lines; exact anchors `0xEA` on line 234, `0xE5` on line 235 and `0xFF` on line 261 | MacDonald, genvdp.txt (recalled) and gendev t=768 (measured-secondary); the mid-line V increment at H `0x85`/`0xA5` is recorded as an anchor but is not implemented in Phase 31. The interlace field bit (V low bit: 0 even field, 1 odd field) follows Technical Overview p.35; the exact external interlace V sequence is `unknown` |
 | HV counter H | H32 `0x00..0x93,0xE9..0xFF`, H40 `0x00..0xB6,0xE4..0xFF`, exact measured bytes at every anchor and jump tick, linear between anchors | anchors measured-secondary (gendev t=768); the between-anchor interpolation is model-scoped. The real value at an arbitrary tick is unknown, so the seam reports it as `unknown` |
 | CRAM channel table | 15 levels; normal `2 * v`, shadow `v`, highlight `v + 7` | Genewhip convention (assumption A5), not a measured curve |
+
+#### DMA Transfer Capacity (Technical Overview 1.00 p.45)
+
+| Transfer | H32 active | H32 VBlank | H40 active | H40 VBlank | Model bytes per line |
+|---|---|---|---|---|---|
+| Memory to VRAM, manual | 16 | 167 | 18 | 205 | H32 16 / 166, H40 18 / 204 (`GW_VDP_DMA_RATE_*`) |
+| VRAM fill, manual | 15 | 166 | 17 | 204 | H32 16 / 166, H40 18 / 204 (one slot per byte) |
+| VRAM copy, manual | 8 | 83 | 9 | 102 | H32 8 / 83, H40 9 / 102 (two slots per byte) |
+
+The manual table and the model's 166/204 slot table differ in exactly two cells in
+both widths: memory VBlank is plus one and fill active is minus one. Every other cell
+matches, and no slot count changes.
 
 The 770/788 VINT tick is recorded `emulator-derived` and declared `unknown`, so it is
 never a pass oracle; otherwise no constant is attributed to a reference emulator and
@@ -467,7 +485,7 @@ slot positions or instruction counts:
 | `fifo-burst-order` | documented | plutiedev vdp-commands; Sega documentation: queued writes keep order |
 | `fifo-full-flag-in-burst` | documented | Sega status bit 8; gendev t=851 slot rates: a sustained burst outruns the slots (mask `0x0100`) |
 | `fifo-empty-flag-after-wait` | documented | Sega status bits 9 and 8 after polling (mask `0x0300`) |
-| `fifo-no-full-in-blanking` | documented | gendev t=851: 166 blank slots per line versus 16 active (mask `0x0100`) |
+| `fifo-no-full-in-blanking` | documented | the model's 166 blank slots per line versus 16 active; gendev t=851 reports 167+4 VBlank external slots (mask `0x0100`) |
 | `fifo-address-change-pending` | documented | Sega documentation: each entry carries its own address and data |
 | `fifo-status-per-write` | unknown | instruction count before the full flag first reads set is not independently known |
 | `completion-marker` | documented | control flow reached the final store |
@@ -825,9 +843,10 @@ needs two entries other than 0 that link to each other.
   are unknown.
 - CPU data-port access, and a new DMA command, while a fill or copy is running hold the CPU
   until it ends; the hardware behaviour is unknown.
-- **Fill and copy citation gap (D-21).** The local Technical Overview 1.00 p.45 DMA
-  Transfer Capacity table is now digest-bound and recorded in the ledger (row
-  `dma-capacity-manual`), giving memory to VRAM 16/167 H32 and 18/205 H40, fill 15/166
-  and 17/204, and copy 8/83 and 9/102. The authored fill and copy rates remain in the
-  model until Phase 34; reconciling 166/204 with the manual's 167/205 is Phase 34's job,
-  not an evidence claim of this phase.
+- **Fill and copy citation gap (D-21, closed).** Technical Overview 1.00 p.45 DMA
+  Transfer Capacity is digest-bound in the ledger (row `dma-capacity-manual`, fixture
+  `tests/devices/vdp_dma_timing_contract.c`) and encoded as `GW_VDP_DMA_CAPACITY_*`:
+  memory to VRAM 16/167 H32 and 18/205 H40, fill 15/166 and 17/204, copy 8/83 and 9/102.
+  Against the model's 166/204 slot table exactly two cells differ in both widths — memory
+  VBlank plus one and fill active minus one — while fill VBlank and both copy rates match.
+  The gap is documented; the model's slot table remains the sole pacing authority.

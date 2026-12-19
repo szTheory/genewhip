@@ -879,7 +879,7 @@
       ],
       "authority_class": "measured-secondary",
       "status": "declared-approximate",
-      "citation": "gendev t=851, Nemesis, VDP VRAM access timing; Technical Overview 1.00 p.34 access counts",
+      "citation": "gendev t=851, Nemesis, VDP VRAM access timing; Technical Overview 1.00 p.45 DMA Transfer Capacity",
       "citation_ids": [
         "gendev-t851",
         "technical-overview-1.00"
@@ -892,7 +892,7 @@
         "failing_before": "A timing fixture that expects 167 blank H32 slots fails the literal slot table because the model pins 166.",
         "passing_after": "tests/devices/vdp_timing_contract.c pins the 16/166/18/204 counts and even spacing against literal expected ticks."
       },
-      "note": "The model uses 166/204 external-access slots (vdp.h), not the 167/205 VBlank access counts reported in the cited thread by Eke and on Technical Overview p.34. The one-slot difference is definitional: the cited 167/205 figures are access counts, while the model counts external-access slots. This row is therefore declared-approximate and Phase 34 reconciles the two."
+      "note": "The model uses 166/204 external-access slots (vdp.h) as a model-scoped one-slot reservation; no retrieved source states 166/204. The measured record reports 16/18 active and 167+4/205+5 VBlank external slots, and Technical Overview p.45 reports memory-to-VRAM 167/205 transfer bytes. The difference is definitional: transfer-byte capacity versus external-access slots. The row stays declared-approximate."
     },
     {
       "behavior": "slot-spacing",
@@ -949,7 +949,8 @@
       "status": "modeled",
       "citation": "gendev t=851, Nemesis, VDP VRAM access timing; Technical Overview p.45 DMA table",
       "citation_ids": [
-        "gendev-t851"
+        "gendev-t851",
+        "technical-overview-1.00"
       ],
       "page": "quote:2",
       "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
@@ -967,21 +968,22 @@
       "symbols": [
         "GW_VDP_DMA_COST_FILL_BYTE"
       ],
-      "authority_class": "unknown",
-      "status": "declared-unknown",
-      "citation": "Genewhip video contract, D-21 authored DMA model",
+      "authority_class": "primary",
+      "status": "declared-approximate",
+      "citation": "Sega Technical Overview 1.00 p.45, DMA Transfer Capacity; corroborated by gendev t=851 VDP VRAM access timing",
       "citation_ids": [
-        "genewhip-docs-video"
+        "technical-overview-1.00",
+        "gendev-t851"
       ],
-      "page": 0,
-      "source_sha256": "",
-      "fixture": "",
-      "fixture_digest": "",
+      "page": 45,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/vdp_dma_timing_contract.c",
+      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
       "control": {
-        "failing_before": "",
-        "passing_after": ""
+        "failing_before": "A contract that expects the model's active fill rate to equal the manual's 15/17 bytes fails before the one-byte active difference is declared.",
+        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 16/18 active and 166/204 VBlank fill bytes per line and records the active one-byte gap as declared-approximate."
       },
-      "note": "Implemented Genewhip convention; not hardware evidence. One slot per fill byte is authored; Phase 34 reconciles it against the manual."
+      "note": "One slot per fill byte. Technical Overview p.45 records fill 15/166 H32 and 17/204 H40; the model's 166/204 blank slots give 166/204 bytes, matching VBlank exactly, while active 16/18 is one above the manual's 15/17. The gendev t=851 measurement (167+4 H32 / 205+5 H40 VBlank external slots) is retained as corroboration, not the sole basis. The active difference is declared-approximate; no slot count changes."
     },
     {
       "behavior": "dma-copy-rate-current",
@@ -989,48 +991,55 @@
       "symbols": [
         "GW_VDP_DMA_COST_COPY_BYTE"
       ],
-      "authority_class": "unknown",
-      "status": "declared-unknown",
-      "citation": "Genewhip video contract, D-21 authored DMA model",
+      "authority_class": "primary",
+      "status": "modeled",
+      "citation": "Sega Technical Overview 1.00 p.45, DMA Transfer Capacity; corroborated by gendev t=851 VDP VRAM access timing",
       "citation_ids": [
-        "genewhip-docs-video"
+        "technical-overview-1.00",
+        "gendev-t851"
       ],
-      "page": 0,
-      "source_sha256": "",
-      "fixture": "",
-      "fixture_digest": "",
+      "page": 45,
+      "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
+      "fixture": "tests/devices/vdp_dma_timing_contract.c",
+      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
       "control": {
-        "failing_before": "",
-        "passing_after": ""
+        "failing_before": "A contract that expects a copy byte to cost one slot fails before the two-slot read-plus-write cost is proved.",
+        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 8/9 active and 83/102 VBlank copy bytes per line, exactly the manual's p.45 values."
       },
-      "note": "Implemented Genewhip convention; not hardware evidence. Two slots per copy byte are authored; Phase 34 reconciles it against the manual."
+      "note": "Two slots per copy byte. Technical Overview p.45 records copy 8/83 H32 and 9/102 H40; the model's 16/166 and 18/204 slots divided by two give exactly those values. The gendev t=851 measurement (167+4 H32 / 205+5 H40 VBlank external slots) is retained as corroboration, not the sole basis."
     },
     {
       "behavior": "dma-capacity-manual",
-      "constant": "GW_VDP_DMA_CAPACITY_TABLE",
+      "constant": "GW_VDP_DMA_CAPACITY_H32_MEMORY_ACTIVE",
       "symbols": [
-        "GW_VDP_DMA_RATE_H32_ACTIVE",
-        "GW_VDP_DMA_RATE_H32_BLANK",
-        "GW_VDP_DMA_RATE_H40_ACTIVE",
-        "GW_VDP_DMA_RATE_H40_BLANK",
-        "GW_VDP_DMA_COST_FILL_BYTE",
-        "GW_VDP_DMA_COST_COPY_BYTE"
+        "GW_VDP_DMA_CAPACITY_H32_MEMORY_ACTIVE",
+        "GW_VDP_DMA_CAPACITY_H32_MEMORY_BLANK",
+        "GW_VDP_DMA_CAPACITY_H32_FILL_ACTIVE",
+        "GW_VDP_DMA_CAPACITY_H32_FILL_BLANK",
+        "GW_VDP_DMA_CAPACITY_H32_COPY_ACTIVE",
+        "GW_VDP_DMA_CAPACITY_H32_COPY_BLANK",
+        "GW_VDP_DMA_CAPACITY_H40_MEMORY_ACTIVE",
+        "GW_VDP_DMA_CAPACITY_H40_MEMORY_BLANK",
+        "GW_VDP_DMA_CAPACITY_H40_FILL_ACTIVE",
+        "GW_VDP_DMA_CAPACITY_H40_FILL_BLANK",
+        "GW_VDP_DMA_CAPACITY_H40_COPY_ACTIVE",
+        "GW_VDP_DMA_CAPACITY_H40_COPY_BLANK"
       ],
       "authority_class": "primary",
-      "status": "not-implemented",
+      "status": "modeled",
       "citation": "Sega Technical Overview 1.00 p.45, DMA Transfer Capacity",
       "citation_ids": [
         "technical-overview-1.00"
       ],
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
-      "fixture": "",
-      "fixture_digest": "",
+      "fixture": "tests/devices/vdp_dma_timing_contract.c",
+      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
       "control": {
-        "failing_before": "",
-        "passing_after": ""
+        "failing_before": "A contract that expects the manual's 167/205 memory VBlank or 15/17 fill active values to be the model's pacing values fails before the capacity block records both definitions.",
+        "passing_after": "tests/devices/vdp_dma_timing_contract.c asserts the p.45 values verbatim, derives the model values from the 16/166/18/204 slot table and requires exactly the memory-VBlank plus-one and fill-active minus-one differences."
       },
-      "note": "Not implemented until Phase 34. Memory to VRAM H32 16/167, H40 18/205; VRAM fill H32 15/166, H40 17/204; VRAM copy H32 8/83, H40 9/102."
+      "note": "The p.45 table is encoded as GW_VDP_DMA_CAPACITY_*; the model's 166/204 slot table remains the sole pacing authority. Memory VBlank 167/205 and fill active 15/17 are declared-approximate differing definitions; no slot count changes."
     },
     {
       "behavior": "dma-contention",
