@@ -123,6 +123,22 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(vdp_timing_contract PROPERTIES TIMEOUT 30)
 endif()
 
+# VDP DMA Transfer Capacity and slot-table model conformance (plan GW-34-01): hooks-gated;
+# pins the p.45 manual table, the 16/166/18/204 slot table and the declared two-cell
+# reconciliation. Not hardware evidence.
+if(GENEWHIP_TEST_HOOKS)
+  add_executable(vdp_dma_timing_contract vdp_dma_timing_contract.c)
+  target_include_directories(vdp_dma_timing_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(vdp_dma_timing_contract PRIVATE Genewhip::core)
+  target_compile_definitions(vdp_dma_timing_contract PRIVATE GW_TEST_HOOKS)
+  set_target_properties(vdp_dma_timing_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(vdp_dma_timing_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME vdp_dma_timing_contract COMMAND vdp_dma_timing_contract)
+  set_tests_properties(vdp_dma_timing_contract PROPERTIES TIMEOUT 30)
+endif()
+
 # VDP timing-spine model conformance (plan GW-31-01): hooks-gated; pins the scheduled
 # VINT due tick and the live countdown. Not hardware evidence.
 if(GENEWHIP_TEST_HOOKS)

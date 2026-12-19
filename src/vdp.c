@@ -272,7 +272,8 @@ static uint64_t dma_take_slots(const gw_machine *m, uint64_t *cursor, unsigned c
 }
 
 /* Advance a running fill or copy: one VRAM byte per scheduled slot group, due ticks
- * at or before `tick`. VRAM indices are 16-bit by construction. */
+ * at or before `tick`. The one-slot fill and two-slot copy costs cite Sega Technical
+ * Overview 1.00 p.45. VRAM indices are 16-bit by construction. */
 static void dma_step(gw_machine *m, uint64_t tick)
 {
     gw_vdp *v = &m->vdp;
@@ -424,7 +425,8 @@ static int unsupported_access(gw_machine *m, uint32_t address)
 
 /* Hold the CPU, through bus time, until a running fill or copy has finished. Model-scoped
  * contention rule: the data port and a new DMA command wait for the previous
- * fill/copy (what hardware does is classed unknown in the DMA seam). */
+ * fill/copy (what hardware does is classed unknown in the DMA seam; Sega Technical
+ * Overview 1.00 p.38 and p.42 describe the transfer, not the contention outcome). */
 static int vdp_dma_wait_idle(gw_machine *m)
 {
     gw_vdp_dma *d = &m->vdp.dma;
@@ -646,9 +648,10 @@ static int vdp_dma_source_word(gw_machine *m, uint32_t byte_address, uint16_t *w
 
 static uint32_t dma_length(const gw_vdp *v) { return (uint32_t)v->reg[19] | ((uint32_t)v->reg[20] << 8); }
 
-/* 68000-to-VDP transfer (D-21). The CPU is halted for the whole transfer: words are
- * delivered at consecutive access slots (VRAM two per word, CRAM/VSRAM one), every
- * elapsed line renders through gw_vdp_advance before the word that follows it lands, and
+/* 68000-to-VDP transfer (D-21). The CPU is halted for the whole transfer (Sega Technical
+ * Overview 1.00 p.36): words are delivered at consecutive access slots (VRAM two per
+ * word, CRAM/VSRAM one), every elapsed line renders through gw_vdp_advance before the
+ * word that follows it lands, and
  * m->tick ends at the last delivery. The 23-bit word source increments within its
  * 128 KiB block (low 16 bits only). Length 0 transfers nothing (model-scoped; the
  * hardware meaning is unknown, see docs/video.md). */
