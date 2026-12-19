@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Contract for the base-tree gate judge.
+
+Every comparison direction has a synthetic negative control: a removed
+required lane, a widened exclude set, a removed literal ``add_test``, a removed
+``foreach`` entry that feeds ``add_test(NAME ${var}``, a widened allowlist, a
+shrunk aggregate ``needs`` list, a removed ``always()``, a removed trigger and
+an added conditional lane. The trees are written under a temporary directory;
+the judge reads them as text/AST only.
+"""
+import contextlib
+import importlib.util
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts/ci/base_judge.py"
+
+AGGREGATE = '''SAFETY_LINUX_LANE = "safety-linux"
+LIBRETRO_LANE = "libretro"
+CHANGES_LANE = "changes"
+BASE_JUDGE_LANE = "base-judge"
+MACOS_PR_LANE = "macos-pr"
+EXTRA_LANE = "extra-lane"
+PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, LIBRETRO_LANE, CHANGES_LANE, BASE_JUDGE_LANE)
+CONDITIONAL_PR_LANES = (MACOS_PR_LANE,)
+'''
+
+GATE = '''#!/usr/bin/env bash
+run_required_ctest() {
+  local exclude='^performance_baseline_contract$'
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'
+  fi
+}
+'''
+
+REPORT = '''SAFETY_ALLOWED_SKIPS = {"independent_game_admission", "independent_game_consumer"}
+SAFE_INPROCESS_SKIPS = frozenset({"Alpha.test_one", "Beta.test_two"})
+'''
+
+SKIPS = '''ALLOWED_SKIPS = frozenset({"independent_game_admission"})
+'''
+
+WORKFLOW = '''name: Contract CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+jobs:
+  required-aggregate:
+    if: always() && github.event_name != 'schedule'
+    needs: [safety, libretro]
+    runs-on: ubuntu-24.04
+'''
+
+CMAKE = '''add_test(NAME literal_contract COMMAND python3 literal.py)
+foreach(contract alpha_contract beta_contract)
+  add_test(NAME ${contract} COMMAND python3 ${contract}.py)
+endforeach()
+'''
+
+FILES = {
+    "scripts/ci/aggregate.py": AGGREGATE,
+    "scripts/ci/required-gate.sh": GATE,
+    "scripts/evidence/phase4_report.py": REPORT,
+    "scripts/ci/check_ctest_skips.py": SKIPS,
+    ".github/workflows/ci.yml": WORKFLOW,
+    "CMakeLists.txt": CMAKE,
+}
+
+
+def write_tree(root, overrides=None):
+    for relative, text in {**FILES, **(overrides or {})}.items():
+        path = Path(root) / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def load_module(test):
+    if not SCRIPT.is_file():
+        test.fail("base-judge-missing")
+    spec = importlib.util.spec_from_file_location("gw_base_judge", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class BaseJudgeContract(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.base = Path(self.temporary.name) / "base"
+        self.head = Path(self.temporary.name) / "head"
+        write_tree(self.base)
+        write_tree(self.head)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def judge(self, head_overrides=None):
+        if head_overrides:
+            write_tree(self.head, head_overrides)
+        return load_module(self).compare_trees(self.base, self.head)
+
+    def test_identical_trees_pass_and_cli_prints_the_success_token(self):
+        module = load_module(self)
+        self.assertEqual(module.compare_trees(self.base, self.head), [])
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 0)
+        self.assertIn("base-judge: PASS", stdout.getvalue())
+
+    def test_removed_required_lane_is_rejected(self):
+        self.assertIn("required-lane-removed:libretro", self.judge({
+            "scripts/ci/aggregate.py": AGGREGATE.replace(
+                "PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, LIBRETRO_LANE, "
+                "CHANGES_LANE, BASE_JUDGE_LANE)",
+                "PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, CHANGES_LANE, "
+                "BASE_JUDGE_LANE)")}))
+
+    def test_widened_exclude_set_is_rejected(self):
+        self.assertIn("exclude-name-added:extra_contract", self.judge({
+            "scripts/ci/required-gate.sh": GATE.replace(
+                "|mapper_scenario_contract)", "|mapper_scenario_contract|extra_contract)")}))
+
+    def test_removed_literal_add_test_is_rejected(self):
+        self.assertIn("add-test-removed:literal_contract", self.judge({
+            "CMakeLists.txt": CMAKE.replace(
+                "add_test(NAME literal_contract COMMAND python3 literal.py)\n", "")}))
+
+    def test_removed_foreach_entry_feeding_add_test_is_rejected(self):
+        self.assertIn("add-test-removed:beta_contract", self.judge({
+            "CMakeLists.txt": CMAKE.replace(
+                "alpha_contract beta_contract", "alpha_contract")}))
+
+    def test_widened_allowlists_are_rejected_by_name(self):
+        cases = (
+            ("safety-allowed-skips", "scripts/evidence/phase4_report.py",
+             REPORT.replace('"independent_game_consumer"}',
+                            '"independent_game_consumer", "extra_skip"}'),
+             "extra_skip"),
+            ("safe-inprocess-skips", "scripts/evidence/phase4_report.py",
+             REPORT.replace('"Beta.test_two"}', '"Beta.test_two", "Gamma.test_three"}'),
+             "Gamma.test_three"),
+            ("allowed-skips", "scripts/ci/check_ctest_skips.py",
+             SKIPS.replace('"independent_game_admission"}',
+                           '"independent_game_admission", "extra_ctest_skip"}'),
+             "extra_ctest_skip"),
+        )
+        for label, relative, text, name in cases:
+            with self.subTest(allowlist=label):
+                problems = self.judge({relative: text})
+                self.assertIn(f"allowlist-widened:{label}:{name}", problems)
+
+    def test_shrunk_aggregate_needs_is_rejected(self):
+        self.assertIn("aggregate-needs-shrunk:libretro", self.judge({
+            ".github/workflows/ci.yml": WORKFLOW.replace(
+                "needs: [safety, libretro]", "needs: [safety]")}))
+
+    def test_removed_always_is_rejected(self):
+        self.assertIn("aggregate-if-missing-always", self.judge({
+            ".github/workflows/ci.yml": WORKFLOW.replace(
+                "if: always() && ", "if: ")}))
+
+    def test_removed_trigger_is_rejected(self):
+        self.assertIn("trigger-missing:merge_group", self.judge({
+            ".github/workflows/ci.yml": WORKFLOW.replace("  merge_group:\n", "")}))
+
+    def test_added_conditional_lane_is_rejected(self):
+        self.assertIn("conditional-lane-added:extra-lane", self.judge({
+            "scripts/ci/aggregate.py": AGGREGATE.replace(
+                "CONDITIONAL_PR_LANES = (MACOS_PR_LANE,)",
+                "CONDITIONAL_PR_LANES = (MACOS_PR_LANE, EXTRA_LANE)")}))
+
+    def test_malformed_input_returns_two_with_a_named_token(self):
+        (self.head / "scripts/ci/aggregate.py").unlink()
+        module = load_module(self)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn("REJECT: base-judge-input-invalid:", stderr.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

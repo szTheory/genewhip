@@ -187,6 +187,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase36_ci_hardening_contract.py)
   set_tests_properties(phase36_ci_hardening_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME base_judge_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/base_judge_contract.py)
+  set_tests_properties(base_judge_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   if(GENEWHIP_TEST_HOOKS)
     # Introspects this build's configured roster, so it is registered only where
     # the full audited test set exists (the native and sanitizer lanes).
