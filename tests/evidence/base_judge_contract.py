@@ -65,6 +65,15 @@ foreach(contract alpha_contract beta_contract
 endforeach()
 '''
 
+CMAKE_COMMENTED = '''add_test(NAME literal_contract COMMAND python3 literal.py)
+foreach(contract alpha_contract beta_contract
+    # foreach(dummy dummy_contract) documents a removed loop
+    gamma_contract)
+  # endforeach() closes the registration loop
+  add_test(NAME ${contract} COMMAND python3 ${contract}.py)
+endforeach()
+'''
+
 FILES = {
     "scripts/ci/aggregate.py": AGGREGATE,
     "scripts/ci/required-gate.sh": GATE,
@@ -196,6 +205,14 @@ class BaseJudgeContract(unittest.TestCase):
         # (wrapped) entry would otherwise pass.
         self.assertIn("add-test-removed:gamma_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace("\n    gamma_contract", "")}))
+
+    def test_comment_tokens_inside_foreach_do_not_hide_generated_names(self):
+        # A comment mentioning foreach(/endforeach() must not corrupt the loop
+        # stack: adding one to the head cannot falsely reject a legitimate PR.
+        self.assertEqual(self.judge({"CMakeLists.txt": CMAKE_COMMENTED}), [])
+        self.assertIn("add-test-removed:gamma_contract", self.judge({
+            "CMakeLists.txt": CMAKE_COMMENTED.replace(
+                "\n    gamma_contract", "")}))
 
     def test_widened_allowlists_are_rejected_by_name(self):
         cases = (

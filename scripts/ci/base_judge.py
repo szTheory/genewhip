@@ -137,12 +137,63 @@ def _matching_paren(text, open_index):
     return -1
 
 
+def _strip_cmake_comments(text):
+    """Remove CMake line and bracket comments, preserving quoted strings.
+
+    A comment containing ``foreach(`` or ``endforeach()`` must not take part in
+    tokenization: it would unbalance the loop stack and drop the loop's real
+    generated names.
+    """
+    result = []
+    index = 0
+    length = len(text)
+    quote = None
+    while index < length:
+        character = text[index]
+        if quote is not None:
+            if character == "\\" and quote == '"' and index + 1 < length:
+                result.append(text[index:index + 2])
+                index += 2
+                continue
+            result.append(character)
+            if character == quote:
+                quote = None
+            index += 1
+            continue
+        if character in {'"', "'"}:
+            quote = character
+            result.append(character)
+            index += 1
+            continue
+        if character == "#":
+            bracket = re.match(r"#\[(=*)\[", text[index:])
+            if bracket:
+                close = "]" + bracket.group(1) + "]"
+                end = text.find(close, index + len(bracket.group(0)))
+                if end == -1:
+                    break
+                index = end + len(close)
+                result.append("\n")
+                continue
+            newline = text.find("\n", index)
+            if newline == -1:
+                break
+            index = newline
+            continue
+        result.append(character)
+        index += 1
+    return "".join(result)
+
+
 def foreach_generated_names(text):
     """Names a multi-line ``foreach(<var> <names...>)`` feeds to ``add_test(NAME ${<var>})``.
 
     The registration loop may wrap its name list across lines, so the
-    parentheses are balanced rather than matched on a single line.
+    parentheses are balanced rather than matched on a single line. Comments are
+    stripped first so a ``foreach(``/``endforeach()`` mentioned in a comment
+    cannot corrupt the loop stack.
     """
+    text = _strip_cmake_comments(text)
     tokens = []
     for match in re.finditer(r"\bforeach\s*\(", text):
         tokens.append((match.start(), "open", match.end() - 1))
@@ -182,7 +233,7 @@ def add_test_names(root):
         parts = path.relative_to(base).parts
         if any(part in {"build", ".git", "_deps"} for part in parts):
             continue
-        text = path.read_text(encoding="utf-8")
+        text = _strip_cmake_comments(path.read_text(encoding="utf-8"))
         names.update(ADD_TEST.findall(text))
         names.update(foreach_generated_names(text))
     return names
