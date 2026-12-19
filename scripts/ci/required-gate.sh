@@ -38,6 +38,7 @@ if [[ "${1:-}" == "--phase7-fast" ]]; then
   TIMEFORMAT='ci-stage download-contract %3R seconds'; time python3 -I tests/evidence/v02_delivery_contract.py --download
   TIMEFORMAT='ci-stage ci-timing-contract %3R seconds'; time python3 -I tests/evidence/ci_timing_contract.py
   TIMEFORMAT='ci-stage public-hygiene %3R seconds'; time python3 -I tests/evidence/public_hygiene.py
+  TIMEFORMAT='ci-stage inprocess-skip-scan %3R seconds'; time python3 scripts/evidence/phase4_report.py skip-scan --input "$GENEWHIP_TEST_RESULT_FILE"
   echo 'required-gate: PASS (v0.2 semantic, privacy, rights and exact-byte contracts; no compatibility claim)'
   exit 0
 fi
@@ -149,6 +150,7 @@ TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 -I scripts/c
 TIMEFORMAT='ci-stage libretro-lane-contract %3R seconds'; time python3 tests/evidence/v04_libretro_lane_contract.py
 TIMEFORMAT='ci-stage repository-preflight-contract %3R seconds'; time python3 tests/evidence/repository_preflight_contract.py
 TIMEFORMAT='ci-stage toolchain-receipt-self-test %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --self-test-current-receipt
+TIMEFORMAT='ci-stage inprocess-skip-scan %3R seconds'; time python3 scripts/evidence/phase4_report.py skip-scan --input "$GENEWHIP_TEST_RESULT_FILE"
 if [[ "$(uname -s)" == "Darwin" ]]; then
   TIMEFORMAT='ci-stage toolchain-build %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py
   TIMEFORMAT='ci-stage z80-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/z80-elf-as.receipt.json --target z80-elf --assembler build/tool-cache/z80-elf-as
