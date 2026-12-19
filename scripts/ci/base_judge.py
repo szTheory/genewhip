@@ -125,71 +125,47 @@ def exclude_roster(root):
     return roster
 
 
-def _bare_exclude_token(line):
-    """True when every ``exclude`` token on the line is a bare declaration word."""
-    for match in EXCLUDE_TOKEN.finditer(line):
-        rest = line[match.end():]
-        if rest.startswith("=") or rest.startswith("+="):
-            return False
-    return True
+EXCLUDE_REGION_START = re.compile(
+    r"^[ \t]*local[ \t]+platform=[A-Za-z0-9_]+[ \t]+exclude[ \t]*$", re.M)
+EXCLUDE_REGION_END = re.compile(r'-E[ \t]+"\$exclude"')
 
 
-def _only_exclude_reads(line):
-    """True when every ``exclude`` token on the line is a parameter expansion."""
-    for match in EXCLUDE_TOKEN.finditer(line):
-        before = line[:match.start()]
-        if not (before.endswith("$") or before.endswith("${")):
-            return False
-    return True
+def exclude_region(text):
+    """The gate's security-relevant exclude block, verbatim.
 
-
-def _assignment_reads_roster(line):
-    """True when the line assigns ``exclude`` from the data roster itself."""
-    if not EXCLUDE_ASSIGNMENT.match(line):
-        return False
-    if EXCLUDE_ROSTER not in line or "python3" not in line:
-        return False
-    comment = line.find("#")
-    return comment == -1 or comment > line.find(EXCLUDE_ROSTER)
-
-
-def gate_holds_no_exclude_literal(text):
-    """Refuse a gate that defines the exclude roster in shell.
-
-    The roster is data (``scripts/ci/exclude-roster.json``): the gate may
-    declare the variable, assign it from that file and read it, and nothing
-    else. Any other line mentioning the token is a second, uncompared
-    definition. A line continuation that joins into an ``exclude`` construct is
-    refused, as are ``eval`` and ``printf -v``: they are the shapes that let a
-    head construct a value the roster comparison never sees, and the data-file
-    design needs none of them.
+    From the platform/declaration line through the ``-E "$exclude"`` call site.
+    The judge compares this block byte-for-byte against the base tree: a head
+    cannot edit the roster reader, the platform selection, or the argument that
+    reaches ctest without a deliberate contract update. The roster itself is
+    data and is compared separately, so the reader never needs to change.
     """
-    lines = text.splitlines()
-    for index, line in enumerate(lines):
-        if not line.endswith("\\"):
-            continue
-        head = line[:-1]
-        if EXCLUDE_TOKEN.search(head):
-            raise Malformed("exclude-literal-in-gate")
-        boundary = len(head)
-        following = lines[index + 1] if index + 1 < len(lines) else ""
-        for match in EXCLUDE_TOKEN.finditer(head + following):
-            if match.start() < boundary < match.end():
-                raise Malformed("exclude-literal-in-gate")
-    for line in lines:
-        if re.search(r"\beval\b", line) or re.search(r"\bprintf\s+-v\b", line):
-            raise Malformed("exclude-literal-in-gate")
+    start = EXCLUDE_REGION_START.search(text)
+    if start is None:
+        raise Malformed("exclude-region-missing")
+    end = EXCLUDE_REGION_END.search(text, start.end())
+    if end is None:
+        raise Malformed("exclude-region-missing")
+    return text[start.start():end.end()]
+
+
+def gate_holds_no_stray_exclude(text):
+    """Refuse an ``exclude`` write outside the frozen region.
+
+    Inside the region the content is compared byte-for-byte, so any shape a
+    head invents there is caught by that comparison. Outside it, the only
+    legitimate mention is a parameter expansion (``$exclude``/``${exclude}``);
+    anything else is a second, uncompared definition.
+    """
+    region = exclude_region(text)
+    start = text.find(region)
+    outside = text[:start] + text[start + len(region):]
+    for line in outside.splitlines():
         if line.lstrip().startswith("#"):
             continue
-        if not EXCLUDE_TOKEN.search(line):
-            continue
-        if EXCLUDE_ASSIGNMENT.match(line) and _assignment_reads_roster(line):
-            continue
-        if EXCLUDE_DECLARATION.match(line) and _bare_exclude_token(line):
-            continue
-        if _only_exclude_reads(line):
-            continue
-        raise Malformed("exclude-literal-in-gate")
+        for match in EXCLUDE_TOKEN.finditer(line):
+            before = line[:match.start()]
+            if not (before.endswith("$") or before.endswith("${")):
+                raise Malformed("exclude-literal-in-gate")
 
 
 def _matching_paren(text, open_index):
@@ -355,9 +331,14 @@ def compare_trees(base, head):
         problems.append(f"conditional-lane-added:{lane}")
 
     head_gate = read_text(head, REQUIRED_GATE)
-    # The roster is data; the shell may only read it. A name added to either
-    # list widens coverage, so reject it by one stable token.
-    gate_holds_no_exclude_literal(head_gate)
+    base_gate = read_text(base, REQUIRED_GATE)
+    # The reader, the platform selection and the argument that reaches ctest are
+    # compared byte-for-byte: editing any of them is a gate change, not a
+    # roster change. The roster is data, so a name added to either list widens
+    # coverage and is rejected by one stable token.
+    if exclude_region(head_gate) != exclude_region(base_gate):
+        problems.append("exclude-region-modified")
+    gate_holds_no_stray_exclude(head_gate)
     base_roster = exclude_roster(base)
     head_roster = exclude_roster(head)
     added_excludes = (set(head_roster["darwin"]) - set(base_roster["darwin"])) | (

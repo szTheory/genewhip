@@ -146,13 +146,15 @@ class BaseJudgeContract(unittest.TestCase):
             write_tree(self.head, head_overrides)
         return load_module(self).compare_trees(self.base, self.head)
 
-    def assert_rejected(self, overrides, token):
+    def assert_rejected(self, overrides, token, exit_code=2):
+        # exit 2 is a malformed/refused input (Malformed); exit 1 is a judged
+        # finding (compare_trees). Both refuse the head.
         module = load_module(self)
         write_tree(self.head, overrides)
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
             self.assertEqual(
-                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+                module.main(["--base", str(self.base), "--head", str(self.head)]), exit_code)
         self.assertIn(token, stderr.getvalue())
 
     def test_identical_trees_pass_and_cli_prints_the_success_token(self):
@@ -212,8 +214,10 @@ class BaseJudgeContract(unittest.TestCase):
             '  ctest -E "$exclude"',
             "  exclude='^(performance_baseline_contract|extra_contract)$'\n"
             '  ctest -E "$exclude"')
+        # The injected line sits inside the frozen region, so the region
+        # comparison catches it before any token scan.
         self.assert_rejected({"scripts/ci/required-gate.sh": literal},
-                             "exclude-literal-in-gate")
+                             "exclude-region-modified", exit_code=1)
 
     def test_comment_mention_does_not_satisfy_the_assignment(self):
         # An assignment that merely mentions the roster path in a comment is
@@ -223,7 +227,7 @@ class BaseJudgeContract(unittest.TestCase):
             "scripts/ci/exclude-roster.json <<'PY'",
             "  exclude=$(echo '^evil$') # exclude-roster.json")
         self.assert_rejected({"scripts/ci/required-gate.sh": bypass},
-                             "exclude-literal-in-gate")
+                             "exclude-region-modified", exit_code=1)
 
     def test_eval_in_gate_is_rejected(self):
         # `eval` re-parses quoted text, so a name could be written without any
@@ -246,7 +250,7 @@ class BaseJudgeContract(unittest.TestCase):
             "    '^(performance_baseline_contract|extra_contract)$'\n"
             '  ctest -E "$exclude"')
         self.assert_rejected({"scripts/ci/required-gate.sh": continued},
-                             "exclude-literal-in-gate")
+                             "exclude-region-modified", exit_code=1)
 
     def test_escaped_identifier_continuation_is_rejected(self):
         # `exclu\` + `de=...` also forms the variable after backslash-newline
@@ -257,16 +261,20 @@ class BaseJudgeContract(unittest.TestCase):
             "de='^(performance_baseline_contract|extra_contract)$'\n"
             '  ctest -E "$exclude"')
         self.assert_rejected({"scripts/ci/required-gate.sh": continued},
-                             "exclude-literal-in-gate")
+                             "exclude-region-modified", exit_code=1)
 
-    def test_unrelated_line_continuation_is_accepted(self):
-        # The gate legitimately continues long commands; only a continuation
-        # that joins into an `exclude` construct is refused.
-        continued = GATE.replace(
-            '  ctest -E "$exclude"',
-            '  ctest \\\n'
-            '    -E "$exclude"')
+    def test_continuation_outside_the_region_is_accepted(self):
+        # The gate legitimately continues long commands outside the frozen
+        # region; only a change to the region itself is refused.
+        continued = GATE + "\necho one \\\n  two\n"
         self.assertEqual(self.judge({"scripts/ci/required-gate.sh": continued}), [])
+
+    def test_stray_exclude_write_outside_the_region_is_rejected(self):
+        # A second definition anywhere else in the file is not compared by the
+        # region check, so the stray-token scan must catch it.
+        stray = GATE + "\nexclude='^.*$'\n"
+        self.assert_rejected({"scripts/ci/required-gate.sh": stray},
+                             "exclude-literal-in-gate")
 
     def test_comment_reformat_is_accepted(self):
         # A comment is not a definition, even when it mentions the token.
