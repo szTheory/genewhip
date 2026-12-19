@@ -86,6 +86,16 @@ class Phase36CiHardeningContract(unittest.TestCase):
         self.assertIsInstance(roster.get("sha256"), str, "roster-digest-missing")
         self.assertTrue(roster["sha256"], "roster-digest-empty")
 
+    def test_record_does_not_carry_the_removed_roster_tautology(self):
+        # The generator emits a single configured-roster digest; the per-mode
+        # digests and the roster_identical flag were removed as tautological.
+        # Reject them so the committed record cannot drift from its generator.
+        for mode in ("serial", "parallel"):
+            self.assertNotIn("roster_sha256", self.record[mode],
+                             f"obsolete-roster-digest:{mode}")
+        self.assertNotIn("roster_identical", self.record.get("analysis", {}),
+                         "obsolete-roster-identical")
+
     def test_roster_is_positive_and_fully_executed(self):
         count = self.record.get("roster", {}).get("count")
         self.assertIsInstance(count, int, "roster-count-missing")

@@ -3,7 +3,6 @@
     "parallel_median_wall_seconds": 165.36,
     "reason": "serial and parallel executed the same 260-test roster with one identical executed-result digest across 5 repeats each; the parallel median 165.36s was lower than the serial median 381.43s",
     "result_digest_identical": true,
-    "roster_identical": true,
     "serial_median_wall_seconds": 381.43,
     "speedup": 2.307,
     "status": "measured",
@@ -91,8 +90,7 @@
         "skip": 2,
         "wall_seconds": 161.65
       }
-    ],
-    "roster_sha256": "cb6b3fb06f9dbd9670951b0933d97519a508d07d7f53b7cd5c96431db7033816"
+    ]
   },
   "roster": {
     "count": 260,
@@ -149,7 +147,6 @@
         "skip": 2,
         "wall_seconds": 325.86
       }
-    ],
-    "roster_sha256": "cb6b3fb06f9dbd9670951b0933d97519a508d07d7f53b7cd5c96431db7033816"
+    ]
   }
 }
