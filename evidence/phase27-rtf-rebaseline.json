@@ -2,7 +2,7 @@
  "floor_rtf": 1.0,
  "max_relative_drop": 0.1,
  "measurement_note": "Both baselines declare the same macOS arm64 host class, but they were measured on different host instances: the Phase 12 baseline was taken on a GitHub-hosted macOS runner (see docs/performance.md), and the Phase 27 baseline on a quiet local arm64 Mac with CMAKE_BUILD_TYPE=Release and GENEWHIP_TEST_HOOKS=ON. relative_change therefore reflects the host instance as well as the build, and is not a like-for-like speed claim. The earlier Phase 27 numbers in this record were measured from an unoptimized CMAKE_BUILD_TYPE=\"\" build and were replaced on 2026-12-16.",
- "new_baseline": "evidence/phase27-rtf-baseline.json",
+ "new_baseline": "evidence/phase27-rtf-baseline-v1.json",
  "new_measurement_identity_sha256": "725697b4d21b16f4125d133f49a1e11999fda140b9f7790fbba6369c14a10e6d",
  "old_baseline": "evidence/phase12-rtf-baseline.json",
  "old_measurement_identity_sha256": "7143c72262acb2c8f4f5d7313425143c22b5bd8f61e474765c6b3ee51af60a19",

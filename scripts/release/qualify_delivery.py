@@ -35,6 +35,7 @@ V03_RELEASE_VERSIONS = ("0.3.0", "0.3.1")
 V04_RELEASE_VERSION = "0.4.0"
 V05_RELEASE_VERSION = "0.5.0"
 V06_RELEASE_VERSION = "0.6.0"
+V07_RELEASE_VERSION = "0.7.0"
 # The per-release limit names exist only to make each bound explicit. Every
 # combined release shares one value triple; they are not per-release fields.
 MAX_DELIVERY_ARCHIVE_BYTES = 256 * 1024 * 1024
@@ -49,6 +50,9 @@ MAX_V05_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
 MAX_V06_ARCHIVE_BYTES = MAX_DELIVERY_ARCHIVE_BYTES
 MAX_V06_JSON_BYTES = MAX_DELIVERY_JSON_BYTES
 MAX_V06_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
+MAX_V07_ARCHIVE_BYTES = MAX_DELIVERY_ARCHIVE_BYTES
+MAX_V07_JSON_BYTES = MAX_DELIVERY_JSON_BYTES
+MAX_V07_SIDECAR_BYTES = MAX_DELIVERY_SIDECAR_BYTES
 
 
 class DeliveryError(RuntimeError):
@@ -393,6 +397,7 @@ def validate_release(release: Any, repository: str, tag: str,
     if inventory.get("source_revision") != expected_sha:
         raise DeliveryError("release-source-mismatch")
     expected_schema = ("genewhip.release-inventory.v3" if version in V03_RELEASE_VERSIONS else
+                       promote.V07_INVENTORY_SCHEMA if version == V07_RELEASE_VERSION else
                        promote.V06_INVENTORY_SCHEMA if version == V06_RELEASE_VERSION else
                        promote.V05_INVENTORY_SCHEMA if version == V05_RELEASE_VERSION else
                        promote.V04_INVENTORY_SCHEMA if version == V04_RELEASE_VERSION else
@@ -869,6 +874,8 @@ def run_delivery(args: argparse.Namespace) -> dict[str, Any]:
 
 def verify_release(args: argparse.Namespace) -> dict[str, Any]:
     if args.download_only:
+        if args.version == V07_RELEASE_VERSION:
+            return verify_v07_download(args)
         if args.version == V06_RELEASE_VERSION:
             return verify_v06_download(args)
         if args.version == V05_RELEASE_VERSION:
@@ -1514,6 +1521,30 @@ def make_v06_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
     return make_failure(args, promote.V06_SPEC, reason)
 
 
+def resolve_v07_download_context(args: argparse.Namespace) -> dict[str, Any]:
+    return resolve_download_context(args, promote.V07_SPEC)
+
+
+def _v07_expected_files() -> set[str]:
+    return expected_files(promote.V07_SPEC)
+
+
+def _v07_size_limit(name: str) -> int:
+    return size_limit(promote.V07_SPEC, name)
+
+
+def verify_v07_download(args: argparse.Namespace) -> dict[str, Any]:
+    return verify_download(args, promote.V07_SPEC)
+
+
+def validate_v07_delivery_record(evidence: Any) -> list[str]:
+    return validate_delivery_record(evidence, promote.V07_SPEC)
+
+
+def make_v07_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
+    return make_failure(args, promote.V07_SPEC, reason)
+
+
 def make_v02_adoption_failure(packet: dict[str, Any], reason: str, *, published: bool) -> dict[str, Any]:
     """Record authenticated-path failure without converting readiness into final claims."""
     return {"schema": "genewhip-v02-downloaded-adoption-v1", "version": "0.2.0",
@@ -1640,11 +1671,13 @@ def main() -> int:
     parser.add_argument("--validate-v04-evidence", type=pathlib.Path)
     parser.add_argument("--validate-v05-evidence", type=pathlib.Path)
     parser.add_argument("--validate-v06-evidence", type=pathlib.Path)
+    parser.add_argument("--validate-v07-evidence", type=pathlib.Path)
     args = parser.parse_args()
     try:
         if not (args.self_test or args.prepare_merge or args.run or args.verify or args.contracts_only
                 or args.validate_libretro_evidence or args.validate_v04_evidence
-                or args.validate_v05_evidence or args.validate_v06_evidence):
+                or args.validate_v05_evidence or args.validate_v06_evidence
+                or args.validate_v07_evidence):
             parser.error("select --self-test, --prepare-merge, --run, --verify, or --contracts-only")
         if args.release_tag is None:
             args.release_tag = "v" + args.version
@@ -1680,6 +1713,14 @@ def main() -> int:
             print(json.dumps({"valid": True, "record_complete": True,
                               "external_claims_reverified": False}, sort_keys=True))
             return 0
+        if args.validate_v07_evidence:
+            evidence = _read_json(args.validate_v07_evidence)
+            problems = validate_v07_delivery_record(evidence)
+            if problems:
+                raise DeliveryError(problems[0])
+            print(json.dumps({"valid": True, "record_complete": True,
+                              "external_claims_reverified": False}, sort_keys=True))
+            return 0
         if args.contracts_only:
             result = self_test()
             print(json.dumps(result, sort_keys=True))
@@ -1709,6 +1750,14 @@ def main() -> int:
                 if not args.repository or not args.source_sha or not args.run_id or args.run_attempt is None:
                     parser.error("v0.5 --download-only requires repository, source SHA, run ID and attempt")
                 args.v05_context = resolve_v05_download_context(args)
+                result = verify_release(args)
+                print(json.dumps(result, sort_keys=True))
+                return 0
+            if args.version == V07_RELEASE_VERSION:
+                if not args.repository or not args.source_sha or not args.run_id or args.run_attempt is None:
+                    parser.error("v0.7 --download-only requires repository, source SHA, run ID and attempt")
+                args.spec = promote.V07_SPEC
+                args.context = resolve_v07_download_context(args)
                 result = verify_release(args)
                 print(json.dumps(result, sort_keys=True))
                 return 0
@@ -1762,6 +1811,12 @@ def main() -> int:
                 and args.evidence_out is not None):
             try:
                 _write_json(args.evidence_out, make_v05_failure(args, reason))
+            except (DeliveryError, OSError, ValueError, TypeError):
+                pass
+        if (args.download_only and args.version == V07_RELEASE_VERSION
+                and args.evidence_out is not None):
+            try:
+                _write_json(args.evidence_out, make_v07_failure(args, reason))
             except (DeliveryError, OSError, ValueError, TypeError):
                 pass
         if (args.download_only and args.version == V06_RELEASE_VERSION

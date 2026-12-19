@@ -2,9 +2,11 @@
 """Recompute the v0.6.0 release documentation numbers from committed evidence.
 
 Standard library only. The contract reads the vector manifest, the committed
-pass baseline, the timing calibration, the measured bounds, the Phase 27 RTF
-report, the authored C timing roster and the release prose. It downloads
-nothing, builds nothing and writes nothing.
+pass baseline, the timing calibration, the measured bounds, the frozen Phase 28
+RTF report, the authored C timing roster and the release prose. It downloads
+nothing, builds nothing and writes nothing. The v0.6 RTF medians are recomputed
+from the frozen report so refreshing the live baseline for v0.7 cannot relabel
+the historical v0.6 section.
 
 Every documented count, class and median is *derived* from its evidence file
 and then matched against the prose, so a hand-edited number in any documented
@@ -78,7 +80,11 @@ manifest = read_json("tests/vectors/manifest.json")
 baseline = read_json("tests/vectors/vector_pass_baseline.json")
 calibration = read_json("tests/vectors/timing_calibration.json")
 bounds = read_json("tests/vectors/bounds.json")
-rtf = read_json("evidence/phase27-rtf-report.json")
+# The v0.6.0 RTF medians are history. Plan 35-05 freezes the pre-refresh report
+# here before refreshing the live evidence/phase27-rtf-report.json for v0.7, so
+# this historical section keeps recomputing from its own record.
+FROZEN_RTF_REPORT = "evidence/phase28-rtf-report.json"
+rtf = read_json(FROZEN_RTF_REPORT)
 
 denominator = manifest["denominator"]
 totals = baseline["totals"]

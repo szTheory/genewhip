@@ -53,6 +53,16 @@ RENDER_STAGES = (
     "interrupt-state-observed",
     "no-black-frame-hypothesis",
 )
+# The pre-change REQUIRED_* key sets, pinned so the optional API 8 reads can
+# never become required and break frozen Phase 14 JSONL replay.
+REQUIRED_COUNTER_KEYS = (
+    "plane_a_pixels", "plane_b_pixels", "sprite_pixels",
+    "display_enabled_lines", "display_disabled_lines",
+    "sprite_visited", "sprite_drawn", "fifo_count", "dma_mode",
+)
+REQUIRED_BASE_KEYS = ("plane_a", "plane_b")
+REQUIRED_STATUS_KEYS = ("vint_pending", "hint_pending")
+OPTIONAL_V8_KEYS = ("field_parity", "display_height", "hv_h", "hv_v")
 # The committed checklist is the human-facing form of the closed vocabulary.
 CHECKLIST = "docs/policy/black-frame-checklist.md"
 BF2_RE = re.compile(r"### BF-2\b(.*?)(?:\n### |\Z)", re.S)
@@ -137,7 +147,7 @@ def default_bases():
 
 
 def observation(has_field=1, field_sequence=0, counter_values=None, drop_vdp=False,
-                load_status=0, load_reason="none", cram=None, bases=None):
+                load_status=0, load_reason="none", cram=None, bases=None, v8=None):
     record = {
         "schema": "genewhip-observation-v1",
         "tick": 1234,
@@ -152,7 +162,7 @@ def observation(has_field=1, field_sequence=0, counter_values=None, drop_vdp=Fal
         },
     }
     if not drop_vdp:
-        record["vdp"] = {
+        vdp = {
             "has_field": has_field,
             "display_enabled": 1,
             "mode": "h40",
@@ -173,6 +183,9 @@ def observation(has_field=1, field_sequence=0, counter_values=None, drop_vdp=Fal
             "vsram": [0] * 40,
             "vsram_fnv1a64": "0" * 16,
         }
+        if v8:
+            vdp.update(v8)
+        record["vdp"] = vdp
     return record
 
 
@@ -325,6 +338,17 @@ def classifier_stages(classifier):
                         for target in node.targets)):
             return tuple(ast.literal_eval(node.value))
     raise ContractError("classifier STAGES tuple missing")
+
+
+def classifier_tuple(classifier, name):
+    """Extract one module-level tuple assignment from the classifier source."""
+    tree = ast.parse(pathlib.Path(classifier).read_text())
+    for node in tree.body:
+        if (isinstance(node, ast.Assign)
+                and any(isinstance(target, ast.Name) and target.id == name
+                        for target in node.targets)):
+            return tuple(ast.literal_eval(node.value))
+    raise ContractError(f"classifier {name} tuple missing")
 
 
 def protocol_checks(root, classifier):
@@ -790,6 +814,78 @@ def main() -> int:
                                                    fields=BOUND)])
             check(mutant_output["stage"] == "cram-black",
                   f"reordered mutant did not move cram-black first: {mutant_output['stage']!r}")
+
+            # The API 8 reads are optional: the REQUIRED_* key sets are
+            # byte-identical to their pre-change values, and the classifier
+            # declares exactly the four optional reads.
+            check(classifier_tuple(classifier, "REQUIRED_COUNTER_KEYS")
+                  == REQUIRED_COUNTER_KEYS,
+                  "REQUIRED_COUNTER_KEYS changed; a v8 key must stay optional")
+            check(classifier_tuple(classifier, "REQUIRED_BASE_KEYS")
+                  == REQUIRED_BASE_KEYS, "REQUIRED_BASE_KEYS changed")
+            check(classifier_tuple(classifier, "REQUIRED_STATUS_KEYS")
+                  == REQUIRED_STATUS_KEYS, "REQUIRED_STATUS_KEYS changed")
+            check(classifier_tuple(classifier, "OPTIONAL_V8_KEYS")
+                  == OPTIONAL_V8_KEYS,
+                  "classifier OPTIONAL_V8_KEYS does not declare the v8 reads")
+            for key in OPTIONAL_V8_KEYS:
+                check(key not in REQUIRED_COUNTER_KEYS
+                      and key not in REQUIRED_BASE_KEYS
+                      and key not in REQUIRED_STATUS_KEYS,
+                      f"the v8 key {key} became a required key")
+
+            # A record carrying the optional v8 keys uses them as evidence
+            # without changing the stage; a control record without them
+            # classifies exactly as it did before this change.
+            v8_values = {"field_parity": 1, "display_height": 224,
+                         "hv_h": 0x12, "hv_v": 0x34}
+            interrupt_counters = counters(plane_a_pixels=2560,
+                                          sprite_visited=1, sprite_drawn=1)
+            v8_records = [field(sequence) for sequence in range(BOUND)] + [
+                observation(has_field=1, field_sequence=BOUND - 1,
+                            counter_values=interrupt_counters, v8=v8_values),
+                final(fields=BOUND)]
+            output_v8 = classify_case(classifier, workspace, "v8-interrupt",
+                                      v8_records)
+            check_shape(output_v8, "v8-interrupt")
+            check(output_v8["stage"] == "interrupt-state-observed",
+                  f"v8 record classified {output_v8['stage']!r}")
+            for key, value in v8_values.items():
+                check(output_v8["evidence"].get(key) == value,
+                      f"classifier did not use the optional v8 key {key}")
+
+            control_records = [field(sequence) for sequence in range(BOUND)] + [
+                observation(has_field=1, field_sequence=BOUND - 1,
+                            counter_values=interrupt_counters),
+                final(fields=BOUND)]
+            output_control = classify_case(classifier, workspace, "v8-control",
+                                           control_records)
+            check_shape(output_control, "v8-control")
+            check(output_control["stage"] == "interrupt-state-observed",
+                  f"missing-key control classified {output_control['stage']!r}")
+            for key in OPTIONAL_V8_KEYS:
+                check(key not in output_control["evidence"],
+                      f"control evidence carries an absent v8 key {key}")
+            check({key: value for key, value in output_v8["evidence"].items()
+                   if key not in OPTIONAL_V8_KEYS} == output_control["evidence"],
+                  "the v8 keys changed the rest of the evidence")
+            print("control ok: missing-key record classified as before "
+                  f"({output_control['stage']})")
+
+            # A mistyped optional key is ignored exactly like an absent one.
+            mistyped_records = [field(sequence) for sequence in range(BOUND)] + [
+                observation(has_field=1, field_sequence=BOUND - 1,
+                            counter_values=interrupt_counters,
+                            v8={"field_parity": "1", "display_height": "224",
+                                "hv_h": "18", "hv_v": "52"}),
+                final(fields=BOUND)]
+            output_mistyped = classify_case(classifier, workspace, "v8-mistyped",
+                                            mistyped_records)
+            check(output_mistyped["stage"] == output_control["stage"],
+                  f"mistyped v8 keys changed the stage to "
+                  f"{output_mistyped['stage']!r}")
+            check(output_mistyped["evidence"] == output_control["evidence"],
+                  "mistyped v8 keys changed the evidence")
 
             static_checks(classifier, root)
             protocol_checks(root, classifier)

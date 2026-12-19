@@ -55,6 +55,9 @@ REQUIRED_COUNTER_KEYS = (
 )
 REQUIRED_BASE_KEYS = ("plane_a", "plane_b", "window", "sat")
 REQUIRED_STATUS_KEYS = ("vint_pending", "hint_pending")
+# Optional API 8 evidence: read only when present and an integer, never added to
+# a REQUIRED_* tuple, so the frozen Phase 14 JSONL keeps classifying.
+OPTIONAL_V8_KEYS = ("sprite_overflow_entries",)
 REQUIRED_REGISTER_COUNT = 24
 REQUIRED_CRAM_WORDS = 64
 # The upper sprite CRAM entries (indices 16..63) carry the four sprite palette
@@ -354,6 +357,11 @@ def classify(records: list[dict], bound: int) -> dict:
         "hint_pending": status_object["hint_pending"],
         "newest_field_black": newest_black,
     }
+    # An absent or mistyped optional key is ignored, never treated as shaped
+    # data, so the verdict is byte-identical to the pre-API-8 result.
+    for key in OPTIONAL_V8_KEYS:
+        if is_int(vdp.get(key)):
+            evidence[key] = vdp[key]
     if enabled == 0:
         return verdict("display-disabled", evidence, bound)
 

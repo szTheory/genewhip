@@ -1,0 +1,63 @@
+{
+  "attempts": [
+    {
+      "attempt": 1,
+      "load1": 14.39,
+      "outcome": "skipped",
+      "reason": "host-busy"
+    },
+    {
+      "attempt": 2,
+      "load1": 10.84,
+      "outcome": "skipped",
+      "reason": "host-busy"
+    },
+    {
+      "attempt": 3,
+      "load1": 6.72,
+      "outcome": "measured"
+    }
+  ],
+  "floor_rtf": 1.0,
+  "host": "Darwin 25.6.0 arm64",
+  "max_relative_drop": 0.1,
+  "measurement_note": "Attempts 1 and 2 were skipped host-busy at 1-minute load averages 14.39 and 10.84 on 18 cores against the 9.00 budget. Attempt 3 measured at load 6.72, but the first --refresh implementation rejected the fresh report on the whole-cache build_configuration_sha256, which hashes the build-directory path and can never equal a previous tree's value. The report-context equality was scoped to the refresh path in commit 7edc7ca0 and the measurement was republished after a quiet-window check; the dirty-tree, host-class, Release+GENEWHIP_TEST_HOOKS and host-busy guards were unchanged.",
+  "new_baseline": "evidence/phase27-rtf-baseline.json",
+  "new_measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
+  "new_source_revision": "7edc7ca04cdee3119c41182dffa300cf486adf8b",
+  "old_baseline": "evidence/phase27-rtf-baseline-v1.json",
+  "old_measurement_identity_sha256": "725697b4d21b16f4125d133f49a1e11999fda140b9f7790fbba6369c14a10e6d",
+  "old_source_revision": "009f8af0da9594b77f8e3ea0db4d0379fb91827b",
+  "outcome": "refreshed",
+  "playable_denominator": 3,
+  "rows": {
+    "genewhip-independent-game-v2": {
+      "finding_reason": null,
+      "measured_fields": 600,
+      "method": "control",
+      "new_median_rtf": 19.913245199261578,
+      "old_median_rtf": 16.160034241173353,
+      "relative_change": 0.23225266123048205,
+      "sample_count": 5
+    },
+    "genewhip-phase5-a": {
+      "finding_reason": null,
+      "measured_fields": 4196,
+      "method": "route",
+      "new_median_rtf": 12.952616714629771,
+      "old_median_rtf": 10.69776133576324,
+      "relative_change": 0.21077824678406493,
+      "sample_count": 5
+    },
+    "genewhip-phase5-b": {
+      "finding_reason": null,
+      "measured_fields": 3631,
+      "method": "route",
+      "new_median_rtf": 12.08451966249127,
+      "old_median_rtf": 10.02245209347367,
+      "relative_change": 0.20574481671609673,
+      "sample_count": 5
+    }
+  },
+  "schema": "genewhip-phase35-rtf-rebaseline-v1"
+}

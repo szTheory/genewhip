@@ -16,7 +16,10 @@ floor, a missing row, an unmeasured row, a host mismatch or a missing baseline.
 ``--publish-baseline`` records a baseline from a measured report without
 re-measuring. ``--measure`` runs the focused playable measurement through
 ``corpus_rtf.py`` and then applies ``--check-report``; both stay strict on
-freshness.
+freshness. ``--refresh`` is ``--measure`` with the stale measurement identity
+tolerated as a named finding and ``--publish-baseline`` applied, so a stale
+baseline can be replaced without relaxing the dirty-tree, host-class,
+Release+hooks or host-busy guards.
 
 Records carry repository-relative paths and digests only: no ROM/save bytes,
 absolute home paths, emails or personal names.
@@ -388,7 +391,7 @@ def matching_allowance(baseline, fixture_id, today):
 
 
 def check_report(report, baseline, today=None, out=None,
-                 require_fresh_identity=True):
+                 require_fresh_identity=True, require_report_context=True):
     validate_baseline(baseline, today=today,
                       require_fresh_identity=require_fresh_identity)
     if not require_fresh_identity:
@@ -401,7 +404,13 @@ def check_report(report, baseline, today=None, out=None,
     # Every playable row must describe the SAME measured set and build the baseline
     # does. Without this, a report measured from a different source, fixture set or
     # build configuration compares cleanly against the baseline and passes, because
-    # only the medians are ever read.
+    # only the medians are ever read. A refresh is the one caller that compares a
+    # fresh report against the stale baseline it is replacing, so it relaxes this
+    # report-context equality explicitly while every structural check keeps failing
+    # closed. The build configuration hash covers the whole CMakeCache, including
+    # the build-directory path, so it can never equal a previous tree's value; the
+    # essential Release + GENEWHIP_TEST_HOOKS build refusal still lives in
+    # publish_baseline.
     baseline_rows = {row["fixture_id"]: row for row in baseline["rows"]}
     for row in report.get("rows", []):
         if row.get("role") != "playable":
@@ -410,13 +419,14 @@ def check_report(report, baseline, today=None, out=None,
         baseline_row = baseline_rows.get(fixture_id)
         if baseline_row is None:
             raise GateError(f"{fixture_id}: report row is not a baseline fixture")
-        for key in ("measurement_identity_sha256", "source_identity_sha256"):
-            if row.get(key) != baseline.get(key):
-                raise GateError(f"{fixture_id}: report {key} does not match the baseline")
-        if (row.get("build_identity") or {}).get("build_configuration_sha256") \
-                != (baseline.get("build_identity") or {}).get("build_configuration_sha256"):
-            raise GateError(f"{fixture_id}: report build configuration does not match "
-                            "the baseline")
+        if require_report_context:
+            for key in ("measurement_identity_sha256", "source_identity_sha256"):
+                if row.get(key) != baseline.get(key):
+                    raise GateError(f"{fixture_id}: report {key} does not match the baseline")
+            if (row.get("build_identity") or {}).get("build_configuration_sha256") \
+                    != (baseline.get("build_identity") or {}).get("build_configuration_sha256"):
+                raise GateError(f"{fixture_id}: report build configuration does not match "
+                                "the baseline")
     for row in report.get("rows", []):
         if row.get("role") not in ("playable", "supplementary"):
             raise GateError(f"{row.get('fixture_id')}: report role is invalid")
@@ -507,7 +517,12 @@ def report_host(report):
 # ---------------------------------------------------------------------------
 # Measurement lane
 # ---------------------------------------------------------------------------
-def measure(build, baseline_path, out, allow_host_skip=False):
+def _preflight(build, allow_host_skip):
+    """Shared measure/refresh guards: benchmark, host class and host load.
+
+    Returns an exit code to return immediately (a visible skip), or ``None`` to
+    continue. A busy or unmeasured host is a skip, never a pass.
+    """
     build = Path(build)
     benchmark = build / "gw_core_benchmark"
     if not benchmark.is_file() or not os.access(benchmark, os.X_OK):
@@ -531,8 +546,11 @@ def measure(build, baseline_path, out, allow_host_skip=False):
         print(f"skipped: host-busy: 1-minute load average {load1:.2f} on {cores} "
               f"cores exceeds the {load_budget:.2f} measurement budget")
         return SKIP_RETURN_CODE if not allow_host_skip else 0
-    baseline = load_baseline(baseline_path)
-    validate_baseline(baseline)
+    return None
+
+
+def _produce_report(build, out):
+    """Run the focused playable measurement and write the report."""
     with tempfile.TemporaryDirectory(prefix="gw-performance-gate-") as temporary:
         row_dir = Path(temporary)
         command = [sys.executable, "-I", str(ROOT / "tools/evidence/corpus_rtf.py"),
@@ -547,8 +565,41 @@ def measure(build, baseline_path, out, allow_host_skip=False):
                   "rows": sorted(rows, key=lambda row: row["fixture_id"])}
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
-        check_report(report, baseline, out=None)
+        return report
+
+
+def measure(build, baseline_path, out, allow_host_skip=False):
+    skip = _preflight(build, allow_host_skip)
+    if skip is not None:
+        return skip
+    baseline = load_baseline(baseline_path)
+    validate_baseline(baseline)
+    report = _produce_report(build, out)
+    check_report(report, baseline, out=None)
     print(f"measured report: {_display(out)}")
+    return 0
+
+
+def refresh(build, baseline_path, out, allow_host_skip=False):
+    """Re-measure a stale baseline and republish it through the only writer.
+
+    Composes ``load_baseline`` + a relaxed ``validate_baseline`` + the ``measure``
+    lane + ``publish_baseline``. The stale measurement identity is a named
+    finding, not a refusal; every other guard is unchanged. The dirty
+    measured-input, host-class and Release+hooks refusals stay in
+    ``publish_baseline``, and a busy host still returns ``SKIP_RETURN_CODE``.
+    """
+    baseline = load_baseline(baseline_path)
+    validate_baseline(baseline, require_fresh_identity=False)
+    emit_findings(freshness_findings(baseline))
+    skip = _preflight(build, allow_host_skip)
+    if skip is not None:
+        return skip
+    report = _produce_report(build, out)
+    check_report(report, baseline, out=None,
+                 require_fresh_identity=False, require_report_context=False)
+    print(f"measured report: {_display(out)}")
+    publish_baseline(out, baseline_path)
     return 0
 
 
@@ -782,6 +833,7 @@ def main(argv=None):
     mode.add_argument("--check-report", action="store_true")
     mode.add_argument("--check-freshness", action="store_true")
     mode.add_argument("--measure", action="store_true")
+    mode.add_argument("--refresh", action="store_true")
     mode.add_argument("--self-test", action="store_true")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
@@ -821,6 +873,11 @@ def main(argv=None):
                 raise GateError("--measure requires --build")
             return measure(args.build, args.baseline,
                            args.out or Path("build") / "phase12-rtf-report.json",
+                           allow_host_skip=args.allow_host_skip)
+        if args.refresh:
+            if args.build is None:
+                raise GateError("--refresh requires --build")
+            return refresh(args.build, args.baseline, args.out or args.report,
                            allow_host_skip=args.allow_host_skip)
     except GateError as error:
         print(f"performance-gate: FAIL: {error}", file=sys.stderr)

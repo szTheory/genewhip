@@ -23,7 +23,7 @@ Pull requests and merge-queue events run the Linux-only required set: the
 `safety-linux` lane (privacy, rights, package, documentation, schema, matrix, and
 delivery contracts, plus the bounded evidence contracts) and the `libretro` lane.
 Default-branch pushes, manual runs, and the weekly changed-only schedule add the
-macOS release gate — `safety`, `product-smoke`, `performance`, `v06-package`, and
+macOS release gate — `safety`, `product-smoke`, `performance`, `v07-package`, and
 `release-source` — including a bounded current-source smoke through both public
 title paths. The macOS lanes are what qualify a release; a green pull request
 does not. The v0.2
@@ -290,6 +290,41 @@ physical display and audio quality, input latency, and unmeasured platforms
 remain unproven, and no cycle-accuracy or whole-game-compatibility claim is
 made. The sanitized source-bound release record and all asset digests are in
 [`evidence/phase28-release.json`](../evidence/phase28-release.json).
+
+## v0.7.0 prerelease documentation
+
+The v0.7.0 prerelease is documented before publication as a limited preview. It ships the same
+three package kinds and eleven assets as v0.4.0, v0.5.0 and v0.6.0: the macOS arm64 SDL-free
+SDK/diagnostic archive, the macOS arm64 SDL3 Desktop archive and the Linux x86_64 Libretro core
+archive, each with a checksum sidecar and a qualification receipt, bound by `inventory.json` and
+`SHA256SUMS`.
+
+The release is unsigned and unnotarized. Whole-game compatibility, physical display and audio
+quality, latency, and unmeasured platforms remain unproven. The private commercial rows stay
+separate from the public denominator: all 43 private commercial named rows remain `unknown` with
+reason `private-rom-not-available` and are recorded as root causes, never as a pass. The public
+fixture denominator is separate and does not inherit the private one, and no commercial title,
+capture or save data is included in the release. No cycle-accuracy claim is made; timing results
+describe the deterministic model only. The TAS Genesis read-modify-write write-completion question
+remains UNKNOWN.
+
+The deferred VDP depth items remain named `unknown` rather than implied support: Interlace mode 1,
+the window left-boundary disfigurement bug, the VRAM-copy/sprite-cache corruption asymmetry, the
+line-224 HINT/VINT race fallback, a per-tick H table, CRAM mid-line effects and 128 KiB VRAM. The
+Phase 12 desktop stock-RetroArch lanes remain owner-deferred human items and are unknown.
+
+The v0.7.0 ledger carries 71 rows: 40 modeled, 8 declared-approximate, 22 declared-unknown and 1
+not-implemented, a delta of +18 rows, +10 modeled, +4 declared-approximate, +9 declared-unknown
+and -5 not-implemented from the Phase 30 start.
+
+The full 127-file vector lane covers 317,500 records: 60,530 pass, 0 fail, 16,916 unsupported and
+240,054 excluded. The full 127-file vector lane is a release-source gate and the shipped archives
+contain no vector runner.
+
+The v0.7.0 release refreshes the Phase 27 performance baseline. The three RTF medians are 12.953x
+for the Tank Battle route, 12.085x for the RECURSION94 route and 19.913x for the
+independent-game-v2 control, measured at the refreshed baseline identity `a253eda6c5b6`; two
+bounded attempts skipped at `host-busy` and the third measured, so no stale baseline is carried.
 
 ## Local repository preflight
 

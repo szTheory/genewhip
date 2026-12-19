@@ -16,6 +16,12 @@ well-formed measurement identity must be a zero-exit named finding under
 ``--validate-only`` and ``--check-report``, a non-zero failure under
 ``--check-freshness``, and a malformed identity or a structural mutation must
 still fail closed in the relaxed mode.
+
+The ``--refresh`` split is exercised the same way: a stale synthetic baseline
+must emit the named finding before any measurement, and in-process controls
+prove the refresh path still refuses a dirty measured-input tree, a non-Release
+build and a host outside the named class, and still returns
+``SKIP_RETURN_CODE`` (never 0) on a busy host.
 """
 import argparse
 import importlib.util
@@ -105,9 +111,134 @@ def check_freshness_split(baseline_path):
     return 0
 
 
+def check_refresh_split(baseline_path):
+    """--refresh emits the stale finding before any measurement attempt."""
+    baseline = json.loads(Path(baseline_path).read_text())
+    digest = stale_digest(baseline["measurement_identity_sha256"])
+    stale_baseline = dict(baseline, measurement_identity_sha256=digest)
+    with tempfile.TemporaryDirectory(prefix="gw-gate-refresh-") as temporary:
+        stale_file = write_document(temporary, "baseline.json", stale_baseline)
+        empty_build = Path(temporary) / "build"
+        empty_build.mkdir()
+        result = run_gate("--refresh", "--baseline", str(stale_file),
+                          "--build", str(empty_build),
+                          "--out", str(Path(temporary) / "report.json"))
+        assert result.returncode != 0, result.stdout + result.stderr
+        assert STALE_FINDING in result.stdout, result.stdout + result.stderr
+        # The finding is emitted before the benchmark check, so a missing
+        # benchmark is the only thing that fails.
+        assert "gw_core_benchmark is absent" in result.stderr, \
+            result.stdout + result.stderr
+    print("performance-gate-contract: refresh finding: PASS")
+    return 0
+
+
+def check_refresh_guards(gate, baseline_path):
+    """The refresh path keeps every guard except the two identity checks."""
+    identity = gate.corpus_rtf().measurement_identity_sha256()
+    source_identity = gate.corpus_rtf().source_identity_sha256()
+    _, report = gate._synthetic(identity)
+    for row in report["rows"]:
+        row["source_identity_sha256"] = source_identity
+
+    def expect(label, token, function):
+        try:
+            function()
+        except gate.GateError as error:
+            assert token in str(error), "%s: %r lacks %r" % (label, str(error), token)
+            print("performance-gate-contract: %s: PASS" % label)
+        else:
+            raise AssertionError("%s was accepted" % label)
+
+    with tempfile.TemporaryDirectory(prefix="gw-gate-guards-") as temporary:
+        report_file = Path(temporary) / "report.json"
+        baseline_file = Path(temporary) / "baseline.json"
+
+        def write_report(document):
+            report_file.write_text(json.dumps(document))
+
+        def debug_build():
+            candidate = json.loads(json.dumps(report))
+            for row in candidate["rows"]:
+                row["build_identity"]["cmake"]["CMAKE_BUILD_TYPE"] = "Debug"
+            write_report(candidate)
+            gate.publish_baseline(report_file, baseline_file)
+
+        expect("refresh-non-release-refused", "not Release", debug_build)
+
+        def dirty_tree():
+            write_report(json.loads(json.dumps(report)))
+            original = gate.measured_dirty_paths
+            gate.measured_dirty_paths = lambda: [" M src/core/machine.c"]
+            try:
+                gate.publish_baseline(report_file, baseline_file)
+            finally:
+                gate.measured_dirty_paths = original
+
+        expect("refresh-dirty-tree-refused", "dirty measured-input", dirty_tree)
+
+        def wrong_host():
+            original = gate.host_identity
+            gate.host_identity = lambda: {"system": "Linux", "release": "6",
+                                          "machine": "x86_64"}
+            try:
+                gate.refresh(Path(temporary) / "build", baseline_path,
+                             Path(temporary) / "out.json")
+            finally:
+                gate.host_identity = original
+
+        expect("refresh-wrong-host-refused", "outside the named", wrong_host)
+
+        # The report-context relaxation is scoped to the refresh path: the
+        # default comparison still rejects a different build configuration.
+        def report_context_is_scoped():
+            _, candidate = gate._synthetic(identity)
+            strict_baseline, _ = gate._synthetic(identity)
+            for document in (candidate, strict_baseline):
+                document["source_identity_sha256"] = source_identity
+                document["measured_source_identity_sha256"] = source_identity
+                for row in document["rows"]:
+                    row["source_identity_sha256"] = source_identity
+            for row in candidate["rows"]:
+                row["build_identity"]["build_configuration_sha256"] = "0" * 64
+            try:
+                gate.check_report(candidate, strict_baseline)
+            except gate.GateError as error:
+                assert "build configuration" in str(error), str(error)
+            else:
+                raise AssertionError("strict report context accepted a different build")
+            gate.check_report(candidate, strict_baseline,
+                              require_fresh_identity=False,
+                              require_report_context=False)
+            print("performance-gate-contract: refresh-report-context-scoped: PASS")
+
+        report_context_is_scoped()
+
+        def busy_host():
+            build = Path(temporary) / "busy-build"
+            build.mkdir()
+            benchmark = build / "gw_core_benchmark"
+            benchmark.write_text("#!/bin/sh\n")
+            benchmark.chmod(0o755)
+            original = gate.os.getloadavg
+            gate.os.getloadavg = lambda: (10_000.0, 10_000.0, 10_000.0)
+            try:
+                code = gate.refresh(build, baseline_path,
+                                    Path(temporary) / "out.json")
+            finally:
+                gate.os.getloadavg = original
+            assert code == gate.SKIP_RETURN_CODE, \
+                "busy host returned %r, not %r" % (code, gate.SKIP_RETURN_CODE)
+            print("performance-gate-contract: refresh-host-busy-skip: PASS")
+
+        busy_host()
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--self-test", action="store_true", required=True)
+    parser.add_argument("--self-test", action="store_true",
+                        help="run the contract (the only action; accepted for compatibility)")
     parser.add_argument("--baseline", type=Path,
                         default=ROOT / "evidence/phase27-rtf-baseline.json")
     parser.add_argument("--report", type=Path,
@@ -117,6 +248,8 @@ def main():
     try:
         result = gate.run_self_test(args.baseline, args.report)
         check_freshness_split(args.baseline)
+        check_refresh_split(args.baseline)
+        check_refresh_guards(gate, args.baseline)
         return result
     except gate.GateError as error:
         print(f"performance-gate-contract: FAIL: {error}", file=sys.stderr)

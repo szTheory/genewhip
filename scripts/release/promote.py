@@ -58,19 +58,25 @@ RELEASE_VERSIONS = _spec.RELEASE_VERSIONS
 V04_SPEC = RELEASE_SPECS["0.4.0"]
 V05_SPEC = RELEASE_SPECS["0.5.0"]
 V06_SPEC = RELEASE_SPECS["0.6.0"]
+V07_SPEC = RELEASE_SPECS["0.7.0"]
 V04_RELEASE_VERSION = V04_SPEC.version
 V05_RELEASE_VERSION = V05_SPEC.version
 V06_RELEASE_VERSION = V06_SPEC.version
+V07_RELEASE_VERSION = V07_SPEC.version
 V04_INVENTORY_SCHEMA = V04_SPEC.inventory_schema
 V05_INVENTORY_SCHEMA = V05_SPEC.inventory_schema
 V06_INVENTORY_SCHEMA = V06_SPEC.inventory_schema
+V07_INVENTORY_SCHEMA = V07_SPEC.inventory_schema
 V04_ARCHIVES = dict(V04_SPEC.archives)
 V05_ARCHIVES = dict(V05_SPEC.archives)
 V06_ARCHIVES = dict(V06_SPEC.archives)
+V07_ARCHIVES = dict(V07_SPEC.archives)
 V05_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V06_PACKAGE_KINDS = V04_PACKAGE_KINDS
+V07_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V05_RELEASE_BODY = V05_SPEC.release_body
 V06_RELEASE_BODY = V06_SPEC.release_body
+V07_RELEASE_BODY = V07_SPEC.release_body
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -195,7 +201,7 @@ def validate_release_inventory(
             max_asset = (MAX_LIBRETRO_ARCHIVE_BYTES if name.endswith(".tar.gz") else
                          MAX_LIBRETRO_RECEIPT_BYTES if name.endswith(".qualification.json") else 4096)
         elif inventory.get("version") in (V04_RELEASE_VERSION, V05_RELEASE_VERSION,
-                                          V06_RELEASE_VERSION):
+                                          V06_RELEASE_VERSION, V07_RELEASE_VERSION):
             max_asset = (MAX_RELEASE_ASSET_BYTES if name.endswith(".tar.gz") else
                          MAX_LIBRETRO_RECEIPT_BYTES if name.endswith(".qualification.json") else 4096)
         if not stat.S_ISREG(info.st_mode) or info.st_size > max_asset:
@@ -330,6 +336,8 @@ def validate_v03_libretro_inventory(directory: pathlib.Path, inventory: dict[str
         expected_module_version = V05_RELEASE_VERSION
     elif version == V06_RELEASE_VERSION:
         expected_module_version = V06_RELEASE_VERSION
+    elif version == V07_RELEASE_VERSION:
+        expected_module_version = V07_RELEASE_VERSION
     else:
         return ["inventory-source-mismatch"]
     if (inventory.get("schema") != "genewhip.release-inventory.v3"
@@ -574,11 +582,17 @@ def validate_v06_inventory(directory: pathlib.Path, inventory: dict[str, Any],
     return validate_combined_inventory(directory, inventory, source_sha, V06_SPEC)
 
 
+def validate_v07_inventory(directory: pathlib.Path, inventory: dict[str, Any],
+                           source_sha: str) -> list[str]:
+    """v0.7.0 entry point over the generic combined-inventory implementation."""
+    return validate_combined_inventory(directory, inventory, source_sha, V07_SPEC)
+
+
 def validate_recovery_version(version: str, authorized_recovery_release_id: int) -> list[str]:
     """Keep the one-time v0.1 draft recovery authority out of later publication."""
     if type(authorized_recovery_release_id) is not int:
         return ["release-draft-recovery-id-invalid"]
-    # Union of the spec-derived entries (0.4.0-0.6.0) and the explicit legacy
+    # Union of the spec-derived entries (0.4.0-0.7.0) and the explicit legacy
     # v0.2 entry; RELEASE_SPECS intentionally does not contain 0.2.0.
     if version in RELEASE_SPECS and authorized_recovery_release_id != 0:
         return ["release-draft-recovery-version-forbidden"]
@@ -1332,6 +1346,20 @@ class GitHub:
             # required-ci is enforced above with the same blocker; every other job
             # name in the spec derives its own stable blocker.
             for name in sorted(V06_SPEC.required_jobs):
+                if name == "required-ci":
+                    continue
+                blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
+                           "trusted-attestation-job-not-success" if name == "attestation" else
+                           f"{name}-job-not-success")
+                observed = [row for row in rows or []
+                            if isinstance(row, dict) and row.get("name") == name]
+                if (len(observed) != 1 or observed[0].get("status") != "completed"
+                        or observed[0].get("conclusion") != "success"):
+                    raise PromotionError(blocker)
+        if release_version == V07_RELEASE_VERSION:
+            # required-ci is enforced above with the same blocker; every other job
+            # name in the spec derives its own stable blocker.
+            for name in sorted(V07_SPEC.required_jobs):
                 if name == "required-ci":
                     continue
                 blocker = ("libretro-qualification-job-not-success" if name == "libretro" else

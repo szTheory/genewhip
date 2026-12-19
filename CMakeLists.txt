@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Genewhip VERSION 0.6.0 LANGUAGES C)
+project(Genewhip VERSION 0.7.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -550,9 +550,17 @@ if(BUILD_TESTING)
     --root ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(release_staging_hygiene_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
-  add_test(NAME v06_package_contract COMMAND ${Python3_EXECUTABLE} -I
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_package_contract.py)
-  set_tests_properties(v06_package_contract PROPERTIES TIMEOUT 60
+  add_test(NAME v07_package_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_package_contract.py)
+  set_tests_properties(v07_package_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v07_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_inventory_contract.py)
+  set_tests_properties(v07_inventory_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v07_delivery_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_delivery_contract.py)
+  set_tests_properties(v07_delivery_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v05_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v05_inventory_contract.py)
@@ -581,6 +589,10 @@ if(BUILD_TESTING)
   add_test(NAME v06_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v06_adoption_contract.py)
   set_tests_properties(v06_adoption_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v07_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_adoption_contract.py)
+  set_tests_properties(v07_adoption_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # The Phase 28 adoption validator implements per-record modes; register each
   # committed record as its own named check so a lane cannot pass by running
@@ -615,6 +627,32 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase28_release_docs_contract.py)
   set_tests_properties(phase28_release_docs_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 35 release-source record is written after the sanitized snapshot
+  # is measured and the milestone regression record is written at the plan
+  # boundary, so both are guarded on presence: the sanitized source without a
+  # record still configures, and a tree with one reconciles it.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-release-source-evidence.json)
+    add_test(NAME phase35_release_evidence_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_evidence_contract.py
+      --check --require-merge --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-release-source-evidence.json)
+    set_tests_properties(phase35_release_evidence_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-regression.json)
+    add_test(NAME phase35_regression_evidence_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_evidence_contract.py
+      --check-regression --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-regression.json)
+    set_tests_properties(phase35_regression_evidence_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
+  # The v0.7.0 release documentation contract recomputes the ledger delta, the
+  # vector denominator and the refreshed RTF medians, and enforces every release
+  # body limitation token. It stays unconditional; its published-section check is
+  # guarded inside the contract on evidence/phase35-release.json.
+  add_test(NAME phase35_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_docs_contract.py)
+  set_tests_properties(phase35_release_docs_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Phase 27 calibration provenance, the evidence-authority policy clauses and
   # the zero-VDP-behaviour guard are unconditional so both the hooks-enabled
   # and production lanes enforce them.
@@ -633,6 +671,14 @@ if(BUILD_TESTING)
   add_test(NAME vdp_sources_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/vdp_sources_contract.py --check)
   set_tests_properties(vdp_sources_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # REG-03: every bound ledger row's fixture must be a CTest-registered binary
+  # and the committed ledger delta is regenerated and recomputed here. The
+  # historical boundary commits live on public main, so the check is meaningful
+  # in both the private tree and the sanitized snapshot.
+  add_test(NAME control_roster_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/control_roster_contract.py --check)
+  set_tests_properties(control_roster_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # The Phase 30 authority, interlace decision and state inventory contracts read
   # committed source and docs, so they stay unconditional: the release-source

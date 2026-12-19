@@ -730,6 +730,17 @@ int gw_session_print_observation(const gw_session *session, FILE *out)
             (unsigned)vdp.plane_b_pixels, (unsigned)vdp.sprite_pixels,
             (unsigned)vdp.display_enabled_lines, (unsigned)vdp.display_disabled_lines,
             (unsigned)vdp.fifo_count, (unsigned)vdp.dma_mode) < 0) return 1;
+    if (fprintf(out, ",\"field_parity\":%u,\"display_height\":%u,"
+            "\"vint_pending\":%u,\"vint_counter\":%u,"
+            "\"hint_pending\":%u,\"hint_counter\":%u,"
+            "\"hv_h\":%u,\"hv_v\":%u,\"sprite_overflow_entries\":%u,"
+            "\"dma_bytes_remaining\":%u",
+            (unsigned)vdp.field_parity, (unsigned)vdp.display_height,
+            (unsigned)vdp.vint_pending, (unsigned)vdp.vint_counter,
+            (unsigned)vdp.hint_pending, (unsigned)vdp.hint_counter,
+            (unsigned)vdp.hv_h, (unsigned)vdp.hv_v,
+            (unsigned)vdp.sprite_overflow_entries,
+            (unsigned)vdp.dma_bytes_remaining) < 0) return 1;
     if (fputs(",\"registers\":", out) == EOF) return 1;
     if (print_u32_array(out, vdp.registers, GW_OBSERVATION_VDP_REGISTERS) != 0) return 1;
     if (fputs(",\"cram\":", out) == EOF) return 1;
