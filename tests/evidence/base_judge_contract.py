@@ -153,7 +153,10 @@ class BaseJudgeContract(unittest.TestCase):
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
             self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-        self.assertIn("exclude-unparseable", stderr.getvalue())
+        # An unquoted assignment is invisible to the literal parser, so it is
+        # rejected as unreadable before region parsing can report a subtler
+        # token. Either way the head is refused, never accepted.
+        self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
 
     def test_missing_darwin_marker_rejects(self):
         module = load_module(self)
@@ -225,6 +228,48 @@ class BaseJudgeContract(unittest.TestCase):
             self.assertEqual(
                 module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
         self.assertIn("exclude-assignment-unexpected", stderr.getvalue())
+
+    def test_repeated_literal_in_else_branch_is_rejected(self):
+        # An `else` arm can carry an identical literal, so the region holds two
+        # equal matches: ambiguity passes and both region diffs stay empty while
+        # the effective macOS exclude widens. The parser cannot tell which arm
+        # runs, so it must refuse the shape instead of guessing.
+        repeated = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n  fi",
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n"
+            "  else\n"
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n  fi")
+        module = load_module(self)
+        write_tree(self.head, {"scripts/ci/required-gate.sh": repeated})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(
+                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn("exclude-branch-ambiguous", stderr.getvalue())
+
+    def test_control_tokens_inside_diagnostic_strings_are_not_parsed(self):
+        # `echo "note: if this fails, check the fixture"` must not unbalance the
+        # if/fi scan: the words are message text, not shell control flow. A
+        # legitimate head adding such a message must stay accepted.
+        diagnostic = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            '    echo "note: if this fails, check the fixture"\n'
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'")
+        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": diagnostic}), [])
+
+    def test_unquoted_exclude_assignment_is_rejected(self):
+        # An unquoted assignment is invisible to the quoted-literal parser, so a
+        # head could widen the effective exclude without the judge noticing.
+        unquoted = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            "    exclude=^performance_baseline_contract$")
+        module = load_module(self)
+        write_tree(self.head, {"scripts/ci/required-gate.sh": unquoted})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(
+                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
 
     def test_removed_literal_add_test_is_rejected(self):
         self.assertIn("add-test-removed:literal_contract", self.judge({
