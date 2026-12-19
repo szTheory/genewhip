@@ -27,7 +27,7 @@ WORKFLOW = ".github/workflows/ci.yml"
 
 ADD_TEST = re.compile(r"add_test\(\s*NAME\s+([A-Za-z0-9_]+)")
 EXCLUDE_LITERAL = re.compile(
-    r"""exclude=['"]\^(?:\((?P<group>[^)]*)\)|(?P<single>[^$|()]+))\$['"]""")
+    r"""(?<![-\w])exclude=['"]\^(?:\((?P<group>[^)]*)\)|(?P<single>[^$|()]+))\$['"]""")
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 
 ALLOWLISTS = (

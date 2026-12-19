@@ -199,6 +199,16 @@ class BaseJudgeContract(unittest.TestCase):
         self.assertIn("exclude-name-added:darwin_extra_contract", self.judge({
             "scripts/ci/required-gate.sh": widened}))
 
+    def test_exclude_flag_is_not_read_as_an_assignment(self):
+        # `--exclude='^name$'` is a CTest CLI flag, not a shell assignment.
+        # Reading it as a second literal would make the region ambiguous and
+        # reject a legitimate PR, so the assignment anchor must exclude it.
+        flagged = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n"
+            "    ctest --exclude='^zzz_contract$'")
+        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": flagged}), [])
+
     def test_post_fi_exclude_assignment_is_rejected(self):
         # An assignment after the `fi` that closes the `!= "Darwin"` branch also
         # runs on macOS. Relocating the non-Darwin literal there widens the
