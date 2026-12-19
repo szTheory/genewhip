@@ -268,6 +268,13 @@ class CIDependencyContract(unittest.TestCase):
             tools.mkdir()
             build = root / "build/ci/native"
             build.mkdir(parents=True)
+            # The helper reads its exclude roster relative to the gate root;
+            # mirror that path under the temporary cwd.
+            roster = root / "scripts/ci/exclude-roster.json"
+            roster.parent.mkdir(parents=True)
+            roster.write_text(
+                (ROOT / "scripts/ci/exclude-roster.json").read_text(encoding="utf-8"),
+                encoding="utf-8")
             junit = build / "ctest-junit.xml"
             events = root / "events.log"
             ctest = tools / "ctest"
@@ -294,6 +301,9 @@ exit 7
             python = tools / "python3"
             python.write_text("""#!/bin/sh
 case "$1" in
+  -I)
+    exec "$REAL_PYTHON" "$@"
+    ;;
   */phase4_report.py)
     case "$2" in
       safety-sanitize-junit) printf 'sanitize\\n' >> "$EVENTS" ;;

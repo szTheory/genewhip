@@ -3,15 +3,18 @@
 """Contract for the base-tree gate judge.
 
 Every comparison direction has a synthetic negative control: a removed
-required lane, a widened exclude set, a removed literal ``add_test``, a removed
-``foreach`` entry that feeds ``add_test(NAME ${var}``, a widened allowlist, a
-shrunk aggregate ``needs`` list, a removed ``always()``, a removed trigger and
-an added conditional lane. The trees are written under a temporary directory;
-the judge reads them as text/AST only.
+required lane, a widened exclude roster, a missing or invalid roster file, a
+shell that hardcodes an exclude literal or constructs one through ``eval`` or a
+line continuation, a removed literal ``add_test``, a removed ``foreach`` entry
+that feeds ``add_test(NAME ${var}``, a widened allowlist, a shrunk aggregate
+``needs`` list, a removed ``always()``, a removed trigger and an added
+conditional lane. The trees are written under a temporary directory; the judge
+reads them as text/AST only.
 """
 import contextlib
 import importlib.util
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,12 +34,38 @@ CONDITIONAL_PR_LANES = (MACOS_PR_LANE,)
 
 GATE = '''#!/usr/bin/env bash
 run_required_ctest() {
-  local exclude='^performance_baseline_contract$'
-  if [[ "$(uname -s)" != "Darwin" ]]; then
-    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'
+  local platform=non_darwin exclude
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    platform=darwin
   fi
+  exclude=$(python3 -I - "$platform" scripts/ci/exclude-roster.json <<'PY'
+import json
+import sys
+
+platform, path = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8") as handle:
+    roster = json.load(handle)
+names = roster.get(platform)
+sys.stdout.write("^(" + "|".join(names) + ")$")
+PY
+  )
+  ctest -E "$exclude"
 }
 '''
+
+DARWIN_NAMES = ["performance_baseline_contract"]
+NON_DARWIN_NAMES = ["performance_baseline_contract", "mapper_scenario_contract"]
+
+
+def roster_text(darwin, non_darwin):
+    return json.dumps({
+        "schema": "genewhip-ci-exclude-roster-v1",
+        "darwin": darwin,
+        "non_darwin": non_darwin,
+    }, indent=2) + "\n"
+
+
+ROSTER = roster_text(DARWIN_NAMES, NON_DARWIN_NAMES)
 
 REPORT = '''SAFETY_ALLOWED_SKIPS = {"independent_game_admission", "independent_game_consumer"}
 SAFE_INPROCESS_SKIPS = frozenset({"Alpha.test_one", "Beta.test_two"})
@@ -77,6 +106,7 @@ endforeach()
 FILES = {
     "scripts/ci/aggregate.py": AGGREGATE,
     "scripts/ci/required-gate.sh": GATE,
+    "scripts/ci/exclude-roster.json": ROSTER,
     "scripts/evidence/phase4_report.py": REPORT,
     "scripts/ci/check_ctest_skips.py": SKIPS,
     ".github/workflows/ci.yml": WORKFLOW,
@@ -116,6 +146,15 @@ class BaseJudgeContract(unittest.TestCase):
             write_tree(self.head, head_overrides)
         return load_module(self).compare_trees(self.base, self.head)
 
+    def assert_rejected(self, overrides, token):
+        module = load_module(self)
+        write_tree(self.head, overrides)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(
+                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn(token, stderr.getvalue())
+
     def test_identical_trees_pass_and_cli_prints_the_success_token(self):
         module = load_module(self)
         self.assertEqual(module.compare_trees(self.base, self.head), [])
@@ -132,197 +171,109 @@ class BaseJudgeContract(unittest.TestCase):
                 "PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, CHANGES_LANE, "
                 "BASE_JUDGE_LANE)")}))
 
-    def test_widened_exclude_set_is_rejected(self):
-        self.assertIn("exclude-name-added:extra_contract", self.judge({
-            "scripts/ci/required-gate.sh": GATE.replace(
-                "|mapper_scenario_contract)", "|mapper_scenario_contract|extra_contract)")}))
-
-    def test_double_quoted_exclude_is_still_parsed(self):
-        doubled = GATE.replace(
-            "exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            'exclude="^(performance_baseline_contract|mapper_scenario_contract'
-            '|extra_contract)$"')
-        self.assertIn("exclude-name-added:extra_contract", self.judge({
-            "scripts/ci/required-gate.sh": doubled}))
-
-    def test_unparseable_exclude_rejects_instead_of_passing(self):
-        module = load_module(self)
-        write_tree(self.head, {"scripts/ci/required-gate.sh": GATE.replace(
-            "exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            "exclude=WIDENED_ELSEWHERE")})
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-        # An unquoted assignment is invisible to the literal parser, so it is
-        # rejected as unreadable before region parsing can report a subtler
-        # token. Either way the head is refused, never accepted.
-        self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
-
-    def test_missing_darwin_marker_rejects(self):
-        module = load_module(self)
-        write_tree(self.head, {"scripts/ci/required-gate.sh": GATE.replace(
-            '!= "Darwin"', '== "Darwin"')})
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-        self.assertIn("exclude-marker-missing", stderr.getvalue())
-
-    def test_decoy_exclude_assignment_is_rejected_as_ambiguous(self):
-        # The shell's effective value is the last assignment, so a narrow decoy
-        # placed before the widened one must not be the one the judge reads.
-        decoy = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            "    exclude='^(performance_baseline_contract)$'\n"
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract"
-            "|extra_contract)$'")
-        module = load_module(self)
-        write_tree(self.head, {"scripts/ci/required-gate.sh": decoy})
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-        self.assertIn("exclude-ambiguous", stderr.getvalue())
-
-    def test_commented_exclude_assignment_is_not_parsed(self):
-        # A commented-out narrow literal must not shadow the real widened one.
-        commented = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            "    # exclude='^performance_baseline_contract$'\n"
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract"
-            "|extra_contract)$'")
-        self.assertIn("exclude-name-added:extra_contract", self.judge({
-            "scripts/ci/required-gate.sh": commented}))
-
-    def test_widened_darwin_default_exclude_is_rejected(self):
-        # The pre-marker assignment is the effective macOS exclude: the
-        # `!= "Darwin"` branch does not run there. Widening only that default
-        # must be rejected, not silently pass while the non-Darwin set matches.
-        widened = GATE.replace(
-            "local exclude='^performance_baseline_contract$'",
-            "local exclude='^(performance_baseline_contract|darwin_extra_contract)$'")
+    def test_added_darwin_exclude_name_is_rejected(self):
         self.assertIn("exclude-name-added:darwin_extra_contract", self.judge({
-            "scripts/ci/required-gate.sh": widened}))
+            "scripts/ci/exclude-roster.json": roster_text(
+                DARWIN_NAMES + ["darwin_extra_contract"], NON_DARWIN_NAMES)}))
 
-    def test_exclude_flag_is_not_read_as_an_assignment(self):
-        # `--exclude='^name$'` is a CTest CLI flag, not a shell assignment.
-        # Reading it as a second literal would make the region ambiguous and
-        # reject a legitimate PR, so the assignment anchor must exclude it.
-        flagged = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n"
-            "    ctest --exclude='^zzz_contract$'")
-        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": flagged}), [])
+    def test_added_non_darwin_exclude_name_is_rejected(self):
+        self.assertIn("exclude-name-added:extra_contract", self.judge({
+            "scripts/ci/exclude-roster.json": roster_text(
+                DARWIN_NAMES, NON_DARWIN_NAMES + ["extra_contract"])}))
 
-    def test_post_fi_exclude_assignment_is_rejected(self):
-        # An assignment after the `fi` that closes the `!= "Darwin"` branch also
-        # runs on macOS. Relocating the non-Darwin literal there widens the
-        # effective macOS exclude while both region comparisons stay empty, so
-        # the judge must reject it rather than pass.
-        relocated = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n  fi",
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n  fi\n"
-            "  exclude='^(performance_baseline_contract|mapper_scenario_contract)$'")
+    def test_missing_roster_file_rejects(self):
+        (self.head / "scripts/ci/exclude-roster.json").unlink()
         module = load_module(self)
-        write_tree(self.head, {"scripts/ci/required-gate.sh": relocated})
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
             self.assertEqual(
                 module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-        self.assertIn("exclude-assignment-unexpected", stderr.getvalue())
+        self.assertIn("exclude-roster-unreadable", stderr.getvalue())
 
-    def test_repeated_literal_in_else_branch_is_rejected(self):
-        # An `else` arm can carry an identical literal, so the region holds two
-        # equal matches: ambiguity passes and both region diffs stay empty while
-        # the effective macOS exclude widens. The parser cannot tell which arm
-        # runs, so it must refuse the shape instead of guessing.
-        repeated = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n  fi",
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n"
-            "  else\n"
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n  fi")
-        module = load_module(self)
-        write_tree(self.head, {"scripts/ci/required-gate.sh": repeated})
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            self.assertEqual(
-                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-        self.assertIn("exclude-branch-ambiguous", stderr.getvalue())
-
-    def test_control_tokens_inside_diagnostic_strings_are_not_parsed(self):
-        # `echo "note: if this fails, check the fixture"` must not unbalance the
-        # if/fi scan: the words are message text, not shell control flow. A
-        # legitimate head adding such a message must stay accepted.
-        diagnostic = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            '    echo "note: if this fails, check the fixture"\n'
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'")
-        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": diagnostic}), [])
-
-    def test_unquoted_exclude_assignment_is_rejected(self):
-        # An unquoted assignment is invisible to the quoted-literal parser, so a
-        # head could widen the effective exclude without the judge noticing.
-        unquoted = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            "    exclude=^performance_baseline_contract$")
-        module = load_module(self)
-        write_tree(self.head, {"scripts/ci/required-gate.sh": unquoted})
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            self.assertEqual(
-                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-        self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
-
-    def test_append_and_indirect_writes_are_rejected(self):
-        # A count of `exclude=` occurrences misses every write that is not one:
-        # append, `read`, and `printf -v` all change the variable without a plain
-        # assignment, so the occurrence-wise check must refuse them.
-        shapes = {
-            "append": "  exclude+='|performance_gate$'\n",
-            "read": "  read -r exclude <<< '^performance_baseline_contract$'\n",
-            "printf-v": "  printf -v exclude '%s' '^performance_baseline_contract$'\n",
+    def test_invalid_roster_file_rejects(self):
+        cases = {
+            "malformed-json": "{",
+            "wrong-schema": ROSTER.replace(
+                "genewhip-ci-exclude-roster-v1", "other-schema"),
+            "empty-darwin-list": roster_text([], NON_DARWIN_NAMES),
+            "non-string-name": ROSTER.replace(
+                '"performance_baseline_contract"', "42", 1),
         }
-        module = load_module(self)
-        for label, injected in shapes.items():
+        for label, text in cases.items():
             with self.subTest(shape=label):
-                write_tree(self.head, {"scripts/ci/required-gate.sh": GATE + injected})
-                stderr = io.StringIO()
-                with contextlib.redirect_stderr(stderr):
-                    self.assertEqual(
-                        module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-                self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
+                self.assert_rejected(
+                    {"scripts/ci/exclude-roster.json": text},
+                    "exclude-roster-unreadable")
 
-    def test_quoted_decoy_literal_cannot_offset_an_unreadable_write(self):
-        # A literal inside a diagnostic string must not be counted as an
-        # assignment: pairing it with a real unreadable write would otherwise
-        # keep a count-based check balanced while the exclude widens.
-        decoy = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            "    echo \"repeat: exclude='^(performance_baseline_contract)$'\"\n"
-            "    exclude=^performance.*$")
-        module = load_module(self)
-        write_tree(self.head, {"scripts/ci/required-gate.sh": decoy})
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            self.assertEqual(
-                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
-        self.assertIn("exclude-unreadable-assignment", stderr.getvalue())
+    def test_hardcoded_exclude_literal_in_gate_is_rejected(self):
+        # The shell must not define a second roster: the data file is the only
+        # source the judge compares.
+        literal = GATE.replace(
+            '  ctest -E "$exclude"',
+            "  exclude='^(performance_baseline_contract|extra_contract)$'\n"
+            '  ctest -E "$exclude"')
+        self.assert_rejected({"scripts/ci/required-gate.sh": literal},
+                             "exclude-literal-in-gate")
 
-    def test_diagnostic_quoting_the_pattern_is_accepted(self):
-        # A message that quotes the pattern is text, not a write. Rejecting it
-        # would be a fail-closed false positive on a legitimate head.
-        message = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            "    echo \"set exclude='^performance_baseline_contract$' to narrow\"\n"
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'")
-        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": message}), [])
+    def test_comment_mention_does_not_satisfy_the_assignment(self):
+        # An assignment that merely mentions the roster path in a comment is
+        # still a shell-defined value, not a read of the data file.
+        bypass = GATE.replace(
+            '  exclude=$(python3 -I - "$platform" '
+            "scripts/ci/exclude-roster.json <<'PY'",
+            "  exclude=$(echo '^evil$') # exclude-roster.json")
+        self.assert_rejected({"scripts/ci/required-gate.sh": bypass},
+                             "exclude-literal-in-gate")
 
-    def test_escaped_quote_before_hash_is_not_a_comment(self):
-        # `echo "a \" # b"` keeps the `#` inside the string; truncating there
-        # would leave an unterminated quote and hide the real `fi`.
-        escaped = GATE.replace(
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
-            '    echo "a \\" # b"\n'
-            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'")
-        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": escaped}), [])
+    def test_eval_in_gate_is_rejected(self):
+        # `eval` re-parses quoted text, so a name could be written without any
+        # line the roster comparison reads.
+        injected = '  eval "exclude=\'^performance_baseline_contract$\'"\n'
+        self.assert_rejected({"scripts/ci/required-gate.sh": GATE + injected},
+                             "exclude-literal-in-gate")
+
+    def test_printf_v_in_gate_is_rejected(self):
+        injected = "  printf -v exclude '%s' '^performance_baseline_contract$'\n"
+        self.assert_rejected({"scripts/ci/required-gate.sh": GATE + injected},
+                             "exclude-literal-in-gate")
+
+    def test_line_continuation_assignment_is_rejected(self):
+        # Bash joins `exclude=\` with the next line before tokenizing, so a
+        # line-oriented scan would miss the assignment.
+        continued = GATE.replace(
+            '  ctest -E "$exclude"',
+            "  exclude=\\\n"
+            "    '^(performance_baseline_contract|extra_contract)$'\n"
+            '  ctest -E "$exclude"')
+        self.assert_rejected({"scripts/ci/required-gate.sh": continued},
+                             "exclude-literal-in-gate")
+
+    def test_escaped_identifier_continuation_is_rejected(self):
+        # `exclu\` + `de=...` also forms the variable after backslash-newline
+        # removal; the token spans the join.
+        continued = GATE.replace(
+            '  ctest -E "$exclude"',
+            "  exclu\\\n"
+            "de='^(performance_baseline_contract|extra_contract)$'\n"
+            '  ctest -E "$exclude"')
+        self.assert_rejected({"scripts/ci/required-gate.sh": continued},
+                             "exclude-literal-in-gate")
+
+    def test_unrelated_line_continuation_is_accepted(self):
+        # The gate legitimately continues long commands; only a continuation
+        # that joins into an `exclude` construct is refused.
+        continued = GATE.replace(
+            '  ctest -E "$exclude"',
+            '  ctest \\\n'
+            '    -E "$exclude"')
+        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": continued}), [])
+
+    def test_comment_reformat_is_accepted(self):
+        # A comment is not a definition, even when it mentions the token.
+        reformatted = GATE.replace(
+            "#!/usr/bin/env bash",
+            "#!/usr/bin/env bash\n# the exclude roster is data, not shell")
+        self.assertEqual(self.judge({"scripts/ci/required-gate.sh": reformatted}), [])
 
     def test_removed_literal_add_test_is_rejected(self):
         self.assertIn("add-test-removed:literal_contract", self.judge({

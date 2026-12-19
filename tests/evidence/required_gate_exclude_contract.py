@@ -3,23 +3,45 @@
 """Pin the required-gate exclude roster to exact strings and named reasons.
 
 The required lane hides tests from CTest through one ``-E`` alternation in
-``run_required_ctest``. That roster is gate policy: a widened set can hide a
-failing test behind a green PR, and a removed name can silently make the lane
-run a test it was never meant to run. This contract parses the two strings,
-asserts them byte-for-byte, and requires every excluded name to be registered
-only inside the ``if(APPLE AND GENEWHIP_BUILD_TOOLS)`` block or to carry a
-non-empty documented reason.
+``run_required_ctest``. The roster is data in
+``scripts/ci/exclude-roster.json``: the gate derives the two patterns from that
+file, so this contract asserts the file's exact contents and order, runs the
+gate's reader and compares its output byte-for-byte with the previous strings,
+and requires every excluded name to be registered only inside the
+``if(APPLE AND GENEWHIP_BUILD_TOOLS)`` block or to carry a non-empty documented
+reason.
 
 Negative controls exercise each rejection by name: a widened set, a removed
 name, an undocumented name and a reordered alternation.
 """
+import json
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "scripts/ci/required-gate.sh"
+ROSTER = ROOT / "scripts/ci/exclude-roster.json"
 CMAKE = ROOT / "CMakeLists.txt"
+
+ROSTER_SCHEMA = "genewhip-ci-exclude-roster-v1"
+DARWIN_NAMES = ["performance_baseline_contract"]
+NON_DARWIN_NAMES = [
+    "performance_baseline_contract",
+    "mapper_scenario_contract",
+    "fixture_manifest",
+    "battery_save_admission",
+    "mapper_fixture_admission",
+    "ym_port_fidelity",
+    "ym_nuked_compare",
+    "ym_nuked_negative_control",
+    "ym_compare_repeat",
+    "z80_toolchain",
+    "z80_toolchain_negative_control",
+    "z80_original_rom_pipeline",
+]
 
 DARWIN_EXCLUDE = "^performance_baseline_contract$"
 NON_DARWIN_EXCLUDE = (
@@ -59,6 +81,13 @@ DOCUMENTED_EXCLUDE_REASONS = {
 }
 
 
+def derive_exclude(names):
+    """The CTest ``-E`` pattern the gate prints for a name list."""
+    if len(names) == 1:
+        return "^" + names[0] + "$"
+    return "^(" + "|".join(names) + ")$"
+
+
 def run_required_ctest_body(text):
     match = re.search(
         r"(?ms)^run_required_ctest\(\) \{\n(?P<body>.*?)^\}", text)
@@ -67,8 +96,12 @@ def run_required_ctest_body(text):
     return match.group("body")
 
 
-def exclude_strings(body):
-    return re.findall(r"(?:local )?exclude='([^']*)'", body)
+def reader_body(body):
+    """The embedded ``python3 -I`` reader the gate runs against the roster."""
+    match = re.search(r"<<'PY'\n(?P<code>.*?)\nPY\n", body, re.S)
+    if match is None:
+        raise AssertionError("exclude-roster-reader-missing")
+    return match.group("code")
 
 
 def single_name(pattern):
@@ -139,14 +172,20 @@ def validate_roster(darwin, non_darwin, apple_names, reasons):
 class RequiredGateExcludeContract(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        gate_text = GATE.read_text(encoding="utf-8")
-        cls.cmake_text = CMAKE.read_text(encoding="utf-8")
-        body = run_required_ctest_body(gate_text)
-        strings = exclude_strings(body)
-        if len(strings) != 2:
-            raise AssertionError("required-gate-exclude-count")
-        cls.darwin, cls.non_darwin = strings
-        cls.apple_names = apple_registered_names(cls.cmake_text)
+        cls.gate_text = GATE.read_text(encoding="utf-8")
+        cls.body = run_required_ctest_body(cls.gate_text)
+        cls.roster = json.loads(ROSTER.read_text(encoding="utf-8"))
+        cls.apple_names = apple_registered_names(
+            CMAKE.read_text(encoding="utf-8"))
+        cls.darwin = derive_exclude(cls.roster["darwin"])
+        cls.non_darwin = derive_exclude(cls.roster["non_darwin"])
+
+    def test_roster_file_is_exact(self):
+        self.assertEqual(self.roster, {
+            "schema": ROSTER_SCHEMA,
+            "darwin": DARWIN_NAMES,
+            "non_darwin": NON_DARWIN_NAMES,
+        })
 
     def test_exact_exclude_strings(self):
         self.assertEqual(self.darwin, DARWIN_EXCLUDE,
@@ -157,6 +196,22 @@ class RequiredGateExcludeContract(unittest.TestCase):
             validate_roster(self.darwin, self.non_darwin, self.apple_names,
                             DOCUMENTED_EXCLUDE_REASONS),
             [])
+
+    def test_gate_reads_the_roster_file(self):
+        # The gate must derive the pattern from the data file, not hold it.
+        self.assertIn("scripts/ci/exclude-roster.json", self.body)
+        self.assertIn("python3 -I", self.body)
+        self.assertNotRegex(self.body, r"exclude=['\"]")
+        code = reader_body(self.body)
+        for platform, expected in (("darwin", self.darwin),
+                                   ("non_darwin", self.non_darwin)):
+            with self.subTest(platform=platform):
+                completed = subprocess.run(
+                    [sys.executable, "-I", "-", platform, str(ROSTER)],
+                    cwd=ROOT, input=code, capture_output=True, text=True,
+                    timeout=30)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertEqual(completed.stdout, expected)
 
     def test_every_excluded_name_is_apple_only_or_documented(self):
         names = alternation_names(self.non_darwin)
