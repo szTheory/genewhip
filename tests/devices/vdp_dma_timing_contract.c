@@ -10,6 +10,12 @@
  * manual-value regression therefore fails this contract instead of being copied from the
  * accessor.
  *
+ * The CPU relationships (plan GW-34-03, DMA-04) are observed through authored guest-ROM
+ * markers read back with the private test hook gw_test_bus_write: a 68000-to-VDP transfer
+ * halts the CPU to the last delivery slot, while fill and copy return to the CPU
+ * immediately. The model's data-port wait during a running fill or copy is proved as
+ * model conformance only; the hardware outcome stays declared-unknown.
+ *
  * Hooks-gated; the CMake registration skips this test when hooks are off.
  */
 #include "devrom.h"
@@ -41,6 +47,89 @@ static gw_machine *load_machine(void)
     rom_init(rom, sizeof(rom));
     CHECK(gw_load_rom(m, rom, 1024) == GW_OK, "load");
     return m;
+}
+
+#define UNIT UINT64_C(140) /* move.w #imm,(abs).l: five 4-clock transfers of 28 ticks */
+
+/* Consume `count` consecutive slots from *cursor; returns the last slot tick. The slot
+ * schedule comes only from the production accessor, never from a local formula. */
+static uint64_t take(gw_machine *m, uint64_t *cursor, unsigned count)
+{
+    uint64_t at = *cursor;
+    while (count--) { at = gw_vdp_next_slot(m, *cursor); *cursor = at + 1; }
+    return at;
+}
+
+static uint64_t marker_tick(gw_machine *m, size_t index)
+{
+    uint64_t tick; uint32_t address, value, prior;
+    CHECK(gw_test_bus_write(m, index, &tick, &address, &value, &prior), "marker store exists");
+    return tick;
+}
+
+static gw_machine *load(const uint8_t *rom)
+{
+    gw_machine *m = machine();
+    CHECK(gw_load_rom(m, rom, 1024) == GW_OK, "load");
+    return m;
+}
+
+/* Stores marker `n` (a word to work RAM 0xFF0000 + 2n); each marker is one UNIT long. */
+static void marker(rom_emit *e, unsigned n) { emit_move_w(e, n, 0x00ff0000u + 2u * n); }
+
+/* Commands below use VRAM destinations; vdp registers 19-23 are programmed first. */
+static void dma_regs(rom_emit *e, unsigned len, unsigned src, unsigned r23)
+{
+    emit_reg(e, 19, len & 0xffu); emit_reg(e, 20, (len >> 8) & 0xffu);
+    emit_reg(e, 21, src & 0xffu); emit_reg(e, 22, (src >> 8) & 0xffu);
+    emit_reg(e, 23, ((src >> 16) & 0x7fu) | r23);
+}
+
+/* 68000-to-VDP transfer halts the CPU through bus time (DMA-04). The transfer is
+ * synchronous inside the halting bus write (src/vdp.c vdp_dma_68k), so it cannot be
+ * observed mid-flight: the marker after the command proves the halt by landing exactly
+ * one instruction (UNIT) after the last delivery slot. The slot schedule itself is pinned
+ * independently by slot_table_is_pinned; take() only walks the production accessor.
+ * Register 12 is 0x00 for H32 and 0x81 for H40 (RS0 = RS1 = 1; the bare width bit 0x01 is
+ * an RS0/RS1 mismatch that mode_ok rejects on the first active line, which would stop the
+ * transfer before marker 1). */
+static void dma68k_halts_to_last_slot(void)
+{
+    static const struct {
+        int h40;
+        unsigned words, slots;
+        const char *name;
+    } cases[] = {
+        {0, 8, 16, "H32 active 68000 transfer halts to the last slot"},
+        {1, 9, 18, "H40 active 68000 transfer halts to the last slot"},
+    };
+    unsigned i;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        uint8_t rom[1024];
+        rom_emit e;
+        gw_machine *m;
+        uint64_t m0, m1, cursor, last;
+        rom_begin(&e, rom);
+        emit_reg(&e, 15, 2);
+        emit_reg(&e, 1, 0x54);                     /* DISP, M1, Mode 5: active slots */
+        emit_reg(&e, 12, cases[i].h40 ? 0x81 : 0x00);
+        dma_regs(&e, cases[i].words, 0x300u >> 1, 0x00);
+        marker(&e, 0);
+        emit_move_w(&e, 0x6000, VDP_CTRL);         /* VRAM DMA to 0x2000, first word */
+        emit_move_w(&e, 0x0080, VDP_CTRL);         /* second word starts the transfer */
+        marker(&e, 1);
+        emit_bra_self(&e);
+        m = load(rom);
+        (void)run(m, 200000);
+        m0 = marker_tick(m, 0);
+        m1 = marker_tick(m, 1);
+        cursor = m0 + 2u * UNIT;                   /* tick at the second command write */
+        last = take(m, &cursor, cases[i].slots);   /* two slots per VRAM word */
+        CHECK(m1 == last + UNIT, cases[i].name);
+        CHECK(m->vdp.dma.mode == GW_VDP_DMA_IDLE, cases[i].name);
+        CHECK(m->vdp.dma.remaining == 0, cases[i].name);
+        gw_destroy(m);
+    }
 }
 
 /* Independent literal anchors for the modelled slot table. The accessor stays the single
@@ -315,6 +404,7 @@ static void copy_per_line(void)
 int main(void)
 {
     slot_table_is_pinned();
+    dma68k_halts_to_last_slot();
     memory_per_line_boundary();
     fill_per_line();
     copy_per_line();
