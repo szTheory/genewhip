@@ -535,6 +535,7 @@ def _safe_path(value: pathlib.Path) -> pathlib.Path:
                (ROOT / "build" / "phase9").resolve(), (ROOT / "build" / "phase13").resolve(),
                (ROOT / "build" / "phase20").resolve(),
                (ROOT / "build" / "phase28").resolve(),
+               (ROOT / "build" / "phase35").resolve(),
                (ROOT / "evidence").resolve())
     if not any(root == path or root in path.parents for root in allowed):
         raise DeliveryError("output-path-outside-build")
