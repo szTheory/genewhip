@@ -93,10 +93,10 @@ roster_payload = json.loads((Path(build_dir) / "roster.json").read_text())
 configured = sorted(
     test["name"] for test in roster_payload["tests"]
     if not exclude_pattern.search(test["name"]))
-# Both modes run the same configured build through the same exclude, so each
-# mode's configured-roster digest is derived independently and must match.
-serial_roster_sha256 = digest_lines(configured)
-parallel_roster_sha256 = digest_lines(configured)
+# Both modes run the same configured build through the same exclude, so the
+# configured roster is a single digest; the per-repeat result digests are what
+# prove both modes executed the same set.
+configured_roster_sha256 = digest_lines(configured)
 
 
 def ctest_status(path):
@@ -162,12 +162,9 @@ parallel_median = median([item["wall_seconds"] for item in parallel_repeats])
 result_digests = {
     item["result_sha256"] for item in serial_repeats + parallel_repeats
 }
-roster_identical = serial_roster_sha256 == parallel_roster_sha256
 result_digest_identical = len(result_digests) == 1
 
 problems = []
-if not roster_identical:
-    problems.append("configured rosters differ")
 if not result_digest_identical:
     problems.append(
         "executed result sets differ across repeats "
@@ -233,23 +230,20 @@ record = {
         "live measurement, and phase36_ci_hardening_contract validates the record "
         "this run creates, so neither can take part in a stable timing comparison; "
         "the required gate runs both once the record exists."),
-    "roster": {"count": len(configured), "sha256": serial_roster_sha256},
+    "roster": {"count": len(configured), "sha256": configured_roster_sha256},
     "serial": {
         "jobs": 1,
-        "roster_sha256": serial_roster_sha256,
         "median_wall_seconds": serial_median,
         "repeats": serial_repeats,
     },
     "parallel": {
         "jobs": parallel_jobs,
-        "roster_sha256": parallel_roster_sha256,
         "median_wall_seconds": parallel_median,
         "repeats": parallel_repeats,
     },
     "analysis": {
         "status": analysis_status,
         "reason": analysis_reason,
-        "roster_identical": roster_identical,
         "result_digest_identical": result_digest_identical,
         "serial_median_wall_seconds": serial_median,
         "parallel_median_wall_seconds": parallel_median,
