@@ -398,6 +398,23 @@ class AggregateContract(unittest.TestCase):
                          "workflow-token-not-minimal")
         self.assertIn("macos-26", text, "locked-arm64-macos-runner-not-selected")
 
+    def test_changes_job_selects_the_image_path_group(self):
+        text = WORKFLOW.read_text()
+        changes = re.search(r"(?ms)^  changes:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
+        self.assertIsNotNone(changes, "changes-job-missing")
+        body = changes["body"]
+        self.assertIn("image: ${{ steps.filter.outputs.image }}", body,
+                      "changes-image-output-missing")
+        for token in (r"docs/image\.md", "docs/policy/", "fixtures/",
+                      r"evidence/rejection-taxonomy\.json",
+                      r"include/genewhip/genewhip\.h"):
+            self.assertIn(token, body, f"changes-image-token-missing:{token}")
+        self.assertIn(r"docs/(image\.md|core\.md|desktop\.md|libretro\.md|compatibility\.md",
+                      body, "changes-macos-doc-token-missing")
+        self.assertIn("policy/", body, "changes-macos-policy-token-missing")
+        self.assertIn('echo \'image=false\' >> "$GITHUB_OUTPUT"', body,
+                      "changes-image-default-not-false")
+
     def test_attestation_permissions_are_isolated_to_trusted_main_job(self):
         text = WORKFLOW.read_text()
         package = re.search(r"(?ms)^  package:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)

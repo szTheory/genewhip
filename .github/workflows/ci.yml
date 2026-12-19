@@ -185,6 +185,7 @@ jobs:
       actions: read
     outputs:
       macos: ${{ steps.filter.outputs.macos }}
+      image: ${{ steps.filter.outputs.image }}
       source_sha: ${{ github.sha }}
       head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
       base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
@@ -208,6 +209,11 @@ jobs:
             echo 'macos=true' >> "$GITHUB_OUTPUT"
           else
             echo 'macos=false' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(docs/image\.md|docs/policy/|fixtures/|evidence/rejection-taxonomy\.json|include/genewhip/genewhip\.h)' changed.txt; then
+            echo 'image=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'image=false' >> "$GITHUB_OUTPUT"
           fi
   macos-pr:
     needs: changes
