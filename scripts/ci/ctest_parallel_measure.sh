@@ -258,13 +258,19 @@ record = {
     },
 }
 
-record_path.parent.mkdir(parents=True, exist_ok=True)
-record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-
 print(
     f"ctest-parallel: {analysis_status} serial={serial_median}s "
     f"parallel={parallel_median}s roster={len(configured)} "
     f"results={len(result_digests)}")
 if analysis_status != "measured":
+    # Never overwrite the committed evidence with an insufficient run; write
+    # the diagnostic beside the measurement build instead.
+    sidecar = Path(build_dir).parent / "ctest-parallel-insufficient.json"
+    sidecar.parent.mkdir(parents=True, exist_ok=True)
+    sidecar.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    print(f"ctest-parallel: insufficient record written to {sidecar}",
+          file=sys.stderr)
     sys.exit(1)
+record_path.parent.mkdir(parents=True, exist_ok=True)
+record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
 PY
