@@ -128,6 +128,33 @@ class BaseJudgeContract(unittest.TestCase):
             "scripts/ci/required-gate.sh": GATE.replace(
                 "|mapper_scenario_contract)", "|mapper_scenario_contract|extra_contract)")}))
 
+    def test_double_quoted_exclude_is_still_parsed(self):
+        doubled = GATE.replace(
+            "exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            'exclude="^(performance_baseline_contract|mapper_scenario_contract'
+            '|extra_contract)$"')
+        self.assertIn("exclude-name-added:extra_contract", self.judge({
+            "scripts/ci/required-gate.sh": doubled}))
+
+    def test_unparseable_exclude_rejects_instead_of_passing(self):
+        module = load_module(self)
+        write_tree(self.head, {"scripts/ci/required-gate.sh": GATE.replace(
+            "exclude='^(performance_baseline_contract|mapper_scenario_contract)$'",
+            "exclude=WIDENED_ELSEWHERE")})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn("exclude-unparseable", stderr.getvalue())
+
+    def test_missing_darwin_marker_rejects(self):
+        module = load_module(self)
+        write_tree(self.head, {"scripts/ci/required-gate.sh": GATE.replace(
+            '!= "Darwin"', '== "Darwin"')})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn("exclude-marker-missing", stderr.getvalue())
+
     def test_removed_literal_add_test_is_rejected(self):
         self.assertIn("add-test-removed:literal_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace(

@@ -26,7 +26,7 @@ CHECK_CTEST_SKIPS = "scripts/ci/check_ctest_skips.py"
 WORKFLOW = ".github/workflows/ci.yml"
 
 ADD_TEST = re.compile(r"add_test\(\s*NAME\s+([A-Za-z0-9_]+)")
-EXCLUDE_LITERAL = re.compile(r"exclude='\^\(([^)]*)\)\$'")
+EXCLUDE_LITERAL = re.compile(r"""exclude=['"]\^\(([^)]*)\)\$['"]""")
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 
 ALLOWLISTS = (
@@ -92,10 +92,10 @@ def string_set(root, relative, name, label):
 def exclude_names(text):
     marker = text.find('!= "Darwin"')
     if marker == -1:
-        return set()
+        raise Malformed("exclude-marker-missing")
     match = EXCLUDE_LITERAL.search(text, marker)
     if not match:
-        return set()
+        raise Malformed("exclude-unparseable")
     return {name for name in match.group(1).split("|") if name}
 
 
