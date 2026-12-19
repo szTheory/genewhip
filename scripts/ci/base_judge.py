@@ -26,7 +26,8 @@ CHECK_CTEST_SKIPS = "scripts/ci/check_ctest_skips.py"
 WORKFLOW = ".github/workflows/ci.yml"
 
 ADD_TEST = re.compile(r"add_test\(\s*NAME\s+([A-Za-z0-9_]+)")
-EXCLUDE_LITERAL = re.compile(r"""exclude=['"]\^\(([^)]*)\)\$['"]""")
+EXCLUDE_LITERAL = re.compile(
+    r"""exclude=['"]\^(?:\((?P<group>[^)]*)\)|(?P<single>[^$|()]+))\$['"]""")
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 
 ALLOWLISTS = (
@@ -108,20 +109,49 @@ def _strip_shell_comments(text):
     return "\n".join(stripped)
 
 
+def _exclude_literal_names(match):
+    """The names in one ``exclude='^...$'`` assignment (grouped or single)."""
+    if match.group("group") is not None:
+        return {name for name in match.group("group").split("|") if name}
+    return {match.group("single")}
+
+
+def _exclude_region_names(region, missing_token):
+    """Names from the last assignment in ``region``; ambiguity is rejected.
+
+    A decoy assignment cannot be read instead of the real one: distinct
+    literals are ambiguous, so we reject rather than guess which one the gate
+    actually uses.
+    """
+    matches = list(EXCLUDE_LITERAL.finditer(region))
+    if not matches:
+        raise Malformed(missing_token)
+    values = [_exclude_literal_names(match) for match in matches]
+    if any(value != values[-1] for value in values):
+        raise Malformed("exclude-ambiguous")
+    return values[-1]
+
+
 def exclude_names(text):
     text = _strip_shell_comments(text)
     marker = text.find('!= "Darwin"')
     if marker == -1:
         raise Malformed("exclude-marker-missing")
-    # The shell's effective value is the last assignment after the marker, so a
-    # decoy assignment cannot be read instead. Distinct literals are ambiguous:
-    # reject rather than guess which one the gate actually uses.
-    matches = EXCLUDE_LITERAL.findall(text[marker:])
-    if not matches:
-        raise Malformed("exclude-unparseable")
-    if len(set(matches)) != 1:
-        raise Malformed("exclude-ambiguous")
-    return {name for name in matches[-1].split("|") if name}
+    return _exclude_region_names(text[marker:], "exclude-unparseable")
+
+
+def darwin_exclude_names(text):
+    """Names the gate excludes on Darwin (the assignment before the marker).
+
+    The pre-marker default is the effective macOS exclude: the ``!= "Darwin"``
+    branch does not run there. Parsing only the non-Darwin branch would let a
+    head widen the macOS default undetected.
+    """
+    text = _strip_shell_comments(text)
+    marker = text.find('!= "Darwin"')
+    if marker == -1:
+        raise Malformed("exclude-marker-missing")
+    return _exclude_region_names(text[:marker], "exclude-darwin-unparseable")
 
 
 def _matching_paren(text, open_index):
@@ -286,9 +316,14 @@ def compare_trees(base, head):
     for lane in sorted(head_conditional - base_conditional):
         problems.append(f"conditional-lane-added:{lane}")
 
-    base_exclude = exclude_names(read_text(base, REQUIRED_GATE))
-    head_exclude = exclude_names(read_text(head, REQUIRED_GATE))
-    for name in sorted(head_exclude - base_exclude):
+    base_gate = read_text(base, REQUIRED_GATE)
+    head_gate = read_text(head, REQUIRED_GATE)
+    # Compare both branches of the gate: the non-Darwin exclude and the
+    # pre-marker Darwin default (the effective macOS exclude). A name added to
+    # either widens coverage, so reject it by one stable token.
+    added_excludes = (exclude_names(head_gate) - exclude_names(base_gate)) | (
+        darwin_exclude_names(head_gate) - darwin_exclude_names(base_gate))
+    for name in sorted(added_excludes):
         problems.append(f"exclude-name-added:{name}")
 
     base_tests = add_test_names(base)

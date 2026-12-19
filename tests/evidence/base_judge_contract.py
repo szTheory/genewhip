@@ -189,6 +189,16 @@ class BaseJudgeContract(unittest.TestCase):
         self.assertIn("exclude-name-added:extra_contract", self.judge({
             "scripts/ci/required-gate.sh": commented}))
 
+    def test_widened_darwin_default_exclude_is_rejected(self):
+        # The pre-marker assignment is the effective macOS exclude: the
+        # `!= "Darwin"` branch does not run there. Widening only that default
+        # must be rejected, not silently pass while the non-Darwin set matches.
+        widened = GATE.replace(
+            "local exclude='^performance_baseline_contract$'",
+            "local exclude='^(performance_baseline_contract|darwin_extra_contract)$'")
+        self.assertIn("exclude-name-added:darwin_extra_contract", self.judge({
+            "scripts/ci/required-gate.sh": widened}))
+
     def test_removed_literal_add_test_is_rejected(self):
         self.assertIn("add-test-removed:literal_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace(
