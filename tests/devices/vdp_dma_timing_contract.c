@@ -375,12 +375,15 @@ static void memory_per_line_boundary(void)
     };
     unsigned i, k;
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-        gw_machine *m = load_machine();
         uint64_t expect[2];
         expect[0] = cases[i].capacity_last;
         expect[1] = cases[i].one_more_last;
         for (k = 0; k < 2; ++k) {
             unsigned words = cases[i].words + k;
+            /* A fresh machine per sub-case keeps both runs on the same forward timeline;
+             * reusing one machine would rewind m->tick below the tick the first transfer
+             * advanced it to, leaving the raster ahead of the transfer. */
+            gw_machine *m = load_machine();
             write_reg(m, 15, 2);
             write_reg(m, 12, cases[i].h40 ? 0x81 : 0x00);
             write_reg(m, 1, cases[i].display ? 0x54 : 0x14);
@@ -398,8 +401,8 @@ static void memory_per_line_boundary(void)
             CHECK(m->tick == expect[k], cases[i].name);
             CHECK(m->vdp.dma.mode == GW_VDP_DMA_IDLE, cases[i].name);
             CHECK(m->vdp.dma.remaining == 0, cases[i].name);
+            gw_destroy(m);
         }
-        gw_destroy(m);
     }
 }
 
