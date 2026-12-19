@@ -3,7 +3,9 @@
 """Phase 4 report contract: each named mutation must fail for its own reason."""
 import hashlib
 import importlib.util
+import contextlib
 import copy
+import io
 import json
 import math
 import re
@@ -679,6 +681,62 @@ class ReportContract(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "safety-ctest-diagnostic-invalid"):
                 module.sanitize_ctest_junit(unowned, unowned_output)
             self.assertFalse(unowned_output.exists())
+
+    def test_unlisted_inprocess_skip_fails_closed_in_sanitizer(self):
+        source_xml = ("<testsuites><testsuite><testcase name='phase6_route_contract'>"
+                      "<system-out>GENEWHIP_TEST_RESULT:UnlistedContract.test_unknown:skip"
+                      "</system-out></testcase></testsuite></testsuites>")
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "raw.xml"
+            output = Path(temporary) / "safe.xml"
+            source.write_text(source_xml)
+            with self.assertRaisesRegex(ValueError, "safety-unknown-inprocess-skip"):
+                module.sanitize_ctest_junit(source, output)
+            self.assertFalse(output.exists())
+
+    def test_allowlisted_inprocess_skip_is_preserved_without_reason(self):
+        method = "ReportContract.test_producer_export_composition_accepts_actual_rosters"
+        reason = "private host detail " + PRIVATE_TEST_PATH
+        source_xml = ("<testsuites><testsuite><testcase name='phase4_report_contract'>"
+                      "<system-out>GENEWHIP_TEST_RESULT:" + method + ":skip\n" + reason +
+                      "</system-out></testcase></testsuite></testsuites>")
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "raw.xml"
+            output = Path(temporary) / "safe.xml"
+            source.write_text(source_xml)
+            module.sanitize_ctest_junit(source, output)
+            payload = output.read_text()
+            self.assertIn("GENEWHIP_SAFE_TEST_RESULT:" + method + ":skip", payload)
+            self.assertNotIn("private host detail", payload)
+            self.assertNotIn(PRIVATE_TEST_PATH, payload)
+
+    def test_skip_scan_accepts_allowlisted_and_rejects_unknown_methods(self):
+        allowlisted = "ReportContract.test_producer_export_composition_accepts_actual_rosters"
+        unknown = "UnlistedContract.test_unknown"
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "skips.txt"
+            log.write_text("GENEWHIP_TEST_RESULT:" + allowlisted + ":skip\n")
+            captured = io.StringIO()
+            with contextlib.redirect_stdout(captured):
+                self.assertEqual(module.main(["skip-scan", "--input", str(log)]), 0)
+            self.assertIn("in-process skip policy: PASS", captured.getvalue())
+            with log.open("a") as stream:
+                stream.write("GENEWHIP_TEST_RESULT:" + unknown + ":skip\n")
+            captured = io.StringIO()
+            with contextlib.redirect_stdout(captured):
+                self.assertEqual(module.main(["skip-scan", "--input", str(log)]), 1)
+            self.assertIn("REJECT: in-process-skip:" + unknown, captured.getvalue())
+
+    def test_sanitized_allowlisted_skip_is_represented_in_failure_summary(self):
+        method = "ReportContract.test_producer_export_composition_accepts_actual_rosters"
+        safe_xml = ("<testsuites><testsuite><testcase name='phase4_report_contract'>"
+                    "<system-out>GENEWHIP_SAFE_TEST_RESULT:" + method + ":skip</system-out>"
+                    "</testcase></testsuite></testsuites>")
+        summary = module.summarize_sanitized_ctest_failures(io.BytesIO(safe_xml.encode()))
+        self.assertIn("CTest in-process skip: " + method, summary)
+        unlisted = safe_xml.replace(method, "UnlistedContract.test_unknown")
+        with self.assertRaisesRegex(ValueError, "safety-unknown-inprocess-skip"):
+            module.summarize_sanitized_ctest_failures(io.BytesIO(unlisted.encode()))
 
     def test_phase5_process_subcase_diagnostics_are_fixed_enum_only(self):
         phase5_spec = importlib.util.spec_from_file_location(
