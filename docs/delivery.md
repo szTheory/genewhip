@@ -34,6 +34,16 @@ added to `REQUIRED_CTEST_ROSTER` in
 `tests/evidence/ctest_registration_contract.py`, because the roster is the only
 set whose declaration and configured entry are both asserted; APPLE, tools,
 hooks, headless and libretro declarations stay conditional.
+
+The `base-judge` gate reads both trees as text and never executes head code. It
+compares the exclude roster as data (`scripts/ci/exclude-roster.json`) and
+requires the gate's derivation block — the reader, the platform selection and
+the whole `ctest` line carrying `-E "$exclude"` — to be byte-identical to the
+base tree. It does not, and cannot, prove that a pull request cannot weaken its
+own harness: a head may shadow `python3`, `uname` or `ctest` with a shell
+function, or satisfy `add_test_names` from an orphan or quoted declaration.
+Those are recorded limitations, not guarantees; review and branch protection
+remain the control for a head that rewrites its own harness.
 Default-branch pushes, manual runs, and the weekly changed-only schedule add the
 macOS release gate — `safety`, `product-smoke`, `performance`, `v07-package`, and
 `release-source` — including a bounded current-source smoke through both public
