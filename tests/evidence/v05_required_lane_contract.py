@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
-PULL_REQUEST = ("safety-linux", "libretro")
+PULL_REQUEST = ("safety-linux", "libretro", "changes", "base-judge")
 PUSH_MAIN = ("safety", "performance", "product-smoke", "v07-package",
              "release-source", "libretro")
 DISPATCH = ("safety", "performance", "product-smoke", "gameplay", "desktop", "package",
@@ -40,6 +40,8 @@ class V06RequiredLaneContract(unittest.TestCase):
         self.assertEqual(module.required_lanes_for("workflow_dispatch", "refs/heads/main"),
                          DISPATCH)
         self.assertIn("safety-linux", module.RUN_BOUND_LANES)
+        self.assertIn("changes", module.RUN_BOUND_LANES)
+        self.assertIn("base-judge", module.RUN_BOUND_LANES)
         self.assertIn("v07-package", module.RUN_BOUND_LANES)
         self.assertIn("release-source", module.RUN_BOUND_LANES)
         self.assertNotIn("v05-package", module.required_lanes_for("pull_request",
@@ -55,6 +57,9 @@ class V06RequiredLaneContract(unittest.TestCase):
         base["v07-package"] = {"result": "skipped", "outputs": {}}
         base["release-source"] = {"result": "skipped", "outputs": {}}
         base["libretro"] = {"result": "skipped", "outputs": {}}
+        base["changes"] = {"result": "skipped", "outputs": {}}
+        base["base-judge"] = {"result": "skipped", "outputs": {}}
+        base["macos-pr"] = {"result": "skipped", "outputs": {}}
         base["attestation"] = {"result": "success", "outputs": {
             "source_sha": "1" * 40, "head_sha": "1" * 40, "base_sha": "1" * 40}}
         self.assertEqual(module.validate_lanes(base, "workflow_dispatch", "1" * 40,

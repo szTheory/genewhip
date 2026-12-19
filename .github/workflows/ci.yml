@@ -176,6 +176,120 @@ jobs:
           path: build/safety-export/
           if-no-files-found: warn
           retention-days: 30
+  changes:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      macos: ${{ steps.filter.outputs.macos }}
+      source_sha: ${{ github.sha }}
+      head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
+      run_id: ${{ github.run_id }}
+      run_attempt: ${{ github.run_attempt }}
+      event_name: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify event integration checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Select the macOS path group from the pull-request diff
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          git diff --name-only "$BASE" HEAD > changed.txt
+          if grep -Eq '^(src/|include/|tools/|tests/|fixtures/|evidence/|scripts/|cmake/|CMakeLists\.txt$|\.github/|docs/(image\.md|core\.md|desktop\.md|libretro\.md|compatibility\.md|performance\.md|delivery\.md|ci-baseline\.md|policy/))' changed.txt; then
+            echo 'macos=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'macos=false' >> "$GITHUB_OUTPUT"
+          fi
+  macos-pr:
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    outputs:
+      source_sha: ${{ github.sha }}
+      head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
+      run_id: ${{ github.run_id }}
+      run_attempt: ${{ github.run_attempt }}
+      event_name: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify event integration checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Configure the APPLE-registered test set
+        run: cmake -S . -B build/ci/macos-pr -DGENEWHIP_BUILD_TOOLS=ON -DGENEWHIP_TEST_HOOKS=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build the benchmark target
+        run: cmake --build build/ci/macos-pr --target gw_core_benchmark --parallel 2
+      # The lane runs the five deterministic APPLE-registered tests. The sixth
+      # APPLE test, performance_baseline_contract, is the load-sensitive
+      # advisory measure the Darwin release gate already excludes; leaving it
+      # out is that documented exclusion, not a hand-picked subset (D-04,
+      # RESEARCH Q1, user Q1). A permanent --check-freshness step is
+      # deliberately absent: every source PR changes the measured-input
+      # identity, so it would be red by design; the registered
+      # performance_gate --validate-only test is the freshness-independent gate.
+      - name: Run the APPLE-registered tests
+        run: |
+          jobs=$(sysctl -n hw.ncpu)
+          case "$jobs" in ''|*[!0-9]*) jobs=1 ;; esac
+          if [ "$jobs" -lt 1 ]; then jobs=1; fi
+          if [ "$jobs" -gt 4 ]; then jobs=4; fi
+          ctest --test-dir build/ci/macos-pr -j "$jobs" --no-tests=error \
+            -R '^(benchmark_contract|corpus_rtf_contract|performance_gate|performance_gate_contract|corpus_checkpoint_record)$' \
+            --output-junit build/ci/macos-pr/ctest-junit.xml
+          python3 scripts/ci/check_ctest_skips.py build/ci/macos-pr/ctest-junit.xml
+  base-judge:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source_sha: ${{ github.sha }}
+      head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
+      run_id: ${{ github.run_id }}
+      run_attempt: ${{ github.run_attempt }}
+      event_name: ${{ github.event_name }}
+    steps:
+      - name: Check out the pull-request head tree
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: head
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check out the pull-request base tree
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          path: base
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify event integration checkout
+        run: test "$(git -C head rev-parse HEAD)" = "$GITHUB_SHA"
+      # The first pull request after this phase has no base judge at its merge
+      # base, so the job bootstraps. From the next pull request the judge code
+      # comes from the trusted base and parses the head as text/AST only.
+      - name: Judge the head gate definitions against the base
+        run: |
+          if [ ! -f base/scripts/ci/base_judge.py ]; then
+            echo 'base-judge: bootstrap (absent at merge base)'
+            exit 0
+          fi
+          python3 -I base/scripts/ci/base_judge.py --base base --head head
   gameplay:
     if: github.event_name == 'workflow_dispatch' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
     runs-on: macos-26
@@ -1449,7 +1563,7 @@ jobs:
   required-aggregate:
     name: required-ci
     if: always() && github.event_name != 'schedule' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
-    needs: [safety, safety-linux, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v07-package, release-source, attestation, libretro]
+    needs: [safety, safety-linux, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v07-package, release-source, attestation, libretro, changes, macos-pr, base-judge]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1474,6 +1588,7 @@ jobs:
           EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
           EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
+          CHANGES_MACOS: ${{ needs.changes.outputs.macos }}
         run: python3 scripts/ci/aggregate.py
   schedule-changed:
     if: github.event_name == 'schedule'
