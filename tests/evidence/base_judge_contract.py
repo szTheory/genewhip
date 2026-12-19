@@ -199,6 +199,23 @@ class BaseJudgeContract(unittest.TestCase):
         self.assertIn("exclude-name-added:darwin_extra_contract", self.judge({
             "scripts/ci/required-gate.sh": widened}))
 
+    def test_post_fi_exclude_assignment_is_rejected(self):
+        # An assignment after the `fi` that closes the `!= "Darwin"` branch also
+        # runs on macOS. Relocating the non-Darwin literal there widens the
+        # effective macOS exclude while both region comparisons stay empty, so
+        # the judge must reject it rather than pass.
+        relocated = GATE.replace(
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n  fi",
+            "    exclude='^(performance_baseline_contract|mapper_scenario_contract)$'\n  fi\n"
+            "  exclude='^(performance_baseline_contract|mapper_scenario_contract)$'")
+        module = load_module(self)
+        write_tree(self.head, {"scripts/ci/required-gate.sh": relocated})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(
+                module.main(["--base", str(self.base), "--head", str(self.head)]), 2)
+        self.assertIn("exclude-assignment-unexpected", stderr.getvalue())
+
     def test_removed_literal_add_test_is_rejected(self):
         self.assertIn("add-test-removed:literal_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace(

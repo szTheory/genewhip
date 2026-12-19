@@ -132,12 +132,39 @@ def _exclude_region_names(region, missing_token):
     return values[-1]
 
 
+def _conditional_end(text, marker):
+    """Index just past the ``fi`` that closes the ``!= "Darwin"`` conditional.
+
+    An ``exclude=`` assignment placed after that ``fi`` still runs on macOS, so
+    it cannot be read as part of the non-Darwin-only branch. Nested ``if``/``fi``
+    pairs between the marker and the closer are balanced; ``elif`` does not
+    match the ``\\bif\\b`` token.
+    """
+    depth = 0
+    for match in re.finditer(r"\b(if|fi)\b", text[marker:]):
+        if match.group(1) == "if":
+            depth += 1
+        elif depth:
+            depth -= 1
+        else:
+            return marker + match.end()
+    return -1
+
+
 def exclude_names(text):
     text = _strip_shell_comments(text)
     marker = text.find('!= "Darwin"')
     if marker == -1:
         raise Malformed("exclude-marker-missing")
-    return _exclude_region_names(text[marker:], "exclude-unparseable")
+    end = _conditional_end(text, marker)
+    if end == -1:
+        raise Malformed("exclude-unterminated")
+    # A post-``fi`` assignment also runs on macOS: relocating the non-Darwin
+    # literal there widens the macOS exclude while both region comparisons stay
+    # empty, so reject it instead of reading it as a non-Darwin assignment.
+    if EXCLUDE_LITERAL.search(text[end:]):
+        raise Malformed("exclude-assignment-unexpected")
+    return _exclude_region_names(text[marker:end], "exclude-unparseable")
 
 
 def darwin_exclude_names(text):
