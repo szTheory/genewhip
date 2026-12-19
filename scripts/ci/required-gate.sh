@@ -100,7 +100,7 @@ mkdir -p build/ci
 export GENEWHIP_TEST_RESULT_FILE=build/ci/inprocess-skips.txt
 : > "$GENEWHIP_TEST_RESULT_FILE"
 run_required_ctest() {
-  local lane=$1 junit=$2 leaks=$3 ctest_status=0
+  local lane=$1 junit=$2 leaks=$3 ctest_status=0 jobs
   # The fixture-assembly and FM-comparison tests need the macOS-only signed
   # toolchain and host utilities. Pull-request CI is Linux only; the macOS
   # safety lane on trusted main pushes runs them before any release.
@@ -108,13 +108,35 @@ run_required_ctest() {
   if [[ "$(uname -s)" != "Darwin" ]]; then
     exclude='^(performance_baseline_contract|mapper_scenario_contract|fixture_manifest|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
   fi
+  # Size CTest's job count from the runner: CTEST_JOBS wins, otherwise the
+  # online CPU count, floored at 1 and capped at 4. A non-numeric value falls
+  # back to 1 rather than reaching ctest. Bash 3.2-compatible syntax only.
+  jobs="${CTEST_JOBS:-}"
+  if [[ -z "$jobs" ]]; then
+    jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)
+  fi
+  if [[ -z "$jobs" ]]; then
+    jobs=$(sysctl -n hw.ncpu 2>/dev/null || true)
+  fi
+  if [[ -z "$jobs" ]]; then
+    jobs=1
+  fi
+  case "$jobs" in
+    ''|*[!0-9]*) jobs=1 ;;
+  esac
+  if (( jobs < 1 )); then jobs=1; fi
+  if (( jobs > 4 )); then jobs=4; fi
+  # ASan/UBSan need memory headroom: the sanitizer lane already builds with
+  # --parallel 2, so cap its test parallelism at the same value.
+  if [[ "$lane" == sanitizer ]] && (( jobs > 2 )); then jobs=2; fi
+  echo "ci-stage $lane-ctest-jobs $jobs"
   TIMEFORMAT="ci-stage $lane-ctest %3R seconds"
   # --stop-on-failure: a failing lane is already red, so running the remaining
   # tests only delays the signal. Measured on the five failing push runs of
   # 2026-12-18, it would have saved 218-292 s each. The JUnit file is still
   # written and the skip policy is still checked on it.
   if { time env ASAN_OPTIONS=detect_leaks=$leaks UBSAN_OPTIONS=halt_on_error=1 \
-    ctest --test-dir "build/ci/$lane" -E "$exclude" --no-tests=error --stop-on-failure --output-junit ctest-junit.raw.xml; }; then
+    ctest --test-dir "build/ci/$lane" -j "$jobs" -E "$exclude" --no-tests=error --stop-on-failure --output-junit ctest-junit.raw.xml; }; then
     :
   else
     ctest_status=$?
