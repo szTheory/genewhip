@@ -27,8 +27,7 @@ WORKFLOW = ".github/workflows/ci.yml"
 
 ADD_TEST = re.compile(r"add_test\(\s*NAME\s+([A-Za-z0-9_]+)")
 EXCLUDE_LITERAL = re.compile(r"exclude='\^\(([^)]*)\)\$'")
-FOREACH_OPEN = re.compile(r"\s*foreach\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s+([^)]*)\)")
-FOREACH_CLOSE = re.compile(r"\s*endforeach\s*\(")
+FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 
 ALLOWLISTS = (
     ("safety-allowed-skips", PHASE4_REPORT, "SAFETY_ALLOWED_SKIPS"),
@@ -100,6 +99,57 @@ def exclude_names(text):
     return {name for name in match.group(1).split("|") if name}
 
 
+def _matching_paren(text, open_index):
+    depth = 0
+    for index in range(open_index, len(text)):
+        character = text[index]
+        if character == "(":
+            depth += 1
+        elif character == ")":
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def foreach_generated_names(text):
+    """Names a multi-line ``foreach(<var> <names...>)`` feeds to ``add_test(NAME ${<var>})``.
+
+    The registration loop may wrap its name list across lines, so the
+    parentheses are balanced rather than matched on a single line.
+    """
+    tokens = []
+    for match in re.finditer(r"\bforeach\s*\(", text):
+        tokens.append((match.start(), "open", match.end() - 1))
+    for match in re.finditer(r"\bendforeach\s*\(", text):
+        tokens.append((match.start(), "close", match.end() - 1))
+    tokens.sort()
+    stack = []
+    generated = set()
+    for start, kind, paren in tokens:
+        if kind == "open":
+            close = _matching_paren(text, paren)
+            if close < 0:
+                continue
+            words = text[paren + 1:close].split()
+            if not words or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", words[0]):
+                continue
+            variable = words[0]
+            items = [word for word in words[1:]
+                     if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", word)
+                     and word not in FOREACH_KEYWORDS]
+            stack.append((variable, items, close))
+        else:
+            if not stack:
+                continue
+            variable, items, argument_close = stack.pop()
+            body = text[argument_close + 1:start]
+            pattern = r"add_test\(\s*NAME\s+\$\{" + re.escape(variable) + r"\}"
+            if re.search(pattern, body):
+                generated.update(items)
+    return generated
+
+
 def add_test_names(root):
     names = set()
     base = pathlib.Path(root)
@@ -109,22 +159,7 @@ def add_test_names(root):
             continue
         text = path.read_text(encoding="utf-8")
         names.update(ADD_TEST.findall(text))
-        stack = []
-        for line in text.splitlines():
-            opened = FOREACH_OPEN.match(line)
-            if opened:
-                items = [item for item in opened.group(2).split()
-                         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", item)]
-                stack.append([opened.group(1), items, []])
-                continue
-            if FOREACH_CLOSE.match(line):
-                if stack:
-                    variable, items, body = stack.pop()
-                    if any(f"add_test(NAME ${{{variable}}}" in entry for entry in body):
-                        names.update(items)
-                continue
-            for frame in stack:
-                frame[2].append(line)
+        names.update(foreach_generated_names(text))
     return names
 
 

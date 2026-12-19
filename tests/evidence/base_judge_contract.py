@@ -59,7 +59,8 @@ jobs:
 '''
 
 CMAKE = '''add_test(NAME literal_contract COMMAND python3 literal.py)
-foreach(contract alpha_contract beta_contract)
+foreach(contract alpha_contract beta_contract
+    gamma_contract)
   add_test(NAME ${contract} COMMAND python3 ${contract}.py)
 endforeach()
 '''
@@ -136,6 +137,13 @@ class BaseJudgeContract(unittest.TestCase):
         self.assertIn("add-test-removed:beta_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace(
                 "alpha_contract beta_contract", "alpha_contract")}))
+
+    def test_removed_wrapped_foreach_entry_is_rejected(self):
+        # The real registration loop wraps its name list across lines; a
+        # single-line parser silently drops every name, so removing the last
+        # (wrapped) entry would otherwise pass.
+        self.assertIn("add-test-removed:gamma_contract", self.judge({
+            "CMakeLists.txt": CMAKE.replace("\n    gamma_contract", "")}))
 
     def test_widened_allowlists_are_rejected_by_name(self):
         cases = (
