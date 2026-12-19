@@ -283,10 +283,48 @@ class BaseJudgeContract(unittest.TestCase):
             "#!/usr/bin/env bash\n# the exclude roster is data, not shell")
         self.assertEqual(self.judge({"scripts/ci/required-gate.sh": reformatted}), [])
 
+    def test_duplicate_region_is_rejected(self):
+        # A second copy of the region would make the anchors ambiguous, so the
+        # judge cannot tell which one the gate actually runs.
+        decoy = GATE + (
+            '  local platform=non_darwin exclude\n'
+            '  ctest -E "$exclude"\n')
+        self.assert_rejected({"scripts/ci/required-gate.sh": decoy},
+                             "exclude-region-ambiguous")
+
+    def test_appended_second_exclude_argument_is_rejected(self):
+        # The region ends at the end of the ctest line, so a second -E appended
+        # there is a region change, not a `$exclude` read ctest could honour.
+        appended = GATE.replace(
+            '  ctest -E "$exclude"',
+            '  ctest -E "$exclude" -E "$exclude|.*my_failing_test.*"')
+        self.assert_rejected({"scripts/ci/required-gate.sh": appended},
+                             "exclude-region-modified", exit_code=1)
+
+    def test_unreadable_allowlist_shape_is_refused(self):
+        # A union is not a shape this judge reads; returning an empty set there
+        # would silently widen the allowlist, so it must refuse instead.
+        widened = SKIPS.replace(
+            'ALLOWED_SKIPS = frozenset({"independent_game_admission"})',
+            'ALLOWED_SKIPS = frozenset({"independent_game_admission"}) | '
+            'frozenset({"extra_skip"})')
+        self.assert_rejected({"scripts/ci/check_ctest_skips.py": widened},
+                             "constant-unreadable")
+
     def test_removed_literal_add_test_is_rejected(self):
         self.assertIn("add-test-removed:literal_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace(
                 "add_test(NAME literal_contract COMMAND python3 literal.py)\n", "")}))
+
+    def test_cmake_escaped_quote_does_not_hide_a_commented_registration(self):
+        # `GW_X=\"value\"` in an unquoted argument must not put the stripper into
+        # quote mode: if it did, a later commented-out registration would still
+        # be counted and the removal would pass.
+        fixture = 'set(GW_FIXTURE_TANK=\\"tank\\")\n' + CMAKE.replace(
+            "add_test(NAME literal_contract COMMAND python3 literal.py)\n",
+            "# add_test(NAME literal_contract COMMAND python3 literal.py)\n")
+        self.assertIn("add-test-removed:literal_contract", self.judge({
+            "CMakeLists.txt": fixture}))
 
     def test_removed_foreach_entry_feeding_add_test_is_rejected(self):
         self.assertIn("add-test-removed:beta_contract", self.judge({

@@ -12,11 +12,19 @@ trigger is rejected by a stable token.
 The exclude roster is data: ``scripts/ci/exclude-roster.json`` holds the
 ``darwin`` and ``non_darwin`` name lists, and the gate derives its CTest ``-E``
 pattern from that file. The judge compares the two rosters and rejects a name
-added to either list. It also refuses a head gate that defines a roster in
-shell: every non-comment line mentioning ``exclude`` must be a declaration, the
-data-file assignment, or a pure read; a continuation that joins into an
-``exclude`` construct, ``eval`` and ``printf -v`` are rejected. The judge never
-parses shell assignments.
+added to either list. It also freezes the gate's derivation block: the reader,
+the platform selection and the whole ``ctest`` line carrying ``-E "$exclude"``
+must be byte-identical to the base tree, and both anchors must occur exactly
+once. A head cannot edit the reader, switch the platform, append a second
+``-E``, or duplicate the block without a named rejection. A stray ``exclude``
+write elsewhere in the file is refused unless it is a ``$exclude`` read.
+
+What this does not prove, and does not claim: a head can define a shell
+function that shadows ``python3``, ``uname`` or ``ctest``, and no static
+reading of the text can see that. It can also satisfy ``add_test_names`` from
+an orphan or quoted ``add_test`` declaration. Those are recorded limitations,
+not guarantees — review and branch protection remain the control for a head
+that actively rewrites its own harness.
 
 The workflow file itself is not protected here: GitHub always runs the head
 workflow, so branch protection and review are the control for
@@ -98,11 +106,30 @@ def literal_strings(node, assignments, seen=()):
     return set()
 
 
+def _is_empty_container(node):
+    """True for a literal empty set/list/frozenset expression."""
+    if isinstance(node, (ast.Set, ast.List, ast.Tuple)):
+        return not node.elts
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in {"frozenset", "set"} and not node.args)
+
+
 def string_set(root, relative, name, label):
+    """The literal string set bound to ``name``; an unreadable shape is refused.
+
+    An empty result from ``literal_strings`` means the expression is a shape
+    this judge cannot read (a union, an unpacking, a comprehension). Returning
+    an empty set there would silently widen an allowlist or a lane roster, so
+    the judge refuses instead of guessing.
+    """
     assignments = python_assignments(read_text(root, relative), label)
     if name not in assignments:
         raise Malformed(f"missing-constant:{label}:{name}")
-    return literal_strings(assignments[name], assignments)
+    node = assignments[name]
+    values = literal_strings(node, assignments)
+    if not values and not _is_empty_container(node):
+        raise Malformed(f"constant-unreadable:{label}:{name}")
+    return values
 
 
 def exclude_roster(root):
@@ -127,25 +154,32 @@ def exclude_roster(root):
 
 EXCLUDE_REGION_START = re.compile(
     r"^[ \t]*local[ \t]+platform=[A-Za-z0-9_]+[ \t]+exclude[ \t]*$", re.M)
-EXCLUDE_REGION_END = re.compile(r'-E[ \t]+"\$exclude"')
+EXCLUDE_REGION_END = re.compile(r'-E[ \t]+"\$exclude"[^\n]*')
 
 
 def exclude_region(text):
     """The gate's security-relevant exclude block, verbatim.
 
-    From the platform/declaration line through the ``-E "$exclude"`` call site.
-    The judge compares this block byte-for-byte against the base tree: a head
-    cannot edit the roster reader, the platform selection, or the argument that
-    reaches ctest without a deliberate contract update. The roster itself is
-    data and is compared separately, so the reader never needs to change.
+    From the platform/declaration line through the end of the line carrying the
+    ``-E "$exclude"`` argument — the whole ``ctest`` invocation, so a head
+    cannot append a second ``-E`` that ctest would honour. The judge compares
+    this block byte-for-byte against the base tree: a head cannot edit the
+    roster reader, the platform selection, or the argument that reaches ctest
+    without a deliberate contract update. The roster itself is data and is
+    compared separately, so the reader never needs to change.
+
+    Both anchors must occur exactly once. A head that prepends an inert copy of
+    the block would otherwise make the comparison read the decoy while the real
+    logic ran uncompared.
     """
-    start = EXCLUDE_REGION_START.search(text)
-    if start is None:
-        raise Malformed("exclude-region-missing")
-    end = EXCLUDE_REGION_END.search(text, start.end())
-    if end is None:
-        raise Malformed("exclude-region-missing")
-    return text[start.start():end.end()]
+    starts = list(EXCLUDE_REGION_START.finditer(text))
+    if len(starts) != 1:
+        raise Malformed("exclude-region-ambiguous")
+    start = starts[0]
+    ends = list(EXCLUDE_REGION_END.finditer(text, start.end()))
+    if len(ends) != 1:
+        raise Malformed("exclude-region-ambiguous")
+    return text[start.start():ends[0].end()]
 
 
 def gate_holds_no_stray_exclude(text):
@@ -208,6 +242,14 @@ def _strip_cmake_comments(text):
         # and is legal in an unquoted argument (``set(X it's)`` parses). Only
         # ``"`` opens a quoted string, so an apostrophe must not desynchronize
         # comment stripping and hide a later ``#`` comment.
+        # A backslash escapes the next character outside quotes too: CMake
+        # accepts ``GW_X=\"value\"`` in an unquoted argument, where the quote is
+        # literal text. Without this the stripper enters quote mode and stops
+        # stripping comments for the rest of the file.
+        if character == "\\" and index + 1 < length:
+            result.append(text[index:index + 2])
+            index += 2
+            continue
         if character == '"':
             quote = character
             result.append(character)
