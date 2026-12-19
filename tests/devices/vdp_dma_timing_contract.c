@@ -86,10 +86,56 @@ static void capacity_table_is_manual(void)
     CHECK(GW_VDP_DMA_COST_COPY_BYTE == 2, "model cost copy byte stays 2");
 }
 
+/* The p.45 manual table and the model bytes per line reconcile with exactly two
+ * differences, each present in both widths: memory VBlank is one above the model's
+ * 166/204 slot table and fill active is one below the model's 16/18. The model value is
+ * derived from the sole slot authority (memory = the slot count; fill = slots divided by
+ * the one-slot cost; copy = slots divided by the two-slot cost). Every other cell must
+ * match. No slot count changes and this block is not a pacing input. */
+static void capacity_reconciliation(void)
+{
+    static const struct {
+        int manual, model;
+        int delta;
+        const char *name;
+    } rows[] = {
+        {GW_VDP_DMA_CAPACITY_H32_MEMORY_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE, 0, "H32 memory active matches"},
+        {GW_VDP_DMA_CAPACITY_H32_MEMORY_BLANK, GW_VDP_DMA_RATE_H32_BLANK, 1, "H32 memory VBlank is model + 1"},
+        {GW_VDP_DMA_CAPACITY_H32_FILL_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE / GW_VDP_DMA_COST_FILL_BYTE, -1, "H32 fill active is model - 1"},
+        {GW_VDP_DMA_CAPACITY_H32_FILL_BLANK, GW_VDP_DMA_RATE_H32_BLANK / GW_VDP_DMA_COST_FILL_BYTE, 0, "H32 fill VBlank matches"},
+        {GW_VDP_DMA_CAPACITY_H32_COPY_ACTIVE, GW_VDP_DMA_RATE_H32_ACTIVE / GW_VDP_DMA_COST_COPY_BYTE, 0, "H32 copy active matches"},
+        {GW_VDP_DMA_CAPACITY_H32_COPY_BLANK, GW_VDP_DMA_RATE_H32_BLANK / GW_VDP_DMA_COST_COPY_BYTE, 0, "H32 copy VBlank matches"},
+        {GW_VDP_DMA_CAPACITY_H40_MEMORY_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE, 0, "H40 memory active matches"},
+        {GW_VDP_DMA_CAPACITY_H40_MEMORY_BLANK, GW_VDP_DMA_RATE_H40_BLANK, 1, "H40 memory VBlank is model + 1"},
+        {GW_VDP_DMA_CAPACITY_H40_FILL_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE / GW_VDP_DMA_COST_FILL_BYTE, -1, "H40 fill active is model - 1"},
+        {GW_VDP_DMA_CAPACITY_H40_FILL_BLANK, GW_VDP_DMA_RATE_H40_BLANK / GW_VDP_DMA_COST_FILL_BYTE, 0, "H40 fill VBlank matches"},
+        {GW_VDP_DMA_CAPACITY_H40_COPY_ACTIVE, GW_VDP_DMA_RATE_H40_ACTIVE / GW_VDP_DMA_COST_COPY_BYTE, 0, "H40 copy active matches"},
+        {GW_VDP_DMA_CAPACITY_H40_COPY_BLANK, GW_VDP_DMA_RATE_H40_BLANK / GW_VDP_DMA_COST_COPY_BYTE, 0, "H40 copy VBlank matches"},
+    };
+    unsigned i, differences = 0, memory_blank = 0, fill_active = 0;
+    CHECK(GW_VDP_DMA_CAPACITY_H32_MEMORY_BLANK == 167 &&
+          GW_VDP_DMA_CAPACITY_H40_MEMORY_BLANK == 205, "manual memory VBlank is 167/205");
+    CHECK(GW_VDP_DMA_CAPACITY_H32_FILL_ACTIVE == 15 &&
+          GW_VDP_DMA_CAPACITY_H40_FILL_ACTIVE == 17, "manual fill active is 15/17");
+    for (i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+        int difference = rows[i].manual - rows[i].model;
+        CHECK(difference == rows[i].delta, rows[i].name);
+        if (difference != 0) {
+            ++differences;
+            if (i == 1u || i == 7u) ++memory_blank;
+            if (i == 2u || i == 8u) ++fill_active;
+        }
+    }
+    CHECK(differences == 4u, "exactly two differences, each present in both widths");
+    CHECK(memory_blank == 2u && fill_active == 2u,
+          "the four are the two memory VBlank cells and the two fill active cells");
+}
+
 int main(void)
 {
     slot_table_is_pinned();
     capacity_table_is_manual();
+    capacity_reconciliation();
     puts("vdp_dma_timing_contract: PASS (Genewhip model conformance, not hardware evidence)");
     return 0;
 }
