@@ -86,6 +86,16 @@ class Phase36CiHardeningContract(unittest.TestCase):
         self.assertIsInstance(roster.get("sha256"), str, "roster-digest-missing")
         self.assertTrue(roster["sha256"], "roster-digest-empty")
 
+    def test_roster_is_positive_and_fully_executed(self):
+        count = self.record.get("roster", {}).get("count")
+        self.assertIsInstance(count, int, "roster-count-missing")
+        self.assertGreater(count, 0, "roster-count-not-positive")
+        for mode in ("serial", "parallel"):
+            for repeat in self.record[mode]["repeats"]:
+                self.assertEqual(
+                    repeat.get("executed"), count,
+                    f"executed-count-mismatch:{mode}:{repeat.get('repeat')}")
+
     def test_executed_result_digests_are_identical_across_both_modes(self):
         digests = {
             repeat["result_sha256"]

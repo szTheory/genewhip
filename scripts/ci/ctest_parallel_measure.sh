@@ -165,6 +165,14 @@ result_digests = {
 result_digest_identical = len(result_digests) == 1
 
 problems = []
+if not configured:
+    problems.append("configured roster is empty")
+for mode, items in (("serial", serial_repeats), ("parallel", parallel_repeats)):
+    for item in items:
+        if item["executed"] != len(configured):
+            problems.append(
+                f"{mode} repeat {item['repeat']} executed {item['executed']} "
+                f"of {len(configured)} configured tests")
 if not result_digest_identical:
     problems.append(
         "executed result sets differ across repeats "
