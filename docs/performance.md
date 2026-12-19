@@ -139,11 +139,13 @@ the named macOS arm64 class the measurement lane records a visible
 
 The required automated gate is deterministic: `performance_gate --validate-only`
 plus `--check-report` on the committed report. The live `--measure` refresh is
-load-sensitive — a busy host can fail its relative-drop check without any
-measured-source change — so it is labelled `performance-live`, excluded from the
-required CTest run, and run as an advisory lane that logs the result without
-blocking the gate. Re-run it on an idle named host to refresh the committed
-report and baseline. A changed `measurement_identity_sha256` prints the named
+registered in CTest as `performance_baseline_contract` (labels
+`performance;performance-live`); it is load-sensitive — a busy host can fail its
+relative-drop check without any measured-source change — so it is excluded from
+the required CTest run and run as an advisory lane with a recorded 10 percent
+relative-drop tolerance that logs the result without blocking the gate. Re-run it
+on an idle named host to refresh the committed report and baseline. A changed
+`measurement_identity_sha256` prints the named
 `performance-gate: FINDING: baseline-stale: ...` finding in the deterministic
 checks and fails closed under `--check-freshness`.
 

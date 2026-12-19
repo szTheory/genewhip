@@ -97,9 +97,9 @@ run_required_ctest() {
   # The fixture-assembly and FM-comparison tests need the macOS-only signed
   # toolchain and host utilities. Pull-request CI is Linux only; the macOS
   # safety lane on trusted main pushes runs them before any release.
-  local exclude='^performance_gate_measure$'
+  local exclude='^performance_baseline_contract$'
   if [[ "$(uname -s)" != "Darwin" ]]; then
-    exclude='^(performance_gate_measure|mapper_scenario_contract|fixture_manifest|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
+    exclude='^(performance_baseline_contract|mapper_scenario_contract|fixture_manifest|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
   fi
   TIMEFORMAT="ci-stage $lane-ctest %3R seconds"
   # --stop-on-failure: a failing lane is already red, so running the remaining
@@ -181,10 +181,10 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     python3 -I tools/evidence/performance_gate.py --validate-only --baseline evidence/phase27-rtf-baseline.json
     python3 -I tools/evidence/performance_gate.py --check-report --report evidence/phase27-rtf-report.json --baseline evidence/phase27-rtf-baseline.json
   }
-  TIMEFORMAT='ci-stage performance-gate-measure %3R seconds'; time {
+  TIMEFORMAT='ci-stage performance-baseline-contract %3R seconds'; time {
     cmake --build build/ci/native --target gw_core_benchmark --parallel 2
     python3 -I tools/evidence/performance_gate.py --measure --build build/ci/native --baseline evidence/phase27-rtf-baseline.json --allow-host-skip \
-      || echo 'performance-gate-measure: advisory — the live relative-drop check is load-sensitive; the deterministic validate/check-report gate already passed'
+      || echo 'performance-baseline-contract: advisory — the live relative-drop check (10 percent tolerance) is load-sensitive; the deterministic validate/check-report gate already passed'
   }
 else
   echo 'deferred: performance gate (named macOS arm64 host class; macOS release gate on push to main)' >&2

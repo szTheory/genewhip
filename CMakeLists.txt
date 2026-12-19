@@ -218,12 +218,12 @@ if(BUILD_TESTING)
       --report ${CMAKE_SOURCE_DIR}/evidence/phase27-rtf-report.json)
     set_tests_properties(performance_gate_contract PROPERTIES TIMEOUT 120
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    add_test(NAME performance_gate_measure COMMAND ${Python3_EXECUTABLE} -I
+    add_test(NAME performance_baseline_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/evidence/performance_gate.py --measure
       --build ${CMAKE_CURRENT_BINARY_DIR}
       --baseline ${CMAKE_SOURCE_DIR}/evidence/phase27-rtf-baseline.json
       --out ${CMAKE_CURRENT_BINARY_DIR}/phase12/rtf-gate.json)
-    set_tests_properties(performance_gate_measure PROPERTIES TIMEOUT 900
+    set_tests_properties(performance_baseline_contract PROPERTIES TIMEOUT 900
       LABELS "performance;performance-live" SKIP_RETURN_CODE 77
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME corpus_checkpoint_record COMMAND ${Python3_EXECUTABLE} -I
