@@ -207,10 +207,117 @@ static void memory_per_line_boundary(void)
     }
 }
 
+/* Fill per-line capacity (DMA-03). The command only arms the fill; the following
+ * data-port word lands as an ordinary FIFO write and its high byte starts the transfer
+ * from the next access slot (src/vdp.c dma_fill_start). A trigger that commits on a
+ * line's slot 0 therefore consumes that slot and the line delivers one byte fewer (the
+ * 15-byte partial line), while a trigger on the last slot of the previous line starts
+ * the fill at the next line's slot 0. Every expected tick and byte count is an
+ * independent literal; gw_vdp_next_slot is never called here. Register 12 is 0x81 for
+ * H40 and 0x00 for H32. */
+static void fill_per_line(void)
+{
+    static const struct {
+        int h40, display;
+        uint64_t trigger, first_byte;
+        unsigned capacity;
+        uint64_t line_end, next_line;
+        const char *name;
+    } cases[] = {
+        {0, 1, 3206, 3420, 16, 6839, 6840, "H32 active fill"},
+        {0, 1, 3420, 3633, 15, 6839, 6840, "H32 active fill partial trigger"},
+        {1, 1, 3230, 3420, 18, 6839, 6840, "H40 active fill"},
+        {0, 1, 765866, 766080, 166, 769499, 769500, "H32 VBlank fill"},
+        {1, 1, 765890, 766080, 204, 769499, 769500, "H40 VBlank fill"},
+        {0, 0, 3399, 3420, 166, 6839, 6840, "H32 display-disabled fill"},
+        {1, 0, 3403, 3420, 204, 6839, 6840, "H40 display-disabled fill"},
+    };
+    unsigned i;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        gw_machine *m = load_machine();
+        uint32_t before;
+        write_reg(m, 15, 1);
+        write_reg(m, 12, cases[i].h40 ? 0x81 : 0x00);
+        write_reg(m, 1, cases[i].display ? 0x54 : 0x14);
+        write_reg(m, 19, 0x00); /* length 256 bytes */
+        write_reg(m, 20, 0x01);
+        write_reg(m, 23, 0x80); /* DMD = fill */
+        write_word(m, VDP_CTRL, 0x7010); /* fill destination 0x3010 */
+        write_word(m, VDP_CTRL, 0x0080); /* arms the fill */
+        /* The trigger data write charges 4 * GW_CPU_DIVIDER ticks, landing exactly on
+         * the case's trigger commit tick. */
+        m->tick = cases[i].trigger - 4u * GW_CPU_DIVIDER;
+        gw_vdp_advance(m, m->tick);
+        write_word(m, VDP_DATA, 0xAAAA);
+        CHECK(m->vdp.dma.mode == GW_VDP_DMA_FILL, cases[i].name);
+        CHECK(m->vdp.dma.next_tick == cases[i].first_byte, cases[i].name);
+        before = m->vdp.dma.remaining;
+        m->tick = cases[i].line_end;
+        gw_vdp_advance(m, m->tick);
+        CHECK(before - m->vdp.dma.remaining == cases[i].capacity, cases[i].name);
+        if (m->vdp.dma.remaining != 0)
+            CHECK(m->vdp.dma.next_tick == cases[i].next_line, cases[i].name);
+        gw_destroy(m);
+    }
+}
+
+/* Copy per-line capacity (DMA-03): two access slots per byte (read plus write), started
+ * by the command itself at the next slot. Every expected tick and byte count is an
+ * independent literal; gw_vdp_next_slot is never called here. Register 12 is 0x81 for
+ * H40 and 0x00 for H32. */
+static void copy_per_line(void)
+{
+    static const struct {
+        int h40, display;
+        uint64_t start, first_byte;
+        unsigned capacity;
+        uint64_t line_end, next_byte;
+        const char *name;
+    } cases[] = {
+        {0, 1, 3420, 3633, 8, 6839, 7053, "H32 active copy"},
+        {1, 1, 3420, 3610, 9, 6839, 7030, "H40 active copy"},
+        {0, 1, 766080, 766100, 83, 769499, 769520, "H32 VBlank copy"},
+        {1, 1, 766080, 766096, 102, 769499, 769516, "H40 VBlank copy"},
+        {0, 0, 3420, 3440, 83, 6839, 6860, "H32 display-disabled copy"},
+        {1, 0, 3420, 3436, 102, 6839, 6856, "H40 display-disabled copy"},
+    };
+    unsigned i;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        gw_machine *m = load_machine();
+        uint32_t before;
+        write_reg(m, 15, 1);
+        write_reg(m, 12, cases[i].h40 ? 0x81 : 0x00);
+        write_reg(m, 1, cases[i].display ? 0x54 : 0x14);
+        write_reg(m, 19, 0x00); /* length 256 bytes */
+        write_reg(m, 20, 0x01);
+        write_reg(m, 21, 0x00); /* source VRAM 0x2000 */
+        write_reg(m, 22, 0x20);
+        write_reg(m, 23, 0xc0); /* DMD = copy */
+        /* The two control words charge 2 * 4 * GW_CPU_DIVIDER ticks, so the copy starts
+         * exactly at the case's start tick. */
+        m->tick = cases[i].start - 2u * 4u * GW_CPU_DIVIDER;
+        gw_vdp_advance(m, m->tick);
+        write_word(m, VDP_CTRL, 0x3100); /* copy destination 0x3100 */
+        write_word(m, VDP_CTRL, 0x00c0); /* starts the copy */
+        CHECK(m->tick == cases[i].start, cases[i].name);
+        CHECK(m->vdp.dma.mode == GW_VDP_DMA_COPY, cases[i].name);
+        CHECK(m->vdp.dma.next_tick == cases[i].first_byte, cases[i].name);
+        before = m->vdp.dma.remaining;
+        m->tick = cases[i].line_end;
+        gw_vdp_advance(m, m->tick);
+        CHECK(before - m->vdp.dma.remaining == cases[i].capacity, cases[i].name);
+        if (m->vdp.dma.remaining != 0)
+            CHECK(m->vdp.dma.next_tick == cases[i].next_byte, cases[i].name);
+        gw_destroy(m);
+    }
+}
+
 int main(void)
 {
     slot_table_is_pinned();
     memory_per_line_boundary();
+    fill_per_line();
+    copy_per_line();
     capacity_table_is_manual();
     capacity_reconciliation();
     puts("vdp_dma_timing_contract: PASS (Genewhip model conformance, not hardware evidence)");
