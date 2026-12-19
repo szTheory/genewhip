@@ -545,6 +545,7 @@ if(GENEWHIP_BUILD_TOOLS AND GENEWHIP_TEST_HOOKS)
     ${PROJECT_SOURCE_DIR}/tests/evidence/phase3_report_contract.py ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR})
   set_tests_properties(phase3_report_contract PROPERTIES TIMEOUT 600)
 add_test(NAME phase4_report_contract COMMAND ${Python3_EXECUTABLE} -I
+  ${PROJECT_SOURCE_DIR}/scripts/ci/run_test_module.py
   ${PROJECT_SOURCE_DIR}/tests/evidence/phase4_report_contract.py)
 set_tests_properties(phase4_report_contract PROPERTIES TIMEOUT 30)
 endif()

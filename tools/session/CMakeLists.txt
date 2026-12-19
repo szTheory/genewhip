@@ -76,9 +76,11 @@ if(BUILD_TESTING)
     list(APPEND PHASE6_DESKTOP_ROSTER_ARG --desktop)
   endif()
   add_test(NAME phase6_route_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${PROJECT_SOURCE_DIR}/scripts/ci/run_test_module.py
     ${PROJECT_SOURCE_DIR}/tests/session/phase6_route_contract.py --contract --build ${PROJECT_BINARY_DIR}
     ${PHASE6_DESKTOP_ROSTER_ARG})
   add_test(NAME phase6_media_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${PROJECT_SOURCE_DIR}/scripts/ci/run_test_module.py
     ${PROJECT_SOURCE_DIR}/tests/session/phase6_route_contract.py --media-contract --build ${PROJECT_BINARY_DIR})
   set_tests_properties(phase6_media_contract PROPERTIES TIMEOUT 30)
   option(GENEWHIP_PHASE6_ENABLE_SUSTAINED "Register the bounded canonical Phase6 game/control batch" OFF)

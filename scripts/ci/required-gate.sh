@@ -11,15 +11,18 @@ if [[ "${1:-}" == "--phase7-fast" ]]; then
     echo 'usage: required-gate.sh [--phase7-fast]' >&2
     exit 2
   fi
+  mkdir -p build/ci
+  export GENEWHIP_TEST_RESULT_FILE=build/ci/inprocess-skips.txt
+  : > "$GENEWHIP_TEST_RESULT_FILE"
   TIMEFORMAT='ci-stage phase7-process-admission %3R seconds'; time python3 -I tests/evidence/phase7_process_admission_contract.py
   TIMEFORMAT='ci-stage phase7-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_diagnostic_contract.py
   TIMEFORMAT='ci-stage phase7-control-failure %3R seconds'; time python3 -I tests/evidence/phase7_control_failure_contract.py
   TIMEFORMAT='ci-stage phase7-control-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_control_diagnostic_contract.py
   TIMEFORMAT='ci-stage phase7-settled-attempt %3R seconds'; time python3 -I tests/evidence/phase7_settled_attempt_contract.py
   TIMEFORMAT='ci-stage phase7-fresh-batch %3R seconds'; time python3 -I tests/evidence/phase7_fresh_batch_contract.py
-  TIMEFORMAT='ci-stage phase7-two-hour-contract %3R seconds'; time python3 -I tests/evidence/phase7_two_hour_contract.py
-  TIMEFORMAT='ci-stage phase7-renewed-window-contract %3R seconds'; time python3 -I tests/evidence/phase7_renewed_window_contract.py
-  TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python3 -I tests/evidence/phase7_authorized_window_contract.py
+  TIMEFORMAT='ci-stage phase7-two-hour-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_two_hour_contract.py
+  TIMEFORMAT='ci-stage phase7-renewed-window-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_renewed_window_contract.py
+  TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_authorized_window_contract.py
   TIMEFORMAT='ci-stage phase7-ci-memory-contract %3R seconds'; time python3 -I tests/evidence/phase7_ci_memory_contract.py
   TIMEFORMAT='ci-stage phase7-single-native-contract %3R seconds'; time python3 -I tests/evidence/phase7_single_native_contract.py
   TIMEFORMAT='ci-stage binutils-configure-probe-contract %3R seconds'; time python3 -I tests/evidence/binutils_configure_probe_contract.py
@@ -92,6 +95,9 @@ if [[ "$#" -ne 0 ]]; then
   echo 'usage: required-gate.sh [--phase7-fast|--phase6-local]' >&2
   exit 2
 fi
+mkdir -p build/ci
+export GENEWHIP_TEST_RESULT_FILE=build/ci/inprocess-skips.txt
+: > "$GENEWHIP_TEST_RESULT_FILE"
 run_required_ctest() {
   local lane=$1 junit=$2 leaks=$3 ctest_status=0
   # The fixture-assembly and FM-comparison tests need the macOS-only signed
@@ -124,18 +130,18 @@ TIMEFORMAT='ci-stage public-hygiene %3R seconds'; time bash scripts/ci/public-hy
 TIMEFORMAT='ci-stage public-hygiene-contract %3R seconds'; time python3 tests/evidence/public_hygiene.py
 TIMEFORMAT='ci-stage aggregate-contract %3R seconds'; time python3 tests/evidence/ci_aggregate_contract.py
 TIMEFORMAT='ci-stage promotion-contract %3R seconds'; time python3 tests/evidence/promotion_contract.py
-TIMEFORMAT='ci-stage phase4-report-contract %3R seconds'; time python3 tests/evidence/phase4_report_contract.py
+TIMEFORMAT='ci-stage phase4-report-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase4_report_contract.py
 TIMEFORMAT='ci-stage phase7-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_diagnostic_contract.py
 TIMEFORMAT='ci-stage phase7-control-failure %3R seconds'; time python3 -I tests/evidence/phase7_control_failure_contract.py
 TIMEFORMAT='ci-stage phase7-control-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_control_diagnostic_contract.py
 TIMEFORMAT='ci-stage phase7-settled-attempt %3R seconds'; time python3 -I tests/evidence/phase7_settled_attempt_contract.py
 TIMEFORMAT='ci-stage phase7-fresh-batch %3R seconds'; time python3 -I tests/evidence/phase7_fresh_batch_contract.py
-TIMEFORMAT='ci-stage phase7-two-hour-contract %3R seconds'; time python3 -I tests/evidence/phase7_two_hour_contract.py
-TIMEFORMAT='ci-stage phase7-renewed-window-contract %3R seconds'; time python3 -I tests/evidence/phase7_renewed_window_contract.py
-TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python3 -I tests/evidence/phase7_authorized_window_contract.py
+TIMEFORMAT='ci-stage phase7-two-hour-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_two_hour_contract.py
+TIMEFORMAT='ci-stage phase7-renewed-window-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_renewed_window_contract.py
+TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_authorized_window_contract.py
 TIMEFORMAT='ci-stage phase7-ci-memory-contract %3R seconds'; time python3 -I tests/evidence/phase7_ci_memory_contract.py
 TIMEFORMAT='ci-stage ctest-skip-contract %3R seconds'; time python3 tests/evidence/ctest_skip_contract.py
-TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 tests/evidence/ci_dependency_contract.py
+TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/ci_dependency_contract.py
 # Two guards existed but were registered nowhere, so their coverage was nominal:
 # the libretro lane's -E roster was unguarded in practice, and the repository
 # preflight (which is the only caller of public_hygiene.scan_git_history) never
