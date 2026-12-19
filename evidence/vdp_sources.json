@@ -1010,7 +1010,7 @@
     },
     {
       "behavior": "dma-capacity-manual",
-      "constant": "GW_VDP_DMA_CAPACITY_TABLE",
+      "constant": "GW_VDP_DMA_CAPACITY_H32_MEMORY_ACTIVE",
       "symbols": [
         "GW_VDP_DMA_CAPACITY_H32_MEMORY_ACTIVE",
         "GW_VDP_DMA_CAPACITY_H32_MEMORY_BLANK",
