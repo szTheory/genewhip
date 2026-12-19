@@ -183,6 +183,15 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/tracked_evidence_drift_contract.py)
   set_tests_properties(tracked_evidence_drift_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  if(GENEWHIP_TEST_HOOKS)
+    # Introspects this build's configured roster, so it is registered only where
+    # the full audited test set exists (the native and sanitizer lanes).
+    add_test(NAME ctest_properties_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ctest_properties_contract.py
+      --build ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(ctest_properties_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
   if(TARGET gw_headless)
     add_test(NAME save_fresh_process_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/save_fresh_process_contract.py
