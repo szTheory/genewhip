@@ -102,9 +102,10 @@ export GENEWHIP_TEST_RESULT_FILE="$PWD/build/ci/inprocess-skips.txt"
 run_required_ctest() {
   local lane=$1 junit=$2 leaks=$3 ctest_status=0 jobs
   # The fixture-assembly and FM-comparison tests need the macOS-only signed
-  # toolchain and host utilities. The Linux required lanes exclude them; the
-  # path-selected macOS PR lane and the macOS release gate on trusted main
-  # pushes run them before any release.
+  # toolchain and host utilities. The Linux required lanes exclude them, so
+  # they are deliberately post-merge-only: the macOS release gate on trusted
+  # main pushes runs them before any release, while the bounded path-selected
+  # macOS PR lane runs only the five deterministic APPLE-registered tests.
   local exclude='^performance_baseline_contract$'
   if [[ "$(uname -s)" != "Darwin" ]]; then
     exclude='^(performance_baseline_contract|mapper_scenario_contract|fixture_manifest|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'

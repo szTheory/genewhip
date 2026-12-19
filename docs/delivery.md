@@ -26,7 +26,10 @@ the `changes` path filter and the `base-judge` gate. A pull request whose diff
 matches the source, test, tool, fixture, evidence, script, workflow, or
 documented-image path groups also runs the macOS PR lane; that lane is required
 only when the `changes` output selects it, so a docs-only pull request skips it
-without blocking the aggregate. Every new `tests/evidence/` contract must be
+without blocking the aggregate. The PR lane runs only the five deterministic
+APPLE-registered tests; the macOS-only fixture-assembly and FM-comparison tests
+that the Linux lanes exclude are deliberately post-merge-only and run on the
+macOS release gate before any release. Every new `tests/evidence/` contract must be
 added to `REQUIRED_CTEST_ROSTER` in
 `tests/evidence/ctest_registration_contract.py`, because the roster is the only
 set whose declaration and configured entry are both asserted; APPLE, tools,
