@@ -48,7 +48,20 @@ OBSERVATION_ONLY = (
     "hv_v",
     "sprite_overflow_entries",
 )
-COUNTER_FIELD = "sprite_overflow_entries"
+COUNTER_FIELDS = (
+    "sprite_visited",
+    "sprite_drawn",
+    "sprite_clipped",
+    "sprite_overflow_lines",
+    "sprite_collision_pixels",
+    "plane_a_pixels",
+    "plane_b_pixels",
+    "sprite_pixels",
+    "display_enabled_lines",
+    "display_disabled_lines",
+    "sprite_overflow_entries",
+)
+COUNTER_FIELD = COUNTER_FIELDS[0]
 DECLARED_STATUSES = ("declared-approximate", "declared-unknown")
 BOUNDARY = (
     "Model conformance is not hardware truth; emulator output is a hypothesis "
@@ -118,10 +131,11 @@ def check_digest(text):
 
 
 def check_counter(render_text, vdp_text):
-    check(COUNTER_FIELD in render_text,
-          "counter-in-advance-loop: %s is absent from src/render.c" % COUNTER_FIELD)
-    check(COUNTER_FIELD not in vdp_text,
-          "counter-in-advance-loop: %s appears in src/vdp.c" % COUNTER_FIELD)
+    for name in COUNTER_FIELDS:
+        check(name in render_text,
+              "counter-in-advance-loop: %s is absent from src/render.c" % name)
+        check(name not in vdp_text,
+              "counter-in-advance-loop: %s appears in src/vdp.c" % name)
 
 
 def declared_behaviors(ledger):

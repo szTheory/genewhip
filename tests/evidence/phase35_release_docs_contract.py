@@ -161,6 +161,15 @@ if controls.get("bound_rows") != len(bound):
 if controls.get("bound_rows_registered") != len(bound):
     fail("delta record bound_rows_registered is %r but the ledger has %d bound rows"
          % (controls.get("bound_rows_registered"), len(bound)))
+# Re-derive registration instead of trusting the record's count: the roster
+# contract owns the parser, and this contract requires the same answer.
+from tests.evidence import control_roster_contract as _roster  # noqa: E402
+_executables, _commands = _roster.registration_index()
+for _row in bound:
+    try:
+        _roster.check_registration(_row, _executables, _commands)
+    except _roster.ContractError as _error:
+        fail(str(_error))
 if controls.get("bound_rows_with_both_halves") != len(both_halves):
     fail("delta record bound_rows_with_both_halves is %r but the ledger has %d"
          % (controls.get("bound_rows_with_both_halves"), len(both_halves)))
