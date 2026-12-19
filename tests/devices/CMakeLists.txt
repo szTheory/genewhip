@@ -543,7 +543,8 @@ if(GENEWHIP_BUILD_TOOLS AND GENEWHIP_TEST_HOOKS)
   set_tests_properties(phase2_report_contract PROPERTIES TIMEOUT 300)
   add_test(NAME phase3_report_contract COMMAND ${Python3_EXECUTABLE} -I
     ${PROJECT_SOURCE_DIR}/tests/evidence/phase3_report_contract.py ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR})
-  set_tests_properties(phase3_report_contract PROPERTIES TIMEOUT 600)
+  set_tests_properties(phase3_report_contract PROPERTIES TIMEOUT 600
+    RESOURCE_LOCK "gw-fm-ledger")
 add_test(NAME phase4_report_contract COMMAND ${Python3_EXECUTABLE} -I
   ${PROJECT_SOURCE_DIR}/scripts/ci/run_test_module.py
   ${PROJECT_SOURCE_DIR}/tests/evidence/phase4_report_contract.py)
@@ -561,10 +562,15 @@ add_test(NAME z80_toolchain_negative_control COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/z80_toolchain.py --negative-control)
 set_tests_properties(z80_toolchain z80_toolchain_negative_control
   PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+# Both assembler builds share the cold build/tool-cache; serialise them so a
+# parallel CTest worker cannot race the assembler download/build.
+set_tests_properties(z80_toolchain z80_toolchain_negative_control
+  PROPERTIES RESOURCE_LOCK "gw-binutils-cache")
 
 add_test(NAME independent_game_toolchain COMMAND ${Python3_EXECUTABLE} -I
   ${PROJECT_SOURCE_DIR}/tests/evidence/independent_game_toolchain.py --self-test-lock)
 set_tests_properties(independent_game_toolchain PROPERTIES TIMEOUT 30)
 add_test(NAME z80_original_rom_pipeline COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/z80_pipeline.py)
-set_tests_properties(z80_original_rom_pipeline PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+set_tests_properties(z80_original_rom_pipeline PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
+  RESOURCE_LOCK "gw-binutils-cache")
