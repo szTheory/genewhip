@@ -218,8 +218,9 @@ static void data_port_waits_for_fill_copy(void)
     uint8_t rom[1024];
     gw_machine *m;
     uint64_t m0, m2;
-    /* Fill: marker 0 at 1232, the trigger word commits at 1668, 64 fill bytes occupy
-     * slots 1668..2987, and the waiting data-port write resumes one UNIT later. */
+    /* Fill: marker 0 at 1232; the trigger word commits at 1668 and the 64 fill bytes
+     * take the following slots through 2987, so the waiting data-port write resumes one
+     * UNIT later at 3127. */
     author_fill_rom(rom);
     m = load(rom);
     (void)run(m, 200000);
@@ -227,9 +228,9 @@ static void data_port_waits_for_fill_copy(void)
     CHECK(m0 == 1232u, "fill marker 0 tick");
     CHECK(m2 == 2987u + UNIT, "data-port write waits for the last fill slot");
     gw_destroy(m);
-    /* Copy: marker 0 at 1232, the second command word starts the copy at 1512, 32 bytes
-     * (64 slots) occupy 1512..2822, and the waiting data-port write resumes one UNIT
-     * later. */
+    /* Copy: marker 0 at 1232; the second command word starts the copy at 1512 and 32
+     * bytes (64 slots) run through 2822, so the waiting data-port write resumes one UNIT
+     * later at 2962. */
     author_copy_rom(rom);
     m = load(rom);
     (void)run(m, 200000);
