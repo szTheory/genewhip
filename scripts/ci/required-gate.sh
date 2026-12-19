@@ -106,10 +106,36 @@ run_required_ctest() {
   # they are deliberately post-merge-only: the macOS release gate on trusted
   # main pushes runs them before any release, while the bounded path-selected
   # macOS PR lane runs only the five deterministic APPLE-registered tests.
-  local exclude='^performance_baseline_contract$'
-  if [[ "$(uname -s)" != "Darwin" ]]; then
-    exclude='^(performance_baseline_contract|mapper_scenario_contract|fixture_manifest|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
+  # The roster itself is data in scripts/ci/exclude-roster.json so the base
+  # judge compares names instead of parsing shell.
+  local platform=non_darwin exclude
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    platform=darwin
   fi
+  exclude=$(python3 -I - "$platform" scripts/ci/exclude-roster.json <<'PY'
+import json
+import re
+import sys
+
+platform, path = sys.argv[1], sys.argv[2]
+try:
+    with open(path, encoding="utf-8") as handle:
+        roster = json.load(handle)
+except (OSError, ValueError):
+    raise SystemExit("exclude-roster-unreadable")
+if not isinstance(roster, dict) or roster.get("schema") != "genewhip-ci-exclude-roster-v1":
+    raise SystemExit("exclude-roster-schema")
+names = roster.get(platform)
+if (not isinstance(names, list) or not names
+        or not all(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_]+", name)
+                   for name in names)):
+    raise SystemExit("exclude-roster-invalid")
+if len(names) == 1:
+    sys.stdout.write("^" + names[0] + "$")
+else:
+    sys.stdout.write("^(" + "|".join(names) + ")$")
+PY
+  ) || { echo 'required-gate: exclude-roster-unreadable: scripts/ci/exclude-roster.json' >&2; return 2; }
   # Size CTest's job count from the runner: CTEST_JOBS wins, otherwise the
   # online CPU count, floored at 1 and capped at 4. A non-numeric value falls
   # back to 1 rather than reaching ctest. Bash 3.2-compatible syntax only.
