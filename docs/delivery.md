@@ -19,9 +19,18 @@ open audio continues video-only, but that outcome cannot qualify an audio row.
 
 Pull requests, default-branch pushes, merge-queue (`merge_group`) events, and
 manual runs use the same `required-ci` aggregate, over an event-specific roster.
-Pull requests and merge-queue events run the Linux-only required set: the
+Pull requests and merge-queue events run the Linux required set: the
 `safety-linux` lane (privacy, rights, package, documentation, schema, matrix, and
-delivery contracts, plus the bounded evidence contracts) and the `libretro` lane.
+delivery contracts, plus the bounded evidence contracts), the `libretro` lane,
+the `changes` path filter and the `base-judge` gate. A pull request whose diff
+matches the source, test, tool, fixture, evidence, script, workflow, or
+documented-image path groups also runs the macOS PR lane; that lane is required
+only when the `changes` output selects it, so a docs-only pull request skips it
+without blocking the aggregate. Every new `tests/evidence/` contract must be
+added to `REQUIRED_CTEST_ROSTER` in
+`tests/evidence/ctest_registration_contract.py`, because the roster is the only
+set whose declaration and configured entry are both asserted; APPLE, tools,
+hooks, headless and libretro declarations stay conditional.
 Default-branch pushes, manual runs, and the weekly changed-only schedule add the
 macOS release gate — `safety`, `product-smoke`, `performance`, `v07-package`, and
 `release-source` — including a bounded current-source smoke through both public
