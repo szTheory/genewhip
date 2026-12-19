@@ -265,7 +265,7 @@ static void slot_table_is_pinned(void)
         gw_machine *m = machine();
         uint64_t cursor = 0, at = 0;
         CHECK(gw_load_rom(m, rom, 1024) == GW_OK, "load");
-        m->vdp.reg[12] = cases[i].h40 ? 1u : 0u;
+        m->vdp.reg[12] = cases[i].h40 ? 0x81u : 0x00u; /* RS0 = RS1 = 1 for H40 */
         m->vdp.reg[1] = cases[i].display ? 0x44u : 0x04u;
         for (k = 0; k < cases[i].slots; ++k) {
             at = gw_vdp_next_slot(m, cursor);

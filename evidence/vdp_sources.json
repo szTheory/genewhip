@@ -978,7 +978,7 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "155ca02be5380e6b936f3bb6c45276fc4add2a6520eba4cc89d43aea58785e3b",
+      "fixture_digest": "ec9699ed25043b145f1ffa03ef2a2936d1e1d794724083a3fbc695e89dd788a2",
       "control": {
         "failing_before": "A contract that expects the model's active fill rate to equal the manual's 15/17 bytes fails before the one-byte active difference is declared.",
         "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 16/18 active and 166/204 VBlank fill bytes per line and records the active one-byte gap as declared-approximate."
@@ -1001,7 +1001,7 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "155ca02be5380e6b936f3bb6c45276fc4add2a6520eba4cc89d43aea58785e3b",
+      "fixture_digest": "ec9699ed25043b145f1ffa03ef2a2936d1e1d794724083a3fbc695e89dd788a2",
       "control": {
         "failing_before": "A contract that expects a copy byte to cost one slot fails before the two-slot read-plus-write cost is proved.",
         "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 8/9 active and 83/102 VBlank copy bytes per line, exactly the manual's p.45 values."
@@ -1034,7 +1034,7 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "155ca02be5380e6b936f3bb6c45276fc4add2a6520eba4cc89d43aea58785e3b",
+      "fixture_digest": "ec9699ed25043b145f1ffa03ef2a2936d1e1d794724083a3fbc695e89dd788a2",
       "control": {
         "failing_before": "A contract that expects the manual's 167/205 memory VBlank or 15/17 fill active values to be the model's pacing values fails before the capacity block records both definitions.",
         "passing_after": "tests/devices/vdp_dma_timing_contract.c asserts the p.45 values verbatim, derives the model values from the 16/166/18/204 slot table and requires exactly the memory-VBlank plus-one and fill-active minus-one differences."
