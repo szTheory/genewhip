@@ -1,0 +1,120 @@
+{
+  "controls": {
+    "bound_rows": 48,
+    "bound_rows_registered": 48,
+    "bound_rows_with_both_halves": 48,
+    "bound_statuses": [
+      "modeled",
+      "declared-approximate"
+    ],
+    "registration_sources": [
+      "tests/devices/CMakeLists.txt",
+      "CMakeLists.txt"
+    ]
+  },
+  "counts": {
+    "declared-approximate": 8,
+    "declared-unknown": 22,
+    "modeled": 40,
+    "not-implemented": 1,
+    "rows": 71
+  },
+  "delta": {
+    "declared-approximate": 4,
+    "declared-unknown": 9,
+    "modeled": 10,
+    "not-implemented": -5,
+    "rows": 18
+  },
+  "ledger": "evidence/vdp_sources.json",
+  "phases": [
+    {
+      "counts": {
+        "declared-approximate": 4,
+        "declared-unknown": 13,
+        "modeled": 30,
+        "not-implemented": 6,
+        "rows": 53
+      },
+      "phase": "30",
+      "revision": "dd562b03",
+      "source": "git-history"
+    },
+    {
+      "counts": {
+        "declared-approximate": 7,
+        "declared-unknown": 15,
+        "modeled": 30,
+        "not-implemented": 6,
+        "rows": 58
+      },
+      "phase": "31",
+      "revision": "03a75776",
+      "source": "git-history"
+    },
+    {
+      "counts": {
+        "declared-approximate": 7,
+        "declared-unknown": 19,
+        "modeled": 37,
+        "not-implemented": 3,
+        "rows": 66
+      },
+      "phase": "32",
+      "revision": "38634046",
+      "source": "git-history"
+    },
+    {
+      "counts": {
+        "declared-approximate": 7,
+        "declared-unknown": 24,
+        "modeled": 38,
+        "not-implemented": 2,
+        "rows": 71
+      },
+      "phase": "33",
+      "revision": "a41af063",
+      "source": "git-history"
+    },
+    {
+      "counts": {
+        "declared-approximate": 8,
+        "declared-unknown": 22,
+        "modeled": 40,
+        "not-implemented": 1,
+        "rows": 71
+      },
+      "phase": "34",
+      "revision": "c53ffd4f",
+      "source": "git-history"
+    },
+    {
+      "counts": {
+        "declared-approximate": 8,
+        "declared-unknown": 22,
+        "modeled": 40,
+        "not-implemented": 1,
+        "rows": 71
+      },
+      "phase": "current",
+      "revision": null,
+      "source": "ledger"
+    }
+  ],
+  "privacy": {
+    "forbidden_tokens": 0,
+    "scan": "pass"
+  },
+  "schema": "genewhip-v07-ledger-delta-v1",
+  "start": {
+    "counts": {
+      "declared-approximate": 4,
+      "declared-unknown": 13,
+      "modeled": 30,
+      "not-implemented": 6,
+      "rows": 53
+    },
+    "phase": "30",
+    "revision": "dd562b03"
+  }
+}

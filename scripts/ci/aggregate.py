@@ -15,17 +15,17 @@ COMMON_LANES = ("safety", "performance", "product-smoke")
 LEGACY_LANES = ("gameplay", "desktop", "package", "phase7-fast")
 FULL_V02_LANE = "v02-release-qualification"
 LIBRETRO_LANE = "libretro"
-V06_PACKAGE_LANE = "v06-package"
+V07_PACKAGE_LANE = "v07-package"
 RELEASE_SOURCE_LANE = "release-source"
 SAFETY_LINUX_LANE = "safety-linux"
 # Pull-request and merge-queue CI is Linux only. The macOS platform lanes run
 # on trusted main pushes (the release gate), on schedule, and on dispatch.
 PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, LIBRETRO_LANE)
-PUSH_MAIN_LANES = COMMON_LANES + (V06_PACKAGE_LANE, RELEASE_SOURCE_LANE, LIBRETRO_LANE)
+PUSH_MAIN_LANES = COMMON_LANES + (V07_PACKAGE_LANE, RELEASE_SOURCE_LANE, LIBRETRO_LANE)
 NORMAL_LANES = PULL_REQUEST_LANES
 DISPATCH_LANES = COMMON_LANES + LEGACY_LANES + (FULL_V02_LANE,)
 RUN_BOUND_LANES = ("product-smoke", "phase7-fast", FULL_V02_LANE, LIBRETRO_LANE,
-                   V06_PACKAGE_LANE, RELEASE_SOURCE_LANE, SAFETY_LINUX_LANE)
+                   V07_PACKAGE_LANE, RELEASE_SOURCE_LANE, SAFETY_LINUX_LANE)
 SUPPORTED_EVENTS = ("pull_request", "merge_group", "push", "workflow_dispatch")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
@@ -67,7 +67,7 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
     skip_labels = {
         FULL_V02_LANE: "full-v02-lane-must-skip-unselected-event",
         LIBRETRO_LANE: "libretro-lane-must-skip-unselected-event",
-        V06_PACKAGE_LANE: "v06-lane-must-skip-unselected-event",
+        V07_PACKAGE_LANE: "v07-lane-must-skip-unselected-event",
         RELEASE_SOURCE_LANE: "release-source-lane-must-skip-unselected-event",
     }
     for lane in sorted(actual - expected):

@@ -53,6 +53,9 @@ REQUIRED_COUNTER_KEYS = (
 )
 REQUIRED_BASE_KEYS = ("plane_a", "plane_b")
 REQUIRED_STATUS_KEYS = ("vint_pending", "hint_pending")
+# Optional API 8 evidence: read only when present and an integer, never added to
+# a REQUIRED_* tuple, so the frozen Phase 14 JSONL keeps classifying.
+OPTIONAL_V8_KEYS = ("field_parity", "display_height", "hv_h", "hv_v")
 
 # The frozen closed verdict vocabulary. This is a vocabulary, not an evaluation
 # order: ``insufficient-observation`` is the observation guard and is evaluated
@@ -322,6 +325,11 @@ def classify(records: list[dict], bound: int) -> dict:
         "black_fields": black_fields,
         "first_nonblack_sequence": first_nonblack,
     }
+    # An absent or mistyped optional key is ignored, never treated as shaped
+    # data, so the verdict is byte-identical to the pre-API-8 result.
+    for key in OPTIONAL_V8_KEYS:
+        if is_int(vdp.get(key)):
+            evidence[key] = vdp[key]
     if counters["display_enabled_lines"] == 0:
         return verdict("display-disabled", evidence, bound)
 

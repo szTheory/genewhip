@@ -1,7 +1,7 @@
 {
   "allowances": [],
   "build_identity": {
-    "build_configuration_sha256": "3f1901ff2bddad9c534c0ec447d5512db32af13684cc33ec0bd3149304f6dd76",
+    "build_configuration_sha256": "7fa9365ba4bfaa10f67c4d85d59835d18f216c34abc2caae88b509c7096da713",
     "cmake": {
       "CMAKE_BUILD_TYPE": "Release",
       "CMAKE_C_COMPILER": "/usr/bin/cc",
@@ -10,7 +10,7 @@
       "GENEWHIP_TEST_HOOKS": "ON"
     }
   },
-  "created": "2026-12-16",
+  "created": "2026-12-18",
   "floor_rtf": 1.0,
   "host_identity": {
     "machine": "arm64",
@@ -18,50 +18,50 @@
     "system": "Darwin"
   },
   "max_relative_drop": 0.1,
-  "measured_source_identity_sha256": "751f0bcb66c02557823897183dbb621605b9fbfe23a61d54cacda265104bb997",
+  "measured_source_identity_sha256": "9f4a4d3802f473070f913d00d1696dc3dc448d1700c716569e817aa1942d9b7a",
   "measured_source_revisions": [
-    "009f8af0da9594b77f8e3ea0db4d0379fb91827b"
+    "7edc7ca04cdee3119c41182dffa300cf486adf8b"
   ],
-  "measurement_identity_sha256": "725697b4d21b16f4125d133f49a1e11999fda140b9f7790fbba6369c14a10e6d",
+  "measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
   "playable_denominator": 3,
   "review_by": "2027-06-30",
   "rows": [
     {
       "fixture_id": "genewhip-phase5-a",
-      "max_rtf": 11.22269374937029,
+      "max_rtf": 13.187733255391894,
       "measured_fields": 4196,
-      "median_rtf": 10.69776133576324,
+      "median_rtf": 12.952616714629771,
       "method": "route",
-      "min_rtf": 10.685189730923623,
+      "min_rtf": 12.370194107368404,
       "role": "playable",
       "sample_count": 5,
-      "spread_rtf": 0.5375040184466666
+      "spread_rtf": 0.8175391480234904
     },
     {
       "fixture_id": "genewhip-phase5-b",
-      "max_rtf": 10.220526394651955,
+      "max_rtf": 12.541698471382954,
       "measured_fields": 3631,
-      "median_rtf": 10.02245209347367,
+      "median_rtf": 12.08451966249127,
       "method": "route",
-      "min_rtf": 9.611366729446003,
+      "min_rtf": 11.76560556014779,
       "role": "playable",
       "sample_count": 5,
-      "spread_rtf": 0.6091596652059525
+      "spread_rtf": 0.776092911235164
     },
     {
       "fixture_id": "genewhip-independent-game-v2",
-      "max_rtf": 16.881567758109824,
+      "max_rtf": 20.858576512995462,
       "measured_fields": 600,
-      "median_rtf": 16.160034241173353,
+      "median_rtf": 19.913245199261578,
       "method": "control",
-      "min_rtf": 15.941943370340068,
+      "min_rtf": 17.557201181487976,
       "role": "playable",
       "sample_count": 5,
-      "spread_rtf": 0.9396243877697561
+      "spread_rtf": 3.3013753315074865
     }
   ],
   "schema": "genewhip-phase12-rtf-baseline-v1",
-  "source_identity_sha256": "751f0bcb66c02557823897183dbb621605b9fbfe23a61d54cacda265104bb997",
-  "source_revision": "009f8af0da9594b77f8e3ea0db4d0379fb91827b",
+  "source_identity_sha256": "9f4a4d3802f473070f913d00d1696dc3dc448d1700c716569e817aa1942d9b7a",
+  "source_revision": "7edc7ca04cdee3119c41182dffa300cf486adf8b",
   "source_state": "clean"
 }

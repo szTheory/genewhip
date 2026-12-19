@@ -569,6 +569,18 @@ move. The new fields are `field_parity`, `display_height`, `vint_pending`,
 `sprite_overflow_entries` and `dma_bytes_remaining`; `docs/video.md` defines
 each field and its sampling semantics.
 
+The session JSON (`tools/session/session.c`, `gw_session_print_observation`)
+emits the same ten fields as integers inside its `vdp` object under the
+unchanged `genewhip-observation-v1` schema: `field_parity`, `display_height`,
+`vint_pending`, `vint_counter`, `hint_pending`, `hint_counter`, `hv_h`, `hv_v`,
+`sprite_overflow_entries` and `dma_bytes_remaining`. The integer
+`vdp.vint_pending` and `vdp.hint_pending` mirror the existing `vdp.status`
+booleans, and every emitted value is a pure read of the matching struct field.
+The addition is additive: no existing key moves, no key becomes required, and a
+record without the ten keys still parses and classifies. The keys are
+observation-only or execution-affecting exactly as the struct classification
+below states.
+
 Every new field is classified execution-affecting or observation-only.
 Execution-affecting mirrors (`vint_pending`, `hint_pending`, `hint_counter`,
 `dma_bytes_remaining`) report state that `src/state_digest.c` already hashes;

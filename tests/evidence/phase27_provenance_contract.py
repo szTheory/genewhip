@@ -30,6 +30,10 @@ MANIFEST_PATH = ROOT / "tests/vectors/manifest.json"
 BASELINE_PATH = ROOT / "tests/vectors/vector_pass_baseline.json"
 CORPUS_CHECK_PATH = ROOT / "evidence/phase27-corpus-check.json"
 RTF_REBASELINE_PATH = ROOT / "evidence/phase27-rtf-rebaseline.json"
+# The Phase 27 rebaseline record keeps its historical binding to the pre-refresh
+# baseline. Plan 35-05 refreshes the live baseline in place, so the record points
+# at this frozen byte-for-byte copy rather than the live file.
+FROZEN_BASELINE_PATH = ROOT / "evidence/phase27-rtf-baseline-v1.json"
 SCHEMA_VERSION = 1
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -301,7 +305,9 @@ def check_target():
     corpus_check = read_json(CORPUS_CHECK_PATH)
     rebaseline = read_json(RTF_REBASELINE_PATH)
     old_baseline = read_json(pathlib.Path(ROOT) / rebaseline["old_baseline"])
-    new_baseline = read_json(pathlib.Path(ROOT) / rebaseline["new_baseline"])
+    check(rebaseline.get("new_baseline") == "evidence/phase27-rtf-baseline-v1.json",
+          "orphan-baseline-path-mismatch: new_baseline is not the frozen copy")
+    new_baseline = read_json(FROZEN_BASELINE_PATH)
     check_corpus_check(corpus_check, ROOT)
     check_rtf_rebaseline(rebaseline, old_baseline, new_baseline)
     for name, mutate in corpus_check_controls(corpus_check):

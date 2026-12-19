@@ -134,6 +134,15 @@ counters stay chunk-invariant. Each count is a bounded integer: visited, drawn
 and clipped are at most 224 * 80, and every pixel counter is at most 224 * 320,
 so no `uint32_t` can wrap in one field.
 
+The session JSON (`gw_session_print_observation`) emits the same ten API 8
+fields as integers inside its `vdp` object: `field_parity`, `display_height`,
+`vint_pending`, `vint_counter`, `hint_pending`, `hint_counter`, `hv_h`, `hv_v`,
+`sprite_overflow_entries` and `dma_bytes_remaining`. The integer
+`vdp.vint_pending` and `vdp.hint_pending` mirror the `vdp.status` booleans, and
+each value is a pure read of the struct field above. The addition is additive
+under `genewhip-observation-v1`: the schema string and every existing key are
+unchanged, and a frozen record without the ten keys still classifies.
+
 The observation block is excluded from the private execution digest
 (`src/state_digest.c`), which continues to hash `sprite_flags` because that bit
 state already affects execution. The public single-thread-per-instance rule is

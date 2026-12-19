@@ -40,6 +40,27 @@ V06_RELEASE_BODY = (
     "- No cycle-accuracy claim is made; timing results describe the deterministic model only.\n"
     "- The TAS Genesis read-modify-write write-completion question remains UNKNOWN.\n"
 )
+V07_RELEASE_BODY = (
+    "Qualified Genewhip v0.7.0 preview artifacts; see the attached package inventory and checksums.\n"
+    "\n"
+    "Documented limitations:\n"
+    "- This release is unsigned and unnotarized.\n"
+    "- Whole-game compatibility, physical display and audio quality, latency and unmeasured "
+    "platforms remain unproven.\n"
+    "- All 43 private commercial named rows remain unknown (reason: private-rom-not-available) "
+    "and are not a compatibility pass.\n"
+    "- No cycle-accuracy claim is made; timing results describe the deterministic model only.\n"
+    "- The TAS Genesis read-modify-write write-completion question remains UNKNOWN.\n"
+    "- Interlace mode 1 remains unknown.\n"
+    "- The window left-boundary disfigurement bug remains unknown.\n"
+    "- The VRAM-copy/sprite-cache corruption asymmetry remains unknown.\n"
+    "- The line-224 HINT/VINT race fallback remains unknown.\n"
+    "- A per-tick H table remains unknown.\n"
+    "- CRAM mid-line effects remain unknown.\n"
+    "- 128 KiB VRAM remains unknown.\n"
+    "- The Phase 12 desktop stock-RetroArch lanes remain owner-deferred human items and are "
+    "unknown.\n"
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -117,8 +138,23 @@ V06_SPEC = ReleaseSpec(
     blocker_prefix="v06",
 )
 
-RELEASE_SPECS = {spec.version: spec for spec in (V04_SPEC, V05_SPEC, V06_SPEC)}
+V07_SPEC = ReleaseSpec(
+    version="0.7.0",
+    release_tag="v0.7.0",
+    inventory_schema="genewhip.release-inventory.v7",
+    roster_path="packaging/v07-members.json",
+    roster_schema="genewhip-v07-package-members-v1",
+    archives=_archives("0.7.0"),
+    required_jobs=frozenset({"required-ci", "v07-package", "release-source",
+                             "libretro", "attestation"}),
+    release_body=V07_RELEASE_BODY,
+    delivery_schema="genewhip-v07-delivery-v1",
+    adoption_schemas=_adoption_schemas("v07"),
+    blocker_prefix="v07",
+)
+
+RELEASE_SPECS = {spec.version: spec for spec in (V04_SPEC, V05_SPEC, V06_SPEC, V07_SPEC)}
 
 # Every version the two CLI choice lists expose. The v0.1-v0.3 releases keep
 # their own explicit dispatch and are not registry entries.
-RELEASE_VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0")
+RELEASE_VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0", "0.7.0")

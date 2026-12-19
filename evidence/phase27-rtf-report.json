@@ -1,217 +1,217 @@
 {
- "playable_denominator": 3,
- "rows": [
-  {
-   "build_identity": {
-    "build_configuration_sha256": "3f1901ff2bddad9c534c0ec447d5512db32af13684cc33ec0bd3149304f6dd76",
-    "cmake": {
-     "CMAKE_BUILD_TYPE": "Release",
-     "CMAKE_C_COMPILER": "/usr/bin/cc",
-     "CMAKE_GENERATOR": "Unix Makefiles",
-     "GENEWHIP_BUILD_DESKTOP": "OFF",
-     "GENEWHIP_TEST_HOOKS": "ON"
+  "playable_denominator": 3,
+  "rows": [
+    {
+      "build_identity": {
+        "build_configuration_sha256": "7fa9365ba4bfaa10f67c4d85d59835d18f216c34abc2caae88b509c7096da713",
+        "cmake": {
+          "CMAKE_BUILD_TYPE": "Release",
+          "CMAKE_C_COMPILER": "/usr/bin/cc",
+          "CMAKE_GENERATOR": "Unix Makefiles",
+          "GENEWHIP_BUILD_DESKTOP": "OFF",
+          "GENEWHIP_TEST_HOOKS": "ON"
+        }
+      },
+      "excluded_from_playable_denominator": false,
+      "fixture_id": "genewhip-independent-game-v2",
+      "host_identity": {
+        "machine": "arm64",
+        "release": "25.6.0",
+        "system": "Darwin"
+      },
+      "input_identity": {
+        "events": [
+          [
+            1,
+            128
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            4,
+            8
+          ],
+          [
+            84,
+            0
+          ],
+          [
+            121,
+            16
+          ],
+          [
+            122,
+            0
+          ]
+        ],
+        "kind": "control-window",
+        "measured_fields": 600,
+        "warmup_fields": 120
+      },
+      "max_rtf": 20.858576512995462,
+      "measured_fields": 600,
+      "measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
+      "median_rtf": 19.913245199261578,
+      "method": "control",
+      "min_rtf": 17.557201181487976,
+      "role": "playable",
+      "sample_count": 5,
+      "samples": [
+        {
+          "elapsed_ns": 570137000
+        },
+        {
+          "elapsed_ns": 502681000
+        },
+        {
+          "elapsed_ns": 494864000
+        },
+        {
+          "elapsed_ns": 514983000
+        },
+        {
+          "elapsed_ns": 479899000
+        }
+      ],
+      "schema": "genewhip-phase12-rtf-row-v1",
+      "settings_identity": {
+        "audio_rate_hz": 48000,
+        "measured_fields": 600,
+        "method": "control"
+      },
+      "source_identity_sha256": "9f4a4d3802f473070f913d00d1696dc3dc448d1700c716569e817aa1942d9b7a",
+      "source_revision": "7edc7ca04cdee3119c41182dffa300cf486adf8b",
+      "source_state": "clean",
+      "spread_rtf": 3.3013753315074865,
+      "status": "measured",
+      "title": "independent-game-v2"
+    },
+    {
+      "build_identity": {
+        "build_configuration_sha256": "7fa9365ba4bfaa10f67c4d85d59835d18f216c34abc2caae88b509c7096da713",
+        "cmake": {
+          "CMAKE_BUILD_TYPE": "Release",
+          "CMAKE_C_COMPILER": "/usr/bin/cc",
+          "CMAKE_GENERATOR": "Unix Makefiles",
+          "GENEWHIP_BUILD_DESKTOP": "OFF",
+          "GENEWHIP_TEST_HOOKS": "ON"
+        }
+      },
+      "excluded_from_playable_denominator": false,
+      "fixture_id": "genewhip-phase5-a",
+      "host_identity": {
+        "machine": "arm64",
+        "release": "25.6.0",
+        "system": "Darwin"
+      },
+      "input_identity": {
+        "case": "full-route",
+        "compiled_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
+        "kind": "route-full-route",
+        "measured_fields": 4196
+      },
+      "max_rtf": 13.187733255391894,
+      "measured_fields": 4196,
+      "measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
+      "median_rtf": 12.952616714629771,
+      "method": "route",
+      "min_rtf": 12.370194107368404,
+      "role": "playable",
+      "sample_count": 5,
+      "samples": [
+        {
+          "elapsed_ns": 5404571000
+        },
+        {
+          "elapsed_ns": 5308216000
+        },
+        {
+          "elapsed_ns": 5313458000
+        },
+        {
+          "elapsed_ns": 5659033000
+        },
+        {
+          "elapsed_ns": 5480092000
+        }
+      ],
+      "schema": "genewhip-phase12-rtf-row-v1",
+      "settings_identity": {
+        "audio_rate_hz": 48000,
+        "measured_fields": 4196,
+        "method": "route"
+      },
+      "source_identity_sha256": "9f4a4d3802f473070f913d00d1696dc3dc448d1700c716569e817aa1942d9b7a",
+      "source_revision": "7edc7ca04cdee3119c41182dffa300cf486adf8b",
+      "source_state": "clean",
+      "spread_rtf": 0.8175391480234904,
+      "status": "measured",
+      "title": "Tank Battle"
+    },
+    {
+      "build_identity": {
+        "build_configuration_sha256": "7fa9365ba4bfaa10f67c4d85d59835d18f216c34abc2caae88b509c7096da713",
+        "cmake": {
+          "CMAKE_BUILD_TYPE": "Release",
+          "CMAKE_C_COMPILER": "/usr/bin/cc",
+          "CMAKE_GENERATOR": "Unix Makefiles",
+          "GENEWHIP_BUILD_DESKTOP": "OFF",
+          "GENEWHIP_TEST_HOOKS": "ON"
+        }
+      },
+      "excluded_from_playable_denominator": false,
+      "fixture_id": "genewhip-phase5-b",
+      "host_identity": {
+        "machine": "arm64",
+        "release": "25.6.0",
+        "system": "Darwin"
+      },
+      "input_identity": {
+        "case": "full-route",
+        "compiled_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
+        "kind": "route-full-route",
+        "measured_fields": 3631
+      },
+      "max_rtf": 12.541698471382954,
+      "measured_fields": 3631,
+      "measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
+      "median_rtf": 12.08451966249127,
+      "method": "route",
+      "min_rtf": 11.76560556014779,
+      "role": "playable",
+      "sample_count": 5,
+      "samples": [
+        {
+          "elapsed_ns": 5012797000
+        },
+        {
+          "elapsed_ns": 5045680000
+        },
+        {
+          "elapsed_ns": 4830067000
+        },
+        {
+          "elapsed_ns": 4868307000
+        },
+        {
+          "elapsed_ns": 5148672000
+        }
+      ],
+      "schema": "genewhip-phase12-rtf-row-v1",
+      "settings_identity": {
+        "audio_rate_hz": 48000,
+        "measured_fields": 3631,
+        "method": "route"
+      },
+      "source_identity_sha256": "9f4a4d3802f473070f913d00d1696dc3dc448d1700c716569e817aa1942d9b7a",
+      "source_revision": "7edc7ca04cdee3119c41182dffa300cf486adf8b",
+      "source_state": "clean",
+      "spread_rtf": 0.776092911235164,
+      "status": "measured",
+      "title": "RECURSION94"
     }
-   },
-   "excluded_from_playable_denominator": false,
-   "fixture_id": "genewhip-independent-game-v2",
-   "host_identity": {
-    "machine": "arm64",
-    "release": "25.6.0",
-    "system": "Darwin"
-   },
-   "input_identity": {
-    "events": [
-     [
-      1,
-      128
-     ],
-     [
-      2,
-      0
-     ],
-     [
-      4,
-      8
-     ],
-     [
-      84,
-      0
-     ],
-     [
-      121,
-      16
-     ],
-     [
-      122,
-      0
-     ]
-    ],
-    "kind": "control-window",
-    "measured_fields": 600,
-    "warmup_fields": 120
-   },
-   "max_rtf": 16.881567758109824,
-   "measured_fields": 600,
-   "measurement_identity_sha256": "725697b4d21b16f4125d133f49a1e11999fda140b9f7790fbba6369c14a10e6d",
-   "median_rtf": 16.160034241173353,
-   "method": "control",
-   "min_rtf": 15.941943370340068,
-   "role": "playable",
-   "sample_count": 5,
-   "samples": [
-    {
-     "elapsed_ns": 623477000
-    },
-    {
-     "elapsed_ns": 627904000
-    },
-    {
-     "elapsed_ns": 619430000
-    },
-    {
-     "elapsed_ns": 602130000
-    },
-    {
-     "elapsed_ns": 592955000
-    }
-   ],
-   "schema": "genewhip-phase12-rtf-row-v1",
-   "settings_identity": {
-    "audio_rate_hz": 48000,
-    "measured_fields": 600,
-    "method": "control"
-   },
-   "source_identity_sha256": "751f0bcb66c02557823897183dbb621605b9fbfe23a61d54cacda265104bb997",
-   "source_revision": "009f8af0da9594b77f8e3ea0db4d0379fb91827b",
-   "source_state": "clean",
-   "spread_rtf": 0.9396243877697561,
-   "status": "measured",
-   "title": "independent-game-v2"
-  },
-  {
-   "build_identity": {
-    "build_configuration_sha256": "3f1901ff2bddad9c534c0ec447d5512db32af13684cc33ec0bd3149304f6dd76",
-    "cmake": {
-     "CMAKE_BUILD_TYPE": "Release",
-     "CMAKE_C_COMPILER": "/usr/bin/cc",
-     "CMAKE_GENERATOR": "Unix Makefiles",
-     "GENEWHIP_BUILD_DESKTOP": "OFF",
-     "GENEWHIP_TEST_HOOKS": "ON"
-    }
-   },
-   "excluded_from_playable_denominator": false,
-   "fixture_id": "genewhip-phase5-a",
-   "host_identity": {
-    "machine": "arm64",
-    "release": "25.6.0",
-    "system": "Darwin"
-   },
-   "input_identity": {
-    "case": "full-route",
-    "compiled_sha256": "ac086c6c51e6f41a1925967d555f94383e5ca37483744ac6a5ca1bfad22a940d",
-    "kind": "route-full-route",
-    "measured_fields": 4196
-   },
-   "max_rtf": 11.22269374937029,
-   "measured_fields": 4196,
-   "measurement_identity_sha256": "725697b4d21b16f4125d133f49a1e11999fda140b9f7790fbba6369c14a10e6d",
-   "median_rtf": 10.69776133576324,
-   "method": "route",
-   "min_rtf": 10.685189730923623,
-   "role": "playable",
-   "sample_count": 5,
-   "samples": [
-    {
-     "elapsed_ns": 6549599000
-    },
-    {
-     "elapsed_ns": 6543737000
-    },
-    {
-     "elapsed_ns": 6551436000
-    },
-    {
-     "elapsed_ns": 6446431000
-    },
-    {
-     "elapsed_ns": 6237659000
-    }
-   ],
-   "schema": "genewhip-phase12-rtf-row-v1",
-   "settings_identity": {
-    "audio_rate_hz": 48000,
-    "measured_fields": 4196,
-    "method": "route"
-   },
-   "source_identity_sha256": "751f0bcb66c02557823897183dbb621605b9fbfe23a61d54cacda265104bb997",
-   "source_revision": "009f8af0da9594b77f8e3ea0db4d0379fb91827b",
-   "source_state": "clean",
-   "spread_rtf": 0.5375040184466666,
-   "status": "measured",
-   "title": "Tank Battle"
-  },
-  {
-   "build_identity": {
-    "build_configuration_sha256": "3f1901ff2bddad9c534c0ec447d5512db32af13684cc33ec0bd3149304f6dd76",
-    "cmake": {
-     "CMAKE_BUILD_TYPE": "Release",
-     "CMAKE_C_COMPILER": "/usr/bin/cc",
-     "CMAKE_GENERATOR": "Unix Makefiles",
-     "GENEWHIP_BUILD_DESKTOP": "OFF",
-     "GENEWHIP_TEST_HOOKS": "ON"
-    }
-   },
-   "excluded_from_playable_denominator": false,
-   "fixture_id": "genewhip-phase5-b",
-   "host_identity": {
-    "machine": "arm64",
-    "release": "25.6.0",
-    "system": "Darwin"
-   },
-   "input_identity": {
-    "case": "full-route",
-    "compiled_sha256": "53a95e09d95aad137c3724c7a80a3ee350c02d14a7a02039e32fc5303825983b",
-    "kind": "route-full-route",
-    "measured_fields": 3631
-   },
-   "max_rtf": 10.220526394651955,
-   "measured_fields": 3631,
-   "measurement_identity_sha256": "725697b4d21b16f4125d133f49a1e11999fda140b9f7790fbba6369c14a10e6d",
-   "median_rtf": 10.02245209347367,
-   "method": "route",
-   "min_rtf": 9.611366729446003,
-   "role": "playable",
-   "sample_count": 5,
-   "samples": [
-    {
-     "elapsed_ns": 6044154000
-    },
-    {
-     "elapsed_ns": 5927018000
-    },
-    {
-     "elapsed_ns": 6302667000
-    },
-    {
-     "elapsed_ns": 5966772000
-    },
-    {
-     "elapsed_ns": 6056586000
-    }
-   ],
-   "schema": "genewhip-phase12-rtf-row-v1",
-   "settings_identity": {
-    "audio_rate_hz": 48000,
-    "measured_fields": 3631,
-    "method": "route"
-   },
-   "source_identity_sha256": "751f0bcb66c02557823897183dbb621605b9fbfe23a61d54cacda265104bb997",
-   "source_revision": "009f8af0da9594b77f8e3ea0db4d0379fb91827b",
-   "source_state": "clean",
-   "spread_rtf": 0.6091596652059525,
-   "status": "measured",
-   "title": "RECURSION94"
-  }
- ],
- "schema": "genewhip-phase12-rtf-v1"
+  ],
+  "schema": "genewhip-phase12-rtf-v1"
 }

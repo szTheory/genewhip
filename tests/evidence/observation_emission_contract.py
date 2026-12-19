@@ -21,12 +21,44 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 ROM = ROOT / "tests" / "devices" / "roms" / "ports.bin"
 SCHEMA = "genewhip-observation-v1"
 
+# The ten API 8 fields emitted additively inside the vdp object. Each is a pure
+# read of a gw_vdp_observation member under the unchanged
+# genewhip-observation-v1 schema, so a frozen Phase 14 JSONL record keeps
+# classifying without them.
+V8_KEYS = (
+    "field_parity", "display_height", "vint_pending", "vint_counter",
+    "hint_pending", "hint_counter", "hv_h", "hv_v",
+    "sprite_overflow_entries", "dma_bytes_remaining",
+)
+
 FAILURES = []
 
 
 def check(name, condition, detail=""):
     if not condition:
         raise AssertionError(f"{name}: {detail}")
+
+
+def check_v8_keys(vdp):
+    for key in V8_KEYS:
+        check(f"v8-{key}-present", key in vdp, "missing from vdp")
+        value = vdp[key]
+        check(f"v8-{key}-integer", isinstance(value, int) and not isinstance(value, bool),
+              f"got {type(value).__name__} {value!r}")
+
+
+def mutation_control(vdp):
+    """Drop one v8 key and require the same helper to fail by that key's name."""
+    mutant = dict(vdp)
+    mutant.pop("sprite_overflow_entries")
+    try:
+        check_v8_keys(mutant)
+    except AssertionError as error:
+        check("v8-mutation-named",
+              str(error).startswith("v8-sprite_overflow_entries-present:"), str(error))
+        print("mutation control: PASS (dropped v8 key failed by name)")
+        return
+    check("v8-mutation-control", False, "dropping a v8 key did not fail")
 
 
 def sha256_bytes(data):
@@ -99,11 +131,15 @@ def main():
         check("sealed-load", observation["load"]["reason"] == "none",
               observation["load"]["reason"])
         vdp = observation["vdp"]
+        check("observation-schema", observation.get("schema") == SCHEMA,
+              observation.get("schema"))
         check("registers", len(vdp["registers"]) == 24, len(vdp["registers"]))
         check("cram", len(vdp["cram"]) == 64, len(vdp["cram"]))
         check("vsram", len(vdp["vsram"]) == 40, len(vdp["vsram"]))
         check("cram-digest", len(vdp["cram_fnv1a64"]) == 16, vdp["cram_fnv1a64"])
         check("vsram-digest", len(vdp["vsram_fnv1a64"]) == 16, vdp["vsram_fnv1a64"])
+        check_v8_keys(vdp)
+        mutation_control(vdp)
 
         record = record_from_observation(line, observation)
         with tempfile.TemporaryDirectory(prefix="gw-observation-contract-") as directory:

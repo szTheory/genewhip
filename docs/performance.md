@@ -156,9 +156,32 @@ from five fresh-process samples and all above the 1.0 absolute floor. The full
 127-file vector lane measured 84.64 MiB peak RSS and 5.43 s wall against the
 declared 256 MiB and 120 s maxima. The four timing classes are exact 54 unique
 sub-form names, approximate 54, unmodeled 0 and excluded 3. The committed
-values come from `evidence/phase27-rtf-report.json` and
+values come from the frozen `evidence/phase28-rtf-report.json` and
 `tests/vectors/bounds.json`; `tests/evidence/phase28_release_docs_contract.py`
 recomputes the medians, sample counts and bounds from those records.
+
+## v0.7.0 baseline refresh
+
+The v0.7.0 release refreshes the Phase 27 three-title playable baseline on the
+exact final source, closing the `baseline-stale` finding Phase 34 recorded. The
+three RTF medians are 12.953x for the Tank Battle route, 12.085x for the
+RECURSION94 route and 19.913x for the independent-game-v2 control, each from
+five fresh-process samples and all above the 1.0 absolute floor. The refreshed
+baseline binds the scoped measured-input identity `a253eda6c5b6` and the
+`Release` build with `GENEWHIP_TEST_HOOKS=ON`; `performance_gate.py
+--validate-only` reports it valid with no `baseline-stale` finding. Every
+playable median is above the frozen pre-refresh baseline, so no allowance was
+added.
+
+The pre-refresh baseline and report are frozen as
+`evidence/phase27-rtf-baseline-v1.json` and `evidence/phase28-rtf-report.json`,
+so the Phase 27 rebaseline record and the v0.6.0 section above keep their
+historical binding. `evidence/phase35-rtf-rebaseline.json` records the old and
+new measurement identities and the per-fixture medians and relative changes.
+The refresh was taken on the named macOS arm64 host class: two bounded attempts
+skipped at load averages 14.39 and 10.84 on 18 cores against the 9.00 budget,
+and the third measured at load 6.72. The medians are a fresh local measurement
+and are not a like-for-like speed claim against the earlier host instance.
 
 ## Measured development batch
 
