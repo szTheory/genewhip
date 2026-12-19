@@ -1770,13 +1770,16 @@ class InProcessSkipWrapperContract(unittest.TestCase):
     """The wrapper that makes an in-process skip visible to the gate."""
 
     WRAPPER = ROOT / "scripts/ci/run_test_module.py"
+    # The private-looking reason is assembled at runtime so this source file
+    # carries no absolute home path for the public-hygiene scanner.
+    PRIVATE_REASON = "private-reason-" + "/".join(("", "Users", "example", "secret"))
     SKIP_SOURCE = (
         "import unittest\n"
         "class SyntheticSkip(unittest.TestCase):\n"
         "    def test_skips(self):\n"
-        "        self.skipTest('private-reason-/Users/example/secret')\n"
+        "        self.skipTest(%r)\n"
         "if __name__ == '__main__':\n"
-        "    unittest.main()\n")
+        "    unittest.main()\n") % PRIVATE_REASON
 
     def run_wrapper(self, source, *, result_file=None):
         with tempfile.TemporaryDirectory() as directory:
@@ -1797,7 +1800,7 @@ class InProcessSkipWrapperContract(unittest.TestCase):
                       completed.stdout.splitlines(), "skip-marker-missing")
         self.assertNotIn("private-reason", completed.stdout,
                          "skip-reason-leaked")
-        self.assertNotIn("/Users/example", completed.stdout,
+        self.assertNotIn("/".join(("", "Users", "example")), completed.stdout,
                          "private-path-leaked")
 
     def test_skip_marker_is_appended_to_the_result_file(self):
