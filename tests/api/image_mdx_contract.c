@@ -347,7 +347,8 @@ static void task1_hint_authority(void)
 static void task_hint_matrix(void)
 {
     uint8_t raw[RAW_BLOCK];
-    uint8_t container[MDX_PREFIX + RAW_BLOCK];
+    /* Sized for Fixture B: the same buffer also carries the trailing byte. */
+    uint8_t container[MDX_PREFIX + RAW_BLOCK + 1u];
     uint8_t marked[MDX_PREFIX + RAW_BLOCK];
     uint8_t sega_raw[1024];
     uint8_t no_marker_1028[1028];
