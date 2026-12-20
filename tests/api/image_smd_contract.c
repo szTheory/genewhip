@@ -62,10 +62,17 @@ static void expect_reject_at(gw_machine *m, const uint8_t *rom, size_t size,
     uint32_t hint, uint32_t stage, uint32_t reason, const char *name)
 {
     gw_diagnostic_record before = snapshot(m), after;
+    uint8_t ram_before[GW_RAM_SIZE], ram_after[GW_RAM_SIZE];
+    uint8_t rom_before[1024], rom_after[1024];
     gw_load_result r;
     uint64_t alloc_before = gw_test_allocation_count(m);
     size_t owned_before = gw_test_owned_bytes_current(m);
+    size_t peak_before = gw_test_owned_bytes_peak(m);
 
+    CHECK(gw_peek_memory(m, 0xff0000, ram_before, sizeof(ram_before)) == GW_OK,
+          "prior RAM for SMD rejection");
+    CHECK(gw_peek_memory(m, 0, rom_before, sizeof(rom_before)) == GW_OK,
+          "prior ROM for SMD rejection");
     init_result(&r);
     CHECK(gw_load_rom_image_ex(m, rom, size, hint, &r) == GW_ERROR_ROM, name);
     CHECK(r.status == GW_ERROR_ROM && r.stage == stage && r.reason == reason, name);
@@ -73,8 +80,13 @@ static void expect_reject_at(gw_machine *m, const uint8_t *rom, size_t size,
     CHECK(r.flags == 0 && r.reserved[0] == 0 && r.reserved[1] == 0, name);
     after = snapshot(m);
     CHECK(memcmp(&before, &after, sizeof(before)) == 0, name);
+    CHECK(gw_peek_memory(m, 0xff0000, ram_after, sizeof(ram_after)) == GW_OK, name);
+    CHECK(gw_peek_memory(m, 0, rom_after, sizeof(rom_after)) == GW_OK, name);
+    CHECK(memcmp(ram_before, ram_after, sizeof(ram_after)) == 0, name);
+    CHECK(memcmp(rom_before, rom_after, sizeof(rom_after)) == 0, name);
     CHECK(gw_test_allocation_count(m) == alloc_before, name);
     CHECK(gw_test_owned_bytes_current(m) == owned_before, name);
+    CHECK(gw_test_owned_bytes_peak(m) == peak_before, name);
 }
 
 static void expect_reject(gw_machine *m, const uint8_t *rom, size_t size,
@@ -543,12 +555,91 @@ static void task4_decoded_load(void)
     gw_destroy(m);
 }
 
+/* Allocation discipline: a successful replacement allocates the decoded ROM
+ * exactly once and last, so the peak is base + old ROM + decoded ROM and no
+ * decode temporary exists. A failed decoded allocation leaves the machine and
+ * every counter unchanged. */
+static void task5_allocation_discipline(void)
+{
+    uint8_t raw[SMD_BLOCK];
+    uint8_t container[SMD_ONE];
+    gw_machine *m = machine();
+    gw_load_result r;
+    size_t base_peak, after_raw;
+
+    rom_init(raw, sizeof(raw));
+    smd_from_raw(container, raw, 1);
+
+    base_peak = gw_test_owned_bytes_peak(m);
+    CHECK(gw_load_rom_ex(m, raw, sizeof(raw), NULL) == GW_OK, "raw twin load for peak");
+    after_raw = gw_test_owned_bytes_peak(m);
+    CHECK(after_raw == base_peak + sizeof(raw), "raw load peak is base plus the ROM");
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+          GW_IMAGE_FORMAT_AUTO, &r) == GW_OK, "SMD twin replacement loads");
+    CHECK(gw_test_owned_bytes_peak(m) == base_peak + 2u * sizeof(raw),
+          "SMD replacement peak is base + old ROM + decoded ROM");
+    CHECK(gw_test_owned_bytes_current(m) == base_peak + sizeof(raw),
+          "SMD replacement current is base + decoded ROM");
+    gw_destroy(m);
+
+    /* A failed decoded allocation is a memory rejection with no state change. */
+    {
+        uint8_t seed[1024];
+        gw_machine *f = machine();
+        gw_diagnostic_record before, after;
+        uint8_t ram_before[GW_RAM_SIZE], ram_after[GW_RAM_SIZE];
+        uint8_t rom_before[1024], rom_after[1024];
+        uint64_t alloc_before;
+        size_t owned_before, peak_before;
+
+        rom_init(seed, sizeof(seed));
+        CHECK(gw_load_rom_ex(f, seed, sizeof(seed), NULL) == GW_OK, "failure seed load");
+        before = snapshot(f);
+        CHECK(gw_peek_memory(f, 0xff0000, ram_before, sizeof(ram_before)) == GW_OK,
+              "failure prior RAM");
+        CHECK(gw_peek_memory(f, 0, rom_before, sizeof(rom_before)) == GW_OK,
+              "failure prior ROM");
+        alloc_before = gw_test_allocation_count(f);
+        owned_before = gw_test_owned_bytes_current(f);
+        peak_before = gw_test_owned_bytes_peak(f);
+
+        gw_test_fail_next_rom_allocation(f);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(f, container, sizeof(container),
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_ERROR_MEMORY,
+              "failed decoded allocation returns GW_ERROR_MEMORY");
+        CHECK(r.status == GW_ERROR_MEMORY && r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              r.reason == GW_LOAD_REASON_MEMORY,
+              "failed decoded allocation reports the memory reason");
+        after = snapshot(f);
+        CHECK(memcmp(&before, &after, sizeof(before)) == 0,
+              "failed decoded allocation leaves the machine unchanged");
+        CHECK(gw_peek_memory(f, 0xff0000, ram_after, sizeof(ram_after)) == GW_OK,
+              "failure post RAM");
+        CHECK(gw_peek_memory(f, 0, rom_after, sizeof(rom_after)) == GW_OK,
+              "failure post ROM");
+        CHECK(memcmp(ram_before, ram_after, sizeof(ram_after)) == 0,
+              "failed decoded allocation leaves RAM unchanged");
+        CHECK(memcmp(rom_before, rom_after, sizeof(rom_after)) == 0,
+              "failed decoded allocation leaves ROM unchanged");
+        CHECK(gw_test_allocation_count(f) == alloc_before,
+              "failed decoded allocation leaves the allocation count unchanged");
+        CHECK(gw_test_owned_bytes_current(f) == owned_before,
+              "failed decoded allocation leaves owned bytes unchanged");
+        CHECK(gw_test_owned_bytes_peak(f) == peak_before,
+              "failed decoded allocation leaves the owned-bytes peak unchanged");
+        gw_destroy(f);
+    }
+}
+
 int main(void)
 {
     task1_header_matrix();
     task2_decode_primitives();
     task3_hint_and_bounds();
     task4_decoded_load();
+    task5_allocation_discipline();
     puts("image_smd_contract: PASS");
     return 0;
 }

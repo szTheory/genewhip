@@ -105,6 +105,7 @@ static void rejected_image(gw_machine *m, const void *rom, size_t size, uint32_t
 #ifdef GW_TEST_HOOKS
     uint64_t alloc_before = gw_test_allocation_count(m);
     size_t owned_before = gw_test_owned_bytes_current(m);
+    size_t peak_before = gw_test_owned_bytes_peak(m);
 #endif
 
     init_result(&r);
@@ -126,6 +127,7 @@ static void rejected_image(gw_machine *m, const void *rom, size_t size, uint32_t
 #ifdef GW_TEST_HOOKS
     CHECK(gw_test_allocation_count(m) == alloc_before, name);
     CHECK(gw_test_owned_bytes_current(m) == owned_before, name);
+    CHECK(gw_test_owned_bytes_peak(m) == peak_before, name);
 #endif
 }
 

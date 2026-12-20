@@ -62,6 +62,27 @@ static int reset_stack_frame_in_work_ram(uint32_t sp)
     return frame >= UINT32_C(0xe00000) && frame <= UINT32_C(0xfffffa);
 }
 
+/* Shared cartridge gate predicates. The raw and decoded-SMD paths call these
+ * in the same order, so the two cannot drift and the two vector reasons stay
+ * separately reachable. */
+static int stack_vector_valid(uint32_t sp)
+{
+    return !(sp & 1u) && sp >= UINT32_C(0xe00006) &&
+        reset_stack_frame_in_work_ram(sp);
+}
+
+static int reset_vector_valid(uint32_t pc, size_t size)
+{
+    return !(pc & 1u) && pc >= 512 && (uint64_t)pc <= (uint64_t)size - 2;
+}
+
+static int mapper_size_supported(uint32_t profile, size_t size)
+{
+    if (profile != GW_MAPPER_PROFILE_SEGA_512K_8BANK) return 1;
+    return size == UINT32_C(0x100000) || size == UINT32_C(0x200000) ||
+        size == UINT32_C(0x400000);
+}
+
 /* Writes a typed load/config outcome. Callers validate result->struct_size and
  * result->version before reaching here, so a size/version mismatch never
  * touches the caller's bytes. */
@@ -241,12 +262,12 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     /* size is now 514..4 MiB and even, so the two reset vectors are readable. */
     sp = gw_be32(input);
     pc = gw_be32(input + 4);
-    if ((sp & 1u) || sp < UINT32_C(0xe00006) || !reset_stack_frame_in_work_ram(sp)) {
+    if (!stack_vector_valid(sp)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_INVALID_STACK_VECTOR, size, sp, pc);
         return GW_ERROR_ROM;
     }
-    if ((pc & 1u) || pc < 512 || (uint64_t)pc > (uint64_t)size - 2) {
+    if (!reset_vector_valid(pc, size)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_INVALID_RESET_VECTOR, size, sp, pc);
         return GW_ERROR_ROM;
@@ -254,9 +275,7 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     /* The Sega mapper profile accepts exactly 1, 2 or 4 MiB power-of-two
      * images (2, 4 or 8 pages). Every other size is rejected before allocation,
      * so a failed replacement leaves the machine unchanged. */
-    if (m->mapper_profile == GW_MAPPER_PROFILE_SEGA_512K_8BANK &&
-        size != UINT32_C(0x100000) && size != UINT32_C(0x200000) &&
-        size != UINT32_C(0x400000)) {
+    if (!mapper_size_supported(m->mapper_profile, size)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
@@ -326,19 +345,17 @@ static gw_status load_smd_image(gw_machine *m, const uint8_t *input, size_t size
     gw_image_smd_read(input, 0, vector_bytes, sizeof(vector_bytes));
     sp = gw_be32(vector_bytes);
     pc = gw_be32(vector_bytes + 4);
-    if ((sp & 1u) || sp < UINT32_C(0xe00006) || !reset_stack_frame_in_work_ram(sp)) {
+    if (!stack_vector_valid(sp)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_INVALID_STACK_VECTOR, size, sp, pc);
         return GW_ERROR_ROM;
     }
-    if ((pc & 1u) || pc < 512 || (uint64_t)pc > (uint64_t)decoded_size - 2) {
+    if (!reset_vector_valid(pc, decoded_size)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_INVALID_RESET_VECTOR, size, sp, pc);
         return GW_ERROR_ROM;
     }
-    if (m->mapper_profile == GW_MAPPER_PROFILE_SEGA_512K_8BANK &&
-        decoded_size != UINT32_C(0x100000) && decoded_size != UINT32_C(0x200000) &&
-        decoded_size != UINT32_C(0x400000)) {
+    if (!mapper_size_supported(m->mapper_profile, decoded_size)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
