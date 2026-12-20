@@ -213,9 +213,121 @@ static void task1_header_matrix(void)
     gw_destroy(m);
 }
 
+/* Independent encoder: first half holds the odd decoded bytes, the second half
+ * the even decoded bytes. It never calls the decoder, so a shared wrong polarity
+ * cannot cancel out. */
+static void encode_block(const uint8_t *raw, uint8_t *block)
+{
+    for (size_t i = 0; i < 8192u; ++i) {
+        block[i] = raw[2u * i + 1u];       /* first half  = odd decoded  */
+        block[8192u + i] = raw[2u * i];    /* second half = even decoded */
+    }
+}
+
+static void build_container(uint8_t *container, const uint8_t *raw, size_t blocks)
+{
+    memset(container, 0, SMD_HEADER);
+    container[0x01] = 0x03;
+    container[0x08] = 0xaa;
+    container[0x09] = 0xbb;
+    container[0x0a] = 0x06;
+    for (size_t b = 0; b < blocks; ++b)
+        encode_block(raw + b * SMD_BLOCK, container + SMD_HEADER + b * SMD_BLOCK);
+}
+
+static void task2_decode_primitives(void)
+{
+    uint8_t raw[SMD_BLOCK];
+    uint8_t known[SMD_BLOCK];
+    uint8_t container[SMD_ONE];
+    uint8_t out[SMD_BLOCK];
+    uint8_t read_buf[16];
+    size_t i;
+
+    /* One-block round trip against an authored raw twin. */
+    for (i = 0; i < sizeof(raw); ++i) raw[i] = (uint8_t)(i * 31u + 7u);
+    build_container(container, raw, 1);
+    gw_image_smd_materialize(container, sizeof(container), out);
+    CHECK(memcmp(out, raw, sizeof(raw)) == 0,
+          "one-block SMD materialize reproduces the authored raw twin");
+
+    /* Hand-computed known-answer block: raw[i] = i & 0xFF. The expected bytes
+     * come from the construction, not a shared decoder constant. */
+    for (i = 0; i < sizeof(known); ++i) known[i] = (uint8_t)i;
+    build_container(container, known, 1);
+    /* The encoder's polarity by construction: container first half at 0x00 is
+     * the odd decoded byte, the second half at 0x2000 is the even decoded byte. */
+    CHECK(container[SMD_HEADER + 0u] == known[1],
+          "known-answer first half holds the odd decoded byte");
+    CHECK(container[SMD_HEADER + 8192u] == known[0],
+          "known-answer second half holds the even decoded byte");
+    gw_image_smd_materialize(container, sizeof(container), out);
+    for (i = 0; i < sizeof(known); ++i) {
+        if (out[i] != (uint8_t)i) break;
+    }
+    CHECK(i == sizeof(known), "known-answer block materializes to raw[i] = i & 0xFF");
+
+    /* Three-block twin with a distinct marker at each block's decoded start,
+     * proving the decoder processes block 1 and later. */
+    {
+        uint8_t raw3[3u * SMD_BLOCK];
+        uint8_t container3[SMD_HEADER + 3u * SMD_BLOCK];
+        uint8_t out3[3u * SMD_BLOCK];
+        for (i = 0; i < sizeof(raw3); ++i) raw3[i] = (uint8_t)(i * 13u + 5u);
+        raw3[0] = 0xa0;
+        raw3[SMD_BLOCK] = 0xa1;
+        raw3[2u * SMD_BLOCK] = 0xa2;
+        build_container(container3, raw3, 3);
+        gw_image_smd_materialize(container3, sizeof(container3), out3);
+        CHECK(memcmp(out3, raw3, sizeof(raw3)) == 0,
+              "three-block SMD materialize reproduces the raw twin");
+        CHECK(out3[0] == 0xa0 && out3[SMD_BLOCK] == 0xa1 && out3[2u * SMD_BLOCK] == 0xa2,
+              "block-0, block-1 and block-2 markers appear at their decoded offsets");
+    }
+
+    /* A legitimate trailing 0xFF survives; no trailing byte is trimmed. */
+    for (i = 0; i < sizeof(raw); ++i) raw[i] = (uint8_t)(i ^ 0x5au);
+    raw[sizeof(raw) - 1u] = 0xff;
+    build_container(container, raw, 1);
+    gw_image_smd_materialize(container, sizeof(container), out);
+    CHECK(out[sizeof(out) - 1u] == 0xff, "trailing 0xFF survives the decode");
+    CHECK(gw_image_smd_decoded_size(sizeof(container)) == SMD_BLOCK,
+          "one-block decoded size is exactly 16384");
+
+    /* Exact decoded-size arithmetic: blocks * 16384, zero for a partial body. */
+    CHECK(gw_image_smd_decoded_size(SMD_HEADER + 1u) == 0,
+          "partial 513-byte body has a zero decoded size");
+    CHECK(gw_image_smd_decoded_size(SMD_HEADER + SMD_BLOCK + 100u) == 0,
+          "non-multiple body has a zero decoded size");
+    CHECK(gw_image_smd_decoded_size(SMD_HEADER) == 0,
+          "zero-block body has a zero decoded size");
+    CHECK(gw_image_smd_decoded_size(SMD_HEADER + 2u * SMD_BLOCK) == 2u * SMD_BLOCK,
+          "two-block decoded size is exactly 32768");
+
+    /* Accessor/materialize agreement over the gate spans: reset vectors,
+     * region declaration and the two advisory header spans. */
+    build_container(container, raw, 1);
+    gw_image_smd_materialize(container, sizeof(container), out);
+    {
+        const size_t spans[4][2] = {
+            {0x000u, 8u}, {0x1f0u, 3u}, {0x100u, 8u}, {0x1b0u, 12u}
+        };
+        for (size_t s = 0; s < 4; ++s) {
+            size_t off = spans[s][0], len = spans[s][1];
+            for (i = 0; i < len; ++i)
+                CHECK(gw_image_smd_byte(container, off + i) == out[off + i],
+                      "gw_image_smd_byte agrees with materialize over a gate span");
+            gw_image_smd_read(container, off, read_buf, len);
+            CHECK(memcmp(read_buf, out + off, len) == 0,
+                  "gw_image_smd_read agrees with materialize over a gate span");
+        }
+    }
+}
+
 int main(void)
 {
     task1_header_matrix();
+    task2_decode_primitives();
     puts("image_smd_contract: PASS");
     return 0;
 }
