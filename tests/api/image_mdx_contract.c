@@ -28,6 +28,26 @@ static void init_result(gw_load_result *r)
     r->version = GW_API_VERSION;
 }
 
+static gw_machine *save_machine(void)
+{
+    gw_machine *m = NULL;
+    gw_config c = {sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
+        GW_RESET_DETERMINISTIC_ZERO, 1, {0, 0}, 0};
+    c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+    CHECK(gw_create(&c, &m) == GW_OK, "save machine create");
+    return m;
+}
+
+static gw_machine *mapper_machine(void)
+{
+    gw_machine *m = NULL;
+    gw_config c = {sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
+        GW_RESET_DETERMINISTIC_ZERO, 1, {0, 0}, 0};
+    c.mapper_profile = GW_MAPPER_PROFILE_SEGA_512K_8BANK;
+    CHECK(gw_create(&c, &m) == GW_OK, "mapper machine create");
+    return m;
+}
+
 /* The authored raw twin: rom_init's vectors and region declaration survive so
  * the decoded load reaches the cartridge gates, every other byte carries a
  * deterministic pattern, and the last byte is 0xAA so a dropped trailing byte is
@@ -449,12 +469,218 @@ static void task2_decode_primitives(void)
           "decoded digest equals the raw twin's digest");
 }
 
+/* Task 3 (39-02): every cartridge gate reads the decoded MDX view. The
+ * container bytes and the decoded bytes disagree in each fixture, so a
+ * container-byte read fails by name. */
+static void task3_decoded_gates(void)
+{
+    /* Stack vector: the container prefix 0xDEADBEEF is an odd, invalid vector,
+     * so a container-byte gate would reject; the decoded SSP is valid and the
+     * decoded bytes load. */
+    {
+        uint8_t raw[RAW_BLOCK];
+        uint8_t container[MDX_PREFIX + RAW_BLOCK];
+        uint8_t peeked[RAW_BLOCK];
+        gw_machine *m = machine();
+        gw_load_result r;
+
+        build_raw_twin(raw, sizeof(raw));
+        encode_mdx(raw, sizeof(raw), 0, 0, container);
+        CHECK(container[0] == 0xDE && container[1] == 0xAD &&
+              container[2] == 0xBE && container[3] == 0xEF,
+              "stack fixture container prefix is a different vector");
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_MDX, &r) == GW_OK,
+              "valid decoded SSP loads while the container prefix is invalid");
+        CHECK(gw_peek_memory(m, 0, peeked, sizeof(peeked)) == GW_OK,
+              "decoded-gate fixture ROM is readable");
+        CHECK(memcmp(peeked, raw, sizeof(raw)) == 0,
+              "decoded-gate fixture bytes match the raw twin");
+        gw_destroy(m);
+    }
+
+    /* The matching decoded twin with an even SSP below 0xe00006 rejects with
+     * the decoded SSP, not the container prefix. */
+    {
+        uint8_t raw[RAW_BLOCK];
+        uint8_t container[MDX_PREFIX + RAW_BLOCK];
+        gw_machine *m = machine();
+        gw_load_result r;
+
+        rom_init(raw, sizeof(raw));
+        put32(raw, 0x00000000u); /* even but below 0xe00006 */
+        encode_mdx(raw, sizeof(raw), 0, 0, container);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_MDX, &r) == GW_ERROR_ROM,
+              "decoded invalid SSP rejects");
+        CHECK(r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              r.reason == GW_LOAD_REASON_INVALID_STACK_VECTOR,
+              "decoded invalid SSP is a cartridge-stage rejection");
+        CHECK(r.observed_stack_vector == 0x00000000u,
+              "observed stack vector is the decoded SSP, not the container prefix");
+        gw_destroy(m);
+    }
+
+    /* Reset PC: a decoded PC beyond decoded_size - 2 rejects with the decoded
+     * PC, not the container's first four bytes. */
+    {
+        uint8_t raw[RAW_BLOCK];
+        uint8_t container[MDX_PREFIX + RAW_BLOCK];
+        gw_machine *m = machine();
+        gw_load_result r;
+
+        rom_init(raw, sizeof(raw));
+        put32(raw + 4, 0x4000u); /* 16384 > decoded_size - 2 = 16382 */
+        encode_mdx(raw, sizeof(raw), 0, 0, container);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_MDX, &r) == GW_ERROR_ROM,
+              "decoded out-of-range reset PC rejects");
+        CHECK(r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              r.reason == GW_LOAD_REASON_INVALID_RESET_VECTOR,
+              "decoded out-of-range reset PC is a cartridge-stage rejection");
+        CHECK(r.observed_reset_vector == 0x4000u,
+              "observed reset vector is the decoded PC");
+        gw_destroy(m);
+    }
+
+    /* Region: the container's 0x1F0 byte is not 'E' but the decoded 0x1F0 is,
+     * so the PAL notice must come from the decoded region field. */
+    {
+        uint8_t raw[RAW_BLOCK];
+        uint8_t container[MDX_PREFIX + RAW_BLOCK];
+        gw_machine *m = machine();
+        gw_load_result r;
+
+        rom_init(raw, sizeof(raw));
+        raw[0x1F0] = 'E';
+        encode_mdx(raw, sizeof(raw), 0, 0, container);
+        CHECK(container[0x1F0] != 'E',
+              "PAL fixture container region byte differs from the decoded region");
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_MDX, &r) == GW_OK,
+              "decoded Europe region loads");
+        CHECK(r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+              "PAL notice is read from the decoded region field");
+        gw_destroy(m);
+    }
+
+    /* A malformed decoded region field rejects; the container bytes cannot
+     * produce that classification. */
+    {
+        uint8_t raw[RAW_BLOCK];
+        uint8_t container[MDX_PREFIX + RAW_BLOCK];
+        gw_machine *m = machine();
+        gw_load_result r;
+
+        rom_init(raw, sizeof(raw));
+        raw[0x1F1] = 0x41; /* malformed decoded region field */
+        encode_mdx(raw, sizeof(raw), 0, 0, container);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_MDX, &r) == GW_ERROR_ROM,
+              "malformed decoded region rejects");
+        CHECK(r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              r.reason == GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED,
+              "malformed decoded region is region-profile-unsupported");
+        gw_destroy(m);
+    }
+
+    /* Mapper: the container length 0x100004 is not a supported mapper size, but
+     * the decoded length 0x100000 is, so the gate must read the decoded size. */
+    {
+        const size_t raw_size = 0x100000u;
+        uint8_t *raw = malloc(raw_size);
+        uint8_t *container = malloc(MDX_PREFIX + raw_size);
+        gw_machine *mapper = mapper_machine();
+        gw_machine *plain = machine();
+        gw_load_result r;
+        gw_image_info info;
+
+        CHECK(raw && container, "1 MiB MDX fixture allocation");
+        rom_init(raw, raw_size);
+        encode_mdx(raw, raw_size, 0, 0, container);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(mapper, container, MDX_PREFIX + raw_size,
+              GW_IMAGE_FORMAT_MDX, &r) == GW_OK,
+              "1 MiB decoded MDX loads under the mapper profile");
+        init_info(&info);
+        CHECK(gw_get_image_info(mapper, &info) == GW_OK, "1 MiB MDX image info");
+        CHECK(info.rom_size == 0x100000u, "1 MiB MDX reports the decoded size");
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(plain, container, MDX_PREFIX + raw_size,
+              GW_IMAGE_FORMAT_MDX, &r) == GW_OK,
+              "the same decoded size loads under a non-mapper profile");
+        gw_destroy(mapper);
+        gw_destroy(plain);
+        free(raw);
+        free(container);
+    }
+}
+
+/* Task 4 (39-02): the decoded bytes are the machine and save identity; the
+ * container length and digest are provenance only. */
+static void task4_decoded_identity(void)
+{
+    uint8_t raw[RAW_BLOCK];
+    uint8_t container[MDX_PREFIX + RAW_BLOCK];
+    gw_machine *mdx_save = save_machine();
+    gw_machine *raw_save = save_machine();
+    gw_load_result r;
+    gw_image_info info;
+    gw_save_info mdx_save_info, raw_save_info;
+
+    build_raw_twin(raw, sizeof(raw));
+    encode_mdx(raw, sizeof(raw), 0, 0, container);
+
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(mdx_save, container, sizeof(container),
+          GW_IMAGE_FORMAT_MDX, &r) == GW_OK, "MDX twin loads on a save machine");
+    init_info(&info);
+    CHECK(gw_get_image_info(mdx_save, &info) == GW_OK, "MDX twin image info");
+    CHECK(info.format == GW_IMAGE_FORMAT_MDX, "image info reports format MDX");
+    CHECK(info.input_size == (uint64_t)sizeof(container),
+          "image info input size is the container length");
+    CHECK(info.rom_size == RAW_BLOCK, "image info rom size is the decoded length");
+    CHECK(info.input_digest != info.rom_digest,
+          "container and decoded digests differ for an MDX");
+    CHECK(info.rom_digest == gw_image_mdx_digest(container, sizeof(container)),
+          "image info rom digest is the decoded digest");
+
+    CHECK(gw_load_rom_ex(raw_save, raw, sizeof(raw), NULL) == GW_OK,
+          "raw twin loads on a save machine");
+    memset(&mdx_save_info, 0, sizeof(mdx_save_info));
+    mdx_save_info.struct_size = sizeof(mdx_save_info);
+    mdx_save_info.version = GW_API_VERSION;
+    CHECK(gw_get_save_info(mdx_save, &mdx_save_info) == GW_OK,
+          "MDX twin save info");
+    memset(&raw_save_info, 0, sizeof(raw_save_info));
+    raw_save_info.struct_size = sizeof(raw_save_info);
+    raw_save_info.version = GW_API_VERSION;
+    CHECK(gw_get_save_info(raw_save, &raw_save_info) == GW_OK,
+          "raw twin save info");
+    CHECK(mdx_save_info.rom_size == raw_save_info.rom_size,
+          "MDX and raw twins report the same save rom size");
+    CHECK(mdx_save_info.rom_digest == raw_save_info.rom_digest,
+          "MDX and raw twins report the same save digest");
+    CHECK(info.rom_digest == raw_save_info.rom_digest,
+          "MDX image digest equals the raw twin's save identity");
+
+    gw_destroy(raw_save);
+    gw_destroy(mdx_save);
+}
+
 int main(void)
 {
     mdx_known_answer_load();
     task2_decode_primitives();
     task1_hint_authority();
     task_hint_matrix();
+    task3_decoded_gates();
+    task4_decoded_identity();
     puts("image_mdx_contract: PASS");
     return 0;
 }

@@ -81,6 +81,18 @@ static void smd_from_raw(uint8_t *container, const uint8_t *raw, size_t blocks)
         encode_block(raw + b * 16384u, container + 512u + b * 16384u);
 }
 
+/* Independent skip-4/XOR-0x40 encoder written from the construction; the
+ * production lane cannot call the internal decoder. */
+static void mdx_from_raw(uint8_t *container, const uint8_t *raw, size_t raw_size)
+{
+    container[0] = 0xde;
+    container[1] = 0xad;
+    container[2] = 0xbe;
+    container[3] = 0xef;
+    for (size_t i = 0; i < raw_size; ++i)
+        container[4u + i] = (uint8_t)(raw[i] ^ 0x40u);
+}
+
 /* Classify and check the status, format, decoded size and input size. */
 static void classify_case(const uint8_t *bytes, size_t size, uint32_t hint,
     gw_status expected, uint32_t format, uint32_t rom_size, const char *name)
@@ -718,6 +730,62 @@ static void task3_post_load_and_rejections(void)
               "observed stack vector is the decoded SSP, not the container header");
         CHECK(decoded_result.observed_reset_vector == 0x00000200u,
               "observed reset vector is the decoded PC");
+    }
+
+    /* Public decoded-gate control: a marker-bearing MDX whose decoded bytes are
+     * valid loads with a cartridge success and its peeked bytes equal the
+     * authored twin; the same container with an invalid decoded SSP rejects at
+     * the cartridge stage with the decoded vector, not the container prefix. */
+    {
+        uint8_t raw_twin[16384];
+        uint8_t decoded_container[4u + 16384u];
+        uint8_t peeked[16384];
+        gw_machine *decoded_machine = machine();
+        gw_load_result decoded_result;
+
+        rom_init(raw_twin, sizeof(raw_twin));
+        memcpy(raw_twin + 0x100, "SEGA", 4);
+        mdx_from_raw(decoded_container, raw_twin, sizeof(raw_twin));
+        CHECK(decoded_container[0x104] == 0x13 &&
+              decoded_container[0x105] == 0x05 &&
+              decoded_container[0x106] == 0x07 &&
+              decoded_container[0x107] == 0x01,
+              "marker-bearing MDX container carries the XOR-hidden SEGA marker");
+        init_result(&decoded_result);
+        CHECK(gw_load_rom_image_ex(decoded_machine, decoded_container,
+              sizeof(decoded_container), GW_IMAGE_FORMAT_AUTO,
+              &decoded_result) == GW_OK,
+              "valid decoded MDX loads through the public image path");
+        CHECK(decoded_result.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              decoded_result.reason == GW_LOAD_REASON_NONE,
+              "valid decoded MDX is a cartridge success");
+        CHECK(gw_peek_memory(decoded_machine, 0, peeked, sizeof(peeked)) == GW_OK,
+              "decoded MDX bytes are readable");
+        CHECK(memcmp(peeked, raw_twin, sizeof(raw_twin)) == 0,
+              "decoded MDX bytes equal the authored twin");
+        gw_destroy(decoded_machine);
+    }
+    {
+        uint8_t raw_twin[16384];
+        uint8_t decoded_container[4u + 16384u];
+        gw_machine *decoded_machine = machine();
+        gw_load_result decoded_result;
+
+        rom_init(raw_twin, sizeof(raw_twin));
+        memcpy(raw_twin + 0x100, "SEGA", 4);
+        put32(raw_twin, 0x00000000u); /* even but below 0xe00006 */
+        mdx_from_raw(decoded_container, raw_twin, sizeof(raw_twin));
+        init_result(&decoded_result);
+        CHECK(gw_load_rom_image_ex(decoded_machine, decoded_container,
+              sizeof(decoded_container), GW_IMAGE_FORMAT_AUTO,
+              &decoded_result) == GW_ERROR_ROM,
+              "marker-bearing MDX with an invalid decoded SSP rejects");
+        CHECK(decoded_result.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              decoded_result.reason == GW_LOAD_REASON_INVALID_STACK_VECTOR,
+              "invalid decoded SSP is a cartridge-stage rejection");
+        CHECK(decoded_result.observed_stack_vector == 0x00000000u,
+              "observed stack vector is the decoded SSP, not the container prefix");
+        gw_destroy(decoded_machine);
     }
 
     /* Classification precedes the raw size gates: the same 513-byte SMD-shaped
