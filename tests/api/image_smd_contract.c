@@ -811,8 +811,78 @@ static void task6_discriminating_gates(void)
     }
 }
 
+/* Three-block known-answer load through the public image entry point. The raw
+ * twin starts from rom_init so the decoded reset vectors and the blank region
+ * field pass the cartridge gates, then carries the known-answer pattern on every
+ * non-gate byte and a distinct 16-byte marker at the start of blocks 1 and 2.
+ * This is the first function main() calls, so each decoder mutation's first
+ * failing assertion is deterministic. */
+static void multiblock_known_answer(void)
+{
+    static const uint8_t marker1[16] = {
+        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+        0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xf0, 0x01
+    };
+    static const uint8_t marker2[16] = {
+        0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x87, 0x98,
+        0xa9, 0xba, 0xcb, 0xdc, 0xed, 0xfe, 0x0f, 0x10
+    };
+    uint8_t raw[3u * SMD_BLOCK];
+    uint8_t container[SMD_HEADER + 3u * SMD_BLOCK];
+    uint8_t decoded[3u * SMD_BLOCK];
+    uint8_t peeked[16];
+    gw_machine *m = machine();
+    gw_load_result r;
+    gw_image_info info;
+    size_t i;
+
+    /* rom_init supplies the valid reset stack vector (0x00FFFF00), the reset PC
+     * (0x200) and the blank region field; the pattern covers every other byte. */
+    rom_init(raw, sizeof(raw));
+    for (i = 0; i < sizeof(raw); ++i) {
+        if (i < 8u || (i >= 0x1f0u && i <= 0x1f2u))
+            continue;
+        raw[i] = (uint8_t)i;
+    }
+    memcpy(raw + SMD_BLOCK, marker1, sizeof(marker1));
+    memcpy(raw + 2u * SMD_BLOCK, marker2, sizeof(marker2));
+    smd_from_raw(container, raw, 3);
+
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+          GW_IMAGE_FORMAT_AUTO, &r) == GW_OK, "three-block SMD load succeeds");
+    CHECK(r.status == GW_OK && r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+          r.reason == GW_LOAD_REASON_NONE,
+          "three-block SMD result is a cartridge success");
+
+    init_info(&info);
+    CHECK(gw_get_image_info(m, &info) == GW_OK, "three-block SMD image info");
+    CHECK(info.rom_size == 3u * SMD_BLOCK, "three-block decoded size is 49152");
+
+    CHECK(gw_peek_memory(m, 0, decoded, sizeof(decoded)) == GW_OK,
+          "three-block decoded ROM is readable");
+    CHECK(memcmp(decoded, raw, SMD_BLOCK) == 0,
+          "known-answer block 0 matches the authored twin");
+
+    CHECK(gw_peek_memory(m, SMD_BLOCK, peeked, sizeof(peeked)) == GW_OK,
+          "block 1 marker is readable");
+    CHECK(memcmp(peeked, marker1, sizeof(marker1)) == 0,
+          "block 1 marker appears at decoded 16384");
+
+    CHECK(gw_peek_memory(m, 2u * SMD_BLOCK, peeked, sizeof(peeked)) == GW_OK,
+          "block 2 marker is readable");
+    CHECK(memcmp(peeked, marker2, sizeof(marker2)) == 0,
+          "block 2 marker appears at decoded 32768");
+
+    CHECK(memcmp(decoded, raw, sizeof(raw)) == 0,
+          "three-block round-trip matches the authored twin");
+
+    gw_destroy(m);
+}
+
 int main(void)
 {
+    multiblock_known_answer();
     task1_header_matrix();
     task2_decode_primitives();
     task3_hint_and_bounds();
