@@ -132,8 +132,12 @@
   },
   "image_precedence": [
     "image-ambiguous",
-    "image-encoding-unsupported",
+    "image-split-unsupported",
     "image-truncated",
+    "image-save-ram-unsupported",
+    "image-type-unsupported",
+    "image-header-inconsistent",
+    "image-encoding-unsupported",
     "image-decoded-size-unsupported"
   ],
   "agreement": {

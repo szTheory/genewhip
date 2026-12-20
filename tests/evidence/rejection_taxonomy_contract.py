@@ -50,12 +50,17 @@ CLASSES = ("size", "header", "region", "mapper", "config", "infrastructure")
 REQUIRED_CLASSES = ("size", "header", "region", "mapper")
 STAGES = ("none", "config", "cartridge", "image")
 # The image-stage evaluation order recorded in the taxonomy. The C controls in
-# tests/api/image_contract.c prove the classifier evaluates the same order; this
-# tuple keeps the machine-readable table and RT-8 from drifting from it.
+# tests/api/image_contract.c prove the classifier and header matrix evaluate the
+# same order; this tuple keeps the machine-readable table and RT-9 from drifting
+# from it.
 IMAGE_PRECEDENCE = (
     "image-ambiguous",
-    "image-encoding-unsupported",
+    "image-split-unsupported",
     "image-truncated",
+    "image-save-ram-unsupported",
+    "image-type-unsupported",
+    "image-header-inconsistent",
+    "image-encoding-unsupported",
     "image-decoded-size-unsupported",
 )
 EXPECTED = {
@@ -81,7 +86,7 @@ EXPECTED = {
 }
 DISPOSITION = "typed-rejection-recorded-no-shared-defect-demonstrated"
 DISPOSITION_MAX = 64
-RT_CLAUSES = tuple(f"RT-{number}" for number in range(1, 9))
+RT_CLAUSES = tuple(f"RT-{number}" for number in range(1, 10))
 NP_CLAUSES = ("NP-1", "NP-2", "NP-3", "NP-4")
 # Clause IDs are permanent and superseded, never edited. The new NP-5 and RT-7
 # carry the pinned supersession terms inside their bodies, so a heading with no
@@ -90,7 +95,10 @@ NP_CLAUSES = ("NP-1", "NP-2", "NP-3", "NP-4")
 SUPERSESSION_TERMS = {
     "RT-7": ("region-profile-unsupported", "cartridge", "0x1f0", "supersede"),
     "NP-5": ("0x1f0", "reject-only", "NP-3", "supersede"),
+    "RT-9": ("image-split-unsupported", "0x02", "0x07", "odd-first"),
 }
+# RT-9 carries the image evaluation-order list; RT-8 keeps its Phase 37 history.
+IMAGE_ORDER_CLAUSE = "RT-9"
 ADAPTER_VISIBLE = (
     "input-too-small",
     "input-too-large",
@@ -565,16 +573,19 @@ def check_policy_document(root, data):
     check("gw_classify_config" in text and "gw_create" in text,
           "policy document omits the config-stage interpretation")
 
-    rt8 = clause_body(text, "RT-8")
-    check(rt8 is not None, "policy document is missing clause RT-8")
-    order_marker = rt8.find("evaluation order")
-    check(order_marker != -1, "RT-8 does not state the image evaluation order")
-    order_tail = rt8[order_marker:]
+    rt9 = clause_body(text, IMAGE_ORDER_CLAUSE)
+    check(rt9 is not None, f"policy document is missing clause {IMAGE_ORDER_CLAUSE}")
+    for term in SUPERSESSION_TERMS["RT-9"]:
+        check(term in rt9,
+              f"policy document: RT-9 body omits the supersession term {term!r}")
+    order_marker = rt9.find("evaluation order")
+    check(order_marker != -1, "RT-9 does not state the image evaluation order")
+    order_tail = rt9[order_marker:]
     positions = [order_tail.find(f"`{reason}`") for reason in IMAGE_PRECEDENCE]
     check(all(position != -1 for position in positions),
-          "RT-8 does not name every image reason in its evaluation order")
+          "RT-9 does not name every image reason in its evaluation order")
     check(positions == sorted(positions),
-          "RT-8 names the image reasons out of the recorded precedence order")
+          "RT-9 names the image reasons out of the recorded precedence order")
 
     json_text = json.dumps(data)
     for reason in REASONS:
