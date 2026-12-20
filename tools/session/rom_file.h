@@ -15,9 +15,9 @@ extern "C" {
 
 /* Reads a whole cartridge file into buffer (capacity bytes at most).
  * Returns 0 and sets *size, or nonzero and sets *reason to one of: "missing",
- * "not-regular-file", "too-large", "odd-size", "read-error". Never reads
- * past capacity. Files that pass but are too small or have invalid vectors
- * are left to gw_load_rom. */
+ * "not-regular-file", "too-large", "read-error". Never reads past capacity.
+ * Files that pass but are too small, odd-length or have invalid vectors are
+ * left to the core's typed load result. */
 int gw_read_rom_file(const char *path, uint8_t *buffer, size_t capacity, size_t *size, const char **reason);
 
 /* Copies the final path component of in to out (always terminated), replacing

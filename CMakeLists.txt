@@ -181,6 +181,13 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/api/mdx_fixture_builder.py)
   set_tests_properties(mdx_fixture_builder PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # The independent SMD/MDX twin construction and its manifest binding. This is
+  # an add_test name, not a build target: run it with python3 -I or via ctest.
+  add_test(NAME image_twin_builder COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/api/image_twin_builder.py --check
+    --fixtures ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
+  set_tests_properties(image_twin_builder PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME required_gate_exclude_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/required_gate_exclude_contract.py)
   set_tests_properties(required_gate_exclude_contract PROPERTIES TIMEOUT 30

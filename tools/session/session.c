@@ -54,7 +54,8 @@ int gw_session_open(gw_session *session, const gw_config *config, const uint8_t 
         record_config_failure(classified, &session->load_result);
         return (int)status;
     }
-    status = gw_load_rom_ex(session->machine, rom, size, &session->load_result);
+    status = gw_load_rom_image_ex(session->machine, rom, size, GW_IMAGE_FORMAT_AUTO,
+        &session->load_result);
     if (status != GW_OK) {
         gw_destroy(session->machine);
         session->machine = NULL;
@@ -240,7 +241,8 @@ int gw_session_replace_rom(gw_session *session, const uint8_t *rom, size_t size)
         record_config_failure(classified, &session->load_result);
         return (int)status;
     }
-    status = gw_load_rom_ex(fresh, rom, size, &session->load_result);
+    status = gw_load_rom_image_ex(fresh, rom, size, GW_IMAGE_FORMAT_AUTO,
+        &session->load_result);
     if (status != GW_OK) {
         gw_destroy(fresh);
         return (int)status;
@@ -819,6 +821,33 @@ const char *gw_session_load_reason_name(uint32_t reason)
     case GW_LOAD_REASON_IMAGE_HEADER_INCONSISTENT: return "image-header-inconsistent";
     default: return "unknown";
     }
+}
+
+int gw_session_print_load_rejection(const gw_session *session, FILE *out, const char *name)
+{
+    if (!session || !out || !name) return 1;
+    return fprintf(out, "REJECT: %s/%s %s\n",
+        gw_session_load_stage_name(session->load_result.stage),
+        gw_session_load_reason_name(session->load_result.reason), name) < 0;
+}
+
+int gw_session_print_image_info(const gw_session *session, FILE *out, const char *route)
+{
+    gw_image_info info;
+    if (!session || !out || !route || !session->machine) return 1;
+    memset(&info, 0, sizeof(info));
+    info.struct_size = sizeof(info);
+    info.version = GW_API_VERSION;
+    if (gw_get_image_info(session->machine, &info) != GW_OK) return 1;
+    return fprintf(out, "{\"schema\":\"genewhip-image-v1\",\"route\":\"%s\",\"status\":%u,"
+        "\"stage\":\"%s\",\"reason\":\"%s\",\"format\":%" PRIu32 ",\"input_size\":%" PRIu64
+        ",\"input_digest\":\"%016" PRIx64 "\",\"rom_size\":%" PRIu32
+        ",\"rom_digest\":\"%016" PRIx64 "\",\"header_flags\":%" PRIu32 "}\n",
+        route, (unsigned)session->load_result.status,
+        gw_session_load_stage_name(session->load_result.stage),
+        gw_session_load_reason_name(session->load_result.reason),
+        info.format, info.input_size, info.input_digest,
+        info.rom_size, info.rom_digest, info.header_flags) < 0;
 }
 
 void gw_session_close(gw_session *session)

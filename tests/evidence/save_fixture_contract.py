@@ -205,6 +205,15 @@ def main(argv):
         check(run_case("missing-notice", remove_notice) == "notice",
               "missing notice is rejected as notice")
 
+        def flip_twin_byte(case_root, _row):
+            path = case_root / "fixtures/battery-save-v1/save.smd"
+            data = bytearray(path.read_bytes())
+            data[600] ^= 1
+            path.write_bytes(bytes(data))
+
+        check(run_case("flipped-twin", flip_twin_byte) == "container-twin",
+              "flipped SMD twin byte is rejected as container-twin")
+
     print("PASS: save_fixture_contract")
     return 0
 

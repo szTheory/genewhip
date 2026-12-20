@@ -1,4 +1,4 @@
-# Video contract (API 9)
+# Video contract (API 10)
 
 This page is the contract for the field query, VDP timing, write FIFO, DMA,
 unsupported-mode stops, background planes A and B, the window plane, scrolling, priority,
