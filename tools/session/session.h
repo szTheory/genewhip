@@ -109,8 +109,8 @@ int gw_session_open(gw_session *session, const gw_config *config, const uint8_t 
  * or GW_ERROR_ARGUMENT for NULL arguments. A failed open still stores the
  * config- or cartridge-stage result that explains the rejection. */
 int gw_session_load_result(const gw_session *session, gw_load_result *result);
-/* Lowercase hyphenated names for a GW_LOAD_STAGE_* value: "none", "config" or
- * "cartridge"; unknown values map to "unknown". */
+/* Lowercase hyphenated names for a GW_LOAD_STAGE_* value: "none", "config",
+ * "cartridge" or "image"; unknown values map to "unknown". */
 const char *gw_session_load_stage_name(uint32_t stage);
 /* Lowercase hyphenated names for a GW_LOAD_REASON_* value (for example
  * "input-too-small" or "mapper-policy-unsupported"); unknown maps to "unknown". */
