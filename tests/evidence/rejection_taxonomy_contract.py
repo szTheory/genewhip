@@ -37,10 +37,14 @@ REASONS = (
     "region-profile-unsupported",
     "reset-policy-unsupported",
     "memory",
+    "image-truncated",
+    "image-ambiguous",
+    "image-encoding-unsupported",
+    "image-decoded-size-unsupported",
 )
 CLASSES = ("size", "header", "region", "mapper", "config", "infrastructure")
 REQUIRED_CLASSES = ("size", "header", "region", "mapper")
-STAGES = ("none", "config", "cartridge")
+STAGES = ("none", "config", "cartridge", "image")
 EXPECTED = {
     "none": (None, "none"),
     "input-too-small": ("size", "cartridge"),
@@ -53,10 +57,14 @@ EXPECTED = {
     "region-profile-unsupported": ("region", "config", ("cartridge",)),
     "reset-policy-unsupported": ("config", "config"),
     "memory": ("infrastructure", "cartridge"),
+    "image-truncated": ("header", "image"),
+    "image-ambiguous": ("header", "image"),
+    "image-encoding-unsupported": ("header", "image"),
+    "image-decoded-size-unsupported": ("size", "image"),
 }
 DISPOSITION = "typed-rejection-recorded-no-shared-defect-demonstrated"
 DISPOSITION_MAX = 64
-RT_CLAUSES = tuple(f"RT-{number}" for number in range(1, 8))
+RT_CLAUSES = tuple(f"RT-{number}" for number in range(1, 9))
 NP_CLAUSES = ("NP-1", "NP-2", "NP-3", "NP-4")
 # Clause IDs are permanent and superseded, never edited. The new NP-5 and RT-7
 # carry the pinned supersession terms inside their bodies, so a heading with no
@@ -132,7 +140,7 @@ def read_header_enum(root):
     check(len(pairs) == len(REASONS),
           f"header enum has {len(pairs)} reasons, expected {len(REASONS)}")
     check(sorted(int(value) for _, value in pairs) == list(range(len(REASONS))),
-          "header enum values are not the contiguous range 0..10")
+          "header enum values are not the contiguous range 0..14")
     return {reason_key(name): int(value) for name, value in pairs}
 
 

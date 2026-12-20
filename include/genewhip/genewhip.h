@@ -104,17 +104,23 @@ enum {
 };
 /* Load-result stage: which validation layer produced the status. NONE is the
  * initial/unknown value; CONFIG is a gw_config rejection; CARTRIDGE is a
- * gw_load_rom_ex input rejection or a successful load. */
+ * gw_load_rom_ex input rejection or a successful load; IMAGE is a
+ * gw_load_rom_image_ex classification rejection (truncated, ambiguous,
+ * encoding-unsupported or decoded-size-unsupported). */
 enum {
     GW_LOAD_STAGE_NONE = 0,
     GW_LOAD_STAGE_CONFIG = 1,
-    GW_LOAD_STAGE_CARTRIDGE = 2
+    GW_LOAD_STAGE_CARTRIDGE = 2,
+    GW_LOAD_STAGE_IMAGE = 3
 };
 /* Typed load failure reason. NONE accompanies success and validation failures
  * that carry no content reason (ARGUMENT, VERSION). The cartridge reasons are
  * reported in the documented precedence order. REGION_PROFILE_UNSUPPORTED is
  * reachable at CONFIG (a profile or save profile) and at CARTRIDGE (a region
- * declaration that names neither Japan nor the Americas). */
+ * declaration that names neither Japan nor the Americas). The IMAGE reasons are
+ * reported at GW_LOAD_STAGE_IMAGE and never displace the raw precedence: a
+ * recognized SMD or MDX container is classified and rejected with
+ * IMAGE_ENCODING_UNSUPPORTED until its decoder exists. */
 enum {
     GW_LOAD_REASON_NONE = 0,
     GW_LOAD_REASON_INPUT_TOO_SMALL = 1,
@@ -126,7 +132,11 @@ enum {
     GW_LOAD_REASON_MAPPER_POLICY_UNSUPPORTED = 7,
     GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED = 8, /* config: profile/save; cartridge: region declaration */
     GW_LOAD_REASON_RESET_POLICY_UNSUPPORTED = 9,
-    GW_LOAD_REASON_MEMORY = 10
+    GW_LOAD_REASON_MEMORY = 10,
+    GW_LOAD_REASON_IMAGE_TRUNCATED = 11,
+    GW_LOAD_REASON_IMAGE_AMBIGUOUS = 12,
+    GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED = 13,
+    GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED = 14
 };
 /* gw_load_result.flags bit 0, set on a successful load whose region declaration
  * names Europe (first byte 'E'/'e', including the first three bytes of EUROPE,
@@ -222,9 +232,11 @@ typedef struct gw_save_info {
  * before passing it; a wrong size/version returns GW_ERROR_VERSION and leaves
  * the result unchanged. `status` repeats the function's gw_status return.
  * `stage` is GW_LOAD_STAGE_*: CONFIG for gw_classify_config and cartridge
- * failures, CARTRIDGE for a successful or failed load. `reason` is
+ * failures, CARTRIDGE for a successful or failed gw_load_rom_ex load, and IMAGE
+ * for a gw_load_rom_image_ex classification rejection. `reason` is
  * GW_LOAD_REASON_NONE on success and for ARGUMENT/VERSION, otherwise the typed
- * content reason. `observed_size` is the caller-provided size when it is known
+ * content reason; the four IMAGE reasons are IMAGE_TRUNCATED, IMAGE_AMBIGUOUS,
+ * IMAGE_ENCODING_UNSUPPORTED and IMAGE_DECODED_SIZE_UNSUPPORTED. `observed_size` is the caller-provided size when it is known
  * (zero for config validation); the two observed vectors are the input's reset
  * stack pointer and reset PC when the size was large enough to read them and
  * zero otherwise. flags and reserved must be zero. The result is a copy: no

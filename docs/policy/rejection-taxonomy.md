@@ -30,6 +30,10 @@ failure. A reason with zero classes or with two classes is invalid.
 | `region-profile-unsupported` | `region` | `config` |
 | `reset-policy-unsupported` | `config` | `config` |
 | `memory` | `infrastructure` | `cartridge` |
+| `image-truncated` | `header` | `image` |
+| `image-ambiguous` | `header` | `image` |
+| `image-encoding-unsupported` | `header` | `image` |
+| `image-decoded-size-unsupported` | `size` | `image` |
 
 ### RT-2 — Complete coverage
 
@@ -103,3 +107,26 @@ enum value, result layout or API version changes. A blank or all-zero field is
 unspecified and accepted. The named region case stays `unknown` with reason
 `private-rom-not-available`; this clause records a general behaviour, never a
 per-title disposition.
+
+### RT-8 — Image stage and positive-evidence classification
+
+`gw_load_rom_image_ex` classifies the input on positive content evidence before
+any raw cartridge gate runs, and reports a typed rejection at the `image` stage.
+Classification is content-only: the core never sees a filename, extension or
+path. A strict SMD copier signature is selected only by `AA BB` at `0x08` plus
+type `0x06` at `0x0A`. An MDX container is selected only by the four bytes
+`13 05 07 01` at `0x104`, the XOR-hidden `SEGA` marker. Two kinds of positive
+evidence at once is `image-ambiguous`, never a guess. No filename, extension or
+size-parity heuristic selects a transform, and a raw image that merely has the
+SMD container shape stays raw.
+
+The image-stage reasons are `image-truncated` (class `header`), `image-ambiguous`
+(class `header`), `image-encoding-unsupported` (class `header`) and
+`image-decoded-size-unsupported` (class `size`). Their evaluation order is
+`image-ambiguous`, then `image-encoding-unsupported`, then `image-truncated`,
+then `image-decoded-size-unsupported`, recorded as the separate image
+precedence; the raw precedence in RT-2 is unchanged. Phase 37 performs no
+transform: a recognized SMD or MDX container is classified and sized, then
+rejected as `image-encoding-unsupported` until its decoder lands in a later
+phase. RT-1's six-class map and RT-2's coverage are extended by these rows, not
+superseded.
