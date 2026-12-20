@@ -428,7 +428,7 @@ def check_taxonomy(data, header_keys):
     check(set(REQUIRED_CLASSES) <= set(data.get("classes", ())),
           "a required class is missing from the taxonomy")
     check(set(data.get("stages", ())) == set(STAGES),
-          "taxonomy stages are not none/config/cartridge")
+          "taxonomy stages are not none/config/cartridge/image")
     image_precedence = data.get("image_precedence")
     check(isinstance(image_precedence, list),
           "taxonomy has no image_precedence list")
