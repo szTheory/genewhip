@@ -365,6 +365,21 @@ static void task2_classification_matrix(void)
             GW_IMAGE_FORMAT_RAW, 4, "short input classifies as raw");
     }
 
+    /* An invalid hint is ARGUMENT before the size ceiling; info is unchanged. */
+    {
+        uint8_t one_byte = 0;
+        uint8_t before[sizeof(first)], after[sizeof(first)];
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        init_info(&first);
+        first.format = 0xdeadbeefu;
+        memcpy(before, &first, sizeof(before));
+        CHECK(gw_classify_image(&one_byte, declared, GW_IMAGE_FORMAT_NONE, &first) ==
+              GW_ERROR_ARGUMENT, "invalid hint precedes the classifier size ceiling");
+        memcpy(after, &first, sizeof(after));
+        CHECK(memcmp(before, after, sizeof(before)) == 0,
+              "invalid hint on an oversized size leaves info unchanged");
+    }
+
     /* Oversized declared size fills NONE without reading the buffer. */
     {
         uint8_t one_byte = 0;
@@ -569,6 +584,22 @@ static void task3_post_load_and_rejections(void)
             CHECK(memcmp(before, after, sizeof(before)) == 0,
                   "image entry unknown hint leaves result unchanged");
         }
+    }
+
+    /* An invalid hint is ARGUMENT before the size ceiling on the entry point. */
+    {
+        uint8_t one_byte = 0;
+        uint8_t before[48], after[48];
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        init_result(&image);
+        image.status = 0xdeadbeefu;
+        memcpy(before, &image, sizeof(before));
+        CHECK(gw_load_rom_image_ex(seed, &one_byte, declared, GW_IMAGE_FORMAT_NONE,
+              &image) == GW_ERROR_ARGUMENT,
+              "image entry invalid hint precedes the size ceiling");
+        memcpy(after, &image, sizeof(after));
+        CHECK(memcmp(before, after, sizeof(before)) == 0,
+              "image entry invalid hint on an oversized size leaves result unchanged");
     }
 
     /* The image ceiling rejects before any read; a one-byte buffer is safe. */

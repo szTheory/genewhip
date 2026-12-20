@@ -540,7 +540,9 @@ gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
 gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t size,
     uint32_t format_hint, gw_load_result *result);
 /* Classify an image without allocating or mutating anything. format_hint is
- * GW_IMAGE_FORMAT_RAW, SMD, MDX or AUTO; any other value returns ARGUMENT.
+ * GW_IMAGE_FORMAT_RAW, SMD, MDX or AUTO; any other value returns ARGUMENT. The
+ * hint is validated before the size ceiling, so an invalid hint returns ARGUMENT
+ * even for an oversized declared size.
  * Positive content evidence only. The SMD evidence class is the documented AA BB
  * copier marker at 0x08..0x09 with a documented copier type byte (0x06 normal or
  * 0x07 split); a bare AA BB with any other type byte is not evidence, so an

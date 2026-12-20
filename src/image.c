@@ -153,6 +153,8 @@ gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint
     if (!bytes || !info) return GW_ERROR_ARGUMENT;
     if (info->struct_size != sizeof(*info) || info->version != GW_API_VERSION)
         return GW_ERROR_VERSION;
+    if (!valid_format_hint(format_hint))
+        return GW_ERROR_ARGUMENT; /* ARGUMENT leaves the caller's bytes unchanged. */
     if (size > (size_t)GW_MAX_IMAGE_SIZE) {
         /* Ceiling check precedes every read. */
         info->format = GW_IMAGE_FORMAT_NONE;
