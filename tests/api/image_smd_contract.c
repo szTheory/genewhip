@@ -324,10 +324,146 @@ static void task2_decode_primitives(void)
     }
 }
 
+/* A successful load through the image path (a raw classification delegates to
+ * the legacy loader). */
+static void expect_load_ok(gw_machine *m, const uint8_t *rom, size_t size,
+    uint32_t hint, const char *name)
+{
+    gw_load_result r;
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, rom, size, hint, &r) == GW_OK, name);
+    CHECK(r.status == GW_OK && r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+          r.reason == GW_LOAD_REASON_NONE, name);
+}
+
+static void task3_hint_and_bounds(void)
+{
+    uint8_t unknown00[SMD_ONE];
+    uint8_t unknown08[SMD_ONE];
+    uint8_t auto00[SMD_ONE];
+    uint8_t auto08[SMD_ONE];
+    uint8_t evidence[SMD_ONE];
+    uint8_t raw_plain[1024];
+    uint8_t tiny[4] = {0, 0, 0, 0};
+    uint8_t shaped[SMD_ONE];
+    gw_machine *m = seeded_machine();
+
+    /* An explicit SMD hint on AA BB with an unknown type returns the precise
+     * header-inconsistent reason instead of ambiguity. */
+    smd_container(unknown00, sizeof(unknown00), 0x00, 0x00, 0x00, 0x03);
+    expect_classify(unknown00, sizeof(unknown00), GW_IMAGE_FORMAT_SMD,
+        GW_ERROR_ROM, GW_IMAGE_FORMAT_SMD, 0,
+        "explicit SMD hint on AA BB type 0x00 classifies as a typed rejection");
+    expect_reject(m, unknown00, sizeof(unknown00), GW_IMAGE_FORMAT_SMD,
+        GW_LOAD_REASON_IMAGE_HEADER_INCONSISTENT,
+        "explicit SMD hint on AA BB type 0x00 is image-header-inconsistent");
+
+    smd_container(unknown08, sizeof(unknown08), 0x08, 0x00, 0x00, 0x03);
+    expect_classify(unknown08, sizeof(unknown08), GW_IMAGE_FORMAT_SMD,
+        GW_ERROR_ROM, GW_IMAGE_FORMAT_SMD, 0,
+        "explicit SMD hint on AA BB type 0x08 classifies as a typed rejection");
+    expect_reject(m, unknown08, sizeof(unknown08), GW_IMAGE_FORMAT_SMD,
+        GW_LOAD_REASON_IMAGE_HEADER_INCONSISTENT,
+        "explicit SMD hint on AA BB type 0x08 is image-header-inconsistent");
+
+    /* AUTO on the same inputs stays RAW and loads through the image path,
+     * preserving the Phase 37 bus-error control. */
+    rom_init(auto00, sizeof(auto00));
+    auto00[0x08] = 0xaa;
+    auto00[0x09] = 0xbb;
+    auto00[0x0a] = 0x00;
+    expect_classify(auto00, sizeof(auto00), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_RAW, sizeof(auto00),
+        "AUTO on AA BB type 0x00 stays raw");
+    expect_load_ok(m, auto00, sizeof(auto00), GW_IMAGE_FORMAT_AUTO,
+        "AUTO on AA BB type 0x00 loads through the image path");
+
+    rom_init(auto08, sizeof(auto08));
+    auto08[0x08] = 0xaa;
+    auto08[0x09] = 0xbb;
+    auto08[0x0a] = 0x08;
+    expect_classify(auto08, sizeof(auto08), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_RAW, sizeof(auto08),
+        "AUTO on AA BB type 0x08 stays raw");
+    expect_load_ok(m, auto08, sizeof(auto08), GW_IMAGE_FORMAT_AUTO,
+        "AUTO on AA BB type 0x08 loads through the image path");
+
+    /* An explicit RAW hint on documented evidence is ambiguous. */
+    smd_container(evidence, sizeof(evidence), 0x06, 0x00, 0x00, 0x03);
+    expect_classify(evidence, sizeof(evidence), GW_IMAGE_FORMAT_RAW,
+        GW_ERROR_ROM, GW_IMAGE_FORMAT_AMBIGUOUS, 0,
+        "RAW hint on documented SMD evidence is ambiguous");
+
+    /* An explicit RAW hint on a bare AA BB non-documented type stays RAW and
+     * reproduces the legacy load. */
+    expect_classify(auto00, sizeof(auto00), GW_IMAGE_FORMAT_RAW, GW_OK,
+        GW_IMAGE_FORMAT_RAW, sizeof(auto00),
+        "RAW hint on AA BB non-documented type stays raw");
+    expect_load_ok(m, auto00, sizeof(auto00), GW_IMAGE_FORMAT_RAW,
+        "RAW hint on AA BB non-documented type loads through the image path");
+
+    /* SMD and MDX hints on a plain raw buffer are ambiguous. */
+    rom_init(raw_plain, sizeof(raw_plain));
+    expect_classify(raw_plain, sizeof(raw_plain), GW_IMAGE_FORMAT_SMD,
+        GW_ERROR_ROM, GW_IMAGE_FORMAT_AMBIGUOUS, 0,
+        "SMD hint on a raw buffer is ambiguous");
+    expect_classify(raw_plain, sizeof(raw_plain), GW_IMAGE_FORMAT_MDX,
+        GW_ERROR_ROM, GW_IMAGE_FORMAT_AMBIGUOUS, 0,
+        "MDX hint on a raw buffer is ambiguous");
+
+    /* A documented type 0x02..0x07 under AUTO selects SMD; a type outside that
+     * set selects RAW. */
+    for (uint8_t type = 0x02; type <= 0x07; ++type) {
+        uint8_t buf[SMD_ONE];
+        gw_image_info info;
+        char name[72];
+        smd_container(buf, sizeof(buf), type, 0x00, 0x00, 0x03);
+        init_info(&info);
+        snprintf(name, sizeof(name),
+            "documented type 0x%02x under AUTO selects SMD", (unsigned)type);
+        if (type == 0x06) {
+            CHECK(gw_classify_image(buf, sizeof(buf), GW_IMAGE_FORMAT_AUTO,
+                  &info) == GW_OK, name);
+            CHECK(info.format == GW_IMAGE_FORMAT_SMD && info.rom_size == SMD_BLOCK,
+                name);
+        } else {
+            CHECK(gw_classify_image(buf, sizeof(buf), GW_IMAGE_FORMAT_AUTO,
+                  &info) == GW_ERROR_ROM, name);
+            CHECK(info.format == GW_IMAGE_FORMAT_SMD && info.rom_size == 0, name);
+        }
+    }
+    for (uint8_t type = 0x00; type <= 0x01; ++type) {
+        uint8_t buf[SMD_ONE];
+        char name[72];
+        rom_init(buf, sizeof(buf));
+        buf[0x08] = 0xaa;
+        buf[0x09] = 0xbb;
+        buf[0x0a] = type;
+        snprintf(name, sizeof(name),
+            "type 0x%02x under AUTO selects RAW", (unsigned)type);
+        expect_classify(buf, sizeof(buf), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, sizeof(buf), name);
+    }
+
+    /* A short input below the evidence offsets is RAW. */
+    expect_classify(tiny, sizeof(tiny), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_RAW, sizeof(tiny), "short input below the evidence offsets is raw");
+
+    /* An SMD-shaped input with no AA BB stays RAW even at a block-aligned size,
+     * so no size heuristic selects a transform. */
+    rom_init(shaped, sizeof(shaped));
+    expect_classify(shaped, sizeof(shaped), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_RAW, sizeof(shaped),
+        "raw-with-SMD-shape and no AA BB stays raw at a block-aligned size");
+
+    gw_destroy(m);
+}
+
 int main(void)
 {
     task1_header_matrix();
     task2_decode_primitives();
+    task3_hint_and_bounds();
     puts("image_smd_contract: PASS");
     return 0;
 }

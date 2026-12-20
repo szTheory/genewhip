@@ -308,6 +308,59 @@ static void task2_classification_matrix(void)
         gw_destroy(m);
     }
 
+    /* An explicit SMD hint on AA BB with an unknown type returns the precise
+     * header-inconsistent reason; AUTO keeps the raw bus-error control and
+     * loads through the image path. */
+    {
+        uint8_t hint_unknown[SMD_SIZE];
+        gw_machine *m = machine();
+        rom_init(hint_unknown, sizeof(hint_unknown));
+        hint_unknown[0x08] = 0xaa;
+        hint_unknown[0x09] = 0xbb;
+        hint_unknown[0x0a] = 0x00;
+        classify_case(hint_unknown, sizeof(hint_unknown), GW_IMAGE_FORMAT_SMD,
+            GW_ERROR_ROM, GW_IMAGE_FORMAT_SMD, 0,
+            "explicit SMD hint on AA BB type 0x00 is header-inconsistent");
+        classify_case(hint_unknown, sizeof(hint_unknown), GW_IMAGE_FORMAT_AUTO,
+            GW_OK, GW_IMAGE_FORMAT_RAW, sizeof(hint_unknown),
+            "AUTO on AA BB type 0x00 stays raw");
+        CHECK(gw_load_rom_image_ex(m, hint_unknown, sizeof(hint_unknown),
+              GW_IMAGE_FORMAT_AUTO, NULL) == GW_OK,
+              "AUTO AA BB type 0x00 loads through the image path");
+        hint_unknown[0x0a] = 0x08;
+        classify_case(hint_unknown, sizeof(hint_unknown), GW_IMAGE_FORMAT_SMD,
+            GW_ERROR_ROM, GW_IMAGE_FORMAT_SMD, 0,
+            "explicit SMD hint on AA BB type 0x08 is header-inconsistent");
+        gw_destroy(m);
+    }
+
+    /* A raw image that merely begins AA BB with a non-documented type stays RAW
+     * under a RAW hint and reproduces the legacy load. */
+    {
+        uint8_t raw_aa[SMD_SIZE];
+        gw_machine *m = machine();
+        rom_init(raw_aa, sizeof(raw_aa));
+        raw_aa[0x08] = 0xaa;
+        raw_aa[0x09] = 0xbb;
+        raw_aa[0x0a] = 0x00;
+        classify_case(raw_aa, sizeof(raw_aa), GW_IMAGE_FORMAT_RAW, GW_OK,
+            GW_IMAGE_FORMAT_RAW, sizeof(raw_aa),
+            "RAW hint on AA BB non-documented type stays raw");
+        CHECK(gw_load_rom_image_ex(m, raw_aa, sizeof(raw_aa),
+              GW_IMAGE_FORMAT_RAW, NULL) == GW_OK,
+              "RAW hint AA BB non-documented type loads through the image path");
+        gw_destroy(m);
+    }
+
+    /* A documented non-ROM type under AUTO selects SMD and its typed rejection. */
+    {
+        uint8_t doc[SMD_SIZE];
+        smd_fixture(doc, sizeof(doc));
+        doc[0x0a] = 0x02;
+        classify_case(doc, sizeof(doc), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_SMD, 0, "documented type 0x02 under AUTO selects SMD");
+    }
+
     /* A copier marker plus a valid MDX signature is ambiguous, not SMD. */
     {
         uint8_t copier_mdx[1028];
