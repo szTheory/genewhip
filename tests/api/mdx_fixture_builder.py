@@ -6,7 +6,11 @@ This builder is a second construction, not the C decoder: it implements the
 skip-four/XOR-``0x40`` transform and the ``(size - 4) & ~1`` even-length rule
 directly from the format description, then proves its own fixtures round-trip
 through its own inverse. It never imports or invokes the C code and never reads
-a real MDX file, so a shared wrong transform cannot cancel out silently.
+a real MDX file. It mirrors the same documented rule as the decoder, so the bulk
+fixtures prove that the declared rule ran, not that the rule matches a real MDX
+file. The nine-byte hand-computed literal is what breaks the circularity: it is
+pinned independently of the encode loop, though it too follows the same rule.
+The evidence record states this limit explicitly.
 
 Two fixtures and their raw twin are authored:
 

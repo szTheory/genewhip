@@ -7,7 +7,7 @@
       "authority_class": "emulator-derived",
       "citation": "fileformats.org MDX page, http://fileformats.org/code/firmware/md/mdx/ (retrieved 2026-12-20): \"This is a decision, not a fact from a source\"",
       "fixture": "tests/api/mdx_fixture_builder.py",
-      "fixture_digest": "a035b6f1fa7bc7fcdabc23454a073fdd1a5a616b037c1e5ea8bcc493793b5519",
+      "fixture_digest": "4dec59c257121a8bbac5d3eaf4e3f25c02511e4a7e816897ddbbe0461b1e08b9",
       "status": "declared-unknown",
       "control": {
         "failing_before": "mdx_decode_mutation_gate M1 (prefix 0) and M2 (XOR 0) make image_mdx_contract fail first at 'marker-less MDX hint decodes fixture A'.",
@@ -21,7 +21,7 @@
       "authority_class": "emulator-derived",
       "citation": "fileformats.org MDX page, http://fileformats.org/code/firmware/md/mdx/ (retrieved 2026-12-20): \"This is a decision, not a fact from a source\"",
       "fixture": "tests/api/mdx_fixture_builder.py",
-      "fixture_digest": "a035b6f1fa7bc7fcdabc23454a073fdd1a5a616b037c1e5ea8bcc493793b5519",
+      "fixture_digest": "4dec59c257121a8bbac5d3eaf4e3f25c02511e4a7e816897ddbbe0461b1e08b9",
       "status": "declared-unknown",
       "control": {
         "failing_before": "mdx_decode_mutation_gate M4 (size - 5) makes image_mdx_contract fail first at 'fixture A decoded size is the raw twin length'; M3 (odd-byte-kept) fails first at 'fixture B decoded size is the raw twin length'.",
