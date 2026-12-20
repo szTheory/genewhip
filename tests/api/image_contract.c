@@ -59,6 +59,28 @@ static void mdx_fixture(uint8_t *buf, size_t size)
     buf[0x107] = 0x01;
 }
 
+/* Independent odd-first encoder written from the construction, never from the
+ * internal primitives: the first 8 KiB half holds the odd decoded bytes and the
+ * second half the even decoded bytes. */
+static void encode_block(const uint8_t *raw, uint8_t *block)
+{
+    for (size_t i = 0; i < 8192u; ++i) {
+        block[i] = raw[2u * i + 1u];
+        block[8192u + i] = raw[2u * i];
+    }
+}
+
+static void smd_from_raw(uint8_t *container, const uint8_t *raw, size_t blocks)
+{
+    memset(container, 0, 512u);
+    container[0x01] = 0x03;
+    container[0x08] = 0xaa;
+    container[0x09] = 0xbb;
+    container[0x0a] = 0x06;
+    for (size_t b = 0; b < blocks; ++b)
+        encode_block(raw + b * 16384u, container + 512u + b * 16384u);
+}
+
 /* Classify and check the status, format, decoded size and input size. */
 static void classify_case(const uint8_t *bytes, size_t size, uint32_t hint,
     gw_status expected, uint32_t format, uint32_t rom_size, const char *name)
@@ -194,10 +216,12 @@ static void task1_raw_identity(void)
         CHECK(gw_load_rom_ex(seed, seed_raw, sizeof(seed_raw), NULL) == GW_OK,
               "container seed load");
         smd_fixture(smd, sizeof(smd));
+        /* A valid header now decodes; the all-zero body fails the decoded
+         * stack-vector cartridge gate rather than reaching the raw loader. */
         rejected_image(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
-            GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
-            GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-            "recognized SMD container is never loaded as raw");
+            GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INVALID_STACK_VECTOR,
+            "recognized SMD container decodes and is gated on decoded bytes");
         gw_destroy(seed);
     }
 
@@ -551,9 +575,9 @@ static void task3_post_load_and_rejections(void)
     /* Each typed image reason is asserted at the image stage by a distinct
      * fixture; every rejection leaves the machine unchanged. */
     rejected_image(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
-        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-        "valid SMD container is recognized but not decodable");
+        GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+        GW_LOAD_REASON_INVALID_STACK_VECTOR,
+        "valid SMD header decodes to a rejected decoded stack vector");
     rejected_image(seed, valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
@@ -583,6 +607,55 @@ static void task3_post_load_and_rejections(void)
         GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
         "small MDX decoded size is unsupported");
 
+    /* The valid-SMD control is now a decoded load: a block-aligned container
+     * built from a rom_init raw twin loads and its bytes match the twin. */
+    {
+        uint8_t raw_twin[16384];
+        uint8_t decoded[SMD_SIZE];
+        uint8_t peeked[16384];
+        gw_machine *decoded_machine = machine();
+        gw_load_result decoded_result;
+        rom_init(raw_twin, sizeof(raw_twin));
+        smd_from_raw(decoded, raw_twin, 1);
+        init_result(&decoded_result);
+        CHECK(gw_load_rom_image_ex(decoded_machine, decoded, sizeof(decoded),
+              GW_IMAGE_FORMAT_AUTO, &decoded_result) == GW_OK,
+              "block-aligned SMD twin decodes and loads");
+        CHECK(decoded_result.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              decoded_result.reason == GW_LOAD_REASON_NONE,
+              "decoded SMD success is a cartridge-stage load");
+        CHECK(gw_peek_memory(decoded_machine, 0, peeked, sizeof(peeked)) == GW_OK,
+              "decoded SMD bytes are readable");
+        CHECK(memcmp(peeked, raw_twin, sizeof(raw_twin)) == 0,
+              "decoded SMD bytes match the authored raw twin");
+        gw_destroy(decoded_machine);
+    }
+
+    /* A block-aligned SMD whose decoded SSP is invalid rejects at the cartridge
+     * stage with the decoded vector. The container header's first four bytes are
+     * 00 03 00 00 (a valid copier ID), so a container-byte read would report a
+     * different vector; observed_stack_vector must be the decoded SSP. */
+    {
+        uint8_t raw_twin[16384];
+        uint8_t decoded[SMD_SIZE];
+        gw_load_result decoded_result;
+        rom_init(raw_twin, sizeof(raw_twin));
+        put32(raw_twin, 0x00000000); /* even but below 0xe00006: invalid SSP */
+        smd_from_raw(decoded, raw_twin, 1);
+        init_result(&decoded_result);
+        CHECK(gw_load_rom_image_ex(seed, decoded, sizeof(decoded),
+              GW_IMAGE_FORMAT_AUTO, &decoded_result) == GW_ERROR_ROM,
+              "decoded invalid stack vector rejects");
+        CHECK(decoded_result.status == GW_ERROR_ROM &&
+              decoded_result.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              decoded_result.reason == GW_LOAD_REASON_INVALID_STACK_VECTOR,
+              "decoded invalid stack vector is a cartridge-stage rejection");
+        CHECK(decoded_result.observed_stack_vector == 0x00000000u,
+              "observed stack vector is the decoded SSP, not the container header");
+        CHECK(decoded_result.observed_reset_vector == 0x00000200u,
+              "observed reset vector is the decoded PC");
+    }
+
     /* Classification precedes the raw size gates: the same 513-byte SMD-shaped
      * input is input-too-small through the legacy loader but truncated through
      * the image entry point, and the legacy result is unchanged. */
@@ -603,8 +676,8 @@ static void task3_post_load_and_rejections(void)
     }
 
     /* Controls: the ambiguous fixture is never collapsed to
-     * encoding-unsupported, and the valid SMD is never reported as raw or
-     * truncated. */
+     * encoding-unsupported, and the valid SMD header is decoded and rejected by
+     * the decoded stack-vector gate rather than as an image-stage reason. */
     {
         gw_load_result control;
         init_result(&control);
@@ -616,12 +689,10 @@ static void task3_post_load_and_rejections(void)
         init_result(&control);
         CHECK(gw_load_rom_image_ex(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
               &control) == GW_ERROR_ROM,
-              "valid SMD control rejects instead of loading raw");
-        CHECK(control.stage == GW_LOAD_STAGE_IMAGE &&
-              control.reason != GW_LOAD_REASON_IMAGE_TRUNCATED,
-              "valid SMD is not reported as raw or truncated");
-        CHECK(control.reason == GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-              "valid SMD is recognized and rejected as encoding-unsupported");
+              "valid SMD control decodes and rejects at the cartridge stage");
+        CHECK(control.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              control.reason == GW_LOAD_REASON_INVALID_STACK_VECTOR,
+              "valid SMD header is decoded, not rejected as encoding-unsupported");
     }
 
     /* An unknown hint is an argument error with the result byte-identical. */

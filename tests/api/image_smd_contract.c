@@ -2,9 +2,9 @@
  * Phase 38 SMD contract. Exercises the widened evidence rule, the pure 512-byte
  * header matrix and its five typed reasons through both the classifier and the
  * image entry point. The decoder primitives are proved in task2, the hint and
- * bounds matrix in task3. A valid SMD is still rejected as
- * image-encoding-unsupported at this plan's tip: that is the recorded
- * failing-before control plan 38-03 replaces with a decoded load.
+ * bounds matrix in task3. Plan 38-03 replaces the recorded failing-before
+ * encoding-unsupported control with a decoded load: task4 proves the decoded
+ * bytes and identity end to end.
  */
 #include "contract.h"
 #ifdef GW_TEST_HOOKS
@@ -56,10 +56,10 @@ static void expect_classify(const uint8_t *bytes, size_t size, uint32_t hint,
     CHECK(info.input_size == (uint64_t)size, name);
 }
 
-/* Load-path rejection: distinct reason at the image stage and no machine,
+/* Load-path rejection: distinct reason at the expected stage and no machine,
  * allocation-count or owned-bytes change. */
-static void expect_reject(gw_machine *m, const uint8_t *rom, size_t size,
-    uint32_t hint, uint32_t reason, const char *name)
+static void expect_reject_at(gw_machine *m, const uint8_t *rom, size_t size,
+    uint32_t hint, uint32_t stage, uint32_t reason, const char *name)
 {
     gw_diagnostic_record before = snapshot(m), after;
     gw_load_result r;
@@ -68,8 +68,7 @@ static void expect_reject(gw_machine *m, const uint8_t *rom, size_t size,
 
     init_result(&r);
     CHECK(gw_load_rom_image_ex(m, rom, size, hint, &r) == GW_ERROR_ROM, name);
-    CHECK(r.status == GW_ERROR_ROM && r.stage == GW_LOAD_STAGE_IMAGE &&
-          r.reason == reason, name);
+    CHECK(r.status == GW_ERROR_ROM && r.stage == stage && r.reason == reason, name);
     CHECK(r.observed_size == (uint64_t)size, name);
     CHECK(r.flags == 0 && r.reserved[0] == 0 && r.reserved[1] == 0, name);
     after = snapshot(m);
@@ -78,12 +77,28 @@ static void expect_reject(gw_machine *m, const uint8_t *rom, size_t size,
     CHECK(gw_test_owned_bytes_current(m) == owned_before, name);
 }
 
+static void expect_reject(gw_machine *m, const uint8_t *rom, size_t size,
+    uint32_t hint, uint32_t reason, const char *name)
+{
+    expect_reject_at(m, rom, size, hint, GW_LOAD_STAGE_IMAGE, reason, name);
+}
+
 static gw_machine *seeded_machine(void)
 {
     uint8_t raw[1024];
     gw_machine *m = machine();
     rom_init(raw, sizeof(raw));
     CHECK(gw_load_rom_ex(m, raw, sizeof(raw), NULL) == GW_OK, "seed raw load");
+    return m;
+}
+
+static gw_machine *save_machine(void)
+{
+    gw_machine *m = NULL;
+    gw_config c = {sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
+        GW_RESET_DETERMINISTIC_ZERO, 1, {0, 0}, 0};
+    c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+    CHECK(gw_create(&c, &m) == GW_OK, "save machine create");
     return m;
 }
 
@@ -103,14 +118,15 @@ static void task1_header_matrix(void)
     uint8_t *max_smd;
     gw_machine *m = seeded_machine();
 
-    /* A valid 1-block SMD classifies SMD and is still rejected as
-     * image-encoding-unsupported at this plan's tip. */
+    /* A valid 1-block SMD classifies SMD. Its all-zero body decodes and is then
+     * rejected by the decoded stack-vector cartridge gate, proving the interim
+     * image-encoding-unsupported rejection is gone. */
     smd_container(smd, sizeof(smd), 0x06, 0x00, 0x00, 0x03);
     expect_classify(smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO, GW_OK,
         GW_IMAGE_FORMAT_SMD, SMD_BLOCK, "valid SMD classifies with decoded size");
-    expect_reject(m, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
-        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-        "valid SMD is the recorded failing-before encoding-unsupported control");
+    expect_reject_at(m, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
+        GW_LOAD_STAGE_CARTRIDGE, GW_LOAD_REASON_INVALID_STACK_VECTOR,
+        "valid SMD header decodes to a rejected decoded stack vector");
 
     /* Split flag: split before truncation. */
     smd_container(split, sizeof(split), 0x06, 0x01, 0x00, 0x03);
@@ -224,7 +240,10 @@ static void encode_block(const uint8_t *raw, uint8_t *block)
     }
 }
 
-static void build_container(uint8_t *container, const uint8_t *raw, size_t blocks)
+/* Build a valid SMD container from a block-aligned raw twin. The header carries
+ * the documented shape: copier ID 0x03, AA BB at 0x08/0x09, ROM type 0x06, a
+ * zero split byte and a zero block count. */
+static void smd_from_raw(uint8_t *container, const uint8_t *raw, size_t blocks)
 {
     memset(container, 0, SMD_HEADER);
     container[0x01] = 0x03;
@@ -246,7 +265,7 @@ static void task2_decode_primitives(void)
 
     /* One-block round trip against an authored raw twin. */
     for (i = 0; i < sizeof(raw); ++i) raw[i] = (uint8_t)(i * 31u + 7u);
-    build_container(container, raw, 1);
+    smd_from_raw(container, raw, 1);
     gw_image_smd_materialize(container, sizeof(container), out);
     CHECK(memcmp(out, raw, sizeof(raw)) == 0,
           "one-block SMD materialize reproduces the authored raw twin");
@@ -254,7 +273,7 @@ static void task2_decode_primitives(void)
     /* Hand-computed known-answer block: raw[i] = i & 0xFF. The expected bytes
      * come from the construction, not a shared decoder constant. */
     for (i = 0; i < sizeof(known); ++i) known[i] = (uint8_t)i;
-    build_container(container, known, 1);
+    smd_from_raw(container, known, 1);
     /* The encoder's polarity by construction: container first half at 0x00 is
      * the odd decoded byte, the second half at 0x2000 is the even decoded byte. */
     CHECK(container[SMD_HEADER + 0u] == known[1],
@@ -277,7 +296,7 @@ static void task2_decode_primitives(void)
         raw3[0] = 0xa0;
         raw3[SMD_BLOCK] = 0xa1;
         raw3[2u * SMD_BLOCK] = 0xa2;
-        build_container(container3, raw3, 3);
+        smd_from_raw(container3, raw3, 3);
         gw_image_smd_materialize(container3, sizeof(container3), out3);
         CHECK(memcmp(out3, raw3, sizeof(raw3)) == 0,
               "three-block SMD materialize reproduces the raw twin");
@@ -288,7 +307,7 @@ static void task2_decode_primitives(void)
     /* A legitimate trailing 0xFF survives; no trailing byte is trimmed. */
     for (i = 0; i < sizeof(raw); ++i) raw[i] = (uint8_t)(i ^ 0x5au);
     raw[sizeof(raw) - 1u] = 0xff;
-    build_container(container, raw, 1);
+    smd_from_raw(container, raw, 1);
     gw_image_smd_materialize(container, sizeof(container), out);
     CHECK(out[sizeof(out) - 1u] == 0xff, "trailing 0xFF survives the decode");
     CHECK(gw_image_smd_decoded_size(sizeof(container)) == SMD_BLOCK,
@@ -306,7 +325,7 @@ static void task2_decode_primitives(void)
 
     /* Accessor/materialize agreement over the gate spans: reset vectors,
      * region declaration and the two advisory header spans. */
-    build_container(container, raw, 1);
+    smd_from_raw(container, raw, 1);
     gw_image_smd_materialize(container, sizeof(container), out);
     {
         const size_t spans[4][2] = {
@@ -459,11 +478,77 @@ static void task3_hint_and_bounds(void)
     gw_destroy(m);
 }
 
+/* The decoded load end to end: a one-block SMD built from a rom_init raw twin
+ * loads, the decoded bytes become the machine ROM, the image query reports the
+ * container as provenance and the decoded bytes as identity, and a direct raw
+ * load afterwards reports RAW again. */
+static void task4_decoded_load(void)
+{
+    uint8_t raw[SMD_BLOCK];
+    uint8_t container[SMD_ONE];
+    uint8_t peeked[SMD_BLOCK];
+    gw_machine *m = machine();
+    gw_machine *raw_save = save_machine();
+    gw_load_result r;
+    gw_image_info info;
+    gw_save_info save;
+
+    rom_init(raw, sizeof(raw));
+    smd_from_raw(container, raw, 1);
+
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+          GW_IMAGE_FORMAT_AUTO, &r) == GW_OK, "one-block SMD loads through the image path");
+    CHECK(r.status == GW_OK && r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+          r.reason == GW_LOAD_REASON_NONE, "decoded SMD result is a cartridge success");
+    CHECK(r.observed_size == (uint64_t)sizeof(container),
+          "decoded SMD reports the container length as observed size");
+
+    CHECK(gw_peek_memory(m, 0, peeked, sizeof(peeked)) == GW_OK,
+          "decoded SMD ROM is readable");
+    CHECK(memcmp(peeked, raw, sizeof(raw)) == 0,
+          "gw_peek_memory returns the authored raw twin bytes");
+
+    init_info(&info);
+    CHECK(gw_get_image_info(m, &info) == GW_OK, "decoded SMD image info");
+    CHECK(info.format == GW_IMAGE_FORMAT_SMD, "decoded SMD reports format SMD");
+    CHECK(info.input_size == (uint64_t)sizeof(container),
+          "decoded SMD input size is the container length");
+    CHECK(info.rom_size == SMD_BLOCK, "decoded SMD rom size is the decoded length");
+    CHECK(info.input_digest != info.rom_digest,
+          "container and decoded digests differ for an SMD");
+    CHECK(info.header_flags == 0, "decoded SMD reports no advisory header flags");
+
+    /* The decoded digest is the save identity: it equals a raw twin's. */
+    CHECK(gw_load_rom_ex(raw_save, raw, sizeof(raw), NULL) == GW_OK,
+          "raw twin loads on a save machine");
+    memset(&save, 0, sizeof(save));
+    save.struct_size = sizeof(save);
+    save.version = GW_API_VERSION;
+    CHECK(gw_get_save_info(raw_save, &save) == GW_OK, "raw twin save info");
+    CHECK(info.rom_digest == save.rom_digest,
+          "decoded SMD digest equals the raw twin's save identity");
+    CHECK(info.rom_size == save.rom_size, "decoded SMD size equals the raw twin's");
+
+    /* A direct raw load after an SMD load reports RAW through the query. */
+    CHECK(gw_load_rom_ex(m, raw, sizeof(raw), NULL) == GW_OK,
+          "direct raw load after an SMD load");
+    init_info(&info);
+    CHECK(gw_get_image_info(m, &info) == GW_OK, "image info after direct raw load");
+    CHECK(info.format == GW_IMAGE_FORMAT_RAW, "direct raw load after SMD reports RAW");
+    CHECK(info.input_size == info.rom_size && info.input_digest == info.rom_digest,
+          "direct raw load reports equal input and decoded identity");
+
+    gw_destroy(raw_save);
+    gw_destroy(m);
+}
+
 int main(void)
 {
     task1_header_matrix();
     task2_decode_primitives();
     task3_hint_and_bounds();
+    task4_decoded_load();
     puts("image_smd_contract: PASS");
     return 0;
 }
