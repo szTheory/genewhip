@@ -86,7 +86,7 @@ EXPECTED = {
 }
 DISPOSITION = "typed-rejection-recorded-no-shared-defect-demonstrated"
 DISPOSITION_MAX = 64
-RT_CLAUSES = tuple(f"RT-{number}" for number in range(1, 10))
+RT_CLAUSES = tuple(f"RT-{number}" for number in range(1, 11))
 NP_CLAUSES = ("NP-1", "NP-2", "NP-3", "NP-4")
 # Clause IDs are permanent and superseded, never edited. The new NP-5 and RT-7
 # carry the pinned supersession terms inside their bodies, so a heading with no
@@ -96,6 +96,7 @@ SUPERSESSION_TERMS = {
     "RT-7": ("region-profile-unsupported", "cartridge", "0x1f0", "supersede"),
     "NP-5": ("0x1f0", "reject-only", "NP-3", "supersede"),
     "RT-9": ("image-split-unsupported", "0x02", "0x07", "odd-first"),
+    "RT-10": ("MDX", "0x104", "0x40", "even", "supersede"),
 }
 # RT-9 carries the image evaluation-order list; RT-8 keeps its Phase 37 history.
 IMAGE_ORDER_CLAUSE = "RT-9"
@@ -587,6 +588,12 @@ def check_policy_document(root, data):
     check(positions == sorted(positions),
           "RT-9 names the image reasons out of the recorded precedence order")
 
+    rt10 = clause_body(text, "RT-10")
+    check(rt10 is not None, "policy document is missing clause RT-10")
+    for term in SUPERSESSION_TERMS["RT-10"]:
+        check(term in rt10,
+              f"policy document: RT-10 body omits the supersession term {term!r}")
+
     json_text = json.dumps(data)
     for reason in REASONS:
         check(f'"{reason}"' in json_text, f"taxonomy JSON does not name `{reason}`")
@@ -653,6 +660,19 @@ def run_checks(root, headless):
                   "documented header spans", "rejection taxonomy", "aggregate"):
         check(token in compatibility.lower(),
               f"docs/compatibility.md lacks the preserved token {token!r}")
+    # MDX has no independent non-emulator specification, so no public file may
+    # claim it is documented or specified. This makes the no-overclaim decision
+    # contract-enforced rather than grep-only.
+    no_overclaim = {
+        "docs/compatibility.md": compatibility,
+        "docs/core.md": (root / "docs/core.md").read_text(encoding="utf-8"),
+        "include/genewhip/genewhip.h": (root / "include/genewhip/genewhip.h").read_text(
+            encoding="utf-8"),
+    }
+    for name, public_text in no_overclaim.items():
+        folded = public_text.casefold()
+        for phrase in ("mdx is documented", "mdx is specified"):
+            check(phrase not in folded, f"{name} overclaims MDX as {phrase!r}")
 
     evidence_text = (root / "evidence/rejection-taxonomy.json").read_text(encoding="utf-8")
     checklist_text = (root / "docs/policy/black-frame-checklist.md").read_text(encoding="utf-8")

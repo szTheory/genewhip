@@ -122,8 +122,9 @@ enum {
  * reasons are reported at GW_LOAD_STAGE_IMAGE and never displace the raw
  * precedence: the four Phase 37 reasons plus the four SMD-header reasons
  * SPLIT_UNSUPPORTED, SAVE_RAM_UNSUPPORTED, TYPE_UNSUPPORTED and
- * HEADER_INCONSISTENT. Phase 38 decodes SMD; an MDX container stays classified
- * and rejected with IMAGE_ENCODING_UNSUPPORTED until its decoder exists. */
+ * HEADER_INCONSISTENT. Phase 38 decodes SMD and Phase 39 decodes MDX: an
+ * explicit MDX hint or the XOR-hidden SEGA marker selects the skip-4/XOR-0x40
+ * transform, and IMAGE_ENCODING_UNSUPPORTED remains the documented fallback. */
 enum {
     GW_LOAD_REASON_NONE = 0,
     GW_LOAD_REASON_INPUT_TOO_SMALL = 1,
@@ -261,8 +262,8 @@ typedef struct gw_load_result {
     uint32_t reason;                /* GW_LOAD_REASON_* */
     uint32_t flags;                 /* Zero on input; GW_LOAD_FLAG_* on success. */
     uint64_t observed_size;         /* Caller-provided length when known, else zero. */
-    uint32_t observed_stack_vector; /* Reset SSP: decoded words 0..3 for SMD, input words 0..3 for RAW; else zero. */
-    uint32_t observed_reset_vector; /* Reset PC: decoded words 4..7 for SMD, input words 4..7 for RAW; else zero. */
+    uint32_t observed_stack_vector; /* Reset SSP: decoded words 0..3 for SMD and MDX, input words 0..3 for RAW; else zero. */
+    uint32_t observed_reset_vector; /* Reset PC: decoded words 4..7 for SMD and MDX, input words 4..7 for RAW; else zero. */
     uint32_t reserved[2];           /* Must be zero. */
 } gw_load_result;
 
@@ -274,10 +275,12 @@ typedef struct gw_load_result {
  * over those exact input bytes and is provenance only. rom_size is the decoded
  * image length. rom_digest is FNV-1a 64 over the decoded bytes and is the
  * machine/save identity. gw_classify_image never materializes an image, so it
- * reports rom_digest equal to input_digest for RAW and zero for every container
- * (SMD and MDX). gw_get_image_info after a successful SMD load reports the
- * decoded-bytes digest, after a RAW load reports the machine ROM digest (equal
- * to input_digest), and for MDX reports zero until Phase 39. header_flags
+ * reports rom_digest equal to input_digest for RAW and zero for every container;
+ * it reports the MDX decoded digest only for a decodable MDX classification and
+ * zero on every rejection. gw_get_image_info after a successful SMD or MDX load
+ * reports the decoded-bytes digest, after a RAW load reports the machine ROM
+ * digest (equal to input_digest), and after a rejected load leaves the struct
+ * unchanged. header_flags
  * carries GW_IMAGE_HEADER_* advisory facts for RAW only. reserved must be zero. */
 typedef struct gw_image_info {
     uint32_t struct_size;
@@ -288,7 +291,7 @@ typedef struct gw_image_info {
     uint64_t input_digest;  /* FNV-1a 64 over the exact input bytes. */
     uint32_t rom_size;      /* Decoded image length. */
     uint32_t header_flags;  /* GW_IMAGE_HEADER_* advisory facts; RAW only. */
-    uint64_t rom_digest;    /* FNV-1a 64 over decoded bytes; RAW and loaded SMD; zero for MDX. */
+    uint64_t rom_digest;    /* FNV-1a 64 over decoded bytes; RAW, loaded SMD and loaded MDX. */
     uint32_t reserved[2];   /* Must be zero. */
 } gw_image_info;
 
@@ -548,9 +551,13 @@ gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
  * byte-for-byte. A validated SMD container is decoded: every cartridge gate runs
  * on the decoded bytes, the single allocation happens last, and the decoded bytes
  * become the machine ROM and save identity while the container length/digest are
- * provenance only. MDX stays classified and rejected at GW_LOAD_STAGE_IMAGE with
- * IMAGE_ENCODING_UNSUPPORTED until its Phase 39 decoder; a truncated, ambiguous
- * or decoded-size-unsupported input reports its specific image reason.
+ * provenance only. An explicit MDX hint decodes even without the marker; under
+ * AUTO only the XOR-hidden SEGA marker at 0x104 selects MDX. The decode skips
+ * four bytes, XORs every remaining byte with 0x40, and drops an odd trailing
+ * byte via the (size - 4) & ~1 even-length rule. Every cartridge gate runs on the
+ * decoded bytes, which are the identity; IMAGE_ENCODING_UNSUPPORTED remains the
+ * documented fallback. A truncated, ambiguous or decoded-size-unsupported input
+ * reports its specific image reason.
  * gw_load_rom_ex stays raw-only and unchanged. */
 gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t size,
     uint32_t format_hint, gw_load_result *result);
@@ -563,11 +570,12 @@ gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t si
  * with any other type byte, is not evidence, so an ordinary raw image whose
  * bus-error vector begins AA BB stays RAW. A split byte at 0x02, a save-RAM
  * type, another copier type or a count mismatch is reported as
- * GW_IMAGE_FORMAT_SMD with its typed UNSUPPORTED outcome. The XOR-hidden SEGA
- * marker selects MDX; everything else is RAW. A raw image that merely has the container shape stays RAW. Two kinds of
+ * GW_IMAGE_FORMAT_SMD with its typed UNSUPPORTED outcome. An explicit MDX hint
+ * selects MDX even without the marker; under AUTO the XOR-hidden SEGA marker at
+ * 0x104 selects MDX, and everything else is RAW. A raw image that merely has the container shape stays RAW. Two kinds of
  * evidence, or a hint that disagrees with the content, reports AMBIGUOUS rather
  * than a guess. On a filled outcome *info reports format, input size, decoded
- * size, input digest, decoded digest (RAW only) and advisory header flags (RAW
+ * size, input digest, decoded digest (RAW and MDX) and advisory header flags (RAW
  * only). GW_OK identifies format and size arithmetic only: it applies no cartridge
  * gate and does not promise the image will load. AMBIGUOUS, TRUNCATED, UNSUPPORTED
  * and DECODED_SIZE_UNSUPPORTED outcomes fill *info and return GW_ERROR_ROM; an
@@ -577,10 +585,10 @@ gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint
     gw_image_info *info);
 /* Copy image facts for the loaded image. ARGUMENT for NULL machine/info; VERSION
  * for a wrong struct_size/version; NOT_LOADED before a successful load. After a
- * successful SMD load, format is SMD, input size/digest describe the container
- * bytes and decoded ROM size/digest describe the decoded image; a RAW load
- * reports format RAW with input and decoded sizes equal to the loaded ROM length
- * and input and decoded digests equal to the machine ROM digest, and
+ * successful SMD or MDX load, format is SMD or MDX, input size/digest describe
+ * the container bytes and decoded ROM size/digest describe the decoded image; a
+ * RAW load reports format RAW with input and decoded sizes equal to the loaded
+ * ROM length and input and decoded digests equal to the machine ROM digest, and
  * header_flags reports the advisory header facts. On failure *info is unchanged. */
 gw_status gw_get_image_info(const gw_machine *machine, gw_image_info *info);
 /* Classify a configuration without allocating or mutating anything. Applies

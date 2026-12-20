@@ -578,12 +578,13 @@ Classification uses positive content evidence only. The SMD evidence class is
 type `0x06` is the ROM image this version decodes, `0x07` is save-RAM, and
 `0x02..0x05` are other copier types. A bare `AA BB`, or an `AA BB` with a type
 outside the documented set, is not evidence, so an ordinary raw image whose
-bus-error vector begins `AA BB` stays RAW. The XOR-hidden `SEGA` marker
-(`13 05 07 01` at input offsets `0x104..0x107`) selects MDX under `AUTO`;
-everything else is RAW. A filename, extension or size-parity heuristic never
-selects a transform, and a raw image that merely has the SMD container shape
-stays RAW. Two kinds of evidence at once, or a hint that disagrees with the
-content, reports `GW_IMAGE_FORMAT_AMBIGUOUS` rather than guessing.
+bus-error vector begins `AA BB` stays RAW. An explicit `MDX` hint selects MDX
+even without the marker; under `AUTO` only the XOR-hidden `SEGA` marker
+(`13 05 07 01` at input offsets `0x104..0x107`) selects it, and everything else
+is RAW. A filename, extension or size-parity heuristic never selects a transform,
+and a raw image that merely has the SMD container shape stays RAW. Two kinds of
+evidence at once, or a hint that disagrees with the content, reports
+`GW_IMAGE_FORMAT_AMBIGUOUS` rather than guessing.
 
 An SMD container is validated by the 512-byte header matrix before any decode:
 the copier ID, `AA BB`, the image type, the split flag and a nonzero block-count
@@ -605,11 +606,17 @@ identity (`rom_size`, `rom_digest`), while the container length and digest are
 retained as provenance only (`input_size`, `input_digest`). The single decoded
 allocation happens last; a rejected load or a failed allocation leaves the
 machine, allocation count, owned-bytes current and owned-bytes peak unchanged. A
-PAL notice is read from the decoded region field, not the container header. MDX
-stays classified and rejected with `IMAGE_ENCODING_UNSUPPORTED` until its Phase
-39 decoder. The image reasons are reported at `GW_LOAD_STAGE_IMAGE`, except a
-decoded cartridge-gate failure, which is reported at `GW_LOAD_STAGE_CARTRIDGE`
-with the decoded vectors.
+PAL notice is read from the decoded region field, not the container header. An
+MDX container is decoded by the same path: an explicit `MDX` hint decodes even
+without the XOR-hidden `SEGA` marker, while under `AUTO` only `13 05 07 01` at
+input `0x104` selects MDX. The decode skips the four-byte prefix and XORs every
+remaining byte with `0x40`; the decoded size is `(size - 4) & ~1`, so a trailing
+odd byte is dropped rather than XORed into the image. Every cartridge gate runs
+on the decoded bytes, the decoded bytes are the identity, and the container
+length and digest are provenance only. `IMAGE_ENCODING_UNSUPPORTED` is retained
+as the documented fallback. The image reasons are reported at
+`GW_LOAD_STAGE_IMAGE`, except a decoded cartridge-gate failure, which is reported
+at `GW_LOAD_STAGE_CARTRIDGE` with the decoded vectors.
 
 `gw_classify_image` is pure, allocation-free and takes no machine: it fills a
 `gw_image_info` for classification outcomes and returns `GW_OK` for a recognized
@@ -625,8 +632,10 @@ copy-out contract: zero-initialize, set `struct_size = sizeof(struct)` and
 `AUTO`), `input_size`, `input_digest`, `rom_size`, `rom_digest` and
 `header_flags`. Both digests are FNV-1a 64; `rom_digest` is the decoded digest and
 the machine/save identity, while `input_digest` is the container/input digest and
-provenance only. They are equal for RAW, differ for a decoded SMD, and a
-classified-but-unloaded SMD reports `rom_digest` zero until it is loaded.
+provenance only. They are equal for RAW and differ for a decoded SMD or MDX. A
+classified-but-unloaded SMD reports `rom_digest` zero; `gw_classify_image` reports
+the MDX decoded digest for a decodable MDX classification and zero on every
+rejection.
 `header_flags` carries `GW_IMAGE_HEADER_SRAM_PROFILE` and
 `GW_IMAGE_HEADER_SEGA_MAPPER` as advisory facts for RAW only; they select no
 profile or mapper. `ARGUMENT` and `VERSION` leave the struct bytes unchanged.

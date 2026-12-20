@@ -171,3 +171,42 @@ evidence sentence, the split-byte `image-encoding-unsupported` sentence, the
 `no transform until its decoder lands` sentence and the four-reason image
 evaluation-order paragraph. RT-8's MDX selection, ambiguity rule and
 no-filename or size-heuristic statements remain in force.
+
+### RT-10 — MDX hint authority and XOR decode
+
+An explicit `MDX` hint decodes MDX bytes even when the XOR-hidden `SEGA` marker
+is absent; the decoded bytes then pass every cartridge gate, so a mislabeled raw
+image fails with the cartridge's own typed reason. Under `AUTO`, MDX is selected
+only by the four bytes `13 05 07 01` at `0x104`, the XOR-`0x40` image of `SEGA`
+at decoded `0x100`; no filename, extension or size parity selects it. An
+explicit `SMD` or `RAW` hint on MDX bytes stays `image-ambiguous`, and an
+explicit `MDX` hint on bytes that carry positive evidence of another format is
+also `image-ambiguous`.
+
+The decode skips the four-byte prefix and XORs every remaining byte with `0x40`.
+The decoded size is `(size - 4) & ~1`, the largest even body: a trailing odd
+byte is padding and is dropped, never rejected and never XORed into the image.
+The parity rule is a declared-approximate convention, not an independently
+specified fact. A container shorter than the prefix is `image-truncated`; a
+decoded length outside the cartridge envelope is
+`image-decoded-size-unsupported`.
+
+Every cartridge gate (size envelope, stack vector, reset PC, mapper size and
+region declaration) runs on the decoded bytes before any allocation. The decoded
+bytes are the machine ROM, `rom_size`, `rom_digest` and the save identity; the
+container length and digest are provenance only. The single decoded allocation
+happens last, and a rejected load leaves the machine, allocation count and
+owned-bytes peak unchanged. `image-encoding-unsupported` is retained as the
+documented fallback for an image whose encoding is not decoded; it is not
+emitted by the current MDX path. No new image reason is added, and RT-9's
+eight-reason evaluation order is unchanged.
+
+RT-10 supersedes RT-8's sentence "An MDX container is selected only by the four
+bytes `13 05 07 01` at `0x104`, the XOR-hidden `SEGA` marker" and its "until its
+decoder lands" sentence. It also supersedes the closing sentence of RT-9,
+"RT-8's MDX selection, ambiguity rule and no-filename or size-heuristic
+statements remain in force", only to the extent that sentence names the RT-8
+MDX-selection sentence RT-10 replaces. RT-9's ambiguity-rule and no-filename or
+size-heuristic statements remain in force. RT-8's and RT-9's text is preserved
+unchanged on this page; RT-10 records the supersession, and history is never
+deleted.
