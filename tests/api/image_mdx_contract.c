@@ -48,6 +48,48 @@ static gw_machine *mapper_machine(void)
     return m;
 }
 
+static gw_machine *seeded_machine(void)
+{
+    uint8_t raw[1024];
+    gw_machine *m = machine();
+    rom_init(raw, sizeof(raw));
+    CHECK(gw_load_rom_ex(m, raw, sizeof(raw), NULL) == GW_OK, "seed raw load");
+    return m;
+}
+
+/* Load-path rejection: distinct reason at the expected stage and no machine,
+ * allocation-count, owned-bytes or owned-bytes-peak change. */
+static void expect_reject_at(gw_machine *m, const uint8_t *rom, size_t size,
+    uint32_t hint, uint32_t stage, uint32_t reason, const char *name)
+{
+    gw_diagnostic_record before = snapshot(m), after;
+    uint8_t ram_before[GW_RAM_SIZE], ram_after[GW_RAM_SIZE];
+    uint8_t rom_before[1024], rom_after[1024];
+    gw_load_result r;
+    uint64_t alloc_before = gw_test_allocation_count(m);
+    size_t owned_before = gw_test_owned_bytes_current(m);
+    size_t peak_before = gw_test_owned_bytes_peak(m);
+
+    CHECK(gw_peek_memory(m, 0xff0000, ram_before, sizeof(ram_before)) == GW_OK,
+          "prior RAM for MDX rejection");
+    CHECK(gw_peek_memory(m, 0, rom_before, sizeof(rom_before)) == GW_OK,
+          "prior ROM for MDX rejection");
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, rom, size, hint, &r) == GW_ERROR_ROM, name);
+    CHECK(r.status == GW_ERROR_ROM && r.stage == stage && r.reason == reason, name);
+    CHECK(r.observed_size == (uint64_t)size, name);
+    CHECK(r.flags == 0 && r.reserved[0] == 0 && r.reserved[1] == 0, name);
+    after = snapshot(m);
+    CHECK(memcmp(&before, &after, sizeof(before)) == 0, name);
+    CHECK(gw_peek_memory(m, 0xff0000, ram_after, sizeof(ram_after)) == GW_OK, name);
+    CHECK(gw_peek_memory(m, 0, rom_after, sizeof(rom_after)) == GW_OK, name);
+    CHECK(memcmp(ram_before, ram_after, sizeof(ram_after)) == 0, name);
+    CHECK(memcmp(rom_before, rom_after, sizeof(rom_after)) == 0, name);
+    CHECK(gw_test_allocation_count(m) == alloc_before, name);
+    CHECK(gw_test_owned_bytes_current(m) == owned_before, name);
+    CHECK(gw_test_owned_bytes_peak(m) == peak_before, name);
+}
+
 /* The authored raw twin: rom_init's vectors and region declaration survive so
  * the decoded load reaches the cartridge gates, every other byte carries a
  * deterministic pattern, and the last byte is 0xAA so a dropped trailing byte is
@@ -673,6 +715,121 @@ static void task4_decoded_identity(void)
     gw_destroy(mdx_save);
 }
 
+/* Task 5 (39-02): the decode is the last and only allocation, every rejection
+ * allocates nothing, and a failed decoded allocation leaves the machine and
+ * every counter unchanged. */
+static void task5_allocation_discipline(void)
+{
+    uint8_t raw[RAW_BLOCK];
+    uint8_t container[MDX_PREFIX + RAW_BLOCK];
+    gw_machine *m = machine();
+    gw_load_result r;
+    size_t base_peak, after_raw;
+
+    build_raw_twin(raw, sizeof(raw));
+    encode_mdx(raw, sizeof(raw), 0, 0, container);
+
+    /* A successful replacement's peak is base + old ROM + decoded ROM; a decode
+     * temporary would raise it by one more ROM. */
+    base_peak = gw_test_owned_bytes_peak(m);
+    CHECK(gw_load_rom_ex(m, raw, sizeof(raw), NULL) == GW_OK,
+          "raw twin load for peak");
+    after_raw = gw_test_owned_bytes_peak(m);
+    CHECK(after_raw == base_peak + sizeof(raw), "raw load peak is base plus the ROM");
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+          GW_IMAGE_FORMAT_MDX, &r) == GW_OK, "MDX twin replacement loads");
+    CHECK(gw_test_owned_bytes_peak(m) == base_peak + 2u * sizeof(raw),
+          "MDX replacement peak is base + old ROM + decoded ROM");
+    CHECK(gw_test_owned_bytes_current(m) == base_peak + sizeof(raw),
+          "MDX replacement current is base + decoded ROM");
+    gw_destroy(m);
+
+    /* Every MDX-reachable rejection allocates nothing and leaves the machine,
+     * RAM, ROM and every counter unchanged. */
+    {
+        uint8_t tiny[4] = {0xde, 0xad, 0xbe, 0xef};
+        uint8_t small[264];
+        uint8_t ambiguous[1024];
+        uint8_t bad_vector[RAW_BLOCK];
+        uint8_t bad_container[MDX_PREFIX + RAW_BLOCK];
+        gw_machine *seed = seeded_machine();
+
+        expect_reject_at(seed, tiny, 3, GW_IMAGE_FORMAT_MDX,
+            GW_LOAD_STAGE_IMAGE, GW_LOAD_REASON_IMAGE_TRUNCATED,
+            "truncated MDX rejection allocates nothing");
+        memset(small, 0, sizeof(small));
+        expect_reject_at(seed, small, sizeof(small), GW_IMAGE_FORMAT_MDX,
+            GW_LOAD_STAGE_IMAGE, GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
+            "decoded-size-unsupported MDX rejection allocates nothing");
+        memset(ambiguous, 0, sizeof(ambiguous));
+        ambiguous[0x08] = 0xaa;
+        ambiguous[0x09] = 0xbb;
+        ambiguous[0x0a] = 0x06;
+        expect_reject_at(seed, ambiguous, sizeof(ambiguous), GW_IMAGE_FORMAT_MDX,
+            GW_LOAD_STAGE_IMAGE, GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+            "ambiguous hint/content MDX rejection allocates nothing");
+        rom_init(bad_vector, sizeof(bad_vector));
+        put32(bad_vector, 0x00000000u);
+        encode_mdx(bad_vector, sizeof(bad_vector), 0, 0, bad_container);
+        expect_reject_at(seed, bad_container, sizeof(bad_container),
+            GW_IMAGE_FORMAT_MDX, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INVALID_STACK_VECTOR,
+            "decoded-vector MDX rejection allocates nothing");
+        gw_destroy(seed);
+    }
+
+    /* A failed decoded allocation is a memory rejection with no state change. */
+    {
+        uint8_t seed[1024];
+        gw_machine *f = machine();
+        gw_diagnostic_record before, after;
+        uint8_t ram_before[GW_RAM_SIZE], ram_after[GW_RAM_SIZE];
+        uint8_t rom_before[1024], rom_after[1024];
+        uint64_t alloc_before;
+        size_t owned_before, peak_before;
+
+        rom_init(seed, sizeof(seed));
+        CHECK(gw_load_rom_ex(f, seed, sizeof(seed), NULL) == GW_OK,
+              "failure seed load");
+        before = snapshot(f);
+        CHECK(gw_peek_memory(f, 0xff0000, ram_before, sizeof(ram_before)) == GW_OK,
+              "failure prior RAM");
+        CHECK(gw_peek_memory(f, 0, rom_before, sizeof(rom_before)) == GW_OK,
+              "failure prior ROM");
+        alloc_before = gw_test_allocation_count(f);
+        owned_before = gw_test_owned_bytes_current(f);
+        peak_before = gw_test_owned_bytes_peak(f);
+
+        gw_test_fail_next_rom_allocation(f);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(f, container, sizeof(container),
+              GW_IMAGE_FORMAT_MDX, &r) == GW_ERROR_MEMORY,
+              "failed MDX allocation returns GW_ERROR_MEMORY");
+        CHECK(r.status == GW_ERROR_MEMORY && r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              r.reason == GW_LOAD_REASON_MEMORY,
+              "failed MDX allocation reports the memory reason");
+        after = snapshot(f);
+        CHECK(memcmp(&before, &after, sizeof(before)) == 0,
+              "failed MDX allocation leaves the machine unchanged");
+        CHECK(gw_peek_memory(f, 0xff0000, ram_after, sizeof(ram_after)) == GW_OK,
+              "failure post RAM");
+        CHECK(gw_peek_memory(f, 0, rom_after, sizeof(rom_after)) == GW_OK,
+              "failure post ROM");
+        CHECK(memcmp(ram_before, ram_after, sizeof(ram_after)) == 0,
+              "failed MDX allocation leaves RAM unchanged");
+        CHECK(memcmp(rom_before, rom_after, sizeof(rom_after)) == 0,
+              "failed MDX allocation leaves ROM unchanged");
+        CHECK(gw_test_allocation_count(f) == alloc_before,
+              "failed MDX allocation leaves the allocation count unchanged");
+        CHECK(gw_test_owned_bytes_current(f) == owned_before,
+              "failed MDX allocation leaves owned bytes unchanged");
+        CHECK(gw_test_owned_bytes_peak(f) == peak_before,
+              "failed MDX allocation leaves the owned-bytes peak unchanged");
+        gw_destroy(f);
+    }
+}
+
 int main(void)
 {
     mdx_known_answer_load();
@@ -681,6 +838,7 @@ int main(void)
     task_hint_matrix();
     task3_decoded_gates();
     task4_decoded_identity();
+    task5_allocation_discipline();
     puts("image_mdx_contract: PASS");
     return 0;
 }

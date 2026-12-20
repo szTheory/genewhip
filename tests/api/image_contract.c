@@ -888,6 +888,21 @@ static void task3_post_load_and_rejections(void)
             "MDX hint above the image ceiling rejects as input-too-large");
     }
 
+    /* The decoded-size ceiling allocates nothing: an MDX container at
+     * GW_MAX_IMAGE_SIZE decodes above GW_MAX_ROM_SIZE and rejects at the image
+     * stage with the machine and every allocation counter unchanged. */
+    {
+        size_t max_size = (size_t)GW_MAX_IMAGE_SIZE;
+        uint8_t *max_mdx = malloc(max_size);
+        CHECK(max_mdx != NULL, "max-image-size MDX load fixture allocation");
+        memset(max_mdx, 0, max_size);
+        rejected_image(seed, max_mdx, max_size, GW_IMAGE_FORMAT_MDX,
+            GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
+            "max-image-size MDX decoded size rejects without allocating");
+        free(max_mdx);
+    }
+
     /* The legacy raw ceiling is unchanged and reproduced through a RAW hint. */
     {
         init_result(&legacy);
