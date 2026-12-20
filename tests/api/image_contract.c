@@ -31,6 +31,16 @@ static void check_reserved_zero(const gw_load_result *r, const char *name)
     CHECK(r->flags == 0 && r->reserved[0] == 0 && r->reserved[1] == 0, name);
 }
 
+static gw_machine *save_machine(void)
+{
+    gw_machine *m = NULL;
+    gw_config c = {sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
+        GW_RESET_DETERMINISTIC_ZERO, 1, {0, 0}, 0};
+    c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+    CHECK(gw_create(&c, &m) == GW_OK, "save machine create");
+    return m;
+}
+
 static void smd_fixture(uint8_t *buf, size_t size)
 {
     memset(buf, 0, size);
@@ -348,6 +358,144 @@ static void task2_classification_matrix(void)
           "repeated classification is byte-identical");
 }
 
+static void task3_post_load_and_rejections(void)
+{
+    uint8_t raw[RAW_SIZE];
+    uint8_t flags_raw[RAW_SIZE];
+    uint8_t smd[SMD_SIZE];
+    uint8_t ambiguous[SMD_SIZE];
+    uint8_t truncated[513];
+    uint8_t split[SMD_SIZE];
+    uint8_t small_mdx[264];
+    gw_machine *m = save_machine();
+    gw_machine *seed = machine();
+    gw_image_info info;
+    gw_save_info save;
+    gw_load_result legacy, image;
+
+    /* A save-profile machine reports the same identity as gw_get_save_info. */
+    rom_init(raw, sizeof(raw));
+    CHECK(gw_load_rom_image_ex(m, raw, sizeof(raw), GW_IMAGE_FORMAT_RAW, NULL) == GW_OK,
+          "save-profile raw image load");
+    init_info(&info);
+    CHECK(gw_get_image_info(m, &info) == GW_OK, "save-profile image info");
+    memset(&save, 0, sizeof(save));
+    save.struct_size = sizeof(save);
+    save.version = GW_API_VERSION;
+    CHECK(gw_get_save_info(m, &save) == GW_OK, "save info after raw load");
+    CHECK(info.format == GW_IMAGE_FORMAT_RAW, "save-profile image info reports raw");
+    CHECK(info.input_size == RAW_SIZE && info.rom_size == RAW_SIZE,
+          "save-profile input and decoded sizes");
+    CHECK(info.input_digest == info.rom_digest,
+          "save-profile input and decoded digests are equal");
+    CHECK(info.rom_digest == save.rom_digest,
+          "save-profile decoded digest matches the save identity");
+    CHECK(info.header_flags == 0, "plain save-profile fixture has no header flags");
+
+    /* Advisory header facts are reported for both documented fields. */
+    rom_init(flags_raw, sizeof(flags_raw));
+    memcpy(flags_raw + 0x0100, "SEGA SSF", 8);
+    flags_raw[0x01b0] = 'R';
+    flags_raw[0x01b1] = 'A';
+    flags_raw[0x01b2] = 0xe0;
+    flags_raw[0x01b3] = 0x20;
+    flags_raw[0x01b4] = 0x00;
+    flags_raw[0x01b5] = 0x20;
+    flags_raw[0x01b6] = 0x00;
+    flags_raw[0x01b7] = 0x00;
+    flags_raw[0x01b8] = 0x00;
+    flags_raw[0x01b9] = 0x20;
+    flags_raw[0x01ba] = 0x1f;
+    flags_raw[0x01bb] = 0xff;
+    CHECK(gw_load_rom_image_ex(m, flags_raw, sizeof(flags_raw), GW_IMAGE_FORMAT_RAW,
+          NULL) == GW_OK, "advisory header fixture loads");
+    init_info(&info);
+    CHECK(gw_get_image_info(m, &info) == GW_OK, "advisory header image info");
+    CHECK((info.header_flags & GW_IMAGE_HEADER_SRAM_PROFILE) != 0,
+          "advisory SRAM profile bit is reported");
+    CHECK((info.header_flags & GW_IMAGE_HEADER_SEGA_MAPPER) != 0,
+          "advisory SEGA mapper bit is reported");
+
+    /* Seed a loaded ROM so the no-mutation ROM comparison is meaningful. */
+    rom_init(raw, sizeof(raw));
+    CHECK(gw_load_rom_ex(seed, raw, sizeof(raw), NULL) == GW_OK, "seed raw load");
+
+    smd_fixture(smd, sizeof(smd));
+    memcpy(ambiguous, smd, sizeof(ambiguous));
+    memcpy(ambiguous + 0x100, "SEGA", 4);
+    smd_fixture(truncated, sizeof(truncated));
+    memcpy(split, smd, sizeof(split));
+    split[0x02] = 0x01;
+    mdx_fixture(small_mdx, sizeof(small_mdx));
+
+    rejected_image(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
+        "SMD container rejection preserves machine state");
+    rejected_image(seed, ambiguous, sizeof(ambiguous), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
+        "ambiguous rejection preserves machine state");
+    rejected_image(seed, truncated, sizeof(truncated), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
+        "truncated rejection preserves machine state");
+    rejected_image(seed, split, sizeof(split), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
+        "split rejection preserves machine state");
+    rejected_image(seed, small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
+        "MDX-small rejection preserves machine state");
+
+    /* An unknown hint is an argument error with the result byte-identical. */
+    {
+        uint8_t before[48], after[48];
+        uint32_t hints[2];
+        hints[0] = GW_IMAGE_FORMAT_NONE;
+        hints[1] = 99u;
+        for (size_t i = 0; i < 2; ++i) {
+            init_result(&image);
+            image.status = 0xdeadbeefu;
+            memcpy(before, &image, sizeof(before));
+            CHECK(gw_load_rom_image_ex(seed, raw, sizeof(raw), hints[i], &image) ==
+                  GW_ERROR_ARGUMENT, "image entry unknown hint rejected");
+            memcpy(after, &image, sizeof(after));
+            CHECK(memcmp(before, after, sizeof(before)) == 0,
+                  "image entry unknown hint leaves result unchanged");
+        }
+    }
+
+    /* The image ceiling rejects before any read; a one-byte buffer is safe. */
+    {
+        uint8_t one_byte = 0;
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        rejected_image(seed, &one_byte, declared, GW_IMAGE_FORMAT_AUTO,
+            GW_ERROR_ROM, GW_LOAD_REASON_INPUT_TOO_LARGE,
+            "image ceiling rejects the declared size without reading the buffer");
+        init_info(&info);
+        CHECK(gw_classify_image(&one_byte, declared, GW_IMAGE_FORMAT_AUTO, &info) ==
+              GW_ERROR_ROM, "classifier ceiling rejected");
+        CHECK(info.format == GW_IMAGE_FORMAT_NONE &&
+              info.input_size == (uint64_t)declared,
+              "classifier ceiling fills NONE and the caller size");
+    }
+
+    /* The legacy raw ceiling is unchanged and reproduced through a RAW hint. */
+    {
+        init_result(&legacy);
+        init_result(&image);
+        CHECK(gw_load_rom_ex(seed, raw, (size_t)GW_MAX_ROM_SIZE + 1, &legacy) ==
+              GW_ERROR_ROM, "legacy raw ceiling unchanged");
+        CHECK(legacy.reason == GW_LOAD_REASON_INPUT_TOO_LARGE,
+              "legacy raw ceiling reason");
+        CHECK(gw_load_rom_image_ex(seed, raw, (size_t)GW_MAX_ROM_SIZE + 1,
+              GW_IMAGE_FORMAT_RAW, &image) == GW_ERROR_ROM,
+              "image raw ceiling reproduces the legacy status");
+        CHECK(memcmp(&legacy, &image, sizeof(legacy)) == 0,
+              "image raw ceiling reproduces the legacy result byte-for-byte");
+    }
+
+    gw_destroy(seed);
+    gw_destroy(m);
+}
+
 int main(void)
 {
     CHECK(sizeof(gw_image_info) == 56, "image info is 56 bytes");
@@ -355,6 +503,7 @@ int main(void)
 
     task1_raw_identity();
     task2_classification_matrix();
+    task3_post_load_and_rejections();
 
     puts("image_contract: PASS");
     return 0;
