@@ -541,16 +541,21 @@ gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t si
     uint32_t format_hint, gw_load_result *result);
 /* Classify an image without allocating or mutating anything. format_hint is
  * GW_IMAGE_FORMAT_RAW, SMD, MDX or AUTO; any other value returns ARGUMENT.
- * Positive content evidence only: a strict SMD copier signature selects SMD, the
- * XOR-hidden SEGA marker selects MDX, and otherwise the input is RAW. A raw image
- * that merely has the container shape stays RAW. Two kinds of evidence, or a hint
- * that disagrees with the content, reports AMBIGUOUS rather than a guess. On a
- * filled outcome *info reports format, input size, decoded size, input digest,
- * decoded digest (RAW only) and advisory header flags (RAW only). GW_OK identifies
- * format and size arithmetic only: it applies no cartridge gate and does not
- * promise the image will load. AMBIGUOUS, TRUNCATED, UNSUPPORTED and
- * DECODED_SIZE_UNSUPPORTED outcomes fill *info and return GW_ERROR_ROM; an input
- * above GW_MAX_IMAGE_SIZE fills format NONE with zero digests and returns
+ * Positive content evidence only. The SMD evidence class is the documented AA BB
+ * copier marker at 0x08..0x09 with a documented copier type byte (0x06 normal or
+ * 0x07 split); a bare AA BB with any other type byte is not evidence, so an
+ * ordinary raw image whose bus-error vector begins AA BB stays RAW. The strict
+ * AA BB 06 signature selects SMD; a copier marker whose type is not 0x06 or whose
+ * split byte at 0x02 is non-zero is reported as GW_IMAGE_FORMAT_SMD with the
+ * UNSUPPORTED outcome. The XOR-hidden SEGA marker selects MDX; everything else is
+ * RAW. A raw image that merely has the container shape stays RAW. Two kinds of
+ * evidence, or a hint that disagrees with the content, reports AMBIGUOUS rather
+ * than a guess. On a filled outcome *info reports format, input size, decoded
+ * size, input digest, decoded digest (RAW only) and advisory header flags (RAW
+ * only). GW_OK identifies format and size arithmetic only: it applies no cartridge
+ * gate and does not promise the image will load. AMBIGUOUS, TRUNCATED, UNSUPPORTED
+ * and DECODED_SIZE_UNSUPPORTED outcomes fill *info and return GW_ERROR_ROM; an
+ * input above GW_MAX_IMAGE_SIZE fills format NONE with zero digests and returns
  * GW_ERROR_ROM. ARGUMENT and VERSION leave *info unchanged. */
 gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint,
     gw_image_info *info);

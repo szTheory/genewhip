@@ -114,11 +114,16 @@ per-title disposition.
 any raw cartridge gate runs, and reports a typed rejection at the `image` stage.
 Classification is content-only: the core never sees a filename, extension or
 path. A strict SMD copier signature is selected only by `AA BB` at `0x08` plus
-type `0x06` at `0x0A`. An MDX container is selected only by the four bytes
-`13 05 07 01` at `0x104`, the XOR-hidden `SEGA` marker. Two kinds of positive
-evidence at once is `image-ambiguous`, never a guess. No filename, extension or
-size-parity heuristic selects a transform, and a raw image that merely has the
-SMD container shape stays raw.
+type `0x06` at `0x0A`. The SMD evidence class is that `AA BB` marker with a
+documented copier type (`0x06` or the split type `0x07`); a bare `AA BB` with
+any other type byte is not evidence, so a raw image whose bus-error vector
+begins `AA BB` stays raw. A copier marker whose type is not `0x06` or whose
+split byte at `0x02` is non-zero is `image-encoding-unsupported`. An MDX
+container is selected only by the four bytes `13 05 07 01` at `0x104`, the
+XOR-hidden `SEGA` marker. Two kinds of positive evidence at once is
+`image-ambiguous`, never a guess. No filename, extension or size-parity
+heuristic selects a transform, and a raw image that merely has the SMD container
+shape stays raw.
 
 The image-stage reasons are `image-truncated` (class `header`), `image-ambiguous`
 (class `header`), `image-encoding-unsupported` (class `header`) and
