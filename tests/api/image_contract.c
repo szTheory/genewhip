@@ -600,6 +600,10 @@ static void task3_post_load_and_rejections(void)
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED,
         "split copier is a typed split rejection");
+    rejected_image(seed, other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_SAVE_RAM_UNSUPPORTED,
+        "save-RAM copier type is a typed image rejection");
     rejected_image(seed, overlap, sizeof(overlap), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED,
