@@ -443,14 +443,32 @@ static void task3_hint_and_bounds(void)
     expect_load_ok(m, auto00, sizeof(auto00), GW_IMAGE_FORMAT_RAW,
         "RAW hint on AA BB non-documented type loads through the image path");
 
-    /* SMD and MDX hints on a plain raw buffer are ambiguous. */
+    /* An SMD hint on a plain raw buffer is ambiguous (the hint disagrees with
+     * the content). An MDX hint is not: the marker is not required, so the raw
+     * bytes are decoded and the decoded stack vector rejects at the cartridge
+     * stage. The skip-4 mapping reads container bytes 4..7 (00 00 02 00) and
+     * 8..11 (00 00 00 00), both XORed with 0x40. */
     rom_init(raw_plain, sizeof(raw_plain));
     expect_classify(raw_plain, sizeof(raw_plain), GW_IMAGE_FORMAT_SMD,
         GW_ERROR_ROM, GW_IMAGE_FORMAT_AMBIGUOUS, 0,
         "SMD hint on a raw buffer is ambiguous");
-    expect_classify(raw_plain, sizeof(raw_plain), GW_IMAGE_FORMAT_MDX,
-        GW_ERROR_ROM, GW_IMAGE_FORMAT_AMBIGUOUS, 0,
-        "MDX hint on a raw buffer is ambiguous");
+    expect_classify(raw_plain, sizeof(raw_plain), GW_IMAGE_FORMAT_MDX, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1020,
+        "MDX hint on a raw buffer decodes the even body length");
+    expect_reject_at(m, raw_plain, sizeof(raw_plain), GW_IMAGE_FORMAT_MDX,
+        GW_LOAD_STAGE_CARTRIDGE, GW_LOAD_REASON_INVALID_STACK_VECTOR,
+        "MDX hint on a raw buffer decodes and the decoded stack vector rejects");
+    {
+        gw_load_result decoded;
+        init_result(&decoded);
+        CHECK(gw_load_rom_image_ex(m, raw_plain, sizeof(raw_plain),
+              GW_IMAGE_FORMAT_MDX, &decoded) == GW_ERROR_ROM,
+              "MDX hint on a raw buffer rejects at the cartridge stage");
+        CHECK(decoded.observed_stack_vector == 0x40404240u,
+              "decoded SSP skips the four-byte prefix");
+        CHECK(decoded.observed_reset_vector == 0x40404040u,
+              "decoded reset PC skips the four-byte prefix");
+    }
 
     /* A documented type 0x02..0x07 under AUTO selects SMD; a type outside that
      * set selects RAW. */

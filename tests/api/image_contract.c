@@ -419,8 +419,8 @@ static void task2_classification_matrix(void)
         GW_IMAGE_FORMAT_AMBIGUOUS, 0, "MDX hint on SMD evidence is ambiguous");
     classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_SMD, GW_ERROR_ROM,
         GW_IMAGE_FORMAT_AMBIGUOUS, 0, "SMD hint on raw evidence is ambiguous");
-    classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
-        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "MDX hint on raw evidence is ambiguous");
+    classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_MDX, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1020, "MDX hint on raw evidence decodes the even body");
     classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_MDX, GW_OK,
         GW_IMAGE_FORMAT_MDX, 1024, "MDX hint on MDX evidence loads");
     classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
@@ -581,9 +581,9 @@ static void task3_post_load_and_rejections(void)
         GW_LOAD_REASON_INVALID_STACK_VECTOR,
         "valid SMD header decodes to a rejected decoded stack vector");
     rejected_image(seed, valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
-        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-        "valid MDX container is recognized but not decodable");
+        GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+        GW_LOAD_REASON_INVALID_STACK_VECTOR,
+        "valid MDX container decodes to a rejected decoded stack vector");
     rejected_image(seed, ambiguous, sizeof(ambiguous), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_AMBIGUOUS,
@@ -612,6 +612,25 @@ static void task3_post_load_and_rejections(void)
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
         "small MDX decoded size is unsupported");
+
+    /* A marker-less raw buffer under an explicit MDX hint is decoded, not
+     * ambiguous. The skip-4 mapping makes decoded offset 0 read container bytes
+     * 4..7 (00 00 02 00) and decoded offset 4 read bytes 8..11 (00 00 00 00),
+     * both XORed with 0x40, so the vectors are the decoded ones. */
+    {
+        gw_load_result decoded;
+        init_result(&decoded);
+        CHECK(gw_load_rom_image_ex(seed, raw, sizeof(raw), GW_IMAGE_FORMAT_MDX,
+              &decoded) == GW_ERROR_ROM,
+              "marker-less raw under an MDX hint decodes and rejects");
+        CHECK(decoded.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              decoded.reason == GW_LOAD_REASON_INVALID_STACK_VECTOR,
+              "marker-less raw under an MDX hint rejects at the cartridge stage");
+        CHECK(decoded.observed_stack_vector == 0x40404240u,
+              "decoded SSP skips the four-byte prefix");
+        CHECK(decoded.observed_reset_vector == 0x40404040u,
+              "decoded reset PC skips the four-byte prefix");
+    }
 
     /* The valid-SMD control is now a decoded load: a block-aligned container
      * built from a rom_init raw twin loads and its bytes match the twin. */

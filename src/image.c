@@ -7,14 +7,26 @@
 #include "image.h"
 #include <string.h>
 
+/* MDX transform constants. The prefix is skipped and every remaining byte is
+ * XORed with 0x40. They live here, not in the header, so the mutation gate can
+ * target the single expression in gw_image_mdx_byte. */
+#define GW_IMAGE_MDX_PREFIX ((size_t)4)
+#define GW_IMAGE_MDX_XOR UINT8_C(0x40)
+
+/* The shared FNV-1a 64 loop body. gw_image_digest and gw_image_mdx_digest both
+ * call it, so the two constants appear exactly once. */
+static uint64_t digest_byte(uint64_t hash, uint8_t value)
+{
+    hash ^= value;
+    return hash * UINT64_C(1099511628211);
+}
+
 uint64_t gw_image_digest(const void *bytes, size_t size)
 {
     const uint8_t *input = bytes;
     uint64_t hash = UINT64_C(14695981039346656037);
-    for (size_t i = 0; i < size; ++i) {
-        hash ^= input[i];
-        hash *= UINT64_C(1099511628211);
-    }
+    for (size_t i = 0; i < size; ++i)
+        hash = digest_byte(hash, input[i]);
     return hash;
 }
 
@@ -79,7 +91,7 @@ gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint
         (!smd_marker || mdx_signature || raw_marker))
         return ambiguous(out);
     if (format_hint == GW_IMAGE_FORMAT_MDX &&
-        (!mdx_signature || copier_marker || raw_marker))
+        (copier_marker || raw_marker))
         return ambiguous(out);
 
     evidence_count = (copier_marker ? 1 : 0) + (mdx_signature ? 1 : 0) +
@@ -121,10 +133,19 @@ gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint
         return GW_OK;
     }
 
-    if (mdx_signature) {
-        /* MDX skips a four-byte prefix and XOR-encodes the remainder; the decoded
-         * length is the even part of the bounded container length. */
-        size_t decoded = (size - (size_t)4) & ~(size_t)1;
+    /* An explicit MDX hint is sufficient authority even without the marker; the
+     * cartridge gates then validate the decoded bytes. Under AUTO only the
+     * XOR-hidden marker selects MDX. */
+    if (mdx_signature || format_hint == GW_IMAGE_FORMAT_MDX) {
+        size_t decoded;
+
+        if (size < GW_IMAGE_MDX_PREFIX) {
+            /* The prefix cannot be skipped, so the container is truncated. This
+             * guard runs before the subtraction so it can never underflow. */
+            set_outcome(out, GW_IMAGE_FORMAT_MDX, GW_IMAGE_CLASS_TRUNCATED, 0);
+            return GW_OK;
+        }
+        decoded = gw_image_mdx_decoded_size(size);
         if (decoded < (size_t)GW_MIN_ROM_SIZE || decoded > (size_t)GW_MAX_ROM_SIZE) {
             set_outcome(out, GW_IMAGE_FORMAT_MDX,
                 GW_IMAGE_CLASS_DECODED_SIZE_UNSUPPORTED, decoded);
@@ -248,6 +269,50 @@ void gw_image_smd_materialize(const uint8_t *input, size_t container_size,
     }
 }
 
+/* The single MDX mapping. The prefix skip and the XOR are expressed here and
+ * nowhere else, so a mutation moves the gates, the digest and the materialized
+ * bytes together. */
+uint8_t gw_image_mdx_byte(const uint8_t *input, size_t decoded_offset)
+{
+    return input[GW_IMAGE_MDX_PREFIX + decoded_offset] ^ GW_IMAGE_MDX_XOR;
+}
+
+void gw_image_mdx_read(const uint8_t *input, size_t decoded_offset, void *out,
+    size_t length)
+{
+    uint8_t *dst = out;
+    for (size_t i = 0; i < length; ++i)
+        dst[i] = gw_image_mdx_byte(input, decoded_offset + i);
+}
+
+size_t gw_image_mdx_decoded_size(size_t container_size)
+{
+    /* The guard makes the subtraction safe: a container shorter than the prefix
+     * reports zero instead of underflowing. */
+    if (container_size < GW_IMAGE_MDX_PREFIX) return 0;
+    return (container_size - GW_IMAGE_MDX_PREFIX) & ~(size_t)1;
+}
+
+uint64_t gw_image_mdx_digest(const uint8_t *input, size_t container_size)
+{
+    uint64_t hash = UINT64_C(14695981039346656037);
+    size_t decoded = gw_image_mdx_decoded_size(container_size);
+    for (size_t i = 0; i < decoded; ++i)
+        hash = digest_byte(hash, gw_image_mdx_byte(input, i));
+    return hash;
+}
+
+void gw_image_mdx_materialize(const uint8_t *input, size_t container_size,
+    uint8_t *out)
+{
+    /* Precondition: a classification-selected container. The decoded-size helper
+     * already drops the odd trailing byte and guards the short container, so the
+     * loop writes exactly the decoded length. */
+    size_t decoded = gw_image_mdx_decoded_size(container_size);
+    for (size_t i = 0; i < decoded; ++i)
+        out[i] = gw_image_mdx_byte(input, i);
+}
+
 gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint,
     gw_image_info *info)
 {
@@ -283,8 +348,13 @@ gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint
     info->rom_size = (uint32_t)classification.decoded_size;
     info->header_flags = classification.format == GW_IMAGE_FORMAT_RAW
         ? gw_image_header_flags(bytes, size) : 0;
-    info->rom_digest = classification.format == GW_IMAGE_FORMAT_RAW
-        ? info->input_digest : 0;
+    if (classification.format == GW_IMAGE_FORMAT_RAW)
+        info->rom_digest = info->input_digest;
+    else if (classification.format == GW_IMAGE_FORMAT_MDX &&
+        classification.outcome == GW_IMAGE_CLASS_MDX)
+        info->rom_digest = gw_image_mdx_digest(bytes, size);
+    else
+        info->rom_digest = 0;
     info->reserved[0] = 0;
     info->reserved[1] = 0;
 
