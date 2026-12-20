@@ -277,9 +277,9 @@ typedef struct gw_load_result {
  * over those exact input bytes and is provenance only. rom_size is the decoded
  * image length. rom_digest is FNV-1a 64 over the decoded bytes and is the
  * machine/save identity. gw_classify_image never materializes an image, so it
- * reports rom_digest equal to input_digest for RAW and zero for every container;
- * it reports the MDX decoded digest only for a decodable MDX classification and
- * zero on every rejection. gw_get_image_info after a successful SMD or MDX load
+ * reports rom_digest equal to input_digest for RAW, the decoded digest for a
+ * decodable MDX classification, and zero for every SMD container and every
+ * rejected classification. gw_get_image_info after a successful SMD or MDX load
  * reports the decoded-bytes digest, after a RAW load reports the machine ROM
  * digest (equal to input_digest), and after a rejected load leaves the struct
  * unchanged. header_flags
