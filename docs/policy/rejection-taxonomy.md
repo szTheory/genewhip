@@ -180,10 +180,12 @@ image fails with the cartridge's own typed reason. Under `AUTO`, MDX is selected
 only by the four bytes `13 05 07 01` at `0x104`, the XOR-`0x40` image of `SEGA`
 at decoded `0x100`; no filename, extension or size parity selects it. An
 explicit `SMD` hint on MDX bytes, or a `RAW` hint on a marker-bearing MDX
-container, stays `image-ambiguous`; a marker-less MDX container has no in-band
-MDX evidence, so a `RAW` hint classifies it RAW, the same rule as `AUTO`. An
-explicit `MDX` hint on bytes that carry positive evidence of another format is
-also `image-ambiguous`.
+container, stays `image-ambiguous`; a marker-less MDX container with no other
+positive format evidence has no in-band MDX evidence, so a `RAW` hint classifies
+it RAW, the same rule as `AUTO`. Documented SMD copier evidence (`AA BB` plus a
+type in `0x02..0x07`) is other positive evidence, so a `RAW` hint on that
+container is `image-ambiguous`. An explicit `MDX` hint on bytes that carry
+positive evidence of another format is also `image-ambiguous`.
 
 The decode skips the four-byte prefix and XORs every remaining byte with `0x40`.
 The decoded size is `(size - 4) & ~1`, the largest even body: a trailing odd
