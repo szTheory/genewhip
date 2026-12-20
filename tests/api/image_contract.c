@@ -410,6 +410,45 @@ static void task2_classification_matrix(void)
     classify_case(odd_mdx, sizeof(odd_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
         GW_IMAGE_FORMAT_MDX, 1024, "odd-trailing-byte MDX decoded size");
 
+    /* No size parity or length heuristic selects MDX under AUTO: a marker-less
+     * 1028-byte and 1029-byte input stay RAW. */
+    {
+        uint8_t no_marker_1028[1028];
+        uint8_t no_marker_1029[1029];
+        rom_init(no_marker_1028, sizeof(no_marker_1028));
+        classify_case(no_marker_1028, sizeof(no_marker_1028), GW_IMAGE_FORMAT_AUTO,
+            GW_OK, GW_IMAGE_FORMAT_RAW, sizeof(no_marker_1028),
+            "marker-less 1028 bytes under AUTO stays RAW");
+        rom_init(no_marker_1029, sizeof(no_marker_1029));
+        classify_case(no_marker_1029, sizeof(no_marker_1029), GW_IMAGE_FORMAT_AUTO,
+            GW_OK, GW_IMAGE_FORMAT_RAW, sizeof(no_marker_1029),
+            "marker-less 1029 bytes under AUTO stays RAW");
+    }
+
+    /* A raw image carrying SEGA at 0x100 under an explicit MDX hint is
+     * ambiguous: the plain SEGA marker is positive RAW evidence. */
+    {
+        uint8_t sega_raw[1024];
+        rom_init(sega_raw, sizeof(sega_raw));
+        memcpy(sega_raw + 0x100, "SEGA", 4);
+        classify_case(sega_raw, sizeof(sega_raw), GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_AMBIGUOUS, 0,
+            "SEGA-bearing raw under an MDX hint is ambiguous");
+    }
+
+    /* The decoded-size envelope: a container at GW_MAX_IMAGE_SIZE decodes to
+     * GW_MAX_IMAGE_SIZE - 4, which exceeds GW_MAX_ROM_SIZE. */
+    {
+        size_t max_size = (size_t)GW_MAX_IMAGE_SIZE;
+        uint8_t *max_mdx = malloc(max_size);
+        CHECK(max_mdx != NULL, "max MDX container allocation");
+        memset(max_mdx, 0, max_size);
+        classify_case(max_mdx, max_size, GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_MDX, (uint32_t)(max_size - 4u),
+            "max-image-size MDX exceeds the ROM envelope");
+        free(max_mdx);
+    }
+
     /* Hint controls: any hint/content disagreement is ambiguous. */
     classify_case(smd, sizeof(smd), GW_IMAGE_FORMAT_RAW, GW_ERROR_ROM,
         GW_IMAGE_FORMAT_AMBIGUOUS, 0, "RAW hint on SMD evidence is ambiguous");
@@ -768,6 +807,17 @@ static void task3_post_load_and_rejections(void)
         CHECK(info.format == GW_IMAGE_FORMAT_NONE &&
               info.input_size == (uint64_t)declared,
               "classifier ceiling fills NONE and the caller size");
+    }
+
+    /* The MDX hint does not bypass the image ceiling: the size check precedes
+     * classification. */
+    {
+        uint8_t one_byte = 0;
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        rejected_image(seed, &one_byte, declared, GW_IMAGE_FORMAT_MDX,
+            GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INPUT_TOO_LARGE,
+            "MDX hint above the image ceiling rejects as input-too-large");
     }
 
     /* The legacy raw ceiling is unchanged and reproduced through a RAW hint. */

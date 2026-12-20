@@ -183,10 +183,155 @@ static void task1_hint_authority(void)
     gw_destroy(m);
 }
 
+/* Task 2 hint/marker matrix, size-never-selects rule, truncation and
+ * decoded-size bounds, and the even-length rule on both fixtures. Every
+ * assertion name is distinct so the mutation gate can match a first failure. */
+static void task_hint_matrix(void)
+{
+    uint8_t raw[RAW_BLOCK];
+    uint8_t container[MDX_PREFIX + RAW_BLOCK];
+    uint8_t marked[MDX_PREFIX + RAW_BLOCK];
+    uint8_t sega_raw[1024];
+    uint8_t no_marker_1028[1028];
+    uint8_t no_marker_1029[1029];
+    gw_machine *m = machine();
+    gw_image_info info;
+    gw_load_result r;
+    size_t container_size = MDX_PREFIX + RAW_BLOCK;
+
+    build_raw_twin(raw, sizeof(raw));
+    encode_mdx(raw, sizeof(raw), 0, 0, container);
+
+    /* The explicit hint decodes a marker-less container. */
+    init_info(&info);
+    CHECK(gw_classify_image(container, container_size, GW_IMAGE_FORMAT_MDX,
+          &info) == GW_OK,
+          "hint matrix: explicit hint decodes a marker-less container");
+    CHECK(info.format == GW_IMAGE_FORMAT_MDX && info.rom_size == RAW_BLOCK,
+          "hint matrix: explicit hint reports the decoded size");
+
+    /* AUTO selects MDX only on the marker. */
+    memcpy(marked, container, container_size);
+    marked[0x104] = 0x13;
+    marked[0x105] = 0x05;
+    marked[0x106] = 0x07;
+    marked[0x107] = 0x01;
+    init_info(&info);
+    CHECK(gw_classify_image(marked, container_size, GW_IMAGE_FORMAT_AUTO,
+          &info) == GW_OK,
+          "hint matrix: AUTO selects MDX on the marker");
+    CHECK(info.format == GW_IMAGE_FORMAT_MDX && info.rom_size == RAW_BLOCK,
+          "hint matrix: AUTO marker reports the decoded size");
+    init_info(&info);
+    CHECK(gw_classify_image(container, container_size, GW_IMAGE_FORMAT_AUTO,
+          &info) == GW_OK,
+          "hint matrix: AUTO without the marker stays RAW");
+    CHECK(info.format == GW_IMAGE_FORMAT_RAW && info.rom_size == container_size,
+          "hint matrix: AUTO without the marker reports the container size");
+
+    /* No size parity or length heuristic selects MDX. */
+    rom_init(no_marker_1028, sizeof(no_marker_1028));
+    init_info(&info);
+    CHECK(gw_classify_image(no_marker_1028, sizeof(no_marker_1028),
+          GW_IMAGE_FORMAT_AUTO, &info) == GW_OK,
+          "hint matrix: marker-less 1028 bytes under AUTO stays RAW");
+    CHECK(info.format == GW_IMAGE_FORMAT_RAW && info.rom_size == 1028,
+          "hint matrix: marker-less 1028 bytes reports the RAW size");
+    rom_init(no_marker_1029, sizeof(no_marker_1029));
+    init_info(&info);
+    CHECK(gw_classify_image(no_marker_1029, sizeof(no_marker_1029),
+          GW_IMAGE_FORMAT_AUTO, &info) == GW_OK,
+          "hint matrix: marker-less 1029 bytes under AUTO stays RAW");
+    CHECK(info.format == GW_IMAGE_FORMAT_RAW && info.rom_size == 1029,
+          "hint matrix: marker-less 1029 bytes reports the RAW size");
+
+    /* SMD and RAW hints on MDX bytes (the marker-bearing container) stay
+     * ambiguous. */
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, marked, container_size, GW_IMAGE_FORMAT_SMD,
+          &r) == GW_ERROR_ROM, "hint matrix: SMD hint on MDX bytes rejects");
+    CHECK(r.stage == GW_LOAD_STAGE_IMAGE &&
+          r.reason == GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+          "hint matrix: SMD hint on MDX bytes is image-ambiguous");
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, marked, container_size, GW_IMAGE_FORMAT_RAW,
+          &r) == GW_ERROR_ROM, "hint matrix: RAW hint on MDX bytes rejects");
+    CHECK(r.stage == GW_LOAD_STAGE_IMAGE &&
+          r.reason == GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+          "hint matrix: RAW hint on MDX bytes is image-ambiguous");
+
+    /* A raw image carrying SEGA at 0x100 under an explicit MDX hint stays
+     * ambiguous: the plain SEGA marker is positive RAW evidence. */
+    rom_init(sega_raw, sizeof(sega_raw));
+    memcpy(sega_raw + 0x100, "SEGA", 4);
+    init_result(&r);
+    CHECK(gw_load_rom_image_ex(m, sega_raw, sizeof(sega_raw), GW_IMAGE_FORMAT_MDX,
+          &r) == GW_ERROR_ROM,
+          "hint matrix: SEGA-bearing raw under an MDX hint rejects");
+    CHECK(r.stage == GW_LOAD_STAGE_IMAGE &&
+          r.reason == GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+          "hint matrix: SEGA-bearing raw under an MDX hint is image-ambiguous");
+
+    /* Sizes 0..3 are below the prefix: truncated, never an underflow. */
+    for (size_t size = 0; size < MDX_PREFIX; ++size) {
+        uint8_t tiny[MDX_PREFIX] = {0xDE, 0xAD, 0xBE, 0xEF};
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, tiny, size, GW_IMAGE_FORMAT_MDX, &r) ==
+              GW_ERROR_ROM, "hint matrix: container below the prefix rejects");
+        CHECK(r.stage == GW_LOAD_STAGE_IMAGE &&
+              r.reason == GW_LOAD_REASON_IMAGE_TRUNCATED,
+              "hint matrix: container below the prefix is image-truncated");
+    }
+
+    /* Sizes 4 and 5 decode to zero, below the 514-byte envelope. */
+    {
+        uint8_t four[5] = {0xDE, 0xAD, 0xBE, 0xEF, 0x00};
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, four, 4, GW_IMAGE_FORMAT_MDX, &r) ==
+              GW_ERROR_ROM, "hint matrix: four-byte container rejects");
+        CHECK(r.stage == GW_LOAD_STAGE_IMAGE &&
+              r.reason == GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
+              "hint matrix: four-byte container is decoded-size-unsupported");
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, four, 5, GW_IMAGE_FORMAT_MDX, &r) ==
+              GW_ERROR_ROM, "hint matrix: five-byte container rejects");
+        CHECK(r.stage == GW_LOAD_STAGE_IMAGE &&
+              r.reason == GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
+              "hint matrix: five-byte container is decoded-size-unsupported");
+    }
+
+    /* Even-length rule on both fixtures: Fixture A keeps its last raw byte and
+     * Fixture B drops the trailing byte rather than XORing it into the image. */
+    {
+        uint8_t peeked[RAW_BLOCK];
+        size_t fixture_b_size = MDX_PREFIX + RAW_BLOCK + 1u;
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, container_size,
+              GW_IMAGE_FORMAT_MDX, &r) == GW_OK,
+              "hint matrix: fixture A decodes");
+        CHECK(gw_peek_memory(m, 0, peeked, sizeof(peeked)) == GW_OK,
+              "hint matrix: fixture A decoded ROM readable");
+        CHECK(peeked[RAW_BLOCK - 1u] == 0xAA,
+              "hint matrix: fixture A keeps its last raw byte");
+        encode_mdx(raw, sizeof(raw), 1, 0xFF, container);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, fixture_b_size,
+              GW_IMAGE_FORMAT_MDX, &r) == GW_OK,
+              "hint matrix: fixture B with a trailing byte decodes");
+        CHECK(gw_peek_memory(m, 0, peeked, sizeof(peeked)) == GW_OK,
+              "hint matrix: fixture B decoded ROM readable");
+        CHECK(peeked[RAW_BLOCK - 1u] == 0xAA,
+              "hint matrix: fixture B drops its trailing byte");
+    }
+
+    gw_destroy(m);
+}
+
 int main(void)
 {
     mdx_known_answer_load();
     task1_hint_authority();
+    task_hint_matrix();
     puts("image_mdx_contract: PASS");
     return 0;
 }
