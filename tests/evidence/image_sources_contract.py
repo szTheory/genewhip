@@ -10,11 +10,13 @@ constants, the behavioural notes and the fixture binding.
 The record is deliberately ``emulator-derived`` with ``declared-unknown`` status:
 there is no independent non-emulator specification for MDX. This contract proves
 that encoding, re-hashes the named Python fixture, pins the reviewable prose the
-decision rests on, and ties each control's prose to the mutation gate's actual
-first assertion. ``--check`` additionally proves six named invariants
-falsifiable by mutating an in-memory copy and requiring the named refusal token:
-emulator-derived promotion, an open authority class, a malformed digest, a
-duplicate constant, an empty ledger and a digest mismatch.
+decision rests on, and binds each control mutation id to its own positive clause
+and to the mutation gate's actual first assertion. ``--check`` additionally
+proves nine named invariants falsifiable by mutating an in-memory copy and
+requiring the named refusal token: emulator-derived promotion, an open authority
+class, a malformed digest, a duplicate constant, an empty ledger, a digest
+mismatch, a swapped prose attribution, a swapped structured assertion and a
+negated control clause.
 
 Standard library only. Run isolated with ``-I``.
 """
@@ -38,6 +40,10 @@ LEDGER_PATH = ROOT / "evidence/image_sources.json"
 FIXTURE = ROOT / "tests/api/mdx_fixture_builder.py"
 MUTATION_GATE = ROOT / "tests/api/mdx_decode_mutation_gate.py"
 MUTATION_ID = re.compile(r"\bM[1-9]\b")
+MUTATION_NAME = re.compile(r"M[1-9]")
+NEGATION = re.compile(
+    r"\b(?:not|never|no|cannot|without)\b|n't\b|\bfails?\s+to\b|\brefuses?\s+to\b",
+    re.IGNORECASE)
 SCHEMA = "genewhip-image-sources-v1"
 SCHEMA_VERSION = 1
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -126,20 +132,64 @@ def mutation_expectations():
 
 
 def check_control_prose(row):
-    """The ledger's failing_before must name the gate's real first assertion."""
+    """Bind each mutation id to its own positive clause and the gate's assertion.
+
+    The structured ``mutations`` entries are the declared binding; the prose is
+    accepted only when each id appears in exactly one clause, that clause carries
+    the id's own first assertion, and the clause is not negated. A swap of either
+    half, or a "does not" sentence, is refused rather than passing on a substring.
+    """
     constant = row["constant"]
-    failing_before = row.get("control", {}).get("failing_before", "")
+    control = row.get("control", {})
+    failing_before = control.get("failing_before", "")
     check(isinstance(failing_before, str) and failing_before,
           "control-failing-before-missing: " + constant)
-    named = MUTATION_ID.findall(failing_before)
-    check(named, "control-names-no-mutation: " + constant)
+    declared = control.get("mutations")
+    check(isinstance(declared, list) and declared,
+          "control-mutations-missing: " + constant)
+
     expectations = mutation_expectations()
-    for mutation in named:
+    binding = {}
+    for entry in declared:
+        check(isinstance(entry, dict), "control-mutation-malformed: " + constant)
+        mutation = entry.get("id")
+        assertion = entry.get("first_assertion")
+        check(isinstance(mutation, str) and MUTATION_NAME.fullmatch(mutation),
+              "control-mutation-malformed: %s: %r" % (constant, mutation))
+        check(mutation not in binding,
+              "control-mutation-duplicate: %s: %s" % (constant, mutation))
         check(mutation in expectations,
               "control-names-unknown-mutation: %s: %s" % (constant, mutation))
-        check(expectations[mutation] in failing_before,
+        check(assertion == expectations[mutation],
+              "control-prose-mismatch: %s: %s declares %r, gate expects %r"
+              % (constant, mutation, assertion, expectations[mutation]))
+        binding[mutation] = assertion
+
+    named = MUTATION_ID.findall(failing_before)
+    check(named, "control-names-no-mutation: " + constant)
+    check(set(named) == set(binding),
+          "control-prose-mismatch: %s names %s, declares %s"
+          % (constant, sorted(set(named)), sorted(binding)))
+
+    clauses = [clause.strip() for clause in failing_before.split(";")
+               if clause.strip()]
+    for mutation, assertion in binding.items():
+        owners = [clause for clause in clauses
+                  if mutation in MUTATION_ID.findall(clause)]
+        check(len(owners) == 1,
+              "control-prose-mismatch: %s: %s appears in %d clauses"
+              % (constant, mutation, len(owners)))
+        clause = owners[0]
+        check(NEGATION.search(clause) is None,
+              "control-prose-negated: %s: %s" % (constant, mutation))
+        check(assertion in clause,
               "control-prose-mismatch: %s: %s expects %r"
-              % (constant, mutation, expectations[mutation]))
+              % (constant, mutation, assertion))
+        clause_expectations = {binding[other]
+                               for other in MUTATION_ID.findall(clause)}
+        check(len(clause_expectations) <= 1,
+              "control-prose-mismatch: %s: one clause binds %s to conflicting "
+              "assertions" % (constant, sorted(set(MUTATION_ID.findall(clause)))))
 
 
 def validate_document(document):
@@ -204,11 +254,39 @@ def check_controls(document):
     mismatch["rows"][0]["fixture_digest"] = "0" * 64
     expect_refusal("fixture-digest-mismatch", validate_document, mismatch)
 
+    # WR-04: a swapped attribution must be refused, not merely co-present.
+    prose_swap = copy.deepcopy(document)
+    control = prose_swap["rows"][1]["control"]
+    first, second = control["mutations"][0], control["mutations"][1]
+    check(first["first_assertion"] != second["first_assertion"],
+          "control fixture mutations share an assertion")
+    swapped = (control["failing_before"]
+               .replace(first["first_assertion"], "\0")
+               .replace(second["first_assertion"], first["first_assertion"])
+               .replace("\0", second["first_assertion"]))
+    check(swapped != control["failing_before"],
+          "control fixture prose does not carry both assertions")
+    control["failing_before"] = swapped
+    expect_refusal("control-prose-mismatch", validate_document, prose_swap)
+
+    structured_swap = copy.deepcopy(document)
+    control = structured_swap["rows"][1]["control"]
+    first, second = control["mutations"][0], control["mutations"][1]
+    first["first_assertion"], second["first_assertion"] = (
+        second["first_assertion"], first["first_assertion"])
+    expect_refusal("control-prose-mismatch", validate_document, structured_swap)
+
+    negated = copy.deepcopy(document)
+    control = negated["rows"][0]["control"]
+    control["failing_before"] = control["failing_before"].replace(
+        "make image_mdx_contract", "do not make image_mdx_contract", 1)
+    expect_refusal("control-prose-negated", validate_document, negated)
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true",
-                        help="also run the six falsifiability controls")
+                        help="also run the nine falsifiability controls")
     args = parser.parse_args(argv)
     try:
         document = load_ledger_text(LEDGER_PATH.read_text(encoding="utf-8"))
