@@ -10,7 +10,7 @@
       "fixture_digest": "a035b6f1fa7bc7fcdabc23454a073fdd1a5a616b037c1e5ea8bcc493793b5519",
       "status": "declared-unknown",
       "control": {
-        "failing_before": "mdx_decode_mutation_gate removes the skip-four/XOR-0x40 mapping so image_mdx_contract's hand-computed vector fails by name.",
+        "failing_before": "mdx_decode_mutation_gate M1 (prefix 0) and M2 (XOR 0) make image_mdx_contract fail first at 'marker-less MDX hint decodes fixture A'.",
         "passing_after": "image_mdx_contract and mdx_fixture_builder pass with the mapping restored and the hand-computed vector pinned as a literal."
       },
       "behavior": "The MDX transform skips the four-byte prefix and XORs every remaining byte with 0x40.",
@@ -24,7 +24,7 @@
       "fixture_digest": "a035b6f1fa7bc7fcdabc23454a073fdd1a5a616b037c1e5ea8bcc493793b5519",
       "status": "declared-unknown",
       "control": {
-        "failing_before": "mdx_decode_mutation_gate changes the decoded length to size - 5 so image_mdx_contract's even-length and fixture-B assertions fail by name.",
+        "failing_before": "mdx_decode_mutation_gate M4 (size - 5) makes image_mdx_contract fail first at 'fixture A decoded size is the raw twin length'; M3 (odd-byte-kept) fails first at 'fixture B decoded size is the raw twin length'.",
         "passing_after": "image_mdx_contract and mdx_fixture_builder pass with the largest-even-body rule restored."
       },
       "behavior": "The decoded MDX length is (size - 4) & ~1, the largest even body; a trailing odd byte is dropped.",

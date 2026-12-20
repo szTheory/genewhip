@@ -18,6 +18,7 @@ Standard library only. Run isolated with ``-I``.
 import argparse
 import copy
 import hashlib
+import importlib.util
 import json
 import pathlib
 import re
@@ -32,6 +33,8 @@ import evidence_authority  # noqa: E402
 
 LEDGER_PATH = ROOT / "evidence/image_sources.json"
 FIXTURE = ROOT / "tests/api/mdx_fixture_builder.py"
+MUTATION_GATE = ROOT / "tests/api/mdx_decode_mutation_gate.py"
+MUTATION_ID = re.compile(r"\bM[1-9]\b")
 SCHEMA = "genewhip-image-sources-v1"
 SCHEMA_VERSION = 1
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -101,6 +104,41 @@ def check_fixture_binding(row):
     check(sha256_file(fixture) == digest, "fixture-digest-mismatch: " + constant)
 
 
+_MUTATION_EXPECTATIONS = None
+
+
+def mutation_expectations():
+    """Map each mutation id to the first assertion the gate requires it to fail."""
+    global _MUTATION_EXPECTATIONS
+    if _MUTATION_EXPECTATIONS is None:
+        spec = importlib.util.spec_from_file_location(
+            "mdx_decode_mutation_gate", MUTATION_GATE)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _MUTATION_EXPECTATIONS = {
+            label.split()[0]: expectation
+            for label, _old, _new, expectation in module.MUTATIONS
+        }
+    return _MUTATION_EXPECTATIONS
+
+
+def check_control_prose(row):
+    """The ledger's failing_before must name the gate's real first assertion."""
+    constant = row["constant"]
+    failing_before = row.get("control", {}).get("failing_before", "")
+    check(isinstance(failing_before, str) and failing_before,
+          "control-failing-before-missing: " + constant)
+    named = MUTATION_ID.findall(failing_before)
+    check(named, "control-names-no-mutation: " + constant)
+    expectations = mutation_expectations()
+    for mutation in named:
+        check(mutation in expectations,
+              "control-names-unknown-mutation: %s: %s" % (constant, mutation))
+        check(expectations[mutation] in failing_before,
+              "control-prose-mismatch: %s: %s expects %r"
+              % (constant, mutation, expectations[mutation]))
+
+
 def validate_document(document):
     """Validate the ledger, the fixture binding and the reviewable prose."""
     check(isinstance(document, dict), "authority-ledger-empty")
@@ -119,6 +157,7 @@ def validate_document(document):
               "authority-status-not-declared-unknown: " + constant)
         check_fixture_binding(row)
         check_prose(row)
+        check_control_prose(row)
     return "%d rows, fixture %s" % (len(rows), FIXTURE.relative_to(ROOT))
 
 
