@@ -422,6 +422,23 @@ static void task2_classification_matrix(void)
     classify_case(odd_mdx, sizeof(odd_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
         GW_IMAGE_FORMAT_MDX, 1024, "odd-trailing-byte MDX decoded size");
 
+    /* The classifier reports the decoded digest for a decodable MDX and zero on
+     * every rejection. The public lane pins nonzero and distinct from the
+     * container digest; image_mdx_contract pins the exact decoded value. */
+    {
+        gw_image_info mdx_info;
+        init_info(&mdx_info);
+        CHECK(gw_classify_image(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO,
+              &mdx_info) == GW_OK, "MDX classification for the digest");
+        CHECK(mdx_info.rom_digest != 0 && mdx_info.rom_digest != mdx_info.input_digest,
+              "classifier reports a distinct decoded MDX digest");
+        init_info(&mdx_info);
+        CHECK(gw_classify_image(small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO,
+              &mdx_info) == GW_ERROR_ROM, "small MDX rejection for the digest");
+        CHECK(mdx_info.rom_digest == 0,
+              "classifier leaves the MDX digest zero on rejection");
+    }
+
     /* No size parity or length heuristic selects MDX under AUTO: a marker-less
      * 1028-byte and 1029-byte input stay RAW. */
     {

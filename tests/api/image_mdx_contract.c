@@ -288,6 +288,16 @@ static void task1_hint_authority(void)
           &info) == GW_OK, "explicit MDX hint selects marker-less MDX");
     CHECK(info.format == GW_IMAGE_FORMAT_MDX && info.rom_size == RAW_BLOCK,
           "explicit MDX hint reports the decoded length");
+    CHECK(info.rom_digest == gw_image_mdx_digest(container, container_size),
+          "classifier reports the MDX decoded digest");
+    CHECK(info.rom_digest != info.input_digest,
+          "classifier MDX decoded digest differs from the container digest");
+
+    /* A rejected MDX classification leaves the decoded digest zero. */
+    init_info(&info);
+    CHECK(gw_classify_image(container, MDX_PREFIX, GW_IMAGE_FORMAT_MDX,
+          &info) == GW_ERROR_ROM, "four-byte MDX container rejects classification");
+    CHECK(info.rom_digest == 0, "classifier leaves the MDX digest zero on rejection");
 
     /* Under AUTO the same bytes stay RAW because there is no marker. */
     init_info(&info);
