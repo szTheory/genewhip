@@ -73,7 +73,7 @@ static void classify_case(const uint8_t *bytes, size_t size, uint32_t hint,
 /* Machine-state no-mutation check for an image-path rejection. The machine must
  * already hold a loaded ROM so the ROM bytes can be compared. */
 static void rejected_image(gw_machine *m, const void *rom, size_t size, uint32_t hint,
-    gw_status expected, uint32_t expected_reason, const char *name)
+    gw_status expected, uint32_t expected_stage, uint32_t expected_reason, const char *name)
 {
     gw_diagnostic_record before = snapshot(m), after;
     uint8_t ram_before[GW_RAM_SIZE], ram_after[GW_RAM_SIZE];
@@ -90,7 +90,7 @@ static void rejected_image(gw_machine *m, const void *rom, size_t size, uint32_t
     CHECK(gw_peek_memory(m, 0, rom_before, sizeof(rom_before)) == GW_OK,
           "prior ROM for image rejection");
     CHECK(gw_load_rom_image_ex(m, rom, size, hint, &r) == expected, name);
-    CHECK(r.status == expected && r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+    CHECK(r.status == expected && r.stage == expected_stage &&
           r.reason == expected_reason, name);
     CHECK(r.observed_size == (uint64_t)size, name);
     check_reserved_zero(&r, name);
@@ -194,7 +194,8 @@ static void task1_raw_identity(void)
               "container seed load");
         smd_fixture(smd, sizeof(smd));
         rejected_image(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
-            GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
+            GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
             "recognized SMD container is never loaded as raw");
         gw_destroy(seed);
     }
@@ -366,7 +367,10 @@ static void task3_post_load_and_rejections(void)
     uint8_t ambiguous[SMD_SIZE];
     uint8_t truncated[513];
     uint8_t split[SMD_SIZE];
+    uint8_t other_type[SMD_SIZE];
+    uint8_t overlap[513];
     uint8_t small_mdx[264];
+    uint8_t valid_mdx[1028];
     gw_machine *m = save_machine();
     gw_machine *seed = machine();
     gw_image_info info;
@@ -426,23 +430,88 @@ static void task3_post_load_and_rejections(void)
     smd_fixture(truncated, sizeof(truncated));
     memcpy(split, smd, sizeof(split));
     split[0x02] = 0x01;
+    memcpy(other_type, smd, sizeof(other_type));
+    other_type[0x0a] = 0x07;
+    smd_fixture(overlap, sizeof(overlap));
+    overlap[0x02] = 0x01;
     mdx_fixture(small_mdx, sizeof(small_mdx));
+    mdx_fixture(valid_mdx, sizeof(valid_mdx));
 
+    /* Each typed image reason is asserted at the image stage by a distinct
+     * fixture; every rejection leaves the machine unchanged. */
     rejected_image(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
-        "SMD container rejection preserves machine state");
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "valid SMD container is recognized but not decodable");
+    rejected_image(seed, valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "valid MDX container is recognized but not decodable");
     rejected_image(seed, ambiguous, sizeof(ambiguous), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
-        "ambiguous rejection preserves machine state");
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+        "ambiguous evidence is a typed image rejection");
     rejected_image(seed, truncated, sizeof(truncated), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
-        "truncated rejection preserves machine state");
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_TRUNCATED,
+        "truncated SMD is a typed image rejection");
     rejected_image(seed, split, sizeof(split), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
-        "split rejection preserves machine state");
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "split copier is encoding-unsupported");
+    rejected_image(seed, other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "non-0x06 copier type is encoding-unsupported");
+    rejected_image(seed, overlap, sizeof(overlap), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "encoding-unsupported precedes truncation in the image path");
     rejected_image(seed, small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_UNSUPPORTED, GW_LOAD_REASON_NONE,
-        "MDX-small rejection preserves machine state");
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
+        "small MDX decoded size is unsupported");
+
+    /* Classification precedes the raw size gates: the same 513-byte SMD-shaped
+     * input is input-too-small through the legacy loader but truncated through
+     * the image entry point, and the legacy result is unchanged. */
+    {
+        init_result(&legacy);
+        CHECK(gw_load_rom_ex(seed, truncated, sizeof(truncated), &legacy) == GW_ERROR_ROM,
+              "legacy 513-byte SMD-shaped input rejects");
+        CHECK(legacy.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              legacy.reason == GW_LOAD_REASON_INPUT_TOO_SMALL,
+              "legacy 513-byte input is input-too-small");
+        init_result(&image);
+        CHECK(gw_load_rom_image_ex(seed, truncated, sizeof(truncated),
+              GW_IMAGE_FORMAT_AUTO, &image) == GW_ERROR_ROM,
+              "image 513-byte SMD-shaped input rejects");
+        CHECK(image.stage == GW_LOAD_STAGE_IMAGE &&
+              image.reason == GW_LOAD_REASON_IMAGE_TRUNCATED,
+              "image 513-byte input is truncated");
+    }
+
+    /* Controls: the ambiguous fixture is never collapsed to
+     * encoding-unsupported, and the valid SMD is never reported as raw or
+     * truncated. */
+    {
+        gw_load_result control;
+        init_result(&control);
+        CHECK(gw_load_rom_image_ex(seed, ambiguous, sizeof(ambiguous),
+              GW_IMAGE_FORMAT_AUTO, &control) == GW_ERROR_ROM,
+              "ambiguous control rejects");
+        CHECK(control.reason != GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+              "ambiguous is not reported as encoding-unsupported");
+        init_result(&control);
+        CHECK(gw_load_rom_image_ex(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
+              &control) == GW_ERROR_ROM,
+              "valid SMD control rejects instead of loading raw");
+        CHECK(control.stage == GW_LOAD_STAGE_IMAGE &&
+              control.reason != GW_LOAD_REASON_IMAGE_TRUNCATED,
+              "valid SMD is not reported as raw or truncated");
+        CHECK(control.reason == GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+              "valid SMD is recognized and rejected as encoding-unsupported");
+    }
 
     /* An unknown hint is an argument error with the result byte-identical. */
     {
@@ -467,7 +536,8 @@ static void task3_post_load_and_rejections(void)
         uint8_t one_byte = 0;
         size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
         rejected_image(seed, &one_byte, declared, GW_IMAGE_FORMAT_AUTO,
-            GW_ERROR_ROM, GW_LOAD_REASON_INPUT_TOO_LARGE,
+            GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INPUT_TOO_LARGE,
             "image ceiling rejects the declared size without reading the buffer");
         init_info(&info);
         CHECK(gw_classify_image(&one_byte, declared, GW_IMAGE_FORMAT_AUTO, &info) ==

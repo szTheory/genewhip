@@ -301,8 +301,9 @@ gw_status gw_load_rom(gw_machine *m, const void *bytes, size_t size)
 
 /* Image entry point. Classification is pure; every RAW outcome delegates to the
  * untouched raw loader, so the legacy result is reproduced exactly. Phase 37 has
- * no decoder, so a recognized container is classified and rejected with a
- * documented generic status; the typed image stage and reasons land next. */
+ * no decoder: a valid SMD or MDX is recognized but not decodable, so it is
+ * classified and rejected with a typed image-stage reason; Phase 38/39 replace
+ * the encoding-unsupported outcome with the decoder. */
 gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
     uint32_t format_hint, gw_load_result *result)
 {
@@ -323,9 +324,28 @@ gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
         return GW_ERROR_ARGUMENT;
     if (classification.outcome == GW_IMAGE_CLASS_RAW)
         return gw_load_rom_ex(m, bytes, size, result);
-    finish_load_result(result, GW_ERROR_UNSUPPORTED, GW_LOAD_STAGE_CARTRIDGE,
-        GW_LOAD_REASON_NONE, size, 0, 0);
-    return GW_ERROR_UNSUPPORTED;
+
+    switch (classification.outcome) {
+    case GW_IMAGE_CLASS_AMBIGUOUS:
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_AMBIGUOUS, size, 0, 0);
+        return GW_ERROR_ROM;
+    case GW_IMAGE_CLASS_TRUNCATED:
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_TRUNCATED, size, 0, 0);
+        return GW_ERROR_ROM;
+    case GW_IMAGE_CLASS_DECODED_SIZE_UNSUPPORTED:
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED, size, 0, 0);
+        return GW_ERROR_ROM;
+    case GW_IMAGE_CLASS_UNSUPPORTED:
+    case GW_IMAGE_CLASS_SMD:
+    case GW_IMAGE_CLASS_MDX:
+    default:
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED, size, 0, 0);
+        return GW_ERROR_ROM;
+    }
 }
 
 gw_status gw_cold_init(gw_machine *m)
