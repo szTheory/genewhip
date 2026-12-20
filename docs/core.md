@@ -574,12 +574,11 @@ unchanged `gw_load_rom_ex` and reproduces its result byte-for-byte, so existing
 callers see no behavior change.
 
 Classification uses positive content evidence only. The SMD evidence class is the
-documented `AA BB` copier marker at offsets 8..9 with a documented copier type
-byte (`0x06` normal or `0x07` split); a bare `AA BB` with any other type byte is
-not evidence, so an ordinary raw image whose bus-error vector begins `AA BB` stays
-RAW. A strict `0xAA 0xBB 0x06` signature at offsets 8..10 selects SMD; a copier
-marker whose type is not `0x06` or whose split byte at `0x02` is non-zero is
-reported as `GW_IMAGE_FORMAT_SMD` with the `IMAGE_ENCODING_UNSUPPORTED` outcome.
+strict `0xAA 0xBB 0x06` signature at offsets 8..10: `AA BB` with the documented
+ROM type `0x06`. A bare `AA BB`, or an `AA BB` with any other type byte, is not
+evidence, so an ordinary raw image whose bus-error vector begins `AA BB` stays
+RAW. A copier signature whose split byte at `0x02` is non-zero is reported as
+`GW_IMAGE_FORMAT_SMD` with the `IMAGE_ENCODING_UNSUPPORTED` outcome.
 The XOR-hidden `SEGA` marker (`13 05 07 01` at input offsets `0x104..0x107`)
 selects MDX under `AUTO`; everything else is RAW. A filename, extension or
 size-parity heuristic never selects a transform, and a raw image that merely has

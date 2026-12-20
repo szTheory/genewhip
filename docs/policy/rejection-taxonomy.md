@@ -113,12 +113,11 @@ per-title disposition.
 `gw_load_rom_image_ex` classifies the input on positive content evidence before
 any raw cartridge gate runs, and reports a typed rejection at the `image` stage.
 Classification is content-only: the core never sees a filename, extension or
-path. A strict SMD copier signature is selected only by `AA BB` at `0x08` plus
-type `0x06` at `0x0A`. The SMD evidence class is that `AA BB` marker with a
-documented copier type (`0x06` or the split type `0x07`); a bare `AA BB` with
-any other type byte is not evidence, so a raw image whose bus-error vector
-begins `AA BB` stays raw. A copier marker whose type is not `0x06` or whose
-split byte at `0x02` is non-zero is `image-encoding-unsupported`. An MDX
+path. The SMD evidence class is the strict copier signature: `AA BB` at `0x08`
+plus the documented ROM type `0x06` at `0x0A`. A bare `AA BB`, or an `AA BB` with
+any other type byte, is not evidence, so a raw image whose bus-error vector
+begins `AA BB` stays raw. A copier signature whose split byte at `0x02` is
+non-zero is `image-encoding-unsupported`. An MDX
 container is selected only by the four bytes `13 05 07 01` at `0x104`, the
 XOR-hidden `SEGA` marker. Two kinds of positive evidence at once is
 `image-ambiguous`, never a guess. No filename, extension or size-parity

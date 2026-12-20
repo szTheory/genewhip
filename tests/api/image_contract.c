@@ -248,7 +248,8 @@ static void task2_classification_matrix(void)
     classify_case(small_smd, sizeof(small_smd), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
         GW_IMAGE_FORMAT_SMD, 0, "truncated SMD reports a zero decoded size");
 
-    /* A split byte or a non-0x06 type is encoding-unsupported. */
+    /* A split byte on a genuine copier signature is encoding-unsupported; a
+     * non-0x06 type is not evidence at all and stays raw. */
     {
         uint8_t split[SMD_SIZE];
         uint8_t other_type[SMD_SIZE];
