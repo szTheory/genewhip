@@ -19,6 +19,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
   target_compile_options(gw_headless PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
 
+# SDL-free reader probe: proves the shared reader route without a display.
+add_executable(gw_reader_probe reader_probe.c)
+target_link_libraries(gw_reader_probe PRIVATE gw_session)
+set_target_properties(gw_reader_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+  target_compile_options(gw_reader_probe PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+endif()
+
 if(BUILD_TESTING)
   find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
   add_executable(session_contract ${PROJECT_SOURCE_DIR}/tests/session/session_contract.c)
