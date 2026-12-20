@@ -16,10 +16,24 @@ enum {
     GW_IMAGE_CLASS_DECODED_SIZE_UNSUPPORTED = 6
 };
 
+/* Internal SMD header-matrix outcome. OK means the container may be decoded;
+ * every other value maps to one public typed image reason through
+ * gw_image_smd_reason. */
+enum gw_smd_header_outcome {
+    GW_SMD_HEADER_OK = 0,
+    GW_SMD_HEADER_SPLIT,
+    GW_SMD_HEADER_SAVE_RAM,
+    GW_SMD_HEADER_TYPE,
+    GW_SMD_HEADER_TRUNCATED,
+    GW_SMD_HEADER_INCONSISTENT
+};
+
 typedef struct gw_image_classification {
     uint32_t format;     /* GW_IMAGE_FORMAT_* reported to the caller. */
     uint32_t outcome;    /* GW_IMAGE_CLASS_* */
     size_t decoded_size; /* Decoded length when computable, else zero. */
+    uint32_t header_outcome; /* GW_SMD_HEADER_* when outcome is the SMD-header
+                              * rejection class, else GW_SMD_HEADER_OK. */
 } gw_image_classification;
 
 /* FNV-1a 64 over the exact bytes; the single digest implementation. */
@@ -31,5 +45,27 @@ gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint
     gw_image_classification *out);
 /* Advisory GW_IMAGE_HEADER_* facts, bounds-checked per field. */
 uint32_t gw_image_header_flags(const void *bytes, size_t size);
+
+/* Pure 512-byte SMD header-matrix validator. Every fixed-offset read is guarded
+ * by an explicit size check; the caller's container bytes are never mutated. */
+enum gw_smd_header_outcome gw_image_smd_header(const uint8_t *input, size_t size);
+/* Internal outcome-to-public-reason mapping; OK maps to GW_LOAD_REASON_NONE. */
+uint32_t gw_image_smd_reason(enum gw_smd_header_outcome outcome);
+/* The single odd-first source-offset mapping. Both accessors and the
+ * materialize loop call this, so a mutation to the polarity or the per-block
+ * stride changes the gates, the digest and the materialized bytes together.
+ * The polarity is pinned by the EAGN artifact and the v0.8 research, not copied
+ * from an emulator. */
+size_t gw_image_smd_source_offset(size_t block, size_t within);
+/* O(1) decoded-view accessor: decoded offset -> container byte. */
+uint8_t gw_image_smd_byte(const uint8_t *input, size_t decoded_offset);
+/* Bounded span read through the same mapping (vectors, region, header facts). */
+void gw_image_smd_read(const uint8_t *input, size_t decoded_offset, void *out,
+    size_t length);
+/* Exact decoded length: blocks * 16384, or zero for a non-block-aligned body. */
+size_t gw_image_smd_decoded_size(size_t container_size);
+/* Materializing odd-first de-interleave into a caller-provided buffer. */
+void gw_image_smd_materialize(const uint8_t *input, size_t container_size,
+    uint8_t *out);
 
 #endif

@@ -339,7 +339,21 @@ gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
             GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED, size, 0, 0);
         return GW_ERROR_ROM;
     case GW_IMAGE_CLASS_UNSUPPORTED:
+        /* A format-SMD header rejection. The classifier applied the matrix
+         * before its truncation/envelope branches, so the header outcome maps
+         * to its own typed reason here: GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED,
+         * IMAGE_SAVE_RAM_UNSUPPORTED, IMAGE_TYPE_UNSUPPORTED or
+         * IMAGE_HEADER_INCONSISTENT. */
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            gw_image_smd_reason((enum gw_smd_header_outcome)
+                classification.header_outcome), size, 0, 0);
+        return GW_ERROR_ROM;
     case GW_IMAGE_CLASS_SMD:
+        /* Phase 37 interim behavior: a valid SMD is recognized but not yet
+         * decodable. Plan 38-03 replaces this with the decoded load. */
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED, size, 0, 0);
+        return GW_ERROR_ROM;
     case GW_IMAGE_CLASS_MDX:
     default:
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,

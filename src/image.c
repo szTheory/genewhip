@@ -22,6 +22,7 @@ static void set_outcome(gw_image_classification *out, uint32_t format,
     out->format = format;
     out->outcome = outcome;
     out->decoded_size = decoded_size;
+    out->header_outcome = GW_SMD_HEADER_OK;
 }
 
 static gw_status ambiguous(gw_image_classification *out)
@@ -37,40 +38,43 @@ static int valid_format_hint(uint32_t format_hint)
 }
 
 /* One documented evaluation order: hint/content disagreement, then two-or-more
- * positive evidence kinds, then encoding-unsupported, then truncated, then
+ * positive evidence kinds, then the SMD header matrix, then truncated, then
  * decoded-size-unsupported, then a usable container, then RAW. */
 gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint,
     gw_image_classification *out)
 {
     static const uint8_t mdx_marker[4] = {0x13u, 0x05u, 0x07u, 0x01u};
     const uint8_t *input = bytes;
-    int smd_marker, copier_marker, smd_signature, mdx_signature, raw_marker;
-    int unsupported_copier;
+    int smd_marker, documented_type, copier_marker, smd_signature;
+    int mdx_signature, raw_marker;
     int evidence_count;
 
     if (!valid_format_hint(format_hint))
         return GW_ERROR_ARGUMENT;
 
     /* Evidence. Each read is gated on the smallest size that makes it valid.
-     * One SMD evidence class: the strict copier signature, ``AA BB`` at
-     * 0x08/0x09 with the documented ROM type ``0x06`` at 0x0A. A bare ``AA BB``
-     * is the bus-error vector of an ordinary raw image, and a non-``0x06`` type
-     * is not positive evidence either, so neither is evidence. */
+     * The SMD evidence class is ``AA BB`` at 0x08/0x09 plus a documented copier
+     * type 0x02..0x07 at 0x0A. A bare ``AA BB`` (the bus-error vector of an
+     * ordinary raw image) and a type outside the documented set are not
+     * positive evidence, so they stay RAW. */
     smd_marker = size >= (size_t)0x0a && input[0x08] == 0xaau && input[0x09] == 0xbbu;
-    copier_marker = smd_marker && size >= (size_t)0x0b && input[0x0a] == 0x06u;
-    smd_signature = copier_marker;
+    documented_type = size >= (size_t)0x0b && input[0x0a] >= 0x02u &&
+        input[0x0a] <= 0x07u;
+    copier_marker = smd_marker && documented_type;
     mdx_signature = size >= (size_t)0x108 &&
         memcmp(input + 0x104, mdx_marker, sizeof(mdx_marker)) == 0;
     raw_marker = size >= (size_t)0x104 && memcmp(input + 0x100, "SEGA", 4) == 0;
-    /* The split-byte test is gated on the copier signature, so an arbitrary
-     * 0x02 byte in a raw image is never evidence. */
-    unsupported_copier = copier_marker && input[0x02] != 0u;
 
-    /* A hint that disagrees with the content is ambiguous, never a transform. */
+    /* A hint that disagrees with the content is ambiguous, never a transform.
+     * The RAW ambiguity is keyed on the widened documented-type evidence, never
+     * on the bare ``AA BB``, so a raw image that merely begins ``AA BB`` with a
+     * non-documented type still reproduces the legacy RAW result. An explicit
+     * SMD hint on ``AA BB`` with an unknown type proceeds to the header
+     * validator so the caller gets a precise reason. */
     if (format_hint == GW_IMAGE_FORMAT_RAW && (copier_marker || mdx_signature))
         return ambiguous(out);
     if (format_hint == GW_IMAGE_FORMAT_SMD &&
-        (!copier_marker || mdx_signature || raw_marker))
+        (!smd_marker || mdx_signature || raw_marker))
         return ambiguous(out);
     if (format_hint == GW_IMAGE_FORMAT_MDX &&
         (!mdx_signature || copier_marker || raw_marker))
@@ -81,22 +85,26 @@ gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint
     if (evidence_count >= 2)
         return ambiguous(out);
 
-    if (unsupported_copier) {
-        set_outcome(out, GW_IMAGE_FORMAT_SMD, GW_IMAGE_CLASS_UNSUPPORTED, 0);
-        return GW_OK;
-    }
+    /* An explicit SMD hint may select the transform on the marker alone; the
+     * header matrix below is the decodability decision. */
+    smd_signature = copier_marker ||
+        (format_hint == GW_IMAGE_FORMAT_SMD && smd_marker);
 
     if (smd_signature) {
+        enum gw_smd_header_outcome header = gw_image_smd_header(input, size);
         size_t body;
-        if (size < (size_t)512) {
-            set_outcome(out, GW_IMAGE_FORMAT_SMD, GW_IMAGE_CLASS_TRUNCATED, 0);
+
+        if (header != GW_SMD_HEADER_OK) {
+            /* The matrix runs before the truncation/envelope branches, so a
+             * split 513-byte container reports its split reason and a zero-block
+             * container reports truncation, never a collapsed encoding reason. */
+            set_outcome(out, GW_IMAGE_FORMAT_SMD,
+                header == GW_SMD_HEADER_TRUNCATED
+                    ? GW_IMAGE_CLASS_TRUNCATED : GW_IMAGE_CLASS_UNSUPPORTED, 0);
+            out->header_outcome = (uint32_t)header;
             return GW_OK;
         }
         body = size - (size_t)512;
-        if (body == 0 || body % (size_t)16384 != 0) {
-            set_outcome(out, GW_IMAGE_FORMAT_SMD, GW_IMAGE_CLASS_TRUNCATED, 0);
-            return GW_OK;
-        }
         if (body < (size_t)GW_MIN_ROM_SIZE || body > (size_t)GW_MAX_ROM_SIZE) {
             set_outcome(out, GW_IMAGE_FORMAT_SMD,
                 GW_IMAGE_CLASS_DECODED_SIZE_UNSUPPORTED, body);
@@ -141,6 +149,91 @@ uint32_t gw_image_header_flags(const void *bytes, size_t size)
     if (size >= (size_t)0x0108 && memcmp(input + 0x0100, "SEGA SSF", 8) == 0)
         flags |= GW_IMAGE_HEADER_SEGA_MAPPER;
     return flags;
+}
+
+/* Pure 512-byte SMD header matrix. This order is the recorded precedence:
+ * split before truncation, truncation before the type check, and the type check
+ * before the copier/count inconsistency, so a 513-byte type-0x07 or type-0x00
+ * container is image-truncated, not a type reason. Bytes 0x03..0x07 and
+ * 0x0B..0x1FF are documented-zero but are never a hard gate (wild variants do
+ * not zero them and the format has no header checksum). */
+enum gw_smd_header_outcome gw_image_smd_header(const uint8_t *input, size_t size)
+{
+    size_t body;
+    size_t blocks;
+
+    /* Guards 0x00, 0x01 and 0x02. */
+    if (size < (size_t)0x0a) return GW_SMD_HEADER_TRUNCATED;
+    if (input[0x02] != 0u) return GW_SMD_HEADER_SPLIT;
+    /* Guards 0x0A. */
+    if (size < (size_t)0x0b) return GW_SMD_HEADER_TRUNCATED;
+    if (size < (size_t)512) return GW_SMD_HEADER_TRUNCATED;
+    body = size - (size_t)512;
+    if (body == 0 || body % (size_t)16384 != 0) return GW_SMD_HEADER_TRUNCATED;
+    if (input[0x0a] == 0x07u) return GW_SMD_HEADER_SAVE_RAM;
+    if (input[0x0a] >= 0x02u && input[0x0a] <= 0x05u) return GW_SMD_HEADER_TYPE;
+    if (input[0x0a] != 0x06u) return GW_SMD_HEADER_INCONSISTENT;
+    if (input[0x01] != 0x03u) return GW_SMD_HEADER_INCONSISTENT;
+    blocks = body / (size_t)16384;
+    /* The 8-bit count is 0x00 above 255 blocks; cross-check only when nonzero. */
+    if (input[0x00] != 0u && (size_t)input[0x00] != blocks)
+        return GW_SMD_HEADER_INCONSISTENT;
+    return GW_SMD_HEADER_OK;
+}
+
+uint32_t gw_image_smd_reason(enum gw_smd_header_outcome outcome)
+{
+    switch (outcome) {
+    case GW_SMD_HEADER_SPLIT: return GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED;
+    case GW_SMD_HEADER_SAVE_RAM: return GW_LOAD_REASON_IMAGE_SAVE_RAM_UNSUPPORTED;
+    case GW_SMD_HEADER_TYPE: return GW_LOAD_REASON_IMAGE_TYPE_UNSUPPORTED;
+    case GW_SMD_HEADER_TRUNCATED: return GW_LOAD_REASON_IMAGE_TRUNCATED;
+    case GW_SMD_HEADER_INCONSISTENT: return GW_LOAD_REASON_IMAGE_HEADER_INCONSISTENT;
+    case GW_SMD_HEADER_OK:
+    default: return GW_LOAD_REASON_NONE;
+    }
+}
+
+/* The odd-first mapping. Even decoded bytes come from the second 8 KiB half of
+ * the block; odd decoded bytes come from the first half. This is the only place
+ * the polarity and the per-block stride are expressed. */
+size_t gw_image_smd_source_offset(size_t block, size_t within)
+{
+    return (size_t)512 + block * (size_t)16384 +
+        ((within & 1u) ? within / 2u : (size_t)8192 + within / 2u);
+}
+
+uint8_t gw_image_smd_byte(const uint8_t *input, size_t decoded_offset)
+{
+    return input[gw_image_smd_source_offset(decoded_offset / (size_t)16384,
+        decoded_offset % (size_t)16384)];
+}
+
+void gw_image_smd_read(const uint8_t *input, size_t decoded_offset, void *out,
+    size_t length)
+{
+    uint8_t *dst = out;
+    for (size_t i = 0; i < length; ++i)
+        dst[i] = gw_image_smd_byte(input, decoded_offset + i);
+}
+
+size_t gw_image_smd_decoded_size(size_t container_size)
+{
+    if (container_size < (size_t)512) return 0;
+    if ((container_size - (size_t)512) % (size_t)16384 != 0) return 0;
+    return container_size - (size_t)512;
+}
+
+void gw_image_smd_materialize(const uint8_t *input, size_t container_size,
+    uint8_t *out)
+{
+    size_t blocks = (container_size - (size_t)512) / (size_t)16384;
+    for (size_t block = 0; block < blocks; ++block) {
+        for (size_t within = 0; within < (size_t)16384; ++within) {
+            out[block * (size_t)16384 + within] =
+                input[gw_image_smd_source_offset(block, within)];
+        }
+    }
 }
 
 gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint,

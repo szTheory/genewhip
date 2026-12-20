@@ -44,6 +44,7 @@ static gw_machine *save_machine(void)
 static void smd_fixture(uint8_t *buf, size_t size)
 {
     memset(buf, 0, size);
+    buf[0x01] = 0x03; /* 68000 copier ID; the header matrix gates on it. */
     buf[0x08] = 0xaa;
     buf[0x09] = 0xbb;
     buf[0x0a] = 0x06;
@@ -248,32 +249,34 @@ static void task2_classification_matrix(void)
     classify_case(small_smd, sizeof(small_smd), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
         GW_IMAGE_FORMAT_SMD, 0, "truncated SMD reports a zero decoded size");
 
-    /* A split byte on a genuine copier signature is encoding-unsupported; a
-     * non-0x06 type is not evidence at all and stays raw. */
+    /* A split byte on a genuine copier signature is a typed split rejection; a
+     * documented non-ROM type is evidence and returns its own typed rejection;
+     * a type outside the documented copier set is not evidence at all and
+     * stays raw. */
     {
         uint8_t split[SMD_SIZE];
         uint8_t other_type[SMD_SIZE];
         memcpy(split, smd, sizeof(split));
         split[0x02] = 0x01;
         classify_case(split, sizeof(split), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
-            GW_IMAGE_FORMAT_SMD, 0, "split copier is encoding-unsupported");
+            GW_IMAGE_FORMAT_SMD, 0, "split copier is a typed split rejection");
         memcpy(other_type, smd, sizeof(other_type));
         other_type[0x0a] = 0x07;
-        /* Only the documented ROM type 0x06 is copier evidence. A non-0x06
-         * type is not positive evidence, so the input classifies as raw. */
-        classify_case(other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO, GW_OK,
-            GW_IMAGE_FORMAT_RAW, sizeof(other_type),
-            "non-0x06 copier type is not SMD evidence");
+        /* Type 0x07 is documented evidence (save RAM), so it classifies as SMD
+         * and is rejected by the header matrix rather than staying raw. */
+        classify_case(other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_SMD, 0,
+            "save-RAM copier type is a typed SMD rejection");
     }
 
-    /* Encoding-unsupported is evaluated before truncation. */
+    /* The header matrix runs before the truncation/envelope branches. */
     {
         uint8_t overlap[513];
         smd_fixture(overlap, sizeof(overlap));
         overlap[0x02] = 0x01;
         classify_case(overlap, sizeof(overlap), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
             GW_IMAGE_FORMAT_SMD, 0,
-            "unsupported-and-truncated overlap reports encoding-unsupported");
+            "split-and-truncated overlap reports split before truncation");
     }
 
     /* The split-byte test is gated on the copier marker. */
@@ -516,12 +519,12 @@ static void task3_post_load_and_rejections(void)
         "truncated SMD is a typed image rejection");
     rejected_image(seed, split, sizeof(split), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
-        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-        "split copier is encoding-unsupported");
+        GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED,
+        "split copier is a typed split rejection");
     rejected_image(seed, overlap, sizeof(overlap), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
-        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-        "encoding-unsupported precedes truncation in the image path");
+        GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED,
+        "split precedes truncation in the image path");
     rejected_image(seed, small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
