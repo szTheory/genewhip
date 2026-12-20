@@ -74,6 +74,7 @@ PHASE36_CONTRACTS = (
 
 IMAGE_CONTRACTS = (
     "image_sources_contract",
+    "reader_bounds_contract",
 )
 
 FIXTURE_CONTRACTS = (
@@ -325,8 +326,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 24)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 24)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 25)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 25)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
