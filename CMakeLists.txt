@@ -510,7 +510,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/triage_fixture_contract.py
     --headless $<TARGET_FILE:gw_headless>
     --root ${CMAKE_CURRENT_SOURCE_DIR})
-  set_tests_properties(triage_fixture_contract PROPERTIES TIMEOUT 120
+  # CPU-bound: it runs a real headless workload, so under the gate's bounded
+  # -j it shares cores with its neighbours and takes roughly twice its serial
+  # 42 s. The timeout covers contention; it does not hide a hang.
+  set_tests_properties(triage_fixture_contract PROPERTIES TIMEOUT 300
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME triage_boot_checkpoint_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/triage_boot_checkpoint_contract.py
