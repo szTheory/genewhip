@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT
- * Pure image classifier and image-info query. Phase 37 classifies only: no
- * transform, no allocation and no machine access happens here.
+ * Image classification, the pure SMD header matrix and the odd-first decoded
+ * view. Classification and the decoded-view reads allocate nothing and touch no
+ * machine state; the materializing decode writes only into a caller-provided
+ * buffer.
  */
 #include "image.h"
 #include <string.h>
@@ -105,6 +107,11 @@ gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint
             return GW_OK;
         }
         body = size - (size_t)512;
+        /* A header-valid body is a positive multiple of 16384 within the
+         * container bound, so this envelope cannot fire for SMD today. It is
+         * kept as a defensive gate: it is the only place that would catch a
+         * future decoder accepting a body outside the raw ROM envelope, and
+         * image-decoded-size-unsupported remains reachable for MDX. */
         if (body < (size_t)GW_MIN_ROM_SIZE || body > (size_t)GW_MAX_ROM_SIZE) {
             set_outcome(out, GW_IMAGE_FORMAT_SMD,
                 GW_IMAGE_CLASS_DECODED_SIZE_UNSUPPORTED, body);
@@ -227,7 +234,12 @@ size_t gw_image_smd_decoded_size(size_t container_size)
 void gw_image_smd_materialize(const uint8_t *input, size_t container_size,
     uint8_t *out)
 {
-    size_t blocks = (container_size - (size_t)512) / (size_t)16384;
+    /* Precondition: a header-validated container, so the size is at least the
+     * 512-byte header plus one whole block. The guard mirrors the one in
+     * gw_image_smd_decoded_size so the subtraction can never underflow. */
+    size_t blocks = 0;
+    if (container_size < (size_t)512) return;
+    blocks = (container_size - (size_t)512) / (size_t)16384;
     for (size_t block = 0; block < blocks; ++block) {
         for (size_t within = 0; within < (size_t)16384; ++within) {
             out[block * (size_t)16384 + within] =
