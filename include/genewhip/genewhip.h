@@ -32,7 +32,7 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(8)
+#define GW_API_VERSION UINT32_C(9)
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
