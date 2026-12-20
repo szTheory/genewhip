@@ -106,6 +106,14 @@ HEADLESS_FIELDS = 1
 HEADER_ENUM_RE = re.compile(r"(GW_LOAD_REASON_[A-Z_]+)\s*=\s*(\d+)")
 CASE_RETURN_RE = re.compile(
     r'case\s+(GW_LOAD_REASON_[A-Z_]+)\s*:\s*return\s+"([a-z0-9-]+)"\s*;')
+CASE_STAGE_RETURN_RE = re.compile(
+    r'case\s+(GW_LOAD_STAGE_[A-Z_]+)\s*:\s*return\s+"([a-z0-9-]+)"\s*;')
+STAGE_MAPPING = {
+    "GW_LOAD_STAGE_NONE": "none",
+    "GW_LOAD_STAGE_CONFIG": "config",
+    "GW_LOAD_STAGE_CARTRIDGE": "cartridge",
+    "GW_LOAD_STAGE_IMAGE": "image",
+}
 ADAPTER_LITERAL_RE = re.compile(
     r'log_load_rejection\(\s*"([a-z-]+)"\s*,\s*"([a-z-]+)"')
 
@@ -164,6 +172,21 @@ def parse_switch(root, relative, label):
         mapping[macro] = returned
     check("unknown" not in mapping.values(),
           f"{label}: the default fallback was compared as a typed arm")
+    return mapping
+
+
+def parse_stage_switch(root, relative, label):
+    text = (root / relative).read_text(encoding="utf-8")
+    pairs = CASE_STAGE_RETURN_RE.findall(text)
+    check(len(pairs) == len(STAGE_MAPPING),
+          f"{label}: {len(pairs)} explicit stage case arms, expected "
+          f"{len(STAGE_MAPPING)}")
+    mapping = {}
+    for macro, returned in pairs:
+        check(macro not in mapping, f"{label}: duplicate stage case arm {macro}")
+        mapping[macro] = returned
+    check(mapping == STAGE_MAPPING,
+          f"{label}: stage mapping {mapping!r} != {STAGE_MAPPING!r}")
     return mapping
 
 
@@ -571,6 +594,8 @@ def run_checks(root, headless):
           "session switch macro->name mapping differs from the taxonomy")
     check(adapter == expected_mapping,
           "adapter switch macro->name mapping differs from the taxonomy")
+    parse_stage_switch(root, "tools/session/session.c", "session stage switch")
+    parse_stage_switch(root, "src/libretro/adapter.c", "adapter stage switch")
 
     class_map, labels = parse_classifier(root)
     check(set(class_map) <= set(REASONS),
