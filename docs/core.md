@@ -613,8 +613,9 @@ input `0x104` selects MDX. The decode skips the four-byte prefix and XORs every
 remaining byte with `0x40`; the decoded size is `(size - 4) & ~1`, so a trailing
 odd byte is dropped rather than XORed into the image. Every cartridge gate runs
 on the decoded bytes, the decoded bytes are the identity, and the container
-length and digest are provenance only. `IMAGE_ENCODING_UNSUPPORTED` is retained
-as the documented fallback. The image reasons are reported at
+length and digest are provenance only. `IMAGE_ENCODING_UNSUPPORTED` is reserved:
+no current classifier outcome emits it, and the loader keeps a defensive default
+for a future outcome. The image reasons are reported at
 `GW_LOAD_STAGE_IMAGE`, except a decoded cartridge-gate failure, which is reported
 at `GW_LOAD_STAGE_CARTRIDGE` with the decoded vectors.
 

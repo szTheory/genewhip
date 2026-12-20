@@ -428,8 +428,8 @@ static gw_status load_mdx_image(gw_machine *m, const uint8_t *input, size_t size
 /* Image entry point. Classification is pure; every RAW outcome delegates to the
  * untouched raw loader, so the legacy result is reproduced exactly. A valid SMD
  * or MDX container is decoded after classification through the one shared
- * decode-commit path; an unsupported container keeps the documented
- * IMAGE_ENCODING_UNSUPPORTED fallback. */
+ * decode-commit path. Every current GW_IMAGE_CLASS_* outcome is handled above,
+ * so the default is a defensive guard reserved for a future outcome. */
 gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
     uint32_t format_hint, gw_load_result *result)
 {
@@ -485,6 +485,9 @@ gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
         return load_mdx_image(m, (const uint8_t *)bytes, size,
             classification.decoded_size, result);
     default:
+        /* Unreachable from the current classifier: every GW_IMAGE_CLASS_* value
+         * has an explicit arm above. Kept as a reserved guard so a future
+         * classification outcome cannot silently fall through as success. */
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
             GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED, size, 0, 0);
         return GW_ERROR_ROM;

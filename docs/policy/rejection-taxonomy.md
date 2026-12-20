@@ -198,10 +198,10 @@ region declaration) runs on the decoded bytes before any allocation. The decoded
 bytes are the machine ROM, `rom_size`, `rom_digest` and the save identity; the
 container length and digest are provenance only. The single decoded allocation
 happens last, and a rejected load leaves the machine, allocation count and
-owned-bytes peak unchanged. `image-encoding-unsupported` is retained as the
-documented fallback for an image whose encoding is not decoded; it is not
-emitted by the current MDX path. No new image reason is added, and RT-9's
-eight-reason evaluation order is unchanged.
+owned-bytes peak unchanged. `image-encoding-unsupported` is reserved: no
+current classifier outcome emits it, and the loader keeps a defensive default
+for a future outcome. No new image reason is added, and RT-9's eight-reason
+evaluation order is unchanged.
 
 RT-10 supersedes RT-8's sentence "An MDX container is selected only by the four
 bytes `13 05 07 01` at `0x104`, the XOR-hidden `SEGA` marker" and its "until its

@@ -124,7 +124,9 @@ enum {
  * SPLIT_UNSUPPORTED, SAVE_RAM_UNSUPPORTED, TYPE_UNSUPPORTED and
  * HEADER_INCONSISTENT. Phase 38 decodes SMD and Phase 39 decodes MDX: an
  * explicit MDX hint or the XOR-hidden SEGA marker selects the skip-4/XOR-0x40
- * transform, and IMAGE_ENCODING_UNSUPPORTED remains the documented fallback. */
+ * transform. IMAGE_ENCODING_UNSUPPORTED is reserved: no current classifier
+ * outcome emits it, and the loader keeps a defensive default for a future
+ * outcome. */
 enum {
     GW_LOAD_REASON_NONE = 0,
     GW_LOAD_REASON_INPUT_TOO_SMALL = 1,
@@ -555,9 +557,10 @@ gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
  * AUTO only the XOR-hidden SEGA marker at 0x104 selects MDX. The decode skips
  * four bytes, XORs every remaining byte with 0x40, and drops an odd trailing
  * byte via the (size - 4) & ~1 even-length rule. Every cartridge gate runs on the
- * decoded bytes, which are the identity; IMAGE_ENCODING_UNSUPPORTED remains the
- * documented fallback. A truncated, ambiguous or decoded-size-unsupported input
- * reports its specific image reason.
+ * decoded bytes, which are the identity. IMAGE_ENCODING_UNSUPPORTED is reserved:
+ * no current classifier outcome emits it, and the loader keeps a defensive
+ * default for a future outcome. A truncated, ambiguous or
+ * decoded-size-unsupported input reports its specific image reason.
  * gw_load_rom_ex stays raw-only and unchanged. */
 gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t size,
     uint32_t format_hint, gw_load_result *result);
