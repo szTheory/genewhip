@@ -132,7 +132,8 @@ def build(clean_first):
 
 def contract_exit():
     return run([shutil.which("ctest") or "ctest", "--test-dir", str(BUILD),
-                "-R", "^image_contract$", "--output-on-failure"], TREE)
+                "-R", "^image_contract$", "--output-on-failure",
+                "--no-tests=error"], TREE)
 
 
 def mutate(pristine, label, old, new, expectation):
@@ -163,6 +164,9 @@ def main():
     baseline = contract_exit()
     require(baseline.returncode == 0,
             "pristine temp tree failed image_contract: "
+            + baseline.stdout + baseline.stderr)
+    require("1/1 Test #" in baseline.stdout and "Passed" in baseline.stdout,
+            "pristine temp tree did not run exactly one passing image_contract test: "
             + baseline.stdout + baseline.stderr)
 
     pristine = (TREE / SOURCE).read_text()
