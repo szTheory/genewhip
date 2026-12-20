@@ -545,10 +545,12 @@ gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
  * unchanged. An input above GW_MAX_IMAGE_SIZE is rejected at the cartridge stage
  * with INPUT_TOO_LARGE. The input is classified on positive content evidence;
  * every RAW outcome delegates to gw_load_rom_ex unchanged, reproducing its result
- * byte-for-byte. A recognized, correctly sized container is classified and
- * rejected at GW_LOAD_STAGE_IMAGE with IMAGE_ENCODING_UNSUPPORTED until its
- * decoder exists; a truncated, ambiguous or decoded-size-unsupported input
- * reports its specific image reason. Nothing is transformed in this version.
+ * byte-for-byte. A validated SMD container is decoded: every cartridge gate runs
+ * on the decoded bytes, the single allocation happens last, and the decoded bytes
+ * become the machine ROM and save identity while the container length/digest are
+ * provenance only. MDX stays classified and rejected at GW_LOAD_STAGE_IMAGE with
+ * IMAGE_ENCODING_UNSUPPORTED until its Phase 39 decoder; a truncated, ambiguous
+ * or decoded-size-unsupported input reports its specific image reason.
  * gw_load_rom_ex stays raw-only and unchanged. */
 gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t size,
     uint32_t format_hint, gw_load_result *result);
@@ -556,13 +558,13 @@ gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t si
  * GW_IMAGE_FORMAT_RAW, SMD, MDX or AUTO; any other value returns ARGUMENT. The
  * hint is validated before the size ceiling, so an invalid hint returns ARGUMENT
  * even for an oversized declared size.
- * Positive content evidence only. The SMD evidence class is the strict copier
- * signature: AA BB at 0x08..0x09 with the documented ROM type 0x06 at 0x0A. A
- * bare AA BB, or an AA BB with any other type byte, is not evidence, so an
- * ordinary raw image whose bus-error vector begins AA BB stays RAW. A copier
- * signature whose split byte at 0x02 is non-zero is reported as
- * GW_IMAGE_FORMAT_SMD with the UNSUPPORTED outcome. The XOR-hidden SEGA marker selects MDX; everything else is
- * RAW. A raw image that merely has the container shape stays RAW. Two kinds of
+ * Positive content evidence only. The SMD evidence class is AA BB at 0x08..0x09
+ * with a documented copier type 0x02..0x07 at 0x0A. A bare AA BB, or an AA BB
+ * with any other type byte, is not evidence, so an ordinary raw image whose
+ * bus-error vector begins AA BB stays RAW. A split byte at 0x02, a save-RAM
+ * type, another copier type or a count mismatch is reported as
+ * GW_IMAGE_FORMAT_SMD with its typed UNSUPPORTED outcome. The XOR-hidden SEGA
+ * marker selects MDX; everything else is RAW. A raw image that merely has the container shape stays RAW. Two kinds of
  * evidence, or a hint that disagrees with the content, reports AMBIGUOUS rather
  * than a guess. On a filled outcome *info reports format, input size, decoded
  * size, input digest, decoded digest (RAW only) and advisory header flags (RAW

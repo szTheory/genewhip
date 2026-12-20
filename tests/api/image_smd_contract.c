@@ -114,6 +114,16 @@ static gw_machine *save_machine(void)
     return m;
 }
 
+static gw_machine *mapper_machine(void)
+{
+    gw_machine *m = NULL;
+    gw_config c = {sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
+        GW_RESET_DETERMINISTIC_ZERO, 1, {0, 0}, 0};
+    c.mapper_profile = GW_MAPPER_PROFILE_SEGA_512K_8BANK;
+    CHECK(gw_create(&c, &m) == GW_OK, "mapper machine create");
+    return m;
+}
+
 static void task1_header_matrix(void)
 {
     uint8_t smd[SMD_ONE];
@@ -633,6 +643,174 @@ static void task5_allocation_discipline(void)
     }
 }
 
+/* Discriminating decoded-gate fixtures: the container bytes and the decoded
+ * bytes disagree, so a gate that read the container fails by name. */
+static void task6_discriminating_gates(void)
+{
+    /* 4 MiB SMD at the container bound with a zero header block count. */
+    {
+        const size_t raw_size = 4194304u;
+        uint8_t *raw = malloc(raw_size);
+        uint8_t *container = malloc(raw_size + SMD_HEADER);
+        gw_machine *m = machine();
+        gw_load_result r;
+        gw_image_info info;
+        CHECK(raw && container, "4 MiB fixture allocation");
+        rom_init(raw, raw_size);
+        smd_from_raw(container, raw, raw_size / SMD_BLOCK);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, raw_size + SMD_HEADER,
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_OK,
+              "4 MiB SMD at the container bound loads");
+        init_info(&info);
+        CHECK(gw_get_image_info(m, &info) == GW_OK, "4 MiB SMD image info");
+        CHECK(info.rom_size == 4194304u, "4 MiB SMD reports decoded size 4194304");
+        CHECK(info.input_size == (uint64_t)(raw_size + SMD_HEADER),
+              "4 MiB SMD input size is the container bound");
+        gw_destroy(m);
+        free(raw);
+        free(container);
+    }
+
+    /* 1 MiB mapper SMD: the container length is not a mapper size, but the
+     * decoded length is, so the gate must read decoded bytes. */
+    {
+        const size_t raw_size = 0x100000u;
+        uint8_t *raw = malloc(raw_size);
+        uint8_t *container = malloc(raw_size + SMD_HEADER);
+        gw_machine *raw_machine = mapper_machine();
+        gw_machine *smd_machine = mapper_machine();
+        gw_load_result r;
+        gw_image_info info;
+        CHECK(raw && container, "1 MiB mapper fixture allocation");
+        rom_init(raw, raw_size);
+        smd_from_raw(container, raw, raw_size / SMD_BLOCK);
+        CHECK(gw_load_rom_ex(raw_machine, raw, raw_size, NULL) == GW_OK,
+              "1 MiB raw twin loads under the mapper profile");
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(smd_machine, container, raw_size + SMD_HEADER,
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_OK,
+              "1 MiB SMD loads under the mapper profile through decoded size");
+        init_info(&info);
+        CHECK(gw_get_image_info(smd_machine, &info) == GW_OK, "1 MiB SMD image info");
+        CHECK(info.rom_size == 0x100000u, "1 MiB SMD reports the decoded size");
+        gw_destroy(raw_machine);
+        gw_destroy(smd_machine);
+        free(raw);
+        free(container);
+    }
+
+    /* PAL notice read from the decoded region field while the container byte
+     * differs. */
+    {
+        uint8_t raw[SMD_BLOCK];
+        uint8_t container[SMD_ONE];
+        gw_machine *m = machine();
+        gw_load_result r;
+        rom_init(raw, sizeof(raw));
+        raw[0x1f0] = 'E';
+        smd_from_raw(container, raw, 1);
+        CHECK(container[0x1f0] != 'E',
+              "PAL fixture container byte differs from the decoded region");
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_OK, "PAL SMD loads");
+        CHECK(r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+              "PAL notice is read from the decoded region field");
+        gw_destroy(m);
+    }
+
+    /* A decoded reset PC out of range rejects at the cartridge stage with the
+     * decoded vector, and the matching raw twin keeps its existing behavior. */
+    {
+        uint8_t raw[SMD_BLOCK];
+        uint8_t container[SMD_ONE];
+        gw_machine *m = machine();
+        gw_load_result r;
+        rom_init(raw, sizeof(raw));
+        put32(raw + 4, 0x4000u); /* 16384 > decoded size - 2 */
+        smd_from_raw(container, raw, 1);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_ERROR_ROM,
+              "decoded out-of-range reset vector rejects");
+        CHECK(r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              r.reason == GW_LOAD_REASON_INVALID_RESET_VECTOR,
+              "decoded reset vector is a cartridge-stage rejection");
+        CHECK(r.observed_reset_vector == 0x4000u,
+              "observed reset vector is the decoded PC");
+        init_result(&r);
+        CHECK(gw_load_rom_ex(m, raw, sizeof(raw), &r) == GW_ERROR_ROM,
+              "matching raw twin rejects too");
+        CHECK(r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              r.reason == GW_LOAD_REASON_INVALID_RESET_VECTOR &&
+              r.observed_reset_vector == 0x4000u,
+              "raw twin keeps the invalid reset vector reason");
+        gw_destroy(m);
+    }
+
+    /* Decoded stack-vector pair: the container header encodes a different
+     * (invalid) SP, so a successful load proves the gate reads the decoded SSP
+     * and the rejection reports the decoded SSP. */
+    {
+        uint8_t raw[SMD_BLOCK];
+        uint8_t container[SMD_ONE];
+        gw_machine *ok_machine = machine();
+        gw_machine *bad_machine = machine();
+        gw_load_result r;
+        rom_init(raw, sizeof(raw));
+        smd_from_raw(container, raw, 1);
+        CHECK(container[0] == 0 && container[1] == 0x03 && container[2] == 0 &&
+              container[3] == 0, "container header encodes a different SP");
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(ok_machine, container, sizeof(container),
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_OK,
+              "valid decoded SSP loads while the container header SP is invalid");
+        put32(raw, 0x00000000u); /* even but below 0xe00006: invalid SSP */
+        smd_from_raw(container, raw, 1);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(bad_machine, container, sizeof(container),
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_ERROR_ROM,
+              "invalid decoded SSP rejects");
+        CHECK(r.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              r.reason == GW_LOAD_REASON_INVALID_STACK_VECTOR,
+              "invalid decoded SSP is a cartridge-stage rejection");
+        CHECK(r.observed_stack_vector == 0x00000000u,
+              "observed stack vector is the decoded SSP, not the container header");
+        gw_destroy(ok_machine);
+        gw_destroy(bad_machine);
+    }
+
+    /* Save binding: the .bin and .smd twins report the same decoded identity. */
+    {
+        uint8_t raw[SMD_BLOCK];
+        uint8_t container[SMD_ONE];
+        gw_machine *raw_save = save_machine();
+        gw_machine *smd_save = save_machine();
+        gw_save_info raw_info, smd_info;
+        rom_init(raw, sizeof(raw));
+        smd_from_raw(container, raw, 1);
+        CHECK(gw_load_rom_ex(raw_save, raw, sizeof(raw), NULL) == GW_OK,
+              "raw save twin loads");
+        CHECK(gw_load_rom_image_ex(smd_save, container, sizeof(container),
+              GW_IMAGE_FORMAT_AUTO, NULL) == GW_OK, "SMD save twin loads");
+        memset(&raw_info, 0, sizeof(raw_info));
+        raw_info.struct_size = sizeof(raw_info);
+        raw_info.version = GW_API_VERSION;
+        memset(&smd_info, 0, sizeof(smd_info));
+        smd_info.struct_size = sizeof(smd_info);
+        smd_info.version = GW_API_VERSION;
+        CHECK(gw_get_save_info(raw_save, &raw_info) == GW_OK, "raw save info");
+        CHECK(gw_get_save_info(smd_save, &smd_info) == GW_OK, "SMD save info");
+        CHECK(raw_info.rom_size == smd_info.rom_size,
+              "raw and SMD twins report the same save rom size");
+        CHECK(raw_info.rom_digest == smd_info.rom_digest,
+              "raw and SMD twins report the same save digest");
+        gw_destroy(raw_save);
+        gw_destroy(smd_save);
+    }
+}
+
 int main(void)
 {
     task1_header_matrix();
@@ -640,6 +818,7 @@ int main(void)
     task3_hint_and_bounds();
     task4_decoded_load();
     task5_allocation_discipline();
+    task6_discriminating_gates();
     puts("image_smd_contract: PASS");
     return 0;
 }
