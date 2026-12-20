@@ -179,7 +179,9 @@ is absent; the decoded bytes then pass every cartridge gate, so a mislabeled raw
 image fails with the cartridge's own typed reason. Under `AUTO`, MDX is selected
 only by the four bytes `13 05 07 01` at `0x104`, the XOR-`0x40` image of `SEGA`
 at decoded `0x100`; no filename, extension or size parity selects it. An
-explicit `SMD` or `RAW` hint on MDX bytes stays `image-ambiguous`, and an
+explicit `SMD` hint on MDX bytes, or a `RAW` hint on a marker-bearing MDX
+container, stays `image-ambiguous`; a marker-less MDX container has no in-band
+MDX evidence, so a `RAW` hint classifies it RAW, the same rule as `AUTO`. An
 explicit `MDX` hint on bytes that carry positive evidence of another format is
 also `image-ambiguous`.
 
