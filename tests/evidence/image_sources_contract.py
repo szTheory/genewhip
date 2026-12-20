@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Check the committed MDX image-source ledger against its fixture and policy.
+
+``evidence/image_sources.json`` is the machine-checked record behind MDX-03. The
+row schema belongs to ``evidence_authority`` (Phase 29), so this contract imports
+that validator instead of forking it. The image ledger adds only the image
+constants, the behavioural notes and the fixture binding.
+
+The record is deliberately ``emulator-derived`` with ``declared-unknown`` status:
+there is no independent non-emulator specification for MDX. This contract proves
+that encoding, re-hashes the named Python fixture, and pins the reviewable prose
+the decision rests on. ``--check`` then proves each invariant falsifiable by
+mutating an in-memory copy and requiring the named refusal token.
+
+Standard library only. Run isolated with ``-I``.
+"""
+import argparse
+import copy
+import hashlib
+import json
+import pathlib
+import re
+import sys
+
+sys.dont_write_bytecode = True
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import evidence_authority  # noqa: E402
+
+LEDGER_PATH = ROOT / "evidence/image_sources.json"
+FIXTURE = ROOT / "tests/api/mdx_fixture_builder.py"
+SCHEMA = "genewhip-image-sources-v1"
+SCHEMA_VERSION = 1
+HEX64 = re.compile(r"[0-9a-f]{64}")
+EXPECTED_CLASS = "emulator-derived"
+EXPECTED_STATUS = "declared-unknown"
+QUOTE = "This is a decision, not a fact from a source"
+CONFLICT = "remove the first 4 bytes and the last byte"
+NOTE_PHRASES = (
+    "declared approximate / no independent non-emulator specification",
+    CONFLICT,
+    "Genesis Plus GX",
+    "size - 5",
+    "MAME",
+    "0x4040",
+    "circularity",
+)
+
+
+class ContractError(AssertionError):
+    """A named refusal: the ledger cannot back its evidence claim."""
+
+
+def check(condition, reason):
+    if not condition:
+        raise ContractError(reason)
+
+
+def sha256_file(path):
+    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+
+def load_ledger_text(text):
+    """Parse ledger JSON, refusing any duplicated object key."""
+
+    def unique_pairs(pairs):
+        document = {}
+        for key, value in pairs:
+            if key in document:
+                raise ValueError("object-duplicate-key: " + key)
+            document[key] = value
+        return document
+
+    return json.loads(text, object_pairs_hook=unique_pairs)
+
+
+def check_prose(row):
+    constant = row["constant"]
+    note = row.get("note", "")
+    citation = row.get("citation", "")
+    check(isinstance(note, str) and note, "note-missing: " + constant)
+    check(QUOTE in citation or QUOTE in note,
+          "decision-quote-missing: " + constant)
+    folded = note.casefold()
+    for phrase in NOTE_PHRASES:
+        check(phrase.casefold() in folded,
+              "note-omits-%s: %s" % (phrase, constant))
+
+
+def check_fixture_binding(row):
+    constant = row["constant"]
+    digest = row["fixture_digest"]
+    check(isinstance(digest, str) and digest, "fixture-digest-missing: " + constant)
+    check(HEX64.fullmatch(digest) is not None,
+          "fixture-digest-malformed: " + constant)
+    fixture = pathlib.Path(ROOT) / row["fixture"]
+    check(fixture.is_file(), "fixture-missing: " + constant)
+    check(sha256_file(fixture) == digest, "fixture-digest-mismatch: " + constant)
+
+
+def validate_document(document):
+    """Validate the ledger, the fixture binding and the reviewable prose."""
+    check(isinstance(document, dict), "authority-ledger-empty")
+    check(document.get("schema") == SCHEMA,
+          "schema-mismatch: %r" % (document.get("schema"),))
+    check(document.get("schema_version") == SCHEMA_VERSION,
+          "schema-version-mismatch: %r" % (document.get("schema_version"),))
+
+    evidence_authority.validate_ledger(document)
+    rows = document["rows"]
+    for row in rows:
+        constant = row["constant"]
+        check(row["authority_class"] == EXPECTED_CLASS,
+              "authority-class-not-emulator-derived: " + constant)
+        check(row["status"] == EXPECTED_STATUS,
+              "authority-status-not-declared-unknown: " + constant)
+        check_fixture_binding(row)
+        check_prose(row)
+    return "%d rows, fixture %s" % (len(rows), FIXTURE.relative_to(ROOT))
+
+
+def expect_refusal(token, function, *arguments, **keywords):
+    try:
+        function(*arguments, **keywords)
+    except (ContractError, ValueError) as error:
+        check(token in str(error), "control %s raised %r" % (token, str(error)))
+        print("control ok: %s (%s)" % (token, error))
+    else:
+        raise ContractError("corrupt ledger accepted: " + token)
+
+
+def check_controls(document):
+    """Each control changes exactly one invariant the checker must catch."""
+    promotion = copy.deepcopy(document)
+    promotion["rows"][0]["status"] = "declared-approximate"
+    expect_refusal("emulator-derived-promotion",
+                   evidence_authority.validate_ledger, promotion)
+
+    open_class = copy.deepcopy(document)
+    open_class["rows"][0]["authority_class"] = "inferred"
+    expect_refusal("authority-class-not-closed",
+                   evidence_authority.validate_ledger, open_class)
+
+    malformed = copy.deepcopy(document)
+    malformed["rows"][0]["fixture_digest"] = "not-a-digest"
+    expect_refusal("fixture-digest-malformed", validate_document, malformed)
+
+    duplicate = copy.deepcopy(document)
+    duplicate["rows"][1]["constant"] = duplicate["rows"][0]["constant"]
+    expect_refusal("authority-duplicate-constant",
+                   evidence_authority.validate_ledger, duplicate)
+
+    empty = copy.deepcopy(document)
+    empty["rows"] = []
+    expect_refusal("authority-ledger-empty",
+                   evidence_authority.validate_ledger, empty)
+
+    mismatch = copy.deepcopy(document)
+    mismatch["rows"][0]["fixture_digest"] = "0" * 64
+    expect_refusal("fixture-digest-mismatch", validate_document, mismatch)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true",
+                        help="check the committed ledger (the only action)")
+    parser.parse_args(argv)
+    try:
+        document = load_ledger_text(LEDGER_PATH.read_text(encoding="utf-8"))
+        summary = validate_document(document)
+        check_controls(document)
+        print("image_sources_contract: PASS (%s)" % summary)
+        return 0
+    except (ContractError, OSError, ValueError, KeyError, TypeError,
+            json.JSONDecodeError) as error:
+        print("image_sources_contract: FAIL: %s" % error, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
