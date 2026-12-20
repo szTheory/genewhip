@@ -2,8 +2,10 @@
 """Prove the published timing boundary and the unchanged public surface.
 
 The contract reads only committed prose and metadata: docs/cpu.md, the installed
-header and the vector manifest. It needs no corpus, runner or overlay, and it is
-deliberately able to fail on any of them.
+header, the vector manifest and the live API documentation. It needs no corpus,
+runner or overlay, and it is deliberately able to fail on any of them. The live
+documentation check keeps the current source at API 9 while requiring the
+historical API 8 headings to survive, so a partial version bump fails by name.
 """
 import argparse
 import json
@@ -43,6 +45,21 @@ EXPECTED_STOPS = [
 ]
 REQUIRED_UNCHECKED = ("hardware cycle timing", "prefetch queue")
 FORBIDDEN_KEY = "prefetch_clocks"
+# Live API statements must name API 9, while the explicitly historical API 8
+# headings stay intact. A stale live statement or a lost historical heading is
+# a named failure, so the phase's documentation must-have is machine-checked.
+LIVE_API_DOCUMENTS = {
+    "README.md": ("API 9",),
+    "packaging/README.md": ("API 9",),
+    "docs/core.md": ("API 9", "## API 9 image additions",
+                     "### Field descriptor contract (API 8)",
+                     "## API 8 observation additions"),
+    "docs/input.md": ("# Input contract (API 9)",),
+    "docs/video.md": ("# Video contract (API 9)", "## Observation contract (API 8)"),
+    "docs/audio.md": ("# Audio contract (API 9)",),
+    "docs/desktop.md": ("API 9",),
+}
+STALE_LIVE_SENTENCE = ("docs/core.md", "The API stays at version 8")
 
 
 def extract_section(document):
@@ -68,6 +85,28 @@ def contains_forbidden_key(node):
     return False
 
 
+def check_live_api_docs(documents):
+    """Return named failures when live API documentation drifts from API 9.
+
+    ``documents`` maps a repository-relative path to its text. Every live
+    statement must name API 9 and the historical API 8 headings must survive;
+    the stale ``version 8`` sentence is forbidden.
+    """
+    failures = []
+    for relative, phrases in LIVE_API_DOCUMENTS.items():
+        text = documents.get(relative)
+        if text is None:
+            failures.append("live API doc missing: %s" % relative)
+            continue
+        for phrase in phrases:
+            if phrase not in text:
+                failures.append("%s lacks %r" % (relative, phrase))
+    relative, stale = STALE_LIVE_SENTENCE
+    if stale in documents.get(relative, ""):
+        failures.append("%s still says %r" % (relative, stale))
+    return failures
+
+
 def check(root):
     """Return named failures for the timing docs contract at ``root``."""
     root = pathlib.Path(root)
@@ -75,6 +114,10 @@ def check(root):
     document = (root / "docs" / "cpu.md").read_text(encoding="utf-8")
     header = (root / "include" / "genewhip" / "genewhip.h").read_text(encoding="utf-8")
     manifest = json.loads((root / "tests" / "vectors" / "manifest.json").read_text(encoding="utf-8"))
+    api_documents = {
+        relative: (root / relative).read_text(encoding="utf-8")
+        for relative in LIVE_API_DOCUMENTS
+    }
 
     section = extract_section(document)
     if section is None:
@@ -90,6 +133,8 @@ def check(root):
     for phrase in DOCUMENT_PHRASES:
         if phrase not in document:
             failures.append("document lacks capture phrase %r" % phrase)
+
+    failures.extend(check_live_api_docs(api_documents))
 
     if "#define GW_API_VERSION UINT32_C(9)" not in header:
         failures.append("GW_API_VERSION is not UINT32_C(9)")
@@ -205,12 +250,33 @@ def mutation_controls(root):
                 target = copied / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text, encoding="utf-8")
+            # The live API documents are unchanged by these mutations, but
+            # check() reads them, so copy the real files into the synthetic root.
+            for relative in LIVE_API_DOCUMENTS:
+                target = copied / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / relative, target)
             failures = check(copied)
             if not failures:
                 print("vector_timing_docs: FAIL (mutation accepted: %s)" % name,
                       file=sys.stderr)
                 return 2
-    return len(mutations)
+
+    documents = {relative: (root / relative).read_text(encoding="utf-8")
+                 for relative in LIVE_API_DOCUMENTS}
+    drifted = dict(documents)
+    drifted["README.md"] = drifted["README.md"].replace("API 9", "API 8")
+    if not check_live_api_docs(drifted):
+        print("vector_timing_docs: FAIL (mutation accepted: stale live API doc)",
+              file=sys.stderr)
+        return 2
+    stale = dict(documents)
+    stale["docs/core.md"] += "\nThe API stays at version 8.\n"
+    if not check_live_api_docs(stale):
+        print("vector_timing_docs: FAIL (mutation accepted: stale version sentence)",
+              file=sys.stderr)
+        return 2
+    return len(mutations) + 2
 
 
 def main(argv=None):
@@ -223,7 +289,7 @@ def main(argv=None):
         print("vector_timing_docs: FAIL (" + "; ".join(failures) + ")", file=sys.stderr)
         return 2
     print("vector_timing_docs: PASS (boundary, four authorities, five exclusions, "
-          "API 9, no prefetch constant)")
+          "API 9 live docs, no prefetch constant)")
 
     rejected = mutation_controls(arguments.root)
     if rejected != 0:
