@@ -54,6 +54,7 @@ HOOKS_ROSTER = frozenset({
     "helper_mutation_gate",
     "image_mutation_gate",
     "smd_decode_mutation_gate",
+    "mdx_decode_mutation_gate",
     "vector_baseline_mutation",
     # Registered only under `if(GENEWHIP_TEST_HOOKS)` beside the mutation gates.
     "ctest_properties_contract",
@@ -314,8 +315,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 21)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 21)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 22)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 22)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
