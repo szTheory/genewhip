@@ -533,10 +533,11 @@ gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
  * unchanged. An input above GW_MAX_IMAGE_SIZE is rejected at the cartridge stage
  * with INPUT_TOO_LARGE. The input is classified on positive content evidence;
  * every RAW outcome delegates to gw_load_rom_ex unchanged, reproducing its result
- * byte-for-byte. A recognized container is classified and rejected at
- * GW_LOAD_STAGE_IMAGE with IMAGE_ENCODING_UNSUPPORTED until its decoder exists;
- * nothing is transformed in this version. gw_load_rom_ex stays raw-only and
- * unchanged. */
+ * byte-for-byte. A recognized, correctly sized container is classified and
+ * rejected at GW_LOAD_STAGE_IMAGE with IMAGE_ENCODING_UNSUPPORTED until its
+ * decoder exists; a truncated, ambiguous or decoded-size-unsupported input
+ * reports its specific image reason. Nothing is transformed in this version.
+ * gw_load_rom_ex stays raw-only and unchanged. */
 gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t size,
     uint32_t format_hint, gw_load_result *result);
 /* Classify an image without allocating or mutating anything. format_hint is
