@@ -39,6 +39,27 @@ static void smd_fixture(uint8_t *buf, size_t size)
     buf[0x0a] = 0x06;
 }
 
+static void mdx_fixture(uint8_t *buf, size_t size)
+{
+    memset(buf, 0, size);
+    buf[0x104] = 0x13;
+    buf[0x105] = 0x05;
+    buf[0x106] = 0x07;
+    buf[0x107] = 0x01;
+}
+
+/* Classify and check the status, format, decoded size and input size. */
+static void classify_case(const uint8_t *bytes, size_t size, uint32_t hint,
+    gw_status expected, uint32_t format, uint32_t rom_size, const char *name)
+{
+    gw_image_info info;
+    init_info(&info);
+    CHECK(gw_classify_image(bytes, size, hint, &info) == expected, name);
+    CHECK(info.format == format, name);
+    CHECK(info.rom_size == rom_size, name);
+    CHECK(info.input_size == (uint64_t)size, name);
+}
+
 /* Machine-state no-mutation check for an image-path rejection. The machine must
  * already hold a loaded ROM so the ROM bytes can be compared. */
 static void rejected_image(gw_machine *m, const void *rom, size_t size, uint32_t hint,
@@ -172,12 +193,168 @@ static void task1_raw_identity(void)
     gw_destroy(b);
 }
 
+static void task2_classification_matrix(void)
+{
+    uint8_t raw[1024];
+    uint8_t smd[SMD_SIZE];
+    uint8_t small_smd[513];
+    uint8_t small_mdx[264];
+    uint8_t valid_mdx[1028];
+    uint8_t odd_mdx[1029];
+    gw_image_info first, second;
+
+    rom_init(raw, sizeof(raw));
+    smd_fixture(smd, sizeof(smd));
+
+    /* Strict SMD signature selects SMD and reports the decoded size. */
+    classify_case(smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_SMD, 16384, "SMD decoded size is size minus 512");
+
+    /* Two kinds of evidence is ambiguous, never a guess. */
+    {
+        uint8_t ambiguous[SMD_SIZE];
+        memcpy(ambiguous, smd, sizeof(ambiguous));
+        memcpy(ambiguous + 0x100, "SEGA", 4);
+        classify_case(ambiguous, sizeof(ambiguous), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_AMBIGUOUS, 0, "ambiguous SMD and raw evidence reports ambiguous");
+    }
+
+    /* A raw image with the SMD container shape stays raw and still loads. */
+    {
+        uint8_t shaped[SMD_SIZE];
+        gw_machine *m = machine();
+        rom_init(shaped, sizeof(shaped));
+        memcpy(shaped + 0x100, "SEGA", 4);
+        classify_case(shaped, sizeof(shaped), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, SMD_SIZE, "raw-with-SMD-shape stays raw");
+        CHECK(gw_load_rom_ex(m, shaped, sizeof(shaped), NULL) == GW_OK,
+              "raw-with-SMD-shape loads through the legacy raw loader");
+        gw_destroy(m);
+    }
+
+    /* A recognized signature with an unusable body is truncated. */
+    smd_fixture(small_smd, sizeof(small_smd));
+    classify_case(small_smd, sizeof(small_smd), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_SMD, 0, "truncated SMD reports a zero decoded size");
+
+    /* A split byte or a non-0x06 type is encoding-unsupported. */
+    {
+        uint8_t split[SMD_SIZE];
+        uint8_t other_type[SMD_SIZE];
+        memcpy(split, smd, sizeof(split));
+        split[0x02] = 0x01;
+        classify_case(split, sizeof(split), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_SMD, 0, "split copier is encoding-unsupported");
+        memcpy(other_type, smd, sizeof(other_type));
+        other_type[0x0a] = 0x07;
+        classify_case(other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_SMD, 0, "non-0x06 copier type is encoding-unsupported");
+    }
+
+    /* Encoding-unsupported is evaluated before truncation. */
+    {
+        uint8_t overlap[513];
+        smd_fixture(overlap, sizeof(overlap));
+        overlap[0x02] = 0x01;
+        classify_case(overlap, sizeof(overlap), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_SMD, 0,
+            "unsupported-and-truncated overlap reports encoding-unsupported");
+    }
+
+    /* The split-byte test is gated on the copier marker. */
+    {
+        uint8_t nonzero_raw[1024];
+        rom_init(nonzero_raw, sizeof(nonzero_raw));
+        nonzero_raw[0x02] = 0x40;
+        classify_case(nonzero_raw, sizeof(nonzero_raw), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, 1024,
+            "raw-with-nonzero-0x02 stays raw");
+    }
+
+    /* MDX marker selects MDX; small, valid and odd-trailing-byte sizes. */
+    mdx_fixture(small_mdx, sizeof(small_mdx));
+    classify_case(small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_MDX, 260, "small MDX reports its decoded size");
+    mdx_fixture(valid_mdx, sizeof(valid_mdx));
+    classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1024, "valid MDX decoded size");
+    mdx_fixture(odd_mdx, sizeof(odd_mdx));
+    classify_case(odd_mdx, sizeof(odd_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1024, "odd-trailing-byte MDX decoded size");
+
+    /* Hint controls: any hint/content disagreement is ambiguous. */
+    classify_case(smd, sizeof(smd), GW_IMAGE_FORMAT_RAW, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "RAW hint on SMD evidence is ambiguous");
+    classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_SMD, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "SMD hint on MDX evidence is ambiguous");
+    classify_case(smd, sizeof(smd), GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "MDX hint on SMD evidence is ambiguous");
+    classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_SMD, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "SMD hint on raw evidence is ambiguous");
+    classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "MDX hint on raw evidence is ambiguous");
+    classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_MDX, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1024, "MDX hint on MDX evidence loads");
+    classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1024, "AUTO hint on MDX evidence selects MDX");
+
+    /* An unknown hint is an argument error and leaves the struct unchanged. */
+    {
+        uint8_t before[sizeof(first)], after[sizeof(first)];
+        uint32_t hints[2];
+        hints[0] = GW_IMAGE_FORMAT_NONE;
+        hints[1] = 99u;
+        for (size_t i = 0; i < 2; ++i) {
+            init_info(&first);
+            first.format = 0xdeadbeefu;
+            memcpy(before, &first, sizeof(before));
+            CHECK(gw_classify_image(smd, sizeof(smd), hints[i], &first) == GW_ERROR_ARGUMENT,
+                  "unknown format hint rejected");
+            memcpy(after, &first, sizeof(after));
+            CHECK(memcmp(before, after, sizeof(before)) == 0,
+                  "unknown format hint leaves info unchanged");
+        }
+    }
+
+    /* Short input classifies as raw: classification is not a cartridge gate. */
+    {
+        uint8_t tiny[4] = {0, 0, 0, 0};
+        classify_case(tiny, sizeof(tiny), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, 4, "short input classifies as raw");
+    }
+
+    /* Oversized declared size fills NONE without reading the buffer. */
+    {
+        uint8_t one_byte = 0;
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        init_info(&first);
+        CHECK(gw_classify_image(&one_byte, declared, GW_IMAGE_FORMAT_AUTO, &first) ==
+              GW_ERROR_ROM, "oversized declared size rejected");
+        CHECK(first.format == GW_IMAGE_FORMAT_NONE, "oversized declared size reports NONE");
+        CHECK(first.input_size == (uint64_t)declared,
+              "oversized declared size reports the caller size");
+        CHECK(first.rom_size == 0 && first.input_digest == 0 && first.rom_digest == 0 &&
+              first.header_flags == 0, "oversized declared size zeroes the digests");
+    }
+
+    /* The query has no hidden state: two identical passes are byte-identical. */
+    init_info(&first);
+    init_info(&second);
+    CHECK(gw_classify_image(smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO, &first) == GW_OK,
+          "repeat classification pass one");
+    CHECK(gw_classify_image(smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO, &second) == GW_OK,
+          "repeat classification pass two");
+    CHECK(memcmp(&first, &second, sizeof(first)) == 0,
+          "repeated classification is byte-identical");
+}
+
 int main(void)
 {
     CHECK(sizeof(gw_image_info) == 56, "image info is 56 bytes");
     CHECK(sizeof(gw_load_result) == 48, "load result stays 48 bytes");
 
     task1_raw_identity();
+    task2_classification_matrix();
 
     puts("image_contract: PASS");
     return 0;
