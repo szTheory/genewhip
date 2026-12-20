@@ -120,6 +120,28 @@ static void encode_mdx(const uint8_t *raw, size_t raw_size, int has_trailing,
         out[MDX_PREFIX + raw_size] = trailing;
 }
 
+/* Independent SMD encoder: the documented 512-byte header, then the odd-first
+ * 16 KiB de-interleave written from the construction. It never calls
+ * gw_image_smd_*, so a shared wrong mapping cannot cancel out. */
+static void encode_smd(const uint8_t *raw, size_t raw_size, uint8_t *out)
+{
+    size_t blocks = raw_size / RAW_BLOCK;
+
+    memset(out, 0, 512u);
+    out[0x00] = (uint8_t)blocks;
+    out[0x01] = 0x03;
+    out[0x08] = 0xaa;
+    out[0x09] = 0xbb;
+    out[0x0a] = 0x06;
+    for (size_t b = 0; b < blocks; ++b) {
+        uint8_t *block = out + 512u + b * RAW_BLOCK;
+        for (size_t i = 0; i < RAW_BLOCK / 2u; ++i) {
+            block[i] = raw[b * RAW_BLOCK + 2u * i + 1u];             /* odd decoded */
+            block[RAW_BLOCK / 2u + i] = raw[b * RAW_BLOCK + 2u * i]; /* even decoded */
+        }
+    }
+}
+
 /* End-to-end decode: a marker-less MDX behind the explicit hint loads to its raw
  * twin, and both the present and the absent trailing byte decode to the same
  * even body. */
@@ -178,6 +200,70 @@ static void mdx_known_answer_load(void)
           "fixture B decoded bytes match the raw twin");
 
     gw_destroy(m);
+}
+
+/* MDX-04: an already-decoded image passed with an SMD hint is refused at the
+ * image stage as ambiguous. It is never silently accepted as RAW and never
+ * decoded a second time, and the machine and every allocation counter are
+ * unchanged. The guard is the !smd_marker term in src/image.c; the mutation gate
+ * removes it in a copied tree and requires the first assertion here to fail. */
+static void guard_double_normalization(void)
+{
+    /* Case 1: decode a valid one-block SMD, then hand the decoded bytes back
+     * with an SMD hint. A decoded raw twin has no SMD copier header, so the
+     * hint/content disagreement is ambiguous rather than a silent RAW load. */
+    {
+        uint8_t raw[RAW_BLOCK];
+        uint8_t container[512u + RAW_BLOCK];
+        uint8_t decoded[RAW_BLOCK];
+        gw_machine *m = machine();
+        gw_load_result r;
+
+        rom_init(raw, sizeof(raw));
+        encode_smd(raw, sizeof(raw), container);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_OK,
+              "guard: the valid SMD decodes before the relabel");
+        CHECK(gw_peek_memory(m, 0, decoded, sizeof(decoded)) == GW_OK,
+              "guard: the decoded SMD is readable");
+        CHECK(memcmp(decoded, raw, sizeof(raw)) == 0,
+              "guard: the decoded SMD equals its raw twin");
+        expect_reject_at(m, decoded, sizeof(decoded), GW_IMAGE_FORMAT_SMD,
+            GW_LOAD_STAGE_IMAGE, GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+            "already-decoded image with an SMD hint is ambiguous");
+        gw_destroy(m);
+    }
+
+    /* Case 2: a decoded twin that itself carries both SMD header evidence and
+     * the RAW SEGA marker is ambiguous too. The disagreement check runs before
+     * the header matrix, so a mislabeled decoded image never loads. */
+    {
+        uint8_t raw[RAW_BLOCK];
+        uint8_t container[512u + RAW_BLOCK];
+        uint8_t decoded[RAW_BLOCK];
+        gw_machine *m = machine();
+        gw_load_result r;
+
+        rom_init(raw, sizeof(raw));
+        raw[0x08] = 0xaa;
+        raw[0x09] = 0xbb;
+        raw[0x0a] = 0x06;
+        memcpy(raw + 0x100, "SEGA", 4);
+        encode_smd(raw, sizeof(raw), container);
+        init_result(&r);
+        CHECK(gw_load_rom_image_ex(m, container, sizeof(container),
+              GW_IMAGE_FORMAT_AUTO, &r) == GW_OK,
+              "guard: the mislabeled decoded twin decodes before the relabel");
+        CHECK(gw_peek_memory(m, 0, decoded, sizeof(decoded)) == GW_OK,
+              "guard: the mislabeled decoded twin is readable");
+        CHECK(memcmp(decoded, raw, sizeof(raw)) == 0,
+              "guard: the mislabeled decoded twin equals its raw twin");
+        expect_reject_at(m, decoded, sizeof(decoded), GW_IMAGE_FORMAT_SMD,
+            GW_LOAD_STAGE_IMAGE, GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+            "already-decoded image carrying SMD and RAW evidence is ambiguous");
+        gw_destroy(m);
+    }
 }
 
 /* Task 1 hint authority: an explicit hint selects MDX without the marker, AUTO
@@ -833,6 +919,7 @@ static void task5_allocation_discipline(void)
 int main(void)
 {
     mdx_known_answer_load();
+    guard_double_normalization();
     task2_decode_primitives();
     task1_hint_authority();
     task_hint_matrix();
