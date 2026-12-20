@@ -327,9 +327,132 @@ static void task_hint_matrix(void)
     gw_destroy(m);
 }
 
+/* Task 2 (39-02): the hand-computed transform, the multi-block decoder, the
+ * even-length arithmetic and the accessor/materialize agreement. The encoder
+ * never calls gw_image_mdx_*; the hand-computed literals break the circularity
+ * that a shared rule would otherwise leave. */
+static void task2_decode_primitives(void)
+{
+    /* The known-answer vector: the body is a literal, not a decoder result. The
+     * last four raw bytes are "SEGA", so the encoded tail is the marker proof
+     * (0x53 ^ 0x40 = 0x13 ... 0x41 ^ 0x40 = 0x01). */
+    static const uint8_t known_raw[9] = {
+        0x00, 0x40, 0xFF, 0x7F, 0x80, 0x53, 0x45, 0x47, 0x41
+    };
+    static const uint8_t known_encoded[9] = {
+        0x40, 0x00, 0xBF, 0x3F, 0xC0, 0x13, 0x05, 0x07, 0x01
+    };
+    uint8_t known_container[MDX_PREFIX + sizeof(known_raw)];
+    uint8_t known_decoded[sizeof(known_raw)];
+    uint8_t raw[3u * RAW_BLOCK];
+    uint8_t container[MDX_PREFIX + 3u * RAW_BLOCK];
+    uint8_t out[3u * RAW_BLOCK];
+    uint8_t read_buf[16];
+    size_t i;
+
+    /* The independent encoder reproduces the hand-computed body, the accessor
+     * returns each encoded byte, and the materializer reproduces the raw
+     * vector. */
+    encode_mdx(known_raw, sizeof(known_raw), 0, 0, known_container);
+    CHECK(memcmp(known_container + MDX_PREFIX, known_encoded,
+          sizeof(known_encoded)) == 0,
+          "known-answer encoder produces the hand-computed body");
+    CHECK(known_raw[5] == 'S' && known_raw[6] == 'E' && known_raw[7] == 'G' &&
+          known_raw[8] == 'A', "known-answer raw tail is the SEGA marker");
+    CHECK(known_encoded[5] == 0x13 && known_encoded[6] == 0x05 &&
+          known_encoded[7] == 0x07 && known_encoded[8] == 0x01,
+          "known-answer encoded tail is the XOR-hidden SEGA marker");
+    for (i = 0; i < sizeof(known_raw); ++i)
+        CHECK(gw_image_mdx_byte(known_container, i) == known_raw[i],
+              "gw_image_mdx_byte decodes each hand-computed encoded byte");
+    /* The nine-byte vector has an odd body, so the even-length rule decodes
+     * eight bytes: the materializer reproduces the even raw body and drops the
+     * ninth, while the per-byte accessor above still proves the full SEGA row. */
+    gw_image_mdx_materialize(known_container, sizeof(known_container),
+        known_decoded);
+    CHECK(gw_image_mdx_decoded_size(sizeof(known_container)) ==
+          sizeof(known_raw) - 1u,
+          "known-answer odd body decodes to the even length");
+    CHECK(memcmp(known_decoded, known_raw, sizeof(known_raw) - 1u) == 0,
+          "known-answer materialize reproduces the even raw body");
+
+    /* Multi-block: a 49152-byte twin with a distinct 16-byte marker at each
+     * decoded 16 KiB boundary and a distinctive last byte proves the decoder
+     * runs past the first block. */
+    {
+        static const uint8_t marker0[16] = {
+            0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+            0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10
+        };
+        static const uint8_t marker1[16] = {
+            0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+            0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xf0, 0x01
+        };
+        static const uint8_t marker2[16] = {
+            0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x87, 0x98,
+            0xa9, 0xba, 0xcb, 0xdc, 0xed, 0xfe, 0x0f, 0x10
+        };
+
+        for (i = 0; i < sizeof(raw); ++i)
+            raw[i] = (uint8_t)(i * 53u + 17u);
+        memcpy(raw, marker0, sizeof(marker0));
+        memcpy(raw + RAW_BLOCK, marker1, sizeof(marker1));
+        memcpy(raw + 2u * RAW_BLOCK, marker2, sizeof(marker2));
+        raw[sizeof(raw) - 1u] = 0xAA;
+        encode_mdx(raw, sizeof(raw), 0, 0, container);
+        gw_image_mdx_materialize(container, MDX_PREFIX + sizeof(raw), out);
+        CHECK(memcmp(out, raw, sizeof(raw)) == 0,
+              "multi-block materialize reproduces the 49152-byte twin");
+        CHECK(memcmp(out, marker0, sizeof(marker0)) == 0,
+              "multi-block marker appears at decoded 0");
+        CHECK(memcmp(out + RAW_BLOCK, marker1, sizeof(marker1)) == 0,
+              "multi-block marker appears at decoded 16384");
+        CHECK(memcmp(out + 2u * RAW_BLOCK, marker2, sizeof(marker2)) == 0,
+              "multi-block marker appears at decoded 32768");
+        CHECK(out[sizeof(raw) - 1u] == 0xAA,
+              "multi-block last raw byte survives the decode");
+    }
+
+    /* The even-length rule: sizes 0..5 decode to zero and both fixture shapes
+     * return the raw length, never an odd size. */
+    for (i = 0; i <= 5; ++i)
+        CHECK(gw_image_mdx_decoded_size(i) == 0,
+              "decoded size is zero below the minimum body");
+    CHECK(gw_image_mdx_decoded_size(MDX_PREFIX + RAW_BLOCK) == RAW_BLOCK,
+          "fixture A decoded size is the raw length");
+    CHECK(gw_image_mdx_decoded_size(MDX_PREFIX + RAW_BLOCK + 1u) == RAW_BLOCK,
+          "fixture B decoded size is the raw length");
+    for (i = 0; i < 64; ++i)
+        CHECK((gw_image_mdx_decoded_size(MDX_PREFIX + i) & 1u) == 0,
+              "decoded size is never odd");
+
+    /* Accessor, read and materialize agree over the gate spans: reset vectors,
+     * region declaration and the two advisory header spans. */
+    {
+        const size_t spans[4][2] = {
+            {0x000u, 8u}, {0x1f0u, 3u}, {0x100u, 8u}, {0x1b0u, 12u}
+        };
+        for (size_t s = 0; s < 4; ++s) {
+            size_t off = spans[s][0], len = spans[s][1];
+            for (i = 0; i < len; ++i)
+                CHECK(gw_image_mdx_byte(container, off + i) == out[off + i],
+                      "gw_image_mdx_byte agrees with materialize over a gate span");
+            gw_image_mdx_read(container, off, read_buf, len);
+            CHECK(memcmp(read_buf, out + off, len) == 0,
+                  "gw_image_mdx_read agrees with materialize over a gate span");
+        }
+    }
+
+    /* The decoded digest is the raw twin's digest, not the container's. */
+    CHECK(gw_image_mdx_digest(container, MDX_PREFIX + sizeof(raw)) ==
+          gw_image_digest(raw, sizeof(raw)),
+          "decoded digest equals the raw twin's digest");
+}
+
 int main(void)
 {
     mdx_known_answer_load();
+    task2_decode_primitives();
     task1_hint_authority();
     task_hint_matrix();
     puts("image_mdx_contract: PASS");
