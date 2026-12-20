@@ -105,8 +105,9 @@ enum {
 /* Load-result stage: which validation layer produced the status. NONE is the
  * initial/unknown value; CONFIG is a gw_config rejection; CARTRIDGE is a
  * gw_load_rom_ex input rejection or a successful load; IMAGE is a
- * gw_load_rom_image_ex classification rejection (truncated, ambiguous,
- * encoding-unsupported or decoded-size-unsupported). */
+ * gw_load_rom_image_ex classification or decode rejection (truncated,
+ * ambiguous, encoding-unsupported, decoded-size-unsupported, split-unsupported,
+ * save-ram-unsupported, type-unsupported or header-inconsistent). */
 enum {
     GW_LOAD_STAGE_NONE = 0,
     GW_LOAD_STAGE_CONFIG = 1,
@@ -117,10 +118,12 @@ enum {
  * that carry no content reason (ARGUMENT, VERSION). The cartridge reasons are
  * reported in the documented precedence order. REGION_PROFILE_UNSUPPORTED is
  * reachable at CONFIG (a profile or save profile) and at CARTRIDGE (a region
- * declaration that names neither Japan nor the Americas). The IMAGE reasons are
- * reported at GW_LOAD_STAGE_IMAGE and never displace the raw precedence: a
- * recognized SMD or MDX container is classified and rejected with
- * IMAGE_ENCODING_UNSUPPORTED until its decoder exists. */
+ * declaration that names neither Japan nor the Americas). The eight IMAGE
+ * reasons are reported at GW_LOAD_STAGE_IMAGE and never displace the raw
+ * precedence: the four Phase 37 reasons plus the four SMD-header reasons
+ * SPLIT_UNSUPPORTED, SAVE_RAM_UNSUPPORTED, TYPE_UNSUPPORTED and
+ * HEADER_INCONSISTENT. Phase 38 decodes SMD; an MDX container stays classified
+ * and rejected with IMAGE_ENCODING_UNSUPPORTED until its decoder exists. */
 enum {
     GW_LOAD_REASON_NONE = 0,
     GW_LOAD_REASON_INPUT_TOO_SMALL = 1,
@@ -136,7 +139,11 @@ enum {
     GW_LOAD_REASON_IMAGE_TRUNCATED = 11,
     GW_LOAD_REASON_IMAGE_AMBIGUOUS = 12,
     GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED = 13,
-    GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED = 14
+    GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED = 14,
+    GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED = 15,
+    GW_LOAD_REASON_IMAGE_SAVE_RAM_UNSUPPORTED = 16,
+    GW_LOAD_REASON_IMAGE_TYPE_UNSUPPORTED = 17,
+    GW_LOAD_REASON_IMAGE_HEADER_INCONSISTENT = 18
 };
 /* gw_load_result.flags bit 0, set on a successful load whose region declaration
  * names Europe (first byte 'E'/'e', including the first three bytes of EUROPE,
@@ -235,8 +242,10 @@ typedef struct gw_save_info {
  * failures, CARTRIDGE for a successful or failed gw_load_rom_ex load, and IMAGE
  * for a gw_load_rom_image_ex classification rejection. `reason` is
  * GW_LOAD_REASON_NONE on success and for ARGUMENT/VERSION, otherwise the typed
- * content reason; the four IMAGE reasons are IMAGE_TRUNCATED, IMAGE_AMBIGUOUS,
- * IMAGE_ENCODING_UNSUPPORTED and IMAGE_DECODED_SIZE_UNSUPPORTED. `observed_size` is the caller-provided size when it is known
+ * content reason; the eight IMAGE reasons are IMAGE_TRUNCATED, IMAGE_AMBIGUOUS,
+ * IMAGE_ENCODING_UNSUPPORTED, IMAGE_DECODED_SIZE_UNSUPPORTED,
+ * IMAGE_SPLIT_UNSUPPORTED, IMAGE_SAVE_RAM_UNSUPPORTED, IMAGE_TYPE_UNSUPPORTED
+ * and IMAGE_HEADER_INCONSISTENT. `observed_size` is the caller-provided size when it is known
  * (zero for config validation); the two observed vectors are the input's reset
  * stack pointer and reset PC when the size was large enough to read them and
  * zero otherwise. flags and reserved must be zero. The result is a copy: no
@@ -252,8 +261,8 @@ typedef struct gw_load_result {
     uint32_t reason;                /* GW_LOAD_REASON_* */
     uint32_t flags;                 /* Zero on input; GW_LOAD_FLAG_* on success. */
     uint64_t observed_size;         /* Caller-provided length when known, else zero. */
-    uint32_t observed_stack_vector; /* Input words 0..3 (reset SSP), else zero. */
-    uint32_t observed_reset_vector; /* Input words 4..7 (reset PC), else zero. */
+    uint32_t observed_stack_vector; /* Reset SSP: decoded words 0..3 for SMD, input words 0..3 for RAW; else zero. */
+    uint32_t observed_reset_vector; /* Reset PC: decoded words 4..7 for SMD, input words 4..7 for RAW; else zero. */
     uint32_t reserved[2];           /* Must be zero. */
 } gw_load_result;
 
@@ -264,9 +273,12 @@ typedef struct gw_load_result {
  * zero. input_size is the exact caller-provided length; input_digest is FNV-1a 64
  * over those exact input bytes and is provenance only. rom_size is the decoded
  * image length. rom_digest is FNV-1a 64 over the decoded bytes and is the
- * machine/save identity; it equals input_digest for RAW and is zero for a
- * container until its decoder exists. header_flags carries GW_IMAGE_HEADER_*
- * advisory facts for RAW only. reserved must be zero. */
+ * machine/save identity. gw_classify_image never materializes an image, so it
+ * reports rom_digest equal to input_digest for RAW and zero for every container
+ * (SMD and MDX). gw_get_image_info after a successful SMD load reports the
+ * decoded-bytes digest, after a RAW load reports the machine ROM digest (equal
+ * to input_digest), and for MDX reports zero until Phase 39. header_flags
+ * carries GW_IMAGE_HEADER_* advisory facts for RAW only. reserved must be zero. */
 typedef struct gw_image_info {
     uint32_t struct_size;
     uint32_t version;
@@ -276,7 +288,7 @@ typedef struct gw_image_info {
     uint64_t input_digest;  /* FNV-1a 64 over the exact input bytes. */
     uint32_t rom_size;      /* Decoded image length. */
     uint32_t header_flags;  /* GW_IMAGE_HEADER_* advisory facts; RAW only. */
-    uint64_t rom_digest;    /* FNV-1a 64 over decoded bytes; zero for containers. */
+    uint64_t rom_digest;    /* FNV-1a 64 over decoded bytes; RAW and loaded SMD; zero for MDX. */
     uint32_t reserved[2];   /* Must be zero. */
 } gw_image_info;
 
@@ -562,9 +574,11 @@ gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t si
 gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint,
     gw_image_info *info);
 /* Copy image facts for the loaded image. ARGUMENT for NULL machine/info; VERSION
- * for a wrong struct_size/version; NOT_LOADED before a successful load. For the
- * RAW loads this version admits, format is RAW, input and decoded sizes are the
- * loaded ROM length, input and decoded digests are the machine ROM digest, and
+ * for a wrong struct_size/version; NOT_LOADED before a successful load. After a
+ * successful SMD load, format is SMD, input size/digest describe the container
+ * bytes and decoded ROM size/digest describe the decoded image; a RAW load
+ * reports format RAW with input and decoded sizes equal to the loaded ROM length
+ * and input and decoded digests equal to the machine ROM digest, and
  * header_flags reports the advisory header facts. On failure *info is unchanged. */
 gw_status gw_get_image_info(const gw_machine *machine, gw_image_info *info);
 /* Classify a configuration without allocating or mutating anything. Applies

@@ -34,6 +34,10 @@ failure. A reason with zero classes or with two classes is invalid.
 | `image-ambiguous` | `header` | `image` |
 | `image-encoding-unsupported` | `header` | `image` |
 | `image-decoded-size-unsupported` | `size` | `image` |
+| `image-split-unsupported` | `header` | `image` |
+| `image-save-ram-unsupported` | `header` | `image` |
+| `image-type-unsupported` | `header` | `image` |
+| `image-header-inconsistent` | `header` | `image` |
 
 ### RT-2 — Complete coverage
 

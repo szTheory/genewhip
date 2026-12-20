@@ -41,6 +41,10 @@ REASONS = (
     "image-ambiguous",
     "image-encoding-unsupported",
     "image-decoded-size-unsupported",
+    "image-split-unsupported",
+    "image-save-ram-unsupported",
+    "image-type-unsupported",
+    "image-header-inconsistent",
 )
 CLASSES = ("size", "header", "region", "mapper", "config", "infrastructure")
 REQUIRED_CLASSES = ("size", "header", "region", "mapper")
@@ -70,6 +74,10 @@ EXPECTED = {
     "image-ambiguous": ("header", "image"),
     "image-encoding-unsupported": ("header", "image"),
     "image-decoded-size-unsupported": ("size", "image"),
+    "image-split-unsupported": ("header", "image"),
+    "image-save-ram-unsupported": ("header", "image"),
+    "image-type-unsupported": ("header", "image"),
+    "image-header-inconsistent": ("header", "image"),
 }
 DISPOSITION = "typed-rejection-recorded-no-shared-defect-demonstrated"
 DISPOSITION_MAX = 64
@@ -157,7 +165,7 @@ def read_header_enum(root):
     check(len(pairs) == len(REASONS),
           f"header enum has {len(pairs)} reasons, expected {len(REASONS)}")
     check(sorted(int(value) for _, value in pairs) == list(range(len(REASONS))),
-          "header enum values are not the contiguous range 0..14")
+          "header enum values are not the contiguous range 0..18")
     return {reason_key(name): int(value) for name, value in pairs}
 
 
