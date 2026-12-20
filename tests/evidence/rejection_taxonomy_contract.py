@@ -45,6 +45,15 @@ REASONS = (
 CLASSES = ("size", "header", "region", "mapper", "config", "infrastructure")
 REQUIRED_CLASSES = ("size", "header", "region", "mapper")
 STAGES = ("none", "config", "cartridge", "image")
+# The image-stage evaluation order recorded in the taxonomy. The C controls in
+# tests/api/image_contract.c prove the classifier evaluates the same order; this
+# tuple keeps the machine-readable table and RT-8 from drifting from it.
+IMAGE_PRECEDENCE = (
+    "image-ambiguous",
+    "image-encoding-unsupported",
+    "image-truncated",
+    "image-decoded-size-unsupported",
+)
 EXPECTED = {
     "none": (None, "none"),
     "input-too-small": ("size", "cartridge"),
@@ -397,6 +406,11 @@ def check_taxonomy(data, header_keys):
           "a required class is missing from the taxonomy")
     check(set(data.get("stages", ())) == set(STAGES),
           "taxonomy stages are not none/config/cartridge")
+    image_precedence = data.get("image_precedence")
+    check(isinstance(image_precedence, list),
+          "taxonomy has no image_precedence list")
+    check(tuple(image_precedence) == IMAGE_PRECEDENCE,
+          f"image precedence {image_precedence!r} != {list(IMAGE_PRECEDENCE)!r}")
     for reason in REASONS:
         entry = reasons[reason]
         expected = EXPECTED[reason]
@@ -519,6 +533,17 @@ def check_policy_document(root, data):
           "policy document omits the private-rom-not-available reason")
     check("gw_classify_config" in text and "gw_create" in text,
           "policy document omits the config-stage interpretation")
+
+    rt8 = clause_body(text, "RT-8")
+    check(rt8 is not None, "policy document is missing clause RT-8")
+    order_marker = rt8.find("evaluation order")
+    check(order_marker != -1, "RT-8 does not state the image evaluation order")
+    order_tail = rt8[order_marker:]
+    positions = [order_tail.find(f"`{reason}`") for reason in IMAGE_PRECEDENCE]
+    check(all(position != -1 for position in positions),
+          "RT-8 does not name every image reason in its evaluation order")
+    check(positions == sorted(positions),
+          "RT-8 names the image reasons out of the recorded precedence order")
 
     json_text = json.dumps(data)
     for reason in REASONS:
