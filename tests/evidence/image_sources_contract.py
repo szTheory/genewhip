@@ -9,9 +9,12 @@ constants, the behavioural notes and the fixture binding.
 
 The record is deliberately ``emulator-derived`` with ``declared-unknown`` status:
 there is no independent non-emulator specification for MDX. This contract proves
-that encoding, re-hashes the named Python fixture, and pins the reviewable prose
-the decision rests on. ``--check`` then proves each invariant falsifiable by
-mutating an in-memory copy and requiring the named refusal token.
+that encoding, re-hashes the named Python fixture, pins the reviewable prose the
+decision rests on, and ties each control's prose to the mutation gate's actual
+first assertion. ``--check`` additionally proves six named invariants
+falsifiable by mutating an in-memory copy and requiring the named refusal token:
+emulator-derived promotion, an open authority class, a malformed digest, a
+duplicate constant, an empty ledger and a digest mismatch.
 
 Standard library only. Run isolated with ``-I``.
 """
@@ -205,12 +208,13 @@ def check_controls(document):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true",
-                        help="check the committed ledger (the only action)")
-    parser.parse_args(argv)
+                        help="also run the six falsifiability controls")
+    args = parser.parse_args(argv)
     try:
         document = load_ledger_text(LEDGER_PATH.read_text(encoding="utf-8"))
         summary = validate_document(document)
-        check_controls(document)
+        if args.check:
+            check_controls(document)
         print("image_sources_contract: PASS (%s)" % summary)
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError,
