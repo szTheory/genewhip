@@ -30,6 +30,12 @@ static gw_status ambiguous(gw_image_classification *out)
     return GW_OK;
 }
 
+static int valid_format_hint(uint32_t format_hint)
+{
+    return format_hint == GW_IMAGE_FORMAT_RAW || format_hint == GW_IMAGE_FORMAT_SMD ||
+        format_hint == GW_IMAGE_FORMAT_MDX || format_hint == GW_IMAGE_FORMAT_AUTO;
+}
+
 /* One documented evaluation order: hint/content disagreement, then two-or-more
  * positive evidence kinds, then encoding-unsupported, then truncated, then
  * decoded-size-unsupported, then a usable container, then RAW. */
@@ -38,35 +44,40 @@ gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint
 {
     static const uint8_t mdx_marker[4] = {0x13u, 0x05u, 0x07u, 0x01u};
     const uint8_t *input = bytes;
-    int smd_marker, smd_signature, mdx_signature, raw_marker, unsupported_copier;
+    int smd_marker, copier_marker, smd_signature, mdx_signature, raw_marker;
+    int unsupported_copier;
     int evidence_count;
 
-    if (format_hint != GW_IMAGE_FORMAT_RAW && format_hint != GW_IMAGE_FORMAT_SMD &&
-        format_hint != GW_IMAGE_FORMAT_MDX && format_hint != GW_IMAGE_FORMAT_AUTO)
+    if (!valid_format_hint(format_hint))
         return GW_ERROR_ARGUMENT;
 
-    /* Evidence. Each read is gated on the smallest size that makes it valid. */
+    /* Evidence. Each read is gated on the smallest size that makes it valid.
+     * One SMD evidence class: the documented AA BB copier marker with a
+     * documented copier type byte (0x06 normal, 0x07 split). A bare AA BB is the
+     * bus-error vector of an ordinary raw image, so it is not evidence. */
     smd_marker = size >= (size_t)0x0a && input[0x08] == 0xaau && input[0x09] == 0xbbu;
-    smd_signature = smd_marker && size >= (size_t)0x0b && input[0x0a] == 0x06u;
+    copier_marker = smd_marker && size >= (size_t)0x0b &&
+        (input[0x0a] == 0x06u || input[0x0a] == 0x07u);
+    smd_signature = copier_marker && input[0x0a] == 0x06u;
     mdx_signature = size >= (size_t)0x108 &&
         memcmp(input + 0x104, mdx_marker, sizeof(mdx_marker)) == 0;
     raw_marker = size >= (size_t)0x104 && memcmp(input + 0x100, "SEGA", 4) == 0;
     /* The split-byte test is gated on the copier marker, so an arbitrary 0x02
      * byte in a raw image is never evidence. */
-    unsupported_copier = smd_marker &&
-        (size < (size_t)0x0b || input[0x0a] != 0x06u || input[0x02] != 0u);
+    unsupported_copier = copier_marker &&
+        (input[0x0a] != 0x06u || input[0x02] != 0u);
 
     /* A hint that disagrees with the content is ambiguous, never a transform. */
-    if (format_hint == GW_IMAGE_FORMAT_RAW && (smd_marker || mdx_signature))
+    if (format_hint == GW_IMAGE_FORMAT_RAW && (copier_marker || mdx_signature))
         return ambiguous(out);
     if (format_hint == GW_IMAGE_FORMAT_SMD &&
-        (!smd_marker || mdx_signature || raw_marker))
+        (!copier_marker || mdx_signature || raw_marker))
         return ambiguous(out);
     if (format_hint == GW_IMAGE_FORMAT_MDX &&
-        (!mdx_signature || smd_marker || raw_marker))
+        (!mdx_signature || copier_marker || raw_marker))
         return ambiguous(out);
 
-    evidence_count = (smd_signature ? 1 : 0) + (mdx_signature ? 1 : 0) +
+    evidence_count = (copier_marker ? 1 : 0) + (mdx_signature ? 1 : 0) +
         (raw_marker ? 1 : 0);
     if (evidence_count >= 2)
         return ambiguous(out);

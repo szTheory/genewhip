@@ -282,6 +282,37 @@ static void task2_classification_matrix(void)
             "raw-with-nonzero-0x02 stays raw");
     }
 
+    /* A bare AA BB in a raw image's bus-error vector is not copier evidence when
+     * the type byte is outside the documented copier types. */
+    {
+        uint8_t bus_error_raw[1024];
+        gw_machine *m = machine();
+        rom_init(bus_error_raw, sizeof(bus_error_raw));
+        memcpy(bus_error_raw + 0x100, "SEGA", 4);
+        bus_error_raw[0x08] = 0xaa;
+        bus_error_raw[0x09] = 0xbb;
+        bus_error_raw[0x0a] = 0x00;
+        classify_case(bus_error_raw, sizeof(bus_error_raw), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, sizeof(bus_error_raw),
+            "raw bus-error AA BB with a non-copier type stays raw");
+        CHECK(gw_load_rom_image_ex(m, bus_error_raw, sizeof(bus_error_raw),
+              GW_IMAGE_FORMAT_AUTO, NULL) == GW_OK,
+              "raw bus-error AA BB loads through the image path");
+        gw_destroy(m);
+    }
+
+    /* A copier marker plus a valid MDX signature is ambiguous, not SMD. */
+    {
+        uint8_t copier_mdx[1028];
+        mdx_fixture(copier_mdx, sizeof(copier_mdx));
+        copier_mdx[0x08] = 0xaa;
+        copier_mdx[0x09] = 0xbb;
+        copier_mdx[0x0a] = 0x07;
+        classify_case(copier_mdx, sizeof(copier_mdx), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_AMBIGUOUS, 0,
+            "copier marker with a valid MDX signature is ambiguous");
+    }
+
     /* MDX marker selects MDX; small, valid and odd-trailing-byte sizes. */
     mdx_fixture(small_mdx, sizeof(small_mdx));
     classify_case(small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
@@ -371,6 +402,7 @@ static void task3_post_load_and_rejections(void)
     uint8_t overlap[513];
     uint8_t small_mdx[264];
     uint8_t valid_mdx[1028];
+    uint8_t copier_mdx[1028];
     gw_machine *m = save_machine();
     gw_machine *seed = machine();
     gw_image_info info;
@@ -436,6 +468,10 @@ static void task3_post_load_and_rejections(void)
     overlap[0x02] = 0x01;
     mdx_fixture(small_mdx, sizeof(small_mdx));
     mdx_fixture(valid_mdx, sizeof(valid_mdx));
+    mdx_fixture(copier_mdx, sizeof(copier_mdx));
+    copier_mdx[0x08] = 0xaa;
+    copier_mdx[0x09] = 0xbb;
+    copier_mdx[0x0a] = 0x07;
 
     /* Each typed image reason is asserted at the image stage by a distinct
      * fixture; every rejection leaves the machine unchanged. */
@@ -451,6 +487,10 @@ static void task3_post_load_and_rejections(void)
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_AMBIGUOUS,
         "ambiguous evidence is a typed image rejection");
+    rejected_image(seed, copier_mdx, sizeof(copier_mdx), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+        "copier marker plus MDX evidence is a typed ambiguous rejection");
     rejected_image(seed, truncated, sizeof(truncated), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_TRUNCATED,
