@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "internal.h"
+#include "image.h"
 #include <stdlib.h>
 
 /* The only core allocation sites. Counting is per-instance, never global. */
@@ -46,15 +47,11 @@ void gw_test_fail_next_rom_allocation(gw_machine *m) { if (m) m->fail_next_rom_a
 uint32_t gw_api_version(void) { return GW_API_VERSION; }
 
 /* FNV-1a 64 over the exact copied ROM bytes. Binds a save to its cartridge
- * without reading a path, clock or environment. */
+ * without reading a path, clock or environment. The loop lives in image.c so
+ * the raw and image paths cannot drift. */
 static uint64_t rom_digest(const uint8_t *bytes, size_t size)
 {
-    uint64_t hash = UINT64_C(14695981039346656037);
-    for (size_t i = 0; i < size; ++i) {
-        hash ^= bytes[i];
-        hash *= UINT64_C(1099511628211);
-    }
-    return hash;
+    return gw_image_digest(bytes, size);
 }
 
 static int reset_stack_frame_in_work_ram(uint32_t sp)
@@ -300,6 +297,35 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
 gw_status gw_load_rom(gw_machine *m, const void *bytes, size_t size)
 {
     return gw_load_rom_ex(m, bytes, size, NULL);
+}
+
+/* Image entry point. Classification is pure; every RAW outcome delegates to the
+ * untouched raw loader, so the legacy result is reproduced exactly. Phase 37 has
+ * no decoder, so a recognized container is classified and rejected with a
+ * documented generic status; the typed image stage and reasons land next. */
+gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
+    uint32_t format_hint, gw_load_result *result)
+{
+    gw_image_classification classification;
+
+    if (!m || !bytes) return GW_ERROR_ARGUMENT;
+    if (result && (result->struct_size != sizeof(*result) ||
+        result->version != GW_API_VERSION)) return GW_ERROR_VERSION;
+    if (format_hint != GW_IMAGE_FORMAT_RAW && format_hint != GW_IMAGE_FORMAT_SMD &&
+        format_hint != GW_IMAGE_FORMAT_MDX && format_hint != GW_IMAGE_FORMAT_AUTO)
+        return GW_ERROR_ARGUMENT;
+    if (size > (size_t)GW_MAX_IMAGE_SIZE) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INPUT_TOO_LARGE, size, 0, 0);
+        return GW_ERROR_ROM;
+    }
+    if (gw_image_classify(bytes, size, format_hint, &classification) != GW_OK)
+        return GW_ERROR_ARGUMENT;
+    if (classification.outcome == GW_IMAGE_CLASS_RAW)
+        return gw_load_rom_ex(m, bytes, size, result);
+    finish_load_result(result, GW_ERROR_UNSUPPORTED, GW_LOAD_STAGE_CARTRIDGE,
+        GW_LOAD_REASON_NONE, size, 0, 0);
+    return GW_ERROR_UNSUPPORTED;
 }
 
 gw_status gw_cold_init(gw_machine *m)
@@ -562,6 +588,26 @@ gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
         (v->dma.mode == GW_VDP_DMA_FILL || v->dma.mode == GW_VDP_DMA_COPY)
             ? v->dma.remaining : 0u;
     memset(o->reserved, 0, sizeof(o->reserved));
+    return GW_OK;
+}
+
+gw_status gw_get_image_info(const gw_machine *m, gw_image_info *info)
+{
+    if (!m || !info) return GW_ERROR_ARGUMENT;
+    if (info->struct_size != sizeof(*info) || info->version != GW_API_VERSION)
+        return GW_ERROR_VERSION;
+    if (!m->rom) return GW_ERROR_NOT_LOADED;
+    /* Only RAW loads reach here in this version, so the decoded bytes are the
+     * input bytes and both digests are the machine ROM digest. */
+    info->format = GW_IMAGE_FORMAT_RAW;
+    info->flags = 0;
+    info->input_size = (uint64_t)m->rom_size;
+    info->input_digest = m->rom_digest;
+    info->rom_size = (uint32_t)m->rom_size;
+    info->header_flags = gw_image_header_flags(m->rom, m->rom_size);
+    info->rom_digest = m->rom_digest;
+    info->reserved[0] = 0;
+    info->reserved[1] = 0;
     return GW_OK;
 }
 
