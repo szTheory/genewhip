@@ -52,20 +52,19 @@ gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint
         return GW_ERROR_ARGUMENT;
 
     /* Evidence. Each read is gated on the smallest size that makes it valid.
-     * One SMD evidence class: the documented AA BB copier marker with a
-     * documented copier type byte (0x06 normal, 0x07 split). A bare AA BB is the
-     * bus-error vector of an ordinary raw image, so it is not evidence. */
+     * One SMD evidence class: the strict copier signature, ``AA BB`` at
+     * 0x08/0x09 with the documented ROM type ``0x06`` at 0x0A. A bare ``AA BB``
+     * is the bus-error vector of an ordinary raw image, and a non-``0x06`` type
+     * is not positive evidence either, so neither is evidence. */
     smd_marker = size >= (size_t)0x0a && input[0x08] == 0xaau && input[0x09] == 0xbbu;
-    copier_marker = smd_marker && size >= (size_t)0x0b &&
-        (input[0x0a] == 0x06u || input[0x0a] == 0x07u);
-    smd_signature = copier_marker && input[0x0a] == 0x06u;
+    copier_marker = smd_marker && size >= (size_t)0x0b && input[0x0a] == 0x06u;
+    smd_signature = copier_marker;
     mdx_signature = size >= (size_t)0x108 &&
         memcmp(input + 0x104, mdx_marker, sizeof(mdx_marker)) == 0;
     raw_marker = size >= (size_t)0x104 && memcmp(input + 0x100, "SEGA", 4) == 0;
-    /* The split-byte test is gated on the copier marker, so an arbitrary 0x02
-     * byte in a raw image is never evidence. */
-    unsupported_copier = copier_marker &&
-        (input[0x0a] != 0x06u || input[0x02] != 0u);
+    /* The split-byte test is gated on the copier signature, so an arbitrary
+     * 0x02 byte in a raw image is never evidence. */
+    unsupported_copier = copier_marker && input[0x02] != 0u;
 
     /* A hint that disagrees with the content is ambiguous, never a transform. */
     if (format_hint == GW_IMAGE_FORMAT_RAW && (copier_marker || mdx_signature))

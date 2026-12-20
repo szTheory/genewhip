@@ -258,8 +258,11 @@ static void task2_classification_matrix(void)
             GW_IMAGE_FORMAT_SMD, 0, "split copier is encoding-unsupported");
         memcpy(other_type, smd, sizeof(other_type));
         other_type[0x0a] = 0x07;
-        classify_case(other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
-            GW_IMAGE_FORMAT_SMD, 0, "non-0x06 copier type is encoding-unsupported");
+        /* Only the documented ROM type 0x06 is copier evidence. A non-0x06
+         * type is not positive evidence, so the input classifies as raw. */
+        classify_case(other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, sizeof(other_type),
+            "non-0x06 copier type is not SMD evidence");
     }
 
     /* Encoding-unsupported is evaluated before truncation. */
@@ -307,7 +310,7 @@ static void task2_classification_matrix(void)
         mdx_fixture(copier_mdx, sizeof(copier_mdx));
         copier_mdx[0x08] = 0xaa;
         copier_mdx[0x09] = 0xbb;
-        copier_mdx[0x0a] = 0x07;
+        copier_mdx[0x0a] = 0x06;
         classify_case(copier_mdx, sizeof(copier_mdx), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
             GW_IMAGE_FORMAT_AMBIGUOUS, 0,
             "copier marker with a valid MDX signature is ambiguous");
@@ -486,7 +489,7 @@ static void task3_post_load_and_rejections(void)
     mdx_fixture(copier_mdx, sizeof(copier_mdx));
     copier_mdx[0x08] = 0xaa;
     copier_mdx[0x09] = 0xbb;
-    copier_mdx[0x0a] = 0x07;
+    copier_mdx[0x0a] = 0x06;
 
     /* Each typed image reason is asserted at the image stage by a distinct
      * fixture; every rejection leaves the machine unchanged. */
@@ -514,10 +517,6 @@ static void task3_post_load_and_rejections(void)
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
         "split copier is encoding-unsupported");
-    rejected_image(seed, other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
-        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-        "non-0x06 copier type is encoding-unsupported");
     rejected_image(seed, overlap, sizeof(overlap), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
