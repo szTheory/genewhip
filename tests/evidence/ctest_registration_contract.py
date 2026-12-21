@@ -92,11 +92,17 @@ FIXTURE_CONTRACTS = (
     "image_twin_builder",
 )
 
+PHASE42_CONTRACTS = (
+    # Unconditional image and v0.8.0 documentation contract.
+    "phase42_release_docs_contract",
+)
+
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE36_CONTRACTS)
                                      | set(IMAGE_CONTRACTS)
                                      | set(BUS_CONTRACTS)
-                                     | set(FIXTURE_CONTRACTS)))
+                                     | set(FIXTURE_CONTRACTS)
+                                     | set(PHASE42_CONTRACTS)))
 
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 TRUTHY = frozenset({"1", "ON", "TRUE", "YES"})
@@ -336,8 +342,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 29)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 29)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 30)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 30)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

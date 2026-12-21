@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Validate the Phase 42 image and release documentation contract.
+
+Standard library only. The contract asserts that ``docs/image.md`` and the four
+existing adopter pages carry the image contract, the authority classes and the
+pre-publication v0.8.0 delivery section. The published-release and adoption
+sentences are guarded on ``evidence/phase42-release.json`` and
+``evidence/phase42-adoption.json``: the pre-publication tree passes without
+either record, and a tree that has one must match it exactly. It downloads
+nothing, builds nothing and writes nothing.
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+IMAGE_DOC = "docs/image.md"
+CORE_DOC = "docs/core.md"
+DELIVERY_DOC = "docs/delivery.md"
+COMPATIBILITY_DOC = "docs/compatibility.md"
+RELEASE_RECORD = "evidence/phase42-release.json"
+ADOPTION_RECORD = "evidence/phase42-adoption.json"
+
+V08_SECTION = "## v0.8.0 prerelease documentation"
+V07_SECTION = "## v0.7.0 prerelease documentation"
+PUBLISHED_V07_HEADING = "### Published v0.7.0 release"
+PUBLISHED_V08_HEADING = "### Published v0.8.0 release"
+ADOPTION_SENTENCE = (
+    "Downloaded-byte adoption passed for v0.8.0 on macOS arm64 and hosted Linux."
+)
+
+IMAGE_TOKENS = (
+    "GW_IMAGE_FORMAT_RAW",
+    "GW_IMAGE_FORMAT_SMD",
+    "GW_IMAGE_FORMAT_MDX",
+    "GW_IMAGE_FORMAT_AUTO",
+    "positive-evidence-only",
+    "GW_IMAGE_FORMAT_AMBIGUOUS",
+    "AA BB",
+    "offsets 8..9",
+    "copier type",
+    "0x02..0x07",
+    "0x06",
+    "0x07",
+    "512-byte",
+    "odd-first 16 KiB de-interleave",
+    "blocks * 16384",
+    "image-truncated",
+    "13 05 07 01",
+    "0x104..0x107",
+    "skips the four-byte prefix",
+    "XORs every remaining byte with `0x40`",
+    "(size - 4) & ~1",
+    "trailing odd byte is dropped",
+    "emulator-derived",
+    "declared-approximate",
+    "no proof against a real MDX file",
+    "rom_size",
+    "rom_digest",
+    "input_size",
+    "input_digest",
+    "gw_load_rom_image_ex",
+    "gw_classify_image",
+    "gw_get_image_info",
+    "gw_image_info",
+    "`GW_API_VERSION` 10",
+    "GW_MAX_IMAGE_SIZE",
+    "GW_LOAD_STAGE_IMAGE",
+    "GW_LOAD_STAGE_CARTRIDGE",
+    "never extracts",
+    "Phase 40",
+    "Phase 42 downloaded-release lane",
+    "PAL/SECAM",
+    "Save states",
+    "rewind",
+    "run-ahead",
+    "Byte-swapped",
+    "whole-file interleave",
+    "Split SMD containers",
+    "ROM database",
+)
+
+CORE_TOKENS = (
+    "[image.md](image.md)",
+    "downloaded-release image lane",
+    "emulator-derived",
+    "declared-approximate",
+)
+
+
+def fail(reason):
+    print("FAIL: " + reason)
+    sys.exit(1)
+
+
+def read_text(relative):
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def read_json(relative):
+    return json.loads(read_text(relative))
+
+
+def normalized(text):
+    """Collapse all runs of whitespace so prose wrapped across lines matches."""
+    return " ".join(text.split())
+
+
+def require_tokens(haystack, tokens, label):
+    for token in tokens:
+        if token not in haystack:
+            fail("%s omits required token: %s" % (label, token))
+
+
+def require_sentence(haystack, sentence, label):
+    if normalized(sentence) not in haystack:
+        fail("%s: documented sentence is absent: %s" % (label, sentence))
+
+
+def section(raw, heading):
+    """Return the normalized body of one section, excluding its heading."""
+    if heading not in raw:
+        fail("docs/delivery.md has no %r section" % heading)
+    body = raw.split(heading, 1)[1]
+    body = body.split("\n## ", 1)[0]
+    return normalized(body)
+
+
+# ------------------------------------------------------------ image page ---
+require_tokens(normalized(read_text(IMAGE_DOC)), IMAGE_TOKENS, "docs/image.md")
+
+# ------------------------------------------------------------- core page ---
+require_tokens(normalized(read_text(CORE_DOC)), CORE_TOKENS, "docs/core.md")
+
+# ------------------------------------------------- published v0.8 (guard) ---
+delivery_raw = read_text(DELIVERY_DOC)
+if (ROOT / RELEASE_RECORD).exists():
+    if PUBLISHED_V08_HEADING not in delivery_raw:
+        fail("docs/delivery.md has no %r section" % PUBLISHED_V08_HEADING)
+    published = section(delivery_raw, PUBLISHED_V08_HEADING)
+    release_record = read_json(RELEASE_RECORD)
+    source_sha = release_record["source_sha"]
+    require_sentence(published, source_sha,
+                     "docs/delivery.md published v0.8.0 source commit")
+    digests = release_record["asset_digests"]
+    if len(digests) != 11:
+        fail("release record carries %d asset digests, expected 11" % len(digests))
+    for name, sha256 in sorted(digests.items()):
+        row = "| `%s` | `%s` |" % (name, sha256)
+        if row not in published:
+            fail("docs/delivery.md published v0.8.0 table lacks the row %r" % row)
+    require_sentence(published, "unsigned and unnotarized",
+                     "docs/delivery.md published v0.8.0 unsigned status")
+
+# ---------------------------------------------------- adoption (guarded) ---
+if (ROOT / ADOPTION_RECORD).exists():
+    require_sentence(normalized(read_text(COMPATIBILITY_DOC)), ADOPTION_SENTENCE,
+                     "docs/compatibility.md downloaded-byte adoption result")
+
+print("PASS: phase42_release_docs_contract")

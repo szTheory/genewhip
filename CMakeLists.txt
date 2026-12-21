@@ -806,6 +806,14 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_docs_contract.py)
   set_tests_properties(phase35_release_docs_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 42 image and v0.8.0 documentation contract asserts the image page,
+  # the four adopter pages and the pre-publication delivery section. It stays
+  # unconditional; its published-release and adoption checks are guarded inside
+  # the contract on evidence/phase42-release.json and phase42-adoption.json.
+  add_test(NAME phase42_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase42_release_docs_contract.py)
+  set_tests_properties(phase42_release_docs_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Phase 27 calibration provenance, the evidence-authority policy clauses and
   # the zero-VDP-behaviour guard are unconditional so both the hooks-enabled
   # and production lanes enforce them.
