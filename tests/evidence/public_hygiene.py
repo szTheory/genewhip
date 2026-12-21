@@ -197,6 +197,34 @@ with tempfile.TemporaryDirectory(prefix="gw-public-hygiene-") as temporary:
     )
     print("PASS: arbitrary binary remains rejected")
 
+    # Authored bus-window fixtures bind through the bus ledger and the directory
+    # notice instead of a manifest row; a changed byte loses the exception.
+    bus_dir = root / "tests/devices/roms"
+    bus_dir.mkdir(parents=True)
+    (bus_dir / "io_window.s").write_text("; authored source\n")
+    (bus_dir / "io_window.bin").write_bytes(b"\x00\x01\x02\x03")
+    (bus_dir / "NOTICES.md").write_text(
+        "io_window.s is an original Genewhip MIT source authored solely for the "
+        "bus-window controls. No emulator output, third-party implementation or "
+        "commercial ROM byte is an oracle or input. repository MIT license.\n")
+    ledger_path = root / "evidence/bus_sources.json"
+    ledger = json.loads(ledger_path.read_text())
+    ledger["authored_fixtures"] = [{
+        "fixture": "tests/devices/roms/io_window.bin",
+        "sha256": hashlib.sha256((bus_dir / "io_window.bin").read_bytes()).hexdigest(),
+        "source": "tests/devices/roms/io_window.s",
+    }]
+    ledger_path.write_text(json.dumps(ledger))
+    assert hygiene.inspect(root, ["tests/devices/roms/io_window.bin"]) == [], (
+        "the digest-bound authored bus-window fixture must be public"
+    )
+    (bus_dir / "io_window.bin").write_bytes(b"\x00\x01\x02\x04")
+    assert hygiene.inspect(root, ["tests/devices/roms/io_window.bin"]) == [
+        ("tests/devices/roms/io_window.bin", "private-fixture-or-config")], (
+        "changed bus-window fixture bytes must lose the public exception"
+    )
+    print("PASS: authored bus-window fixture is admitted only by its ledger digest")
+
     manifest_path = root / "fixtures/manifest.json"
     manifest_bytes = manifest_path.read_bytes()
     manifest = json.loads(manifest_bytes)
@@ -266,4 +294,4 @@ with tempfile.TemporaryDirectory(prefix="gw-public-hygiene-") as temporary:
     (root / clean_text).unlink()
     print("PASS: plain text is accepted")
 
-print("public hygiene regressions: 14/14 passed")
+print("public hygiene regressions: 15/15 passed")

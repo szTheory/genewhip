@@ -1,6 +1,23 @@
 {
   "schema": "genewhip-bus-sources-v1",
   "schema_version": 1,
+  "authored_fixtures": [
+    {
+      "fixture": "tests/devices/roms/io_window.bin",
+      "sha256": "a01655c428f6341095350e675f0d45a1b7338267d4ae3a061aa5c55bf75e4fa2",
+      "source": "tests/devices/roms/io_window.s"
+    },
+    {
+      "fixture": "tests/devices/roms/z80_ram_word.bin",
+      "sha256": "dfabb9a1912dfdc803b4d8d43003b1eaffe6fc72d09fa6042ffc011de932811a",
+      "source": "tests/devices/roms/z80_ram_word.s"
+    },
+    {
+      "fixture": "tests/devices/roms/init_combined.bin",
+      "sha256": "11b5b4179aacc7df5cc07006cc96a99fa74b4e016b8c73de35c9ebb1eaef0158",
+      "source": "tests/devices/roms/init_combined.s"
+    }
+  ],
   "rows": [
     {
       "constant": "gw_io_serial_window_byte_decode",

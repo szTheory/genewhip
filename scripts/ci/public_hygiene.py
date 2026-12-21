@@ -154,11 +154,46 @@ def _verified_manifest_binding(root, name, path):
         return False
 
 
+BUS_WINDOW_NOTICE = "tests/devices/roms/NOTICES.md"
+
+
+def _verified_bus_window_fixture(root, name, path):
+    """Allow the three authored bus-window fixtures bound by the bus ledger.
+
+    The fixtures/manifest.json denominator stays frozen at 42, so these authored
+    `.bin` fixtures bind through ``evidence/bus_sources.json`` and the directory
+    notice instead. The exact fixture name, its current digest and its committed
+    source are all required; any other binary stays rejected.
+    """
+    try:
+        ledger = json.loads((root / "evidence/bus_sources.json").read_text())
+        entries = ledger.get("authored_fixtures")
+        if not isinstance(entries, list):
+            return False
+        entry = next((item for item in entries
+                      if isinstance(item, dict) and item.get("fixture") == name), None)
+        if entry is None or path.is_symlink():
+            return False
+        source = entry.get("source")
+        notice = (root / BUS_WINDOW_NOTICE).read_text()
+        return (isinstance(source, str) and bool(source)
+                and (root / source).is_file()
+                and entry.get("sha256") == _sha256(path)
+                and "authored solely for the bus-window controls" in notice
+                and "No emulator output" in notice
+                and "repository MIT license" in notice
+                and pathlib.PurePosixPath(source).name in notice)
+    except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
+        return False
+
+
 def _verified_public_candidate(root, name, path):
     """Allow only the exact versioned admitted ROM bound to current identities."""
     if path.is_symlink():
         return _verified_original_rom(root, name, path)
     if _verified_authored_fixture(root, name, path):
+        return True
+    if _verified_bus_window_fixture(root, name, path):
         return True
     if _verified_container_twin(root, name, path):
         return True

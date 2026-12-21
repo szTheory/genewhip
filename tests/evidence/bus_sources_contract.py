@@ -50,6 +50,14 @@ EXPECTED_CONSTANTS = (
     "gw_z80_ram_word_write_lane",
     "gw_z80_ram_word_read_duplicate",
 )
+# The authored `.bin` fixtures the public-hygiene gate admits through this ledger
+# instead of a fixtures/manifest.json row (the 42-row authored-fixture
+# denominator stays frozen). Each entry binds bytes, source and notice.
+EXPECTED_AUTHORED_FIXTURES = (
+    "tests/devices/roms/io_window.bin",
+    "tests/devices/roms/z80_ram_word.bin",
+    "tests/devices/roms/init_combined.bin",
+)
 MUTATION_ID = re.compile(r"\bM[1-9]\b")
 MUTATION_NAME = re.compile(r"M[1-9]")
 # A negated clause states the opposite of a control. The assertion labels are
@@ -181,6 +189,38 @@ def check_control_prose(row):
               "assertions" % (constant, sorted(set(MUTATION_ID.findall(clause)))))
 
 
+def check_authored_fixtures(document):
+    """Bind the three authored bus-window fixtures to their sources and bytes.
+
+    The public-hygiene gate admits a `.bin` only through an admitted manifest row
+    or this digest-bound authored-fixture section. Requiring the exact three
+    fixtures, their committed sources and their current digests keeps the
+    admission closed: a missing entry, a changed byte or a missing source fails
+    here before the public scan can rely on it.
+    """
+    entries = document.get("authored_fixtures")
+    check(isinstance(entries, list), "authored-fixtures-missing")
+    names = [entry.get("fixture") if isinstance(entry, dict) else None
+             for entry in entries]
+    check(names == list(EXPECTED_AUTHORED_FIXTURES),
+          "authored-fixtures-unexpected: %r" % (names,))
+    for entry in entries:
+        name = entry["fixture"]
+        digest = entry.get("sha256")
+        check(isinstance(digest, str)
+              and evidence_authority.HEX64.fullmatch(digest) is not None,
+              "authored-fixture-digest-malformed: " + name)
+        fixture = pathlib.Path(ROOT) / name
+        check(fixture.is_file(), "authored-fixture-missing: " + name)
+        check(sha256_file(fixture) == digest,
+              "authored-fixture-digest-mismatch: " + name)
+        source = entry.get("source")
+        check(isinstance(source, str) and source,
+              "authored-fixture-source-missing: " + name)
+        check((pathlib.Path(ROOT) / source).is_file(),
+              "authored-fixture-source-missing: " + name)
+
+
 def validate_document(document):
     """Validate the ledger, its four constants, the fixture binding and controls."""
     check(isinstance(document, dict), "authority-ledger-empty")
@@ -197,6 +237,7 @@ def validate_document(document):
     for row in rows:
         check_fixture_binding(row)
         check_control_prose(row)
+    check_authored_fixtures(document)
 
     approximate = [row for row in rows
                    if row["status"] == "declared-approximate"]
@@ -272,6 +313,12 @@ def check_controls(document):
           "control fixture prose has no negatable clause")
     control["failing_before"] = negated_prose
     expect_refusal("control-prose-negated", validate_document, negated)
+
+    # The authored-fixture admission is digest-bound: changing one byte in the
+    # ledger's recorded digest must lose the public-hygiene exception.
+    authored = copy.deepcopy(document)
+    authored["authored_fixtures"][0]["sha256"] = "0" * 64
+    expect_refusal("authored-fixture-digest-mismatch", validate_document, authored)
 
 
 def main(argv=None):
