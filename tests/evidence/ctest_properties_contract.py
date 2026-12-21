@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The 25 audited CTest targets keep the properties that make `ctest -j` safe.
+"""The 26 audited CTest targets keep the properties that make `ctest -j` safe.
 
 Each entry is the hazard recorded by the 2026-12-18 parallelism audit: the
 mutation gates copy the tree and run clean builds, the assembler tests share a
@@ -47,6 +47,7 @@ EXPECTED_PROPERTIES = {
     "z80_toolchain": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "z80_toolchain_negative_control": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "z80_original_rom_pipeline": {"RESOURCE_LOCK": "gw-binutils-cache"},
+    "bus_window_reproduction": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "mapper_scenario_contract": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "battery_save_admission": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "mapper_fixture_admission": {"RESOURCE_LOCK": "gw-binutils-cache"},
