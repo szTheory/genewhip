@@ -374,6 +374,8 @@ def validate_v03_libretro_inventory(directory: pathlib.Path, inventory: dict[str
         expected_module_version = V06_RELEASE_VERSION
     elif version == V07_RELEASE_VERSION:
         expected_module_version = V07_RELEASE_VERSION
+    elif version == V08_RELEASE_VERSION:
+        expected_module_version = V08_RELEASE_VERSION
     else:
         return ["inventory-source-mismatch"]
     if (inventory.get("schema") != "genewhip.release-inventory.v3"

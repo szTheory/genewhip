@@ -464,7 +464,7 @@ jobs:
           --library build/libretro/genewhip_libretro.so
           --source-sha "$GITHUB_SHA"
           --version 0.8.0
-          --output-dir build/libretro-release-v07
+          --output-dir build/libretro-release-v08
           --run-id "$GITHUB_RUN_ID"
           --run-attempt "$GITHUB_RUN_ATTEMPT"
       - name: Export immutable Linux core package for this run attempt
@@ -472,7 +472,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: libretro-input-v08-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/libretro-release-v07/*
+          path: build/libretro-release-v08/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -744,7 +744,7 @@ jobs:
         timeout-minutes: 5
         with:
           name: libretro-input-v08-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v07/libretro-input
+          path: build/v08/libretro-input
       - name: Acquire the pinned SDL archive for offline 0.8.0 package builds
         if: github.event_name == 'push'
         timeout-minutes: 3
@@ -772,15 +772,15 @@ jobs:
           mkdir -p build/v08-staging build/v08-release-assets
           python3 -I scripts/package_sdk.py --release-version 0.8.0 --source-sha "$GITHUB_SHA" --output-dir build/v08-staging
           python3 -I scripts/package_desktop.py --release-version 0.8.0 --source-sha "$GITHUB_SHA" --output-dir build/v08-staging
-          cp build/v07/libretro-input/*.tar.gz build/v07/libretro-input/*.tar.gz.sha256 build/v07/libretro-input/*.tar.gz.qualification.json build/v08-staging/
+          cp build/v08/libretro-input/*.tar.gz build/v08/libretro-input/*.tar.gz.sha256 build/v08/libretro-input/*.tar.gz.qualification.json build/v08-staging/
           python3 -I scripts/release/promote.py prepare --release-version 0.8.0 --input-dir build/v08-staging --output-dir build/v08-release-assets --source-sha "$GITHUB_SHA"
-      - name: Scan the assembled v07 release staging set for privacy and hygiene findings
+      - name: Scan the assembled v08 release staging set for privacy and hygiene findings
         if: github.event_name == 'push'
         run: python3 -I tests/evidence/release_staging_hygiene_contract.py --root . --staging build/v08-release-assets
-      - name: Bind v07 package inputs to this workflow run
+      - name: Bind v08 package inputs to this workflow run
         if: github.event_name == 'push'
         run: python3 scripts/ci/verify_attestation_inputs.py write-identity --directory build/v08-identity
-      - name: Export immutable v07 combined bundle for this run attempt
+      - name: Export immutable v08 combined bundle for this run attempt
         if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -794,7 +794,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      - name: Export v07 run identity separately from release files
+      - name: Export v08 run identity separately from release files
         if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -892,26 +892,26 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: 'build/release-assets/*.tar.gz,build/release-assets/inventory.json'
-      - name: Download immutable v07 combined bundle from this run attempt
+      - name: Download immutable v08 combined bundle from this run attempt
         if: github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
           name: v08-release-input-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/v08-release-assets
-      - name: Download matching v07 run identity from this attempt
+      - name: Download matching v08 run identity from this attempt
         if: github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
           name: v08-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/v08-identity
-      - name: Verify exact v07 source and run attempt before attesting
+      - name: Verify exact v08 source and run attempt before attesting
         if: github.event_name == 'push'
         run: >-
           python3 scripts/ci/verify_attestation_inputs.py verify --version 0.8.0
           --directory build/v08-release-assets --identity-directory build/v08-identity
-      - name: Attest exact v07 SDK, Desktop, Linux archives and combined inventory
+      - name: Attest exact v08 SDK, Desktop, Linux archives and combined inventory
         if: github.event_name == 'push'
         timeout-minutes: 5
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
