@@ -352,6 +352,16 @@ if(BUILD_TESTING)
       --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
       --out ${CMAKE_CURRENT_BINARY_DIR}/libretro-zip-smd.json)
     set_tests_properties(libretro_zip_smd PROPERTIES TIMEOUT 60)
+    add_test(NAME libretro_image_route_parity COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/image_route_parity.py
+      --headless $<TARGET_FILE:gw_headless>
+      --reader-probe $<TARGET_FILE:gw_reader_probe>
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --out ${CMAKE_CURRENT_BINARY_DIR}/image-route-parity.json)
+    set_tests_properties(libretro_image_route_parity PROPERTIES TIMEOUT 90
+      ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     if(BUILD_TESTING AND GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE)
       add_library(libretro_input_probe SHARED tests/libretro/input_probe.c)
       target_include_directories(libretro_input_probe PRIVATE src/libretro/vendor)
