@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove six Phase 41 bus-window decisions with a temp-tree mutation gate.
+"""Prove eight Phase 41 bus-window decisions with a temp-tree mutation gate.
 
 Copies the build-relevant tracked and untracked files into
 build/phase41-mutation/tree, configures once, and requires the pristine
@@ -20,6 +20,11 @@ bus_window_contract to fail with a named first assertion:
      byte assertion fails.
   M6 serial-write-latch: the serial write early return is deleted, so the write
      reaches the port-1 control latch and the untouched-latch assertion fails.
+  M7 serial-range-broadened: the serial window's last address moves from
+     0xA1001F to 0xA10021, so an odd address above the block stops failing
+     closed and the out-of-window assertion fails.
+  M8 z80-mask-truncated: the Z80 RAM address mask shrinks from 0x1FFF to
+     0x0FFF, so 0xA03000 aliases 0xA00000 and the distinctness assertion fails.
 
 Every mutation must match exactly once; a silent miss is a named failure. The
 mutated build always starts clean so a same-timestamp incremental rebuild cannot
@@ -40,7 +45,7 @@ BUILD = DEST / "build"
 EXCLUDED_PREFIXES = (".planning/", "fixtures/", "local-fixtures/", "evidence/",
                      "artifacts/", "build/", ".git/")
 TARGET = "bus_window_contract"
-SUCCESS = "bus_window_mutation_gate: PASS (six bus-window mutations proven)"
+SUCCESS = "bus_window_mutation_gate: PASS (eight bus-window mutations proven)"
 
 MUTATIONS = (
     ("M1 serial-decode-removed", pathlib.Path("src") / "bus.c",
@@ -67,6 +72,14 @@ MUTATIONS = (
      "    if (gw_io_serial_decodes(address)) return;",
      "",
      "serial write does not touch the port control"),
+    ("M7 serial-range-broadened", pathlib.Path("src") / "io.c",
+     "#define IO_SERIAL_LAST UINT32_C(0xa1001f)",
+     "#define IO_SERIAL_LAST UINT32_C(0xa10021)",
+     "serial above window stays fail-closed"),
+    ("M8 z80-mask-truncated", pathlib.Path("src") / "z80_bus.c",
+     "uint16_t at=(uint16_t)(address & UINT32_C(0x1fff));",
+     "uint16_t at=(uint16_t)(address & UINT32_C(0x0fff));",
+     "upper RAM is distinct under the 8 KiB mask"),
 )
 
 

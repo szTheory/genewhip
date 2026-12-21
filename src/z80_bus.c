@@ -125,7 +125,10 @@ static int z80_ram_access(gw_machine *m,uint32_t address,unsigned size,int write
             }
         }
     } else if (!write) {
-        *value=GW_Z80_UNKNOWN_READ; /* ungranted/reset read value is unknown */
+        /* Ungranted/reset read value is unknown. A word read duplicates the
+         * unknown byte, matching the granted word-read rule above, rather than
+         * zero-extending it to a real-looking 0x00FF. */
+        *value = size == 2 ? UINT32_C(0xffff) : GW_Z80_UNKNOWN_READ;
     }
     return 1;
 unsupported:

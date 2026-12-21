@@ -27,20 +27,44 @@ start:
         move.b  #0x40,0x00a10009
         move.b  #0x40,0x00a1000b
 
-        /* Serial-block writes complete and must not touch the control latches. */
-        move.b  #0x00,0x00a10013
-        move.b  #0x00,0x00a10019
-        move.b  #0x00,0x00a1001f
+        /* Non-zero serial writes complete and must neither change a read value
+         * nor touch either control latch. A stored-write regression would make
+         * the 0x5A visible in the reads below. */
+        move.b  #0x5a,0x00a1000f
+        move.b  #0x5a,0x00a10011
+        move.b  #0x5a,0x00a10013
+        move.b  #0x5a,0x00a10015
+        move.b  #0x5a,0x00a10017
+        move.b  #0x5a,0x00a10019
+        move.b  #0x5a,0x00a1001b
+        move.b  #0x5a,0x00a1001d
+        move.b  #0x5a,0x00a1001f
 
-        /* Serial reads return the reset table; the port-1 latch is untouched. */
+        /* Reads return the reset table for all three ports. */
         move.b  0x00a1000f,%d0
         move.b  %d0,0x00ff0000
         move.b  0x00a10011,%d0
         move.b  %d0,0x00ff0002
         move.b  0x00a10013,%d0
         move.b  %d0,0x00ff0004
-        move.b  0x00a1000b,%d0
+        move.b  0x00a10015,%d0
         move.b  %d0,0x00ff0006
+        move.b  0x00a10017,%d0
+        move.b  %d0,0x00ff0008
+        move.b  0x00a10019,%d0
+        move.b  %d0,0x00ff000a
+        move.b  0x00a1001b,%d0
+        move.b  %d0,0x00ff000c
+        move.b  0x00a1001d,%d0
+        move.b  %d0,0x00ff000e
+        move.b  0x00a1001f,%d0
+        move.b  %d0,0x00ff0010
+
+        /* Both port control latches keep the value written before the block. */
+        move.b  0x00a10009,%d0
+        move.b  %d0,0x00ff0012
+        move.b  0x00a1000b,%d0
+        move.b  %d0,0x00ff0014
 
         /* VDP display setup cloned from the triage control. */
         move.w  #0x8f02,0x00c00004      /* register 15: auto-increment 2 */

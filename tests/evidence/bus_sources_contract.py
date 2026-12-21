@@ -17,10 +17,12 @@ This contract checks the schema and version, validates every row with the
 shared authority module, requires the four expected constants in order,
 re-hashes each committed fixture and binds every declared control mutation id
 to the mutation gate's actual first assertion. ``--check`` additionally proves
-eight named invariants falsifiable by mutating an in-memory copy and requiring
+twelve named invariants falsifiable by mutating an in-memory copy and requiring
 the named refusal token: emulator-derived promotion, an open authority class, a
 malformed digest, a duplicate constant, an empty ledger, a digest mismatch, a
-swapped control assertion and a negated control clause.
+swapped control assertion, a negated control clause, an authored-fixture digest
+tamper, a fourth authored-fixture entry, an absolute authored source and a
+changed authored-source digest.
 
 Standard library only. Run isolated with ``-I``.
 """
@@ -52,12 +54,15 @@ EXPECTED_CONSTANTS = (
 )
 # The authored `.bin` fixtures the public-hygiene gate admits through this ledger
 # instead of a fixtures/manifest.json row (the 42-row authored-fixture
-# denominator stays frozen). Each entry binds bytes, source and notice.
-EXPECTED_AUTHORED_FIXTURES = (
-    "tests/devices/roms/io_window.bin",
-    "tests/devices/roms/z80_ram_word.bin",
-    "tests/devices/roms/init_combined.bin",
-)
+# denominator stays frozen). Each entry binds bytes, source, source bytes and
+# notice. The fixture-to-source map is exact so a fourth entry cannot widen the
+# public admission.
+EXPECTED_AUTHORED_SOURCES = {
+    "tests/devices/roms/io_window.bin": "tests/devices/roms/io_window.s",
+    "tests/devices/roms/z80_ram_word.bin": "tests/devices/roms/z80_ram_word.s",
+    "tests/devices/roms/init_combined.bin": "tests/devices/roms/init_combined.s",
+}
+EXPECTED_AUTHORED_FIXTURES = tuple(EXPECTED_AUTHORED_SOURCES)
 MUTATION_ID = re.compile(r"\bM[1-9]\b")
 MUTATION_NAME = re.compile(r"M[1-9]")
 # A negated clause states the opposite of a control. The assertion labels are
@@ -80,6 +85,15 @@ def check(condition, reason):
 
 def sha256_file(path):
     return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+
+def repository_relative_source(path):
+    """A public source path: relative POSIX `.s`, no traversal, drive or slash."""
+    if not isinstance(path, str) or not path:
+        return False
+    pure = pathlib.PurePosixPath(path)
+    return (not pure.is_absolute() and ".." not in pure.parts
+            and "\\" not in path and ":" not in path and path.endswith(".s"))
 
 
 def load_ledger_text(text):
@@ -194,8 +208,9 @@ def check_authored_fixtures(document):
 
     The public-hygiene gate admits a `.bin` only through an admitted manifest row
     or this digest-bound authored-fixture section. Requiring the exact three
-    fixtures, their committed sources and their current digests keeps the
-    admission closed: a missing entry, a changed byte or a missing source fails
+    fixture-to-source pairs, a repository-relative `.s`, the current `.bin` and
+    `.s` digests and the source file keeps the admission closed: a missing entry,
+    a fourth entry, an absolute source, a changed byte or a changed source fails
     here before the public scan can rely on it.
     """
     entries = document.get("authored_fixtures")
@@ -215,10 +230,18 @@ def check_authored_fixtures(document):
         check(sha256_file(fixture) == digest,
               "authored-fixture-digest-mismatch: " + name)
         source = entry.get("source")
-        check(isinstance(source, str) and source,
-              "authored-fixture-source-missing: " + name)
-        check((pathlib.Path(ROOT) / source).is_file(),
-              "authored-fixture-source-missing: " + name)
+        check(repository_relative_source(source),
+              "authored-fixture-source-invalid: " + name)
+        check(source == EXPECTED_AUTHORED_SOURCES[name],
+              "authored-fixture-source-mismatch: " + name)
+        source_path = pathlib.Path(ROOT) / source
+        check(source_path.is_file(), "authored-fixture-source-missing: " + name)
+        source_digest = entry.get("source_sha256")
+        check(isinstance(source_digest, str)
+              and evidence_authority.HEX64.fullmatch(source_digest) is not None,
+              "authored-fixture-source-digest-malformed: " + name)
+        check(sha256_file(source_path) == source_digest,
+              "authored-fixture-source-digest-mismatch: " + name)
 
 
 def validate_document(document):
@@ -320,11 +343,32 @@ def check_controls(document):
     authored["authored_fixtures"][0]["sha256"] = "0" * 64
     expect_refusal("authored-fixture-digest-mismatch", validate_document, authored)
 
+    # The admission is pinned to the exact three fixture-to-source pairs. A
+    # fourth entry cannot widen it, an absolute source is refused, and the
+    # recorded source digest must match the cited `.s`.
+    fourth = copy.deepcopy(document)
+    fourth["authored_fixtures"].append({
+        "fixture": "tests/devices/roms/extra.bin",
+        "sha256": "0" * 64,
+        "source": "tests/devices/roms/extra.s",
+        "source_sha256": "0" * 64,
+    })
+    expect_refusal("authored-fixtures-unexpected", validate_document, fourth)
+
+    absolute = copy.deepcopy(document)
+    absolute["authored_fixtures"][0]["source"] = "/etc/hosts"
+    expect_refusal("authored-fixture-source-invalid", validate_document, absolute)
+
+    source_tamper = copy.deepcopy(document)
+    source_tamper["authored_fixtures"][0]["source_sha256"] = "0" * 64
+    expect_refusal("authored-fixture-source-digest-mismatch",
+                   validate_document, source_tamper)
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true",
-                        help="also run the eight falsifiability controls")
+                        help="also run the twelve falsifiability controls")
     args = parser.parse_args(argv)
     try:
         document = load_ledger_text(LEDGER_PATH.read_text(encoding="utf-8"))
@@ -334,7 +378,7 @@ def main(argv=None):
         print("bus_sources_contract: PASS (%s)" % summary)
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError,
-            json.JSONDecodeError) as error:
+            IndexError, json.JSONDecodeError) as error:
         print("bus_sources_contract: FAIL: %s" % error, file=sys.stderr)
         return 2
 

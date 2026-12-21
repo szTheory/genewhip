@@ -59,6 +59,28 @@ poll:
         move.b  0x00a00013,%d0
         move.b  %d0,0x00ff000c
 
+        /* The 8 KiB window mirrors: 0xA02000 aliases 0xA00000. */
+        move.b  #0x11,0x00a00000
+        move.b  #0xa5,0x00a02000
+        move.b  0x00a00000,%d0
+        move.b  %d0,0x00ff0020
+
+        /* 0xA03000 is distinct from 0xA00000 only under the 0x1FFF mask; a
+         * 0x0FFF mask would alias them. */
+        move.b  #0x22,0x00a03000
+        move.b  0x00a00000,%d0
+        move.b  %d0,0x00ff0022
+
+        /* Upper boundary: a word write at 0xA03FFE stores the MSB and leaves
+         * the last byte at 0xA03FFF unchanged. */
+        move.b  #0x11,0x00a03ffe
+        move.b  #0x22,0x00a03fff
+        move.w  #0x3344,0x00a03ffe
+        move.b  0x00a03ffe,%d0
+        move.b  %d0,0x00ff0024
+        move.b  0x00a03fff,%d0
+        move.b  %d0,0x00ff0026
+
         /* Release the bus. */
         move.w  #0x0000,0x00a11100
 

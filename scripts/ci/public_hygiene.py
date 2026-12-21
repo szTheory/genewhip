@@ -155,34 +155,48 @@ def _verified_manifest_binding(root, name, path):
 
 
 BUS_WINDOW_NOTICE = "tests/devices/roms/NOTICES.md"
+# The only three `.bin` fixtures the public gate admits through the bus ledger,
+# each bound to its authored source. The map is exact: a fourth ledger entry, an
+# absolute source or a binary outside this set stays rejected even though the
+# ledger itself is ordinary public source.
+BUS_WINDOW_FIXTURES = {
+    "tests/devices/roms/io_window.bin": "tests/devices/roms/io_window.s",
+    "tests/devices/roms/z80_ram_word.bin": "tests/devices/roms/z80_ram_word.s",
+    "tests/devices/roms/init_combined.bin": "tests/devices/roms/init_combined.s",
+}
 
 
 def _verified_bus_window_fixture(root, name, path):
-    """Allow the three authored bus-window fixtures bound by the bus ledger.
+    """Allow exactly the three authored bus-window fixtures bound by the ledger.
 
     The fixtures/manifest.json denominator stays frozen at 42, so these authored
     `.bin` fixtures bind through ``evidence/bus_sources.json`` and the directory
-    notice instead. The exact fixture name, its current digest and its committed
-    source are all required; any other binary stays rejected.
+    notice instead. The name must be one of the three declared pairs and its
+    ledger source must be that pair's repository-relative ``.s``; the binary,
+    source and notice digests are all re-checked. Any other binary, an absolute
+    source or a fourth ledger entry stays rejected.
     """
     try:
+        expected_source = BUS_WINDOW_FIXTURES.get(name)
+        if expected_source is None or path.is_symlink():
+            return False
         ledger = json.loads((root / "evidence/bus_sources.json").read_text())
         entries = ledger.get("authored_fixtures")
         if not isinstance(entries, list):
             return False
         entry = next((item for item in entries
                       if isinstance(item, dict) and item.get("fixture") == name), None)
-        if entry is None or path.is_symlink():
+        if entry is None or entry.get("source") != expected_source:
             return False
-        source = entry.get("source")
+        source = root / expected_source
         notice = (root / BUS_WINDOW_NOTICE).read_text()
-        return (isinstance(source, str) and bool(source)
-                and (root / source).is_file()
+        return (source.is_file()
                 and entry.get("sha256") == _sha256(path)
+                and entry.get("source_sha256") == _sha256(source)
                 and "authored solely for the bus-window controls" in notice
                 and "No emulator output" in notice
                 and "repository MIT license" in notice
-                and pathlib.PurePosixPath(source).name in notice)
+                and pathlib.PurePosixPath(expected_source).name in notice)
     except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
         return False
 
