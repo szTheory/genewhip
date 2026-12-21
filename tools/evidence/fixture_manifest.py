@@ -753,6 +753,14 @@ def _validate_battery_save(row: dict, root: Path) -> str:
                 or Path(twin_path).parent != fixture_dir
                 or Path(twin_path).suffix != "." + str(entry.get("container"))):
             return "container-twin"
+        if entry.get("format") != entry.get("container"):
+            return "container-twin"
+        raw = entry.get("raw")
+        if (not isinstance(raw, dict)
+                or raw.get("path") != row.get("rom")
+                or raw.get("bytes") != row.get("rom_bytes")
+                or raw.get("sha256") != row.get("sha256")):
+            return "container-twin"
         try:
             twin_bytes = (root / twin_path).read_bytes()
         except OSError:
