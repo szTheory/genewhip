@@ -81,6 +81,9 @@ IMAGE_CONTRACTS = (
 
 BUS_CONTRACTS = (
     "bus_sources_contract",
+    # The C passing-after control for every Phase 41 bus-ledger row. It is
+    # registered unconditionally, so pin its declaration and configured entry.
+    "bus_window_contract",
 )
 
 FIXTURE_CONTRACTS = (
@@ -333,8 +336,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 28)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 28)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 29)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 29)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
