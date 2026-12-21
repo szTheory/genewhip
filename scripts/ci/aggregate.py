@@ -18,14 +18,22 @@ LIBRETRO_LANE = "libretro"
 V07_PACKAGE_LANE = "v07-package"
 RELEASE_SOURCE_LANE = "release-source"
 SAFETY_LINUX_LANE = "safety-linux"
-# Pull-request and merge-queue CI is Linux only. The macOS platform lanes run
-# on trusted main pushes (the release gate), on schedule, and on dispatch.
-PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, LIBRETRO_LANE)
+CHANGES_LANE = "changes"
+BASE_JUDGE_LANE = "base-judge"
+MACOS_PR_LANE = "macos-pr"
+# Pull-request and merge-queue CI runs the Linux required lanes and the
+# path-selected macOS lane. The macOS release lanes still run only on trusted
+# main pushes (the release gate), on schedule, and on dispatch.
+PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, LIBRETRO_LANE, CHANGES_LANE, BASE_JUDGE_LANE)
+# Selected by the `changes` job output rather than by the event: required when
+# the source path group matches, skipped when it does not.
+CONDITIONAL_PR_LANES = (MACOS_PR_LANE,)
 PUSH_MAIN_LANES = COMMON_LANES + (V07_PACKAGE_LANE, RELEASE_SOURCE_LANE, LIBRETRO_LANE)
 NORMAL_LANES = PULL_REQUEST_LANES
 DISPATCH_LANES = COMMON_LANES + LEGACY_LANES + (FULL_V02_LANE,)
 RUN_BOUND_LANES = ("product-smoke", "phase7-fast", FULL_V02_LANE, LIBRETRO_LANE,
-                   V07_PACKAGE_LANE, RELEASE_SOURCE_LANE, SAFETY_LINUX_LANE)
+                   V07_PACKAGE_LANE, RELEASE_SOURCE_LANE, SAFETY_LINUX_LANE,
+                   CHANGES_LANE, BASE_JUDGE_LANE, MACOS_PR_LANE)
 SUPPORTED_EVENTS = ("pull_request", "merge_group", "push", "workflow_dispatch")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
@@ -47,7 +55,7 @@ def required_lanes_for(event_name, event_ref=None):
 
 
 def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=None,
-                   expected_run_id=None, expected_run_attempt=None):
+                   expected_run_id=None, expected_run_attempt=None, changes_macos=None):
     """Return stable rejection codes for incomplete or stale required CI evidence."""
     problems = []
     if event_name not in SUPPORTED_EVENTS:
@@ -60,17 +68,21 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
 
     required_lanes = required_lanes_for(event_name, event_ref)
     expected = set(required_lanes)
+    conditional = set(CONDITIONAL_PR_LANES)
     actual = set(needs) - {"attestation"}
+    expected_identity = {"source_sha": source_sha, "head_sha": head_sha, "base_sha": base_sha}
     # Every lane that is not required for this event must be skipped, never
     # successful: a Linux-only PR pass must not count as macOS evidence, and a
-    # dispatch qualification must not count as release evidence.
+    # dispatch qualification must not count as release evidence. Conditional
+    # lanes are handled by the dedicated rule below.
     skip_labels = {
         FULL_V02_LANE: "full-v02-lane-must-skip-unselected-event",
         LIBRETRO_LANE: "libretro-lane-must-skip-unselected-event",
         V07_PACKAGE_LANE: "v07-lane-must-skip-unselected-event",
         RELEASE_SOURCE_LANE: "release-source-lane-must-skip-unselected-event",
     }
-    for lane in sorted(actual - expected):
+    unselected = actual - expected - conditional
+    for lane in sorted(unselected):
         record = needs.get(lane)
         if lane in LEGACY_LANES:
             label = f"legacy-lane-must-skip-unselected-event:{lane}"
@@ -80,14 +92,10 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
             label = f"lane-must-skip-unselected-event:{lane}"
         if not isinstance(record, dict) or record.get("result") != "skipped":
             problems.append(label)
-        actual.discard(lane)
     for lane in required_lanes:
         if lane not in actual:
             problems.append(f"required-lane-missing:{lane}")
-    for lane in sorted(actual - expected):
-        problems.append(f"unexpected-lane:{lane}")
 
-    expected_identity = {"source_sha": source_sha, "head_sha": head_sha, "base_sha": base_sha}
     for lane in required_lanes:
         if lane not in needs:
             continue
@@ -115,6 +123,40 @@ def validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref=
                                           ("event_name", event_name)):
                 if outputs.get(field) != expected_value:
                     problems.append(f"lane-event-identity-mismatch:{lane}:{field}")
+
+    # A conditional lane is required only when the `changes` job selected it.
+    # An invalid or missing output fails closed rather than accepting a skip.
+    for lane in CONDITIONAL_PR_LANES:
+        record = needs.get(lane)
+        result = record.get("result") if isinstance(record, dict) else None
+        if event_name not in {"pull_request", "merge_group"}:
+            if result != "skipped":
+                problems.append(f"conditional-lane-{result or 'missing'}:{lane}")
+            continue
+        if changes_macos not in {"true", "false"}:
+            problems.append("changes-output-invalid")
+            continue
+        if changes_macos == "true":
+            if result != "success":
+                problems.append(f"conditional-lane-{result or 'missing'}:{lane}")
+                continue
+            outputs = record.get("outputs")
+            if not isinstance(outputs, dict):
+                problems.append(f"lane-identity-missing:{lane}")
+                continue
+            for field, expected_value in expected_identity.items():
+                reason = {"source_sha": "stale-source", "head_sha": "stale-head",
+                          "base_sha": "stale-base"}[field]
+                if outputs.get(field) != expected_value:
+                    problems.append(f"{reason}:{lane}")
+            if expected_run_id is not None:
+                for field, expected_value in (("run_id", str(expected_run_id)),
+                                              ("run_attempt", str(expected_run_attempt)),
+                                              ("event_name", event_name)):
+                    if outputs.get(field) != expected_value:
+                        problems.append(f"lane-event-identity-mismatch:{lane}:{field}")
+        elif result != "skipped":
+            problems.append(f"conditional-lane-ran-unnecessarily:{lane}")
 
     attestation = needs.get("attestation")
     if not isinstance(attestation, dict):
@@ -144,11 +186,12 @@ def main():
         event_ref = os.environ["EVENT_REF"]
         run_id = os.environ.get("EXPECTED_RUN_ID")
         run_attempt = os.environ.get("EXPECTED_RUN_ATTEMPT")
+        changes_macos = os.environ.get("CHANGES_MACOS")
     except (KeyError, json.JSONDecodeError) as exc:
         print(f"REJECT: aggregate-input-invalid:{type(exc).__name__}", file=sys.stderr)
         return 2
     problems = validate_lanes(needs, event_name, source_sha, head_sha, base_sha, event_ref,
-                              run_id, run_attempt)
+                              run_id, run_attempt, changes_macos)
     if problems:
         for problem in problems:
             print("REJECT: " + problem, file=sys.stderr)

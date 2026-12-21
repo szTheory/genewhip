@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
 DELIVERY = ROOT / "docs/delivery.md"
-PULL_REQUEST = ("safety-linux", "libretro")
+PULL_REQUEST = ("safety-linux", "libretro", "changes", "base-judge")
 PUSH_MAIN = ("safety", "performance", "product-smoke", "v07-package",
              "release-source", "libretro")
 DISPATCH = ("safety", "performance", "product-smoke", "gameplay", "desktop", "package",
@@ -43,6 +43,8 @@ class V04RequiredLaneContract(unittest.TestCase):
         self.assertEqual(module.required_lanes_for("workflow_dispatch", "refs/heads/main"),
                          DISPATCH)
         self.assertIn("safety-linux", module.RUN_BOUND_LANES)
+        self.assertIn("changes", module.RUN_BOUND_LANES)
+        self.assertIn("base-judge", module.RUN_BOUND_LANES)
         self.assertIn("v07-package", module.RUN_BOUND_LANES)
         self.assertIn("release-source", module.RUN_BOUND_LANES)
 

@@ -109,6 +109,31 @@ SAFE_CTEST_DIAGNOSTIC_METHODS = frozenset({
     "BaselineRecordContract.test_failed_reservation_preserves_empty_replacement",
     "BaselineRecordContract.test_collection_reserves_all_destinations_before_admission",
 })
+SAFE_INPROCESS_SKIPS = frozenset({
+    "TwoHourRetainedPredecessorContract.test_initial_predecessor_reopens_the_retained_full_failure_and_cleanup_receipts",
+    "TwoHourRetainedPredecessorContract.test_rehashed_semantic_mutations_of_the_retained_observation_are_rejected",
+    "TwoHourSourceGuardContract.test_full_public_source_guard_accepts_the_real_current_tracked_roster",
+    "RenewedWindowProfileContract.test_private_authority_reader_reopens_exact_renewed_profile_when_available",
+    "HistoricalSourcePinContract.test_prior_attempt2_pins_reopen_as_git_blobs_not_current_worktree",
+    "PriorAttemptExternalReceiptContract.test_all_ten_external_receipts_are_exact_and_foreign_controller_pid_is_rejected",
+    "RenewedPredecessorContract.test_previous_attempt2_is_reopened_as_preclaim_failure_and_cannot_roll_over",
+    "AuthorizedWindowContract.test_retained_real_authority_reopens_its_dynamic_scope_and_predecessor_pin",
+    "AuthorizedHistoricalSourcePinContract.test_retained_605_source_pins_are_reopened_from_the_historical_git_tree",
+    "AuthorizedRunPredecessorContract.test_spent_full_failure_claim_is_consumed_as_the_exact_no_credit_predecessor",
+    "AuthorizedRunPredecessorContract.test_actual_full_failure_bundle_is_the_only_attempt2_predecessor",
+    "AuthorizedHostedProfileContract.test_stage_public_prepare_cli_uses_paired_authority_and_relative_packet_path",
+    "ReportContract.test_producer_export_composition_accepts_actual_rosters",
+    "CIDependencyContract.test_current_receipt_cache_reuse_and_executable_tamper_rejection",
+    "CIDependencyContract.test_validated_receipt_logs_redacted_reproducible_identity",
+    "CIDependencyContract.test_apple_utility_fallback_binds_real_system_executable_bytes",
+    "NativeParserContract.test_process_group_and_stream_caps_are_enforced",
+    "RecoveryContract.test_09_48_unmocked_clearance_readiness_and_repair_consumer_composition",
+    "RecoveryContract.test_historical_ledger_binding_append_only_tail",
+    "RecoveryContract.test_historical_ledger_binding_rejects_original_mutations",
+    "RecoveryContract.test_private_two_session_outer_tracer_audits_then_rejects_synthetic_acceptance",
+})
+INPROCESS_SKIP_MARKER = re.compile(
+    r"^GENEWHIP_TEST_RESULT:([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*):skip$")
 SAFE_CTEST_DIAGNOSTIC_PREFIX = "GENEWHIP_TEST_RESULT:"
 PHASE5_PROCESS_DIAGNOSTIC_METHOD = "BaselineRecordContract.test_real_process_output_cap_timeout_and_status"
 PHASE5_PROCESS_SUBCASES = ("success", "stdout-cap", "timeout-direct", "timeout-descendant",
@@ -325,11 +350,19 @@ def sanitize_ctest_junit(source, destination):
             if case.find(marker) is not None:
                 ET.SubElement(safe_case, marker)
         diagnostics = set()
+        skips = set()
         for stream in case.iter():
             if stream.tag not in {"system-out", "system-err"}:
                 continue
             for line in (stream.text or "").splitlines():
                 if not line.startswith(SAFE_CTEST_DIAGNOSTIC_PREFIX):
+                    continue
+                skip_match = INPROCESS_SKIP_MARKER.fullmatch(line)
+                if skip_match:
+                    method = skip_match.group(1)
+                    if method not in SAFE_INPROCESS_SKIPS:
+                        raise ValueError("safety-unknown-inprocess-skip")
+                    skips.add(method)
                     continue
                 process_match = PHASE5_PROCESS_DIAGNOSTIC.fullmatch(line)
                 if process_match:
@@ -341,9 +374,9 @@ def sanitize_ctest_junit(source, destination):
                 if not match or match.group(1) not in SAFE_CTEST_DIAGNOSTIC_METHODS:
                     raise ValueError("safety-ctest-diagnostic-invalid")
                 diagnostics.add((*match.groups(), "legacy"))
-        if diagnostics:
+        if diagnostics or skips:
             safe_output = ET.SubElement(safe_case, "system-out")
-            lines = []
+            lines = [f"GENEWHIP_SAFE_TEST_RESULT:{method}:skip" for method in sorted(skips)]
             for row in sorted(diagnostics, key=lambda row: tuple(
                      (0, "") if value is None else (1, str(value)) for value in row)):
                 method, kind, *fields = row
@@ -406,6 +439,15 @@ def summarize_sanitized_ctest_failures(source):
         for stream in case.findall("system-out"):
             for line in (stream.text or "").splitlines():
                 if not line.startswith("GENEWHIP_SAFE_TEST_RESULT:"):
+                    continue
+                skip_match = re.fullmatch(
+                    r"GENEWHIP_SAFE_TEST_RESULT:([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*):skip",
+                    line)
+                if skip_match:
+                    method = skip_match.group(1)
+                    if method not in SAFE_INPROCESS_SKIPS:
+                        raise ValueError("safety-unknown-inprocess-skip")
+                    output.append(f"CTest in-process skip: {method}")
                     continue
                 process_match = re.fullmatch(
                     r"GENEWHIP_SAFE_TEST_RESULT:BaselineRecordContract\.test_real_process_output_cap_timeout_and_status:(failure|error);"
@@ -1623,6 +1665,31 @@ def validate(report, head=None, qualification=False, expected=None):
     return problems
 
 
+def scan_inprocess_skips(path):
+    """Fail closed on any direct-invocation skip marker outside the allowlist."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        print("REJECT: in-process-skip-input-unreadable", file=sys.stderr)
+        return 2
+    methods = set()
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        match = INPROCESS_SKIP_MARKER.fullmatch(line.strip())
+        if not match:
+            print("REJECT: in-process-skip-input-malformed", file=sys.stderr)
+            return 2
+        methods.add(match.group(1))
+    unknown = sorted(methods - SAFE_INPROCESS_SKIPS)
+    if unknown:
+        for method in unknown:
+            print(f"REJECT: in-process-skip:{method}")
+        return 1
+    print(f"in-process skip policy: PASS ({len(methods)} allowlisted method(s))")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1646,6 +1713,8 @@ def main(argv=None):
     sanitize.add_argument("--output", type=Path, required=True)
     failure_summary = sub.add_parser("safety-ctest-failure-summary")
     failure_summary.add_argument("--input", type=Path, required=True)
+    skip_scan = sub.add_parser("skip-scan")
+    skip_scan.add_argument("--input", type=Path, required=True)
     export = sub.add_parser("safety-export")
     export.add_argument("--build", type=Path, required=True)
     export.add_argument("--out", type=Path, required=True)
@@ -1683,6 +1752,8 @@ def main(argv=None):
             print("REJECT: " + reason, file=sys.stderr)
             return 1
         return 0
+    if args.command == "skip-scan":
+        return scan_inprocess_skips(args.input)
     if args.command == "safety-export":
         try:
             if args.failure_only:

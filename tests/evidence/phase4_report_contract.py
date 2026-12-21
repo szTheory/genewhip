@@ -3,9 +3,12 @@
 """Phase 4 report contract: each named mutation must fail for its own reason."""
 import hashlib
 import importlib.util
+import contextlib
 import copy
+import io
 import json
 import math
+import os
 import re
 import tempfile
 import unittest
@@ -583,7 +586,7 @@ class ReportContract(unittest.TestCase):
 
     def test_ci_safety_job_uploads_only_curated_sanitized_evidence(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        safety_job = workflow.split("  safety:\n", 1)[1].split("\n  gameplay:", 1)[0]
+        safety_job = workflow.split("  safety:\n", 1)[1].split("\n  safety-linux:", 1)[0]
         self.assertIn("name: Export exact-source safety evidence", safety_job)
         self.assertIn("if: always()", safety_job)
         self.assertIn("name: safety-evidence-${{ github.run_id }}-${{ github.run_attempt }}", safety_job)
@@ -679,6 +682,62 @@ class ReportContract(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "safety-ctest-diagnostic-invalid"):
                 module.sanitize_ctest_junit(unowned, unowned_output)
             self.assertFalse(unowned_output.exists())
+
+    def test_unlisted_inprocess_skip_fails_closed_in_sanitizer(self):
+        source_xml = ("<testsuites><testsuite><testcase name='phase6_route_contract'>"
+                      "<system-out>GENEWHIP_TEST_RESULT:UnlistedContract.test_unknown:skip"
+                      "</system-out></testcase></testsuite></testsuites>")
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "raw.xml"
+            output = Path(temporary) / "safe.xml"
+            source.write_text(source_xml)
+            with self.assertRaisesRegex(ValueError, "safety-unknown-inprocess-skip"):
+                module.sanitize_ctest_junit(source, output)
+            self.assertFalse(output.exists())
+
+    def test_allowlisted_inprocess_skip_is_preserved_without_reason(self):
+        method = "ReportContract.test_producer_export_composition_accepts_actual_rosters"
+        reason = "private host detail " + PRIVATE_TEST_PATH
+        source_xml = ("<testsuites><testsuite><testcase name='phase4_report_contract'>"
+                      "<system-out>GENEWHIP_TEST_RESULT:" + method + ":skip\n" + reason +
+                      "</system-out></testcase></testsuite></testsuites>")
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "raw.xml"
+            output = Path(temporary) / "safe.xml"
+            source.write_text(source_xml)
+            module.sanitize_ctest_junit(source, output)
+            payload = output.read_text()
+            self.assertIn("GENEWHIP_SAFE_TEST_RESULT:" + method + ":skip", payload)
+            self.assertNotIn("private host detail", payload)
+            self.assertNotIn(PRIVATE_TEST_PATH, payload)
+
+    def test_skip_scan_accepts_allowlisted_and_rejects_unknown_methods(self):
+        allowlisted = "ReportContract.test_producer_export_composition_accepts_actual_rosters"
+        unknown = "UnlistedContract.test_unknown"
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "skips.txt"
+            log.write_text("GENEWHIP_TEST_RESULT:" + allowlisted + ":skip\n")
+            captured = io.StringIO()
+            with contextlib.redirect_stdout(captured):
+                self.assertEqual(module.main(["skip-scan", "--input", str(log)]), 0)
+            self.assertIn("in-process skip policy: PASS", captured.getvalue())
+            with log.open("a") as stream:
+                stream.write("GENEWHIP_TEST_RESULT:" + unknown + ":skip\n")
+            captured = io.StringIO()
+            with contextlib.redirect_stdout(captured):
+                self.assertEqual(module.main(["skip-scan", "--input", str(log)]), 1)
+            self.assertIn("REJECT: in-process-skip:" + unknown, captured.getvalue())
+
+    def test_sanitized_allowlisted_skip_is_represented_in_failure_summary(self):
+        method = "ReportContract.test_producer_export_composition_accepts_actual_rosters"
+        safe_xml = ("<testsuites><testsuite><testcase name='phase4_report_contract'>"
+                    "<system-out>GENEWHIP_SAFE_TEST_RESULT:" + method + ":skip</system-out>"
+                    "</testcase></testsuite></testsuites>")
+        summary = module.summarize_sanitized_ctest_failures(io.BytesIO(safe_xml.encode()))
+        self.assertIn("CTest in-process skip: " + method, summary)
+        unlisted = safe_xml.replace(method, "UnlistedContract.test_unknown")
+        with self.assertRaisesRegex(ValueError, "safety-unknown-inprocess-skip"):
+            module.summarize_sanitized_ctest_failures(io.BytesIO(unlisted.encode()))
 
     def test_phase5_process_subcase_diagnostics_are_fixed_enum_only(self):
         phase5_spec = importlib.util.spec_from_file_location(
@@ -1705,6 +1764,94 @@ class ReportContract(unittest.TestCase):
             "source_identity_sha256": bench_test.benchmark.source_identity()}
         reasons = {name for name, _ in module.validate(report, qualification=False, expected=expected)}
         self.assertIn("performance-stale-identity", reasons)
+
+
+class InProcessSkipWrapperContract(unittest.TestCase):
+    """The wrapper that makes an in-process skip visible to the gate."""
+
+    WRAPPER = ROOT / "scripts/ci/run_test_module.py"
+    # The private-looking reason is assembled at runtime so this source file
+    # carries no absolute home path for the public-hygiene scanner.
+    PRIVATE_REASON = "private-reason-" + "/".join(("", "Users", "example", "secret"))
+    SKIP_SOURCE = (
+        "import unittest\n"
+        "class SyntheticSkip(unittest.TestCase):\n"
+        "    def test_skips(self):\n"
+        "        self.skipTest(%r)\n"
+        "if __name__ == '__main__':\n"
+        "    unittest.main()\n") % PRIVATE_REASON
+
+    def run_wrapper(self, source, *, result_file=None):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "synthetic.py"
+            script.write_text(source, encoding="utf-8")
+            environment = dict(os.environ)
+            environment.pop("GENEWHIP_TEST_RESULT_FILE", None)
+            if result_file is not None:
+                environment["GENEWHIP_TEST_RESULT_FILE"] = str(result_file)
+            return subprocess.run(
+                [sys.executable, "-I", str(self.WRAPPER), str(script)],
+                capture_output=True, text=True, env=environment, timeout=60)
+
+    def test_skip_emits_the_exact_marker_and_no_reason(self):
+        completed = self.run_wrapper(self.SKIP_SOURCE)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("GENEWHIP_TEST_RESULT:SyntheticSkip.test_skips:skip",
+                      completed.stdout.splitlines(), "skip-marker-missing")
+        self.assertNotIn("private-reason", completed.stdout,
+                         "skip-reason-leaked")
+        self.assertNotIn("/".join(("", "Users", "example")), completed.stdout,
+                         "private-path-leaked")
+
+    def test_skip_marker_is_appended_to_the_result_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result_file = Path(directory) / "nested" / "markers.txt"
+            completed = self.run_wrapper(self.SKIP_SOURCE,
+                                         result_file=result_file)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(
+                result_file.read_text(encoding="utf-8").splitlines(),
+                ["GENEWHIP_TEST_RESULT:SyntheticSkip.test_skips:skip"],
+                "skip-result-file-mismatch")
+
+    def test_script_exit_code_is_propagated(self):
+        completed = self.run_wrapper("import sys\nsys.exit(3)\n")
+        self.assertEqual(completed.returncode, 3,
+                         "wrapper-exit-code-not-propagated")
+
+    def test_direct_and_ctest_invocations_run_through_the_wrapper(self):
+        gate = (ROOT / "scripts/ci/required-gate.sh").read_text(encoding="utf-8")
+        for script in ("phase7_two_hour_contract.py",
+                       "phase7_renewed_window_contract.py",
+                       "phase7_authorized_window_contract.py",
+                       "phase4_report_contract.py",
+                       "ci_dependency_contract.py"):
+            lines = [line for line in gate.splitlines()
+                     if script in line and "python3" in line]
+            self.assertTrue(lines, f"direct-invocation-missing:{script}")
+            for line in lines:
+                self.assertIn("run_test_module.py", line,
+                              f"direct-invocation-not-wrapped:{script}")
+        self.assertEqual(gate.count("skip-scan --input"),
+                         2, "skip-scan-not-run-in-both-blocks")
+        self.assertGreaterEqual(gate.count("mkdir -p build/ci"), 2,
+                                "skip-marker-directory-not-created")
+        session = (ROOT / "tools/session/CMakeLists.txt").read_text(
+            encoding="utf-8")
+        self.assertRegex(
+            session,
+            r"add_test\(NAME phase6_route_contract COMMAND "
+            r"\$\{Python3_EXECUTABLE\} -I\s+"
+            r"\$\{PROJECT_SOURCE_DIR\}/scripts/ci/run_test_module\.py",
+            "phase6-route-contract-not-wrapped")
+        devices = (ROOT / "tests/devices/CMakeLists.txt").read_text(
+            encoding="utf-8")
+        self.assertRegex(
+            devices,
+            r"add_test\(NAME phase4_report_contract COMMAND "
+            r"\$\{Python3_EXECUTABLE\} -I\s+"
+            r"\$\{PROJECT_SOURCE_DIR\}/scripts/ci/run_test_module\.py",
+            "phase4-report-contract-not-wrapped")
 
 
 if __name__ == "__main__":

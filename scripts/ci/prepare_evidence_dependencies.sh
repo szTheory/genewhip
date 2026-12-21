@@ -5,8 +5,9 @@ TIMEFORMAT='ci-stage %3R seconds'
 
 # The signed assembler source build, receipt validation, ROM reproduction and
 # FM comparison preparation are macOS-only today (otool/xcodebuild/clang and a
-# macOS arm64 host identity). Pull-request CI is Linux only; these stages stay
-# in the macOS safety lane on trusted main pushes, which is the release gate.
+# macOS arm64 host identity). These stages run only on macOS: the path-selected
+# macOS PR lane and the macOS safety lane on trusted main pushes, which is the
+# release gate.
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo 'deferred: signed assembler build, receipt validation, ROM reproduction and FM preparation (macOS release gate on push to main)' >&2
   exit 0

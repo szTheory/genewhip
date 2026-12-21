@@ -175,6 +175,36 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ci_baseline_contract.py)
   set_tests_properties(ci_baseline_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME required_gate_exclude_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/required_gate_exclude_contract.py)
+  set_tests_properties(required_gate_exclude_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME tracked_evidence_drift_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/tracked_evidence_drift_contract.py)
+  set_tests_properties(tracked_evidence_drift_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME phase36_ci_hardening_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase36_ci_hardening_contract.py)
+  set_tests_properties(phase36_ci_hardening_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME base_judge_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/base_judge_contract.py)
+  set_tests_properties(base_judge_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME ctest_registration_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ctest_registration_contract.py
+    --build ${CMAKE_CURRENT_BINARY_DIR})
+  set_tests_properties(ctest_registration_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  if(GENEWHIP_TEST_HOOKS)
+    # Introspects this build's configured roster, so it is registered only where
+    # the full audited test set exists (the native and sanitizer lanes).
+    add_test(NAME ctest_properties_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ctest_properties_contract.py
+      --build ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(ctest_properties_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
   if(TARGET gw_headless)
     add_test(NAME save_fresh_process_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/save_fresh_process_contract.py
@@ -190,7 +220,7 @@ if(BUILD_TESTING)
       --oracle ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sega-mapper-v1/oracle.json
       --scenario ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sega-mapper-v1/scenario.json)
     set_tests_properties(mapper_scenario_contract PROPERTIES TIMEOUT 120
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} RESOURCE_LOCK "gw-binutils-cache")
     add_test(NAME load_result_headless_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/load_result_headless_contract.py
       --headless $<TARGET_FILE:gw_headless>)
@@ -201,7 +231,8 @@ if(BUILD_TESTING)
     add_test(NAME benchmark_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/benchmark_contract.py
       --build ${CMAKE_CURRENT_BINARY_DIR})
-    set_tests_properties(benchmark_contract PROPERTIES TIMEOUT 180)
+    set_tests_properties(benchmark_contract PROPERTIES TIMEOUT 180
+      RESOURCE_LOCK "gw-performance")
     add_test(NAME corpus_rtf_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/corpus_rtf_contract.py --self-test)
     set_tests_properties(corpus_rtf_contract PROPERTIES TIMEOUT 30
@@ -218,18 +249,20 @@ if(BUILD_TESTING)
       --report ${CMAKE_SOURCE_DIR}/evidence/phase27-rtf-report.json)
     set_tests_properties(performance_gate_contract PROPERTIES TIMEOUT 120
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    add_test(NAME performance_gate_measure COMMAND ${Python3_EXECUTABLE} -I
+    add_test(NAME performance_baseline_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/evidence/performance_gate.py --measure
       --build ${CMAKE_CURRENT_BINARY_DIR}
       --baseline ${CMAKE_SOURCE_DIR}/evidence/phase27-rtf-baseline.json
       --out ${CMAKE_CURRENT_BINARY_DIR}/phase12/rtf-gate.json)
-    set_tests_properties(performance_gate_measure PROPERTIES TIMEOUT 900
+    set_tests_properties(performance_baseline_contract PROPERTIES TIMEOUT 900
       LABELS "performance;performance-live" SKIP_RETURN_CODE 77
+      RUN_SERIAL TRUE RESOURCE_LOCK "gw-performance"
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME corpus_checkpoint_record COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/corpus_checkpoint_record.py --check
       --out ${CMAKE_SOURCE_DIR}/evidence/phase12-corpus-checkpoint.json)
     set_tests_properties(corpus_checkpoint_record PROPERTIES TIMEOUT 60
+      RESOURCE_LOCK "gw-tracked-evidence"
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   endif()
   add_subdirectory(tests/vectors)
@@ -445,12 +478,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/save_fixture_contract.py
     --root ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(battery_save_admission PROPERTIES TIMEOUT 120
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} RESOURCE_LOCK "gw-binutils-cache")
   add_test(NAME mapper_fixture_admission COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/mapper_fixture_contract.py
     --root ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(mapper_fixture_admission PROPERTIES TIMEOUT 120
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} RESOURCE_LOCK "gw-binutils-cache")
   add_test(NAME bootcheck_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/bootcheck_contract.py)
   set_tests_properties(bootcheck_contract PROPERTIES TIMEOUT 30
@@ -672,10 +705,18 @@ if(BUILD_TESTING)
   # The refreshed baseline identity is the only proof that the rebaseline record
   # binds the current measured-input set, so register the mode guarded on the
   # record's presence. A skipped host-busy record is accepted by the contract.
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+  # The newest record wins: a later phase that changes a measured input writes
+  # its own record rather than rewriting an earlier phase's history.
+  set(GENEWHIP_REBASELINE_RECORD "")
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
+    set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
+  elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+    set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+  endif()
+  if(GENEWHIP_REBASELINE_RECORD)
     add_test(NAME phase35_rebaseline_contract COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_evidence_contract.py
-      --check-rebaseline --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
+      --check-rebaseline --evidence ${GENEWHIP_REBASELINE_RECORD})
     set_tests_properties(phase35_rebaseline_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
@@ -752,11 +793,13 @@ if(BUILD_TESTING)
   add_test(NAME independent_game_admission COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/independent_game_admission.py
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
-  set_tests_properties(independent_game_admission PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS mame)
+  set_tests_properties(independent_game_admission PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS mame
+    RESOURCE_LOCK "gw-mame-route")
   add_test(NAME independent_game_consumer COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/independent_game_admission.py
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin --consumer-gate)
-  set_tests_properties(independent_game_consumer PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS mame)
+  set_tests_properties(independent_game_consumer PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS mame
+    RESOURCE_LOCK "gw-mame-route")
   add_executable(diagnostics_contract tests/diagnostics/diagnostics_contract.c)
   target_link_libraries(diagnostics_contract PRIVATE Genewhip::core)
   set_target_properties(diagnostics_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -867,5 +910,6 @@ if(BUILD_TESTING)
     -DGW_C_COMPILER=${CMAKE_C_COMPILER} -DGW_C_FLAGS=${CMAKE_C_FLAGS}
     -DGW_LINK_FLAGS=${CMAKE_EXE_LINKER_FLAGS}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/install_smoke.cmake)
-  set_tests_properties(installed_consumer PROPERTIES TIMEOUT 120)
+  set_tests_properties(installed_consumer PROPERTIES TIMEOUT 120
+    RESOURCE_LOCK "gw-install-tree")
 endif()

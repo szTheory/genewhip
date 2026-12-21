@@ -4,7 +4,10 @@
 ``--aggregate`` binds the three playable per-fixture checkpoint records, their
 three stock RetroArch records and the supplementary reference file into
 ``evidence/phase12-corpus-checkpoint.json`` by repository-relative path and
-SHA-256. ``--check`` validates the bindings and the review contract:
+SHA-256. The aggregate is written atomically and refuses to replace different
+committed bytes unless ``--refresh`` is given; an identical aggregate is left
+untouched. ``--check`` is read-only and validates the bindings and the review
+contract:
 
 * a ``pass`` RetroArch lane requires ``checkpoint_verified``, a screenshot
   hash, a replay identity and ``screenshot.max_frames`` equal to the named
@@ -25,6 +28,7 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -145,7 +149,39 @@ def row_binding(registry, checkpoint_doc, checkpoint_path, retroarch_doc,
     }
 
 
-def aggregate(inputs, out, registry_path=REGISTRY_DEFAULT):
+def write_record(document, out, refresh=False):
+    """Write the record atomically, refusing to overwrite different committed bytes.
+
+    Returns ``True`` when the committed file changed and ``False`` when the
+    aggregate already matched the committed bytes.
+    """
+    out = Path(out)
+    assert_public(document)
+    payload = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    existing = out.read_bytes() if out.is_file() else None
+    if existing == payload:
+        return False
+    if existing is not None and not refresh:
+        raise RecordError("output drift; re-run with --refresh")
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=out.parent, prefix=".corpus-checkpoint-",
+                                         delete=False) as stream:
+            temp_name = stream.name
+            stream.write(payload)
+        os.replace(temp_name, out)
+        temp_name = None
+    finally:
+        if temp_name is not None:
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass
+    return True
+
+
+def aggregate(inputs, out, registry_path=REGISTRY_DEFAULT, refresh=False):
     registry = load_registry(registry_path)
     expected = {row["fixture_id"]: row for row in playable_rows(registry)}
     checkpoints, retroarchs, supplementary_path, supplementary_doc = {}, {}, None, None
@@ -209,10 +245,8 @@ def aggregate(inputs, out, registry_path=REGISTRY_DEFAULT):
             "resume_signal": REQUIRED_CONFIRMATION,
         },
     }
-    assert_public(document)
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    Path(out).write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
-    print(f"wrote {display(out)} playable={len(rows)} "
+    changed = write_record(document, out, refresh)
+    print(f"{'wrote' if changed else 'unchanged'} {display(out)} playable={len(rows)} "
           f"supplementary={len(supplementary)}")
     return document
 
@@ -320,13 +354,17 @@ def main():
     parser.add_argument("--out", type=Path, default=RECORD_DEFAULT)
     parser.add_argument("--fixture-id", default=None)
     parser.add_argument("--registry", type=Path, default=REGISTRY_DEFAULT)
+    parser.add_argument("--refresh", action="store_true",
+                        help="replace a drifted aggregate (aggregate mode only)")
     args = parser.parse_args()
     try:
         if args.aggregate:
             if not args.inputs:
                 raise RecordError("--aggregate requires --inputs")
-            aggregate(args.inputs, args.out, args.registry)
+            aggregate(args.inputs, args.out, args.registry, args.refresh)
             return 0
+        if args.refresh:
+            raise RecordError("--refresh is valid only with --aggregate")
         if args.fixture_id is not None and args.inputs:
             raise RecordError("--inputs is valid only with --aggregate")
         check(load_json(args.out), args.fixture_id)

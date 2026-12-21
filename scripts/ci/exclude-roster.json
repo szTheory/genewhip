@@ -1,0 +1,20 @@
+{
+  "schema": "genewhip-ci-exclude-roster-v1",
+  "darwin": [
+    "performance_baseline_contract"
+  ],
+  "non_darwin": [
+    "performance_baseline_contract",
+    "mapper_scenario_contract",
+    "fixture_manifest",
+    "battery_save_admission",
+    "mapper_fixture_admission",
+    "ym_port_fidelity",
+    "ym_nuked_compare",
+    "ym_nuked_negative_control",
+    "ym_compare_repeat",
+    "z80_toolchain",
+    "z80_toolchain_negative_control",
+    "z80_original_rom_pipeline"
+  ]
+}

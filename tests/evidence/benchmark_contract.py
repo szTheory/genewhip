@@ -248,7 +248,13 @@ class BenchmarkContract(unittest.TestCase):
         original_globals = (benchmark._ACTIVE_BATCH_START, benchmark._ACTIVE_BATCH_LIMIT_SECONDS,
             benchmark._ACTIVE_QUALIFICATION_START, benchmark._ACTIVE_RUNTIME_LIMIT_SECONDS,
             benchmark._ACTIVE_JOURNAL)
-        with tempfile.TemporaryDirectory(prefix="gw-control-adapter-", dir=ROOT) as directory:
+        # The benchmark owned-scope guard requires --out to resolve under the
+        # repository, so the adapter directory stays under the gitignored build/
+        # tree instead of the repository root, where the mutation gates copy
+        # `git ls-files --others` and can race a vanishing directory.
+        adapter_root = ROOT / "build"
+        adapter_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="gw-control-adapter-", dir=adapter_root) as directory:
             root = Path(directory)
             scope_path = root / "scope.json"
             scope_path.write_text("{}\n")

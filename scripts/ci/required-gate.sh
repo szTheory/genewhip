@@ -11,15 +11,18 @@ if [[ "${1:-}" == "--phase7-fast" ]]; then
     echo 'usage: required-gate.sh [--phase7-fast]' >&2
     exit 2
   fi
+  mkdir -p build/ci
+  export GENEWHIP_TEST_RESULT_FILE="$PWD/build/ci/inprocess-skips.txt"
+  : > "$GENEWHIP_TEST_RESULT_FILE"
   TIMEFORMAT='ci-stage phase7-process-admission %3R seconds'; time python3 -I tests/evidence/phase7_process_admission_contract.py
   TIMEFORMAT='ci-stage phase7-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_diagnostic_contract.py
   TIMEFORMAT='ci-stage phase7-control-failure %3R seconds'; time python3 -I tests/evidence/phase7_control_failure_contract.py
   TIMEFORMAT='ci-stage phase7-control-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_control_diagnostic_contract.py
   TIMEFORMAT='ci-stage phase7-settled-attempt %3R seconds'; time python3 -I tests/evidence/phase7_settled_attempt_contract.py
   TIMEFORMAT='ci-stage phase7-fresh-batch %3R seconds'; time python3 -I tests/evidence/phase7_fresh_batch_contract.py
-  TIMEFORMAT='ci-stage phase7-two-hour-contract %3R seconds'; time python3 -I tests/evidence/phase7_two_hour_contract.py
-  TIMEFORMAT='ci-stage phase7-renewed-window-contract %3R seconds'; time python3 -I tests/evidence/phase7_renewed_window_contract.py
-  TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python3 -I tests/evidence/phase7_authorized_window_contract.py
+  TIMEFORMAT='ci-stage phase7-two-hour-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_two_hour_contract.py
+  TIMEFORMAT='ci-stage phase7-renewed-window-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_renewed_window_contract.py
+  TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_authorized_window_contract.py
   TIMEFORMAT='ci-stage phase7-ci-memory-contract %3R seconds'; time python3 -I tests/evidence/phase7_ci_memory_contract.py
   TIMEFORMAT='ci-stage phase7-single-native-contract %3R seconds'; time python3 -I tests/evidence/phase7_single_native_contract.py
   TIMEFORMAT='ci-stage binutils-configure-probe-contract %3R seconds'; time python3 -I tests/evidence/binutils_configure_probe_contract.py
@@ -35,6 +38,7 @@ if [[ "${1:-}" == "--phase7-fast" ]]; then
   TIMEFORMAT='ci-stage download-contract %3R seconds'; time python3 -I tests/evidence/v02_delivery_contract.py --download
   TIMEFORMAT='ci-stage ci-timing-contract %3R seconds'; time python3 -I tests/evidence/ci_timing_contract.py
   TIMEFORMAT='ci-stage public-hygiene %3R seconds'; time python3 -I tests/evidence/public_hygiene.py
+  TIMEFORMAT='ci-stage inprocess-skip-scan %3R seconds'; time python3 scripts/evidence/phase4_report.py skip-scan --input "$GENEWHIP_TEST_RESULT_FILE"
   echo 'required-gate: PASS (v0.2 semantic, privacy, rights and exact-byte contracts; no compatibility claim)'
   exit 0
 fi
@@ -92,22 +96,75 @@ if [[ "$#" -ne 0 ]]; then
   echo 'usage: required-gate.sh [--phase7-fast|--phase6-local]' >&2
   exit 2
 fi
+mkdir -p build/ci
+export GENEWHIP_TEST_RESULT_FILE="$PWD/build/ci/inprocess-skips.txt"
+: > "$GENEWHIP_TEST_RESULT_FILE"
 run_required_ctest() {
-  local lane=$1 junit=$2 leaks=$3 ctest_status=0
+  local lane=$1 junit=$2 leaks=$3 ctest_status=0 jobs
   # The fixture-assembly and FM-comparison tests need the macOS-only signed
-  # toolchain and host utilities. Pull-request CI is Linux only; the macOS
-  # safety lane on trusted main pushes runs them before any release.
-  local exclude='^performance_gate_measure$'
-  if [[ "$(uname -s)" != "Darwin" ]]; then
-    exclude='^(performance_gate_measure|mapper_scenario_contract|fixture_manifest|battery_save_admission|mapper_fixture_admission|ym_port_fidelity|ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|z80_toolchain_negative_control|z80_original_rom_pipeline)$'
+  # toolchain and host utilities. The Linux required lanes exclude them, so
+  # they are deliberately post-merge-only: the macOS release gate on trusted
+  # main pushes runs them before any release, while the bounded path-selected
+  # macOS PR lane runs only the five deterministic APPLE-registered tests.
+  # The roster itself is data in scripts/ci/exclude-roster.json so the base
+  # judge compares names instead of parsing shell.
+  local platform=non_darwin exclude
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    platform=darwin
   fi
+  exclude=$(python3 -I - "$platform" scripts/ci/exclude-roster.json <<'PY'
+import json
+import re
+import sys
+
+platform, path = sys.argv[1], sys.argv[2]
+try:
+    with open(path, encoding="utf-8") as handle:
+        roster = json.load(handle)
+except (OSError, ValueError):
+    raise SystemExit("exclude-roster-unreadable")
+if not isinstance(roster, dict) or roster.get("schema") != "genewhip-ci-exclude-roster-v1":
+    raise SystemExit("exclude-roster-schema")
+names = roster.get(platform)
+if (not isinstance(names, list) or not names
+        or not all(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_]+", name)
+                   for name in names)):
+    raise SystemExit("exclude-roster-invalid")
+if len(names) == 1:
+    sys.stdout.write("^" + names[0] + "$")
+else:
+    sys.stdout.write("^(" + "|".join(names) + ")$")
+PY
+  ) || { echo 'required-gate: exclude-roster-unreadable: scripts/ci/exclude-roster.json' >&2; return 2; }
+  # Size CTest's job count from the runner: CTEST_JOBS wins, otherwise the
+  # online CPU count, floored at 1 and capped at 4. A non-numeric value falls
+  # back to 1 rather than reaching ctest. Bash 3.2-compatible syntax only.
+  jobs="${CTEST_JOBS:-}"
+  if [[ -z "$jobs" ]]; then
+    jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)
+  fi
+  if [[ -z "$jobs" ]]; then
+    jobs=$(sysctl -n hw.ncpu 2>/dev/null || true)
+  fi
+  if [[ -z "$jobs" ]]; then
+    jobs=1
+  fi
+  case "$jobs" in
+    ''|*[!0-9]*) jobs=1 ;;
+  esac
+  if (( jobs < 1 )); then jobs=1; fi
+  if (( jobs > 4 )); then jobs=4; fi
+  # ASan/UBSan need memory headroom: the sanitizer lane already builds with
+  # --parallel 2, so cap its test parallelism at the same value.
+  if [[ "$lane" == sanitizer ]] && (( jobs > 2 )); then jobs=2; fi
+  echo "ci-stage $lane-ctest-jobs $jobs"
   TIMEFORMAT="ci-stage $lane-ctest %3R seconds"
   # --stop-on-failure: a failing lane is already red, so running the remaining
   # tests only delays the signal. Measured on the five failing push runs of
   # 2026-12-18, it would have saved 218-292 s each. The JUnit file is still
   # written and the skip policy is still checked on it.
   if { time env ASAN_OPTIONS=detect_leaks=$leaks UBSAN_OPTIONS=halt_on_error=1 \
-    ctest --test-dir "build/ci/$lane" -E "$exclude" --no-tests=error --stop-on-failure --output-junit ctest-junit.raw.xml; }; then
+    ctest --test-dir "build/ci/$lane" -j "$jobs" -E "$exclude" --no-tests=error --stop-on-failure --output-junit ctest-junit.raw.xml; }; then
     :
   else
     ctest_status=$?
@@ -124,18 +181,18 @@ TIMEFORMAT='ci-stage public-hygiene %3R seconds'; time bash scripts/ci/public-hy
 TIMEFORMAT='ci-stage public-hygiene-contract %3R seconds'; time python3 tests/evidence/public_hygiene.py
 TIMEFORMAT='ci-stage aggregate-contract %3R seconds'; time python3 tests/evidence/ci_aggregate_contract.py
 TIMEFORMAT='ci-stage promotion-contract %3R seconds'; time python3 tests/evidence/promotion_contract.py
-TIMEFORMAT='ci-stage phase4-report-contract %3R seconds'; time python3 tests/evidence/phase4_report_contract.py
+TIMEFORMAT='ci-stage phase4-report-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase4_report_contract.py
 TIMEFORMAT='ci-stage phase7-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_diagnostic_contract.py
 TIMEFORMAT='ci-stage phase7-control-failure %3R seconds'; time python3 -I tests/evidence/phase7_control_failure_contract.py
 TIMEFORMAT='ci-stage phase7-control-diagnostic %3R seconds'; time python3 -I tests/evidence/phase7_control_diagnostic_contract.py
 TIMEFORMAT='ci-stage phase7-settled-attempt %3R seconds'; time python3 -I tests/evidence/phase7_settled_attempt_contract.py
 TIMEFORMAT='ci-stage phase7-fresh-batch %3R seconds'; time python3 -I tests/evidence/phase7_fresh_batch_contract.py
-TIMEFORMAT='ci-stage phase7-two-hour-contract %3R seconds'; time python3 -I tests/evidence/phase7_two_hour_contract.py
-TIMEFORMAT='ci-stage phase7-renewed-window-contract %3R seconds'; time python3 -I tests/evidence/phase7_renewed_window_contract.py
-TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python3 -I tests/evidence/phase7_authorized_window_contract.py
+TIMEFORMAT='ci-stage phase7-two-hour-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_two_hour_contract.py
+TIMEFORMAT='ci-stage phase7-renewed-window-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_renewed_window_contract.py
+TIMEFORMAT='ci-stage phase7-authorized-window-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/phase7_authorized_window_contract.py
 TIMEFORMAT='ci-stage phase7-ci-memory-contract %3R seconds'; time python3 -I tests/evidence/phase7_ci_memory_contract.py
 TIMEFORMAT='ci-stage ctest-skip-contract %3R seconds'; time python3 tests/evidence/ctest_skip_contract.py
-TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 tests/evidence/ci_dependency_contract.py
+TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 -I scripts/ci/run_test_module.py tests/evidence/ci_dependency_contract.py
 # Two guards existed but were registered nowhere, so their coverage was nominal:
 # the libretro lane's -E roster was unguarded in practice, and the repository
 # preflight (which is the only caller of public_hygiene.scan_git_history) never
@@ -143,6 +200,7 @@ TIMEFORMAT='ci-stage dependency-contract %3R seconds'; time python3 tests/eviden
 TIMEFORMAT='ci-stage libretro-lane-contract %3R seconds'; time python3 tests/evidence/v04_libretro_lane_contract.py
 TIMEFORMAT='ci-stage repository-preflight-contract %3R seconds'; time python3 tests/evidence/repository_preflight_contract.py
 TIMEFORMAT='ci-stage toolchain-receipt-self-test %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --self-test-current-receipt
+TIMEFORMAT='ci-stage inprocess-skip-scan %3R seconds'; time python3 scripts/evidence/phase4_report.py skip-scan --input "$GENEWHIP_TEST_RESULT_FILE"
 if [[ "$(uname -s)" == "Darwin" ]]; then
   TIMEFORMAT='ci-stage toolchain-build %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py
   TIMEFORMAT='ci-stage z80-receipt %3R seconds'; time python3 tests/evidence/independent_game_toolchain.py --validate-current-receipt build/tool-cache/z80-elf-as.receipt.json --target z80-elf --assembler build/tool-cache/z80-elf-as
@@ -181,10 +239,10 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     python3 -I tools/evidence/performance_gate.py --validate-only --baseline evidence/phase27-rtf-baseline.json
     python3 -I tools/evidence/performance_gate.py --check-report --report evidence/phase27-rtf-report.json --baseline evidence/phase27-rtf-baseline.json
   }
-  TIMEFORMAT='ci-stage performance-gate-measure %3R seconds'; time {
+  TIMEFORMAT='ci-stage performance-baseline-contract %3R seconds'; time {
     cmake --build build/ci/native --target gw_core_benchmark --parallel 2
     python3 -I tools/evidence/performance_gate.py --measure --build build/ci/native --baseline evidence/phase27-rtf-baseline.json --allow-host-skip \
-      || echo 'performance-gate-measure: advisory — the live relative-drop check is load-sensitive; the deterministic validate/check-report gate already passed'
+      || echo 'performance-baseline-contract: advisory — the live relative-drop check (10 percent tolerance) is load-sensitive; the deterministic validate/check-report gate already passed'
   }
 else
   echo 'deferred: performance gate (named macOS arm64 host class; macOS release gate on push to main)' >&2

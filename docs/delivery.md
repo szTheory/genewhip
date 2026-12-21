@@ -19,9 +19,31 @@ open audio continues video-only, but that outcome cannot qualify an audio row.
 
 Pull requests, default-branch pushes, merge-queue (`merge_group`) events, and
 manual runs use the same `required-ci` aggregate, over an event-specific roster.
-Pull requests and merge-queue events run the Linux-only required set: the
+Pull requests and merge-queue events run the Linux required set: the
 `safety-linux` lane (privacy, rights, package, documentation, schema, matrix, and
-delivery contracts, plus the bounded evidence contracts) and the `libretro` lane.
+delivery contracts, plus the bounded evidence contracts), the `libretro` lane,
+the `changes` path filter and the `base-judge` gate. A pull request whose diff
+matches the source, test, tool, fixture, evidence, script, workflow, or
+documented-image path groups also runs the macOS PR lane; that lane is required
+only when the `changes` output selects it, so a docs-only pull request skips it
+without blocking the aggregate. The PR lane runs only the five deterministic
+APPLE-registered tests; the macOS-only fixture-assembly and FM-comparison tests
+that the Linux lanes exclude are deliberately post-merge-only and run on the
+macOS release gate before any release. Every new `tests/evidence/` contract must be
+added to `REQUIRED_CTEST_ROSTER` in
+`tests/evidence/ctest_registration_contract.py`, because the roster is the only
+set whose declaration and configured entry are both asserted; APPLE, tools,
+hooks, headless and libretro declarations stay conditional.
+
+The `base-judge` gate reads both trees as text and never executes head code. It
+compares the exclude roster as data (`scripts/ci/exclude-roster.json`) and
+requires the gate's derivation block — the reader, the platform selection and
+the whole `ctest` line carrying `-E "$exclude"` — to be byte-identical to the
+base tree. It does not, and cannot, prove that a pull request cannot weaken its
+own harness: a head may shadow `python3`, `uname` or `ctest` with a shell
+function, or satisfy `add_test_names` from an orphan or quoted declaration.
+Those are recorded limitations, not guarantees; review and branch protection
+remain the control for a head that rewrites its own harness.
 Default-branch pushes, manual runs, and the weekly changed-only schedule add the
 macOS release gate — `safety`, `product-smoke`, `performance`, `v07-package`, and
 `release-source` — including a bounded current-source smoke through both public

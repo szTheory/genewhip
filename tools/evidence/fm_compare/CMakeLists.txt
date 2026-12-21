@@ -25,6 +25,11 @@ foreach(test_name ym_port_fidelity ym_nuked_compare ym_nuked_negative_control ym
   set_tests_properties(${test_name} PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 LABELS fm-compare)
 endforeach()
 
+# ym_nuked_compare writes the tracked evidence/fm-deviation-ledger.json that
+# phase3_report_contract reads; one lock keeps a parallel run from observing a
+# half-written ledger.
+set_tests_properties(ym_nuked_compare PROPERTIES RESOURCE_LOCK "gw-fm-ledger")
+
 add_test(NAME fm_compare_environment COMMAND ${Python3_EXECUTABLE} -I
   ${PROJECT_SOURCE_DIR}/tests/audio/fm_compare_environment.py)
 set_tests_properties(fm_compare_environment PROPERTIES TIMEOUT 15 LABELS fm-compare)

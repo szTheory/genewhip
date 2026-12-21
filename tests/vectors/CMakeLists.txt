@@ -90,12 +90,18 @@ if(GENEWHIP_TEST_HOOKS)
     vector_taxonomy vector_selection vector_baseline_selected PROPERTIES TIMEOUT 60)
   # Two full configures and builds of a copied tree; 600 s keeps a loaded
   # runner from surfacing a timeout as an infrastructure failure.
-  set_tests_properties(vector_baseline_mutation PROPERTIES TIMEOUT 600)
-  set_tests_properties(cpu_family_mutation PROPERTIES TIMEOUT 1200)
-  set_tests_properties(cpu_exception_mutation PROPERTIES TIMEOUT 1200)
-  set_tests_properties(cpu_memory_rmw_mutation PROPERTIES TIMEOUT 1800)
-  set_tests_properties(cpu_timing_mutation PROPERTIES TIMEOUT 1200)
-  set_tests_properties(helper_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation")
+  set_tests_properties(vector_baseline_mutation PROPERTIES TIMEOUT 600
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build")
+  set_tests_properties(cpu_family_mutation PROPERTIES TIMEOUT 1200
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(cpu_exception_mutation PROPERTIES TIMEOUT 1200
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(cpu_memory_rmw_mutation PROPERTIES TIMEOUT 1800
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(cpu_timing_mutation PROPERTIES TIMEOUT 1200
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(helper_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
   set_tests_properties(gameplay_family_contract PROPERTIES TIMEOUT 180)
   # Authored MC68000UM-derived interrupt-entry tests (plan GW-02-10); hooks only.
   add_executable(cpu_interrupt cpu_interrupt.c)
