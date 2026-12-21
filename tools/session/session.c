@@ -834,7 +834,15 @@ int gw_session_print_load_rejection(const gw_session *session, FILE *out, const 
 int gw_session_print_image_info(const gw_session *session, FILE *out, const char *route)
 {
     gw_image_info info;
-    if (!session || !out || !route || !session->machine) return 1;
+    const char *cursor;
+    if (!session || !out || !route || !session->machine || route[0] == '\0') return 1;
+    /* `route` is a trusted literal, not a path: reject anything outside the
+     * lowercase hyphenated alphabet before it reaches the JSON line. */
+    for (cursor = route; *cursor; ++cursor) {
+        if (!((*cursor >= 'a' && *cursor <= 'z') ||
+                (*cursor >= '0' && *cursor <= '9') || *cursor == '-'))
+            return 1;
+    }
     memset(&info, 0, sizeof(info));
     info.struct_size = sizeof(info);
     info.version = GW_API_VERSION;

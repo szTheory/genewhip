@@ -121,8 +121,10 @@ const char *gw_session_load_reason_name(uint32_t reason);
 int gw_session_print_load_rejection(const gw_session *session, FILE *out, const char *name);
 /* Prints one genewhip-image-v1 JSON line for a successfully loaded image:
  * route, load status, typed stage/reason, format, input size/digest, decoded
- * rom size/digest and header flags. Returns nonzero when the session holds no
- * machine, the image query fails, or a write fails; it never prints a path. */
+ * rom size/digest and header flags. `route` must be a trusted lowercase
+ * hyphenated literal; an empty route or any other character is rejected, as are
+ * a session with no machine, a failed image query and a write failure; it never
+ * prints a path. */
 int gw_session_print_image_info(const gw_session *session, FILE *out, const char *route);
 /* Records the latest logical button state (GW_BUTTON_* union) for a port. The
  * session stamps it at the next field-start tick; no clock is read. Ports
