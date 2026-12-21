@@ -182,16 +182,10 @@ uint32_t gw_image_header_flags(const void *bytes, size_t size)
 uint32_t gw_image_header_flags_view(const uint8_t *input, size_t size, uint32_t format)
 {
     uint8_t span[0x01bc];
-    size_t decoded;
+    size_t decoded = format == GW_IMAGE_FORMAT_SMD
+        ? gw_image_smd_decoded_size(size)
+        : gw_image_mdx_decoded_size(size);
 
-    if (format == GW_IMAGE_FORMAT_RAW)
-        return gw_image_header_flags(input, size);
-    if (format == GW_IMAGE_FORMAT_SMD)
-        decoded = gw_image_smd_decoded_size(size);
-    else if (format == GW_IMAGE_FORMAT_MDX)
-        decoded = gw_image_mdx_decoded_size(size);
-    else
-        return 0;
     if (decoded < (size_t)0x01bc) return 0;
     if (format == GW_IMAGE_FORMAT_SMD)
         gw_image_smd_read(input, 0, span, sizeof(span));
