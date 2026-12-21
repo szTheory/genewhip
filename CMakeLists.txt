@@ -829,6 +829,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/image_sources_contract.py --check)
   set_tests_properties(image_sources_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 41 bus-window ledger binds the serial window and the Z80 word
+  # lanes to authored fixture digests and to the mutation gate's assertions.
+  add_test(NAME bus_sources_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/bus_sources_contract.py --check)
+  set_tests_properties(bus_sources_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # REG-03: every bound ledger row's fixture must be a CTest-registered binary
   # and the committed ledger delta is regenerated and recomputed here. The
   # historical boundary commits live on public main, so the check is meaningful
