@@ -905,6 +905,14 @@ if(BUILD_TESTING)
   add_test(NAME save_twin_contract COMMAND save_twin_contract
     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
   set_tests_properties(save_twin_contract PROPERTIES TIMEOUT 30 LABELS triage-contract)
+  # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
+  # test hooks, so it registers unconditionally.
+  add_executable(bus_window_contract tests/api/bus_window_contract.c)
+  target_link_libraries(bus_window_contract PRIVATE Genewhip::core)
+  set_target_properties(bus_window_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME bus_window_contract COMMAND bus_window_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/init_combined.bin)
+  set_tests_properties(bus_window_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
   set_tests_properties(movem_contract PROPERTIES TIMEOUT 30)
   set_tests_properties(cpu_timing_scaffold_contract cpu_helpers_contract PROPERTIES TIMEOUT 30)
   set_tests_properties(cpu_register_families_contract PROPERTIES TIMEOUT 60)

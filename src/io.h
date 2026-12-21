@@ -25,6 +25,11 @@ void gw_io_console_reset(gw_machine *m);
 void gw_io_advance(gw_machine *m, uint64_t tick);
 /* 1 when `address` is a modeled byte register (version, data, control). */
 int gw_io_decodes(uint32_t address);
+/* 1 when `address` is an odd byte address in the serial register block
+ * 0xA1000F..0xA1001F. The core does not model serial dynamics: writes are
+ * ignored and reads return the documented reset table (TxDATA 0xFF, RxDATA
+ * and S-CTRL 0x00). */
+int gw_io_serial_decodes(uint32_t address);
 /* Byte access at a modeled register; the caller has advanced the bus tick and
  * called gw_io_advance. */
 void gw_io_read(gw_machine *m, uint32_t address, uint32_t *value);

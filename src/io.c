@@ -15,6 +15,13 @@
 #define IO_CTRL1_ADDRESS UINT32_C(0xa1000b)
 #define IO_EXT_DATA_ADDRESS UINT32_C(0xa10007)
 #define IO_EXT_CTRL_ADDRESS UINT32_C(0xa1000d)
+/* Serial block for ports 1-3: TxDATA/RxDATA/S-CTRL at the odd addresses.
+ * The core does not model serial transmit/receive dynamics; writes are
+ * ignored and reads return the documented reset table. See docs/input.md. */
+#define IO_SERIAL_FIRST UINT32_C(0xa1000f)
+#define IO_SERIAL_LAST UINT32_C(0xa1001f)
+#define IO_SERIAL_TXDATA_VALUE UINT32_C(0xff)
+#define IO_SERIAL_RXDATA_VALUE UINT32_C(0x00)
 /* Assumption A6: bit 7 overseas, bit 6 NTSC (0), bit 5 no expansion unit (1),
  * bits 3-0 hardware version 0. plutiedev io-ports documents this layout; the
  * value is the profile's documented choice, not measured from a console. */
@@ -61,6 +68,20 @@ int gw_io_decodes(uint32_t address)
            address == IO_EXT_CTRL_ADDRESS;
 }
 
+/* Byte-only decode of the serial register block. Word and long accesses stay
+ * with access_ok so they fail closed instead of aliasing a serial register. */
+int gw_io_serial_decodes(uint32_t address)
+{
+    return address >= IO_SERIAL_FIRST && address <= IO_SERIAL_LAST && (address & 1u);
+}
+
+static uint32_t serial_read_value(uint32_t address)
+{
+    return (address == UINT32_C(0xa1000f) || address == UINT32_C(0xa10015) ||
+            address == UINT32_C(0xa1001b)) ? IO_SERIAL_TXDATA_VALUE
+                                           : IO_SERIAL_RXDATA_VALUE;
+}
+
 uint32_t gw_io_pad_pins(uint32_t buttons, int th_high)
 {
     uint32_t pins = th_high ? 0x40u : 0u;
@@ -92,6 +113,7 @@ static uint32_t read_data(const gw_machine *m, unsigned port)
 
 void gw_io_read(gw_machine *m, uint32_t address, uint32_t *value)
 {
+    if (gw_io_serial_decodes(address)) { *value = serial_read_value(address); return; }
     switch (address) {
     case IO_VERSION_ADDRESS: *value = m->io.version; break;
     case IO_EXT_CTRL_ADDRESS: *value = m->io.ext_ctrl; break;
@@ -108,6 +130,7 @@ void gw_io_read(gw_machine *m, uint32_t address, uint32_t *value)
 
 void gw_io_write(gw_machine *m, uint32_t address, uint32_t value)
 {
+    if (gw_io_serial_decodes(address)) return;
     switch (address) {
     case IO_VERSION_ADDRESS: break; /* Read-only: writes are ignored. */
     case IO_EXT_CTRL_ADDRESS: m->io.ext_ctrl=(uint8_t)value; break;
