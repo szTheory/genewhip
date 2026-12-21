@@ -565,7 +565,9 @@ static void check_rejected_loads(libretro_api *api, const uint8_t *rom,
     CHECK(!api->load_game(&game), "reject short even content");
     game.size = rom_size - 1u;
     CHECK(!api->load_game(&game), "reject odd content length");
-    game.size = (size_t)GW_MAX_ROM_SIZE + 2u;
+    /* A claimed length above the image ceiling is rejected by the core's
+     * ceiling check before any byte of it is read or hashed. */
+    game.size = (size_t)GW_MAX_IMAGE_SIZE + 2u;
     CHECK(!api->load_game(&game), "reject out-of-range content before reading it");
     game.data = invalid_vectors;
     game.size = rom_size;
@@ -1932,10 +1934,12 @@ static void run_log_rejection(libretro_api *api, const char *rom_path)
     expect_rejection(api, &game, "cartridge", "input-too-small",
         (uint64_t)GW_MIN_ROM_SIZE - 2u, "reject short even content");
 
-    /* Report an oversized length without allocating or reading it. */
-    game = memory_game(rom, (size_t)GW_MAX_ROM_SIZE + 2u);
+    /* Report an oversized length without allocating or reading it. The image
+     * route classifies before the raw gate, so the claimed length must exceed
+     * GW_MAX_IMAGE_SIZE to be refused before any read. */
+    game = memory_game(rom, (size_t)GW_MAX_IMAGE_SIZE + 2u);
     expect_rejection(api, &game, "cartridge", "input-too-large",
-        (uint64_t)GW_MAX_ROM_SIZE + 2u,
+        (uint64_t)GW_MAX_IMAGE_SIZE + 2u,
         "reject out-of-range content before reading it");
 
     /* Odd length after the size gates. */

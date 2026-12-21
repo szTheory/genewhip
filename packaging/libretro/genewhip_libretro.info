@@ -1,7 +1,7 @@
 display_name = "Genewhip"
 corename = "genewhip_libretro"
 version = "0.7.0"
-supported_extensions = "bin|gen"
+supported_extensions = "bin|gen|md|smd|mdx"
 need_fullpath = "false"
 block_extract = "false"
 supports_no_game = "false"

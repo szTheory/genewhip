@@ -71,6 +71,22 @@ V04_ARCHIVES = dict(V04_SPEC.archives)
 V05_ARCHIVES = dict(V05_SPEC.archives)
 V06_ARCHIVES = dict(V06_SPEC.archives)
 V07_ARCHIVES = dict(V07_SPEC.archives)
+# The published v0.3.0-v0.7.0 cores advertise only the raw containers. The
+# accepted `.smd`/`.mdx` extensions ship in the newer package, so the published
+# `bin|gen` expectation stays exact for every historical version and the newer
+# list applies to any version this tool does not already know.
+LEGACY_EXTENSIONS = "bin|gen"
+CURRENT_EXTENSIONS = "bin|gen|md|smd|mdx"
+HISTORICAL_EXTENSION_VERSIONS = (*V03_RELEASE_VERSIONS, V04_RELEASE_VERSION,
+                                 V05_RELEASE_VERSION, V06_RELEASE_VERSION,
+                                 V07_RELEASE_VERSION)
+
+
+def expected_libretro_extensions(version: str) -> str:
+    """Return the exact `.info` extension list a release version must carry."""
+    if version in HISTORICAL_EXTENSION_VERSIONS:
+        return LEGACY_EXTENSIONS
+    return CURRENT_EXTENSIONS
 V05_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V06_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V07_PACKAGE_KINDS = V04_PACKAGE_KINDS
@@ -323,11 +339,17 @@ def validate_qualified_inventory(directory: pathlib.Path, inventory: dict[str, A
 
 
 def validate_v03_libretro_inventory(directory: pathlib.Path, inventory: dict[str, Any],
-                                    source_sha: str) -> list[str]:
+                                    source_sha: str,
+                                    extensions: str | None = None) -> list[str]:
     """Validate the exact bounded Linux core bundle and its separate run receipt.
 
     The standalone Linux core keeps the v3 inventory schema at each release
     version; only the combined three-kind release bundle uses the v4 schema.
+
+    ``extensions`` defaults to the exact list the recorded release version
+    carries. The local tracer passes the live tree's list, so a development
+    package built before the next release version is still validated by this
+    production checker without relaxing any published expectation.
     """
     version = inventory.get("version")
     if version in V03_RELEASE_VERSIONS:
@@ -389,7 +411,9 @@ def validate_v03_libretro_inventory(directory: pathlib.Path, inventory: dict[str
                                 "need_fullpath", "block_extract", "supports_no_game"}
                     or any(values.get(key) != value for key, value in {
                         "display_name": "Genewhip", "corename": "genewhip_libretro",
-                        "version": expected_module_version, "supported_extensions": "bin|gen",
+                        "version": expected_module_version,
+                        "supported_extensions": (extensions if extensions is not None
+                                                 else expected_libretro_extensions(version)),
                         "need_fullpath": "false", "block_extract": "false",
                         "supports_no_game": "false"}.items())):
                 return ["inventory-package-info-invalid"]
