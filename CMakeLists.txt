@@ -792,6 +792,16 @@ if(BUILD_TESTING)
     set_tests_properties(phase35_regression_evidence_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
+  # The v0.8.0 milestone-exit regression record is written at the plan boundary,
+  # so guard it on presence like the phase35 record. It reconciles the recorded
+  # denominator and bounds against the measured full-lane report when present.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-regression.json)
+    add_test(NAME phase42_regression_evidence_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase42_release_evidence_contract.py
+      --check-regression --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-regression.json)
+    set_tests_properties(phase42_regression_evidence_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
   # The refreshed baseline identity is the only proof that the rebaseline record
   # binds the current measured-input set, so register the mode guarded on the
   # record's presence. A skipped host-busy record is accepted by the contract.
