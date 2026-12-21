@@ -99,7 +99,6 @@ CONTROLS = (
 )
 
 BYTE_SOURCE_RELEASE_SHAPED = "release-shaped-local"
-BYTE_SOURCE_SOURCE_BUILD = "source-built-archive"
 
 IMAGE_FIELDS = ("format", "input_size", "input_digest", "rom_size",
                 "rom_digest", "header_flags")
@@ -700,7 +699,6 @@ def self_test(args) -> dict:
 
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-build", type=pathlib.Path)
     parser.add_argument("--release-shaped-archive", type=pathlib.Path)
     parser.add_argument("--headless", type=pathlib.Path)
     parser.add_argument("--host", type=pathlib.Path)
@@ -730,24 +728,19 @@ def validate_arguments(parser, args) -> None:
         if resolve_platform(args) == "linux" and not args.control and args.library is None:
             parser.error("--library is required on Linux")
         return
-    if (args.source_build is None) == (args.release_shaped_archive is None):
-        parser.error("exactly one of --source-build or --release-shaped-archive is required")
+    if args.release_shaped_archive is None:
+        parser.error("--release-shaped-archive is required")
     if args.headless is None:
         parser.error("--headless is required")
     if args.fixtures_dir is None or not args.fixtures_dir.is_dir():
         parser.error("--fixtures-dir must name an existing directory")
     if resolve_platform(args) == "linux" and args.library is None:
         parser.error("--library is required on Linux")
-    root = args.release_shaped_archive or args.source_build
+    root = args.release_shaped_archive
     for label, path in (("headless", args.headless), ("desktop", args.desktop),
                         ("host", args.host), ("library", args.library)):
         if path is not None:
             require_inside(path, root, label)
-
-
-def byte_source_for(args) -> str:
-    return (BYTE_SOURCE_SOURCE_BUILD if args.source_build is not None
-            else BYTE_SOURCE_RELEASE_SHAPED)
 
 
 def main(argv=None) -> int:
@@ -763,11 +756,13 @@ def main(argv=None) -> int:
         if args.self_test:
             record = self_test(args)
         else:
-            record = run_lane(args, byte_source=byte_source_for(args), control=None)
+            record = run_lane(args, byte_source=BYTE_SOURCE_RELEASE_SHAPED, control=None)
         if args.out is not None:
             write_record(args.out, record)
-        print(f"PASS: {record['byte_source'] if 'byte_source' in record else 'release-shaped-local'} "
-              "adoption lane")
+        if args.self_test:
+            print(f"PASS: self-test (positive + {len(record['controls'])} controls)")
+        else:
+            print(f"PASS: {record['byte_source']} adoption lane")
         return 0
     except AdoptionError as error:
         print(f"REJECT: {error}", file=sys.stderr)
