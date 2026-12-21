@@ -204,8 +204,9 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 10 (API 10 adds the
-image contract; API 8 adds the
+The structure contract is exact-size at source API version 10 (API 10 adds
+decoded image header facts; API 9 adds the image entry point and classifier;
+API 8 adds the
 observation fields; API 7 adds the
 typed load result; API 6 adds the
 cartridge mapper profile; API 5 added the save
@@ -561,10 +562,13 @@ file, assertion or sentence, old expectation, new expectation and reason:
   at a field end during STOP (option-d, 02-01); the `time_contract.c` STOP cases use the
   run-to-target helper and are unaffected.
 
-## API 10 image additions
+## API 10 decoded header facts
 
-API 10 adds a separate image entry point and classifier without changing the raw
-path. `gw_load_rom_image_ex` takes the same arguments and no-mutation guarantee as
+API 9 added the separate image entry point and classifier without changing the
+raw path. API 10 changes `gw_image_info.header_flags` to report decoded SMD/MDX
+facts (through the format's decoded view) instead of RAW-only facts; the struct
+layout is unchanged. `gw_load_rom_image_ex` takes the same arguments and
+no-mutation guarantee as
 `gw_load_rom_ex` plus a `format_hint` of `GW_IMAGE_FORMAT_RAW`, `SMD`, `MDX` or
 `AUTO`; any other hint returns `GW_ERROR_ARGUMENT` with the result unchanged. An
 input above `GW_MAX_IMAGE_SIZE` (`GW_MAX_ROM_SIZE` plus a 512-byte copier header)

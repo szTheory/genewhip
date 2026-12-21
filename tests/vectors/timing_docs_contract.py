@@ -51,7 +51,8 @@ FORBIDDEN_KEY = "prefetch_clocks"
 LIVE_API_DOCUMENTS = {
     "README.md": ("API 10",),
     "packaging/README.md": ("API 10",),
-    "docs/core.md": ("API 10", "## API 10 image additions",
+    "docs/core.md": ("API 10", "## API 10 decoded header facts",
+                     "API 10 changes `gw_image_info.header_flags`",
                      "### Field descriptor contract (API 8)",
                      "## API 8 observation additions"),
     "docs/input.md": ("# Input contract (API 10)",),
