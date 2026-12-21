@@ -124,7 +124,11 @@ before allocation. The Z80 nine-bit bank path remains physical and is not
 translated through the 68000 mapper table. SSF2, 32X, lock-on, other mappers,
 region variants and commercial compatibility remain unproven. Work RAM is 64 KiB,
 mirrored in the 0xe00000–0xffffff region. CPU addresses are masked to 24 bits.
-There is no open-bus approximation or mapper fallback. Header strings and region
+The core has no open-bus approximation or mapper fallback, with one bounded
+exception: the unmodeled serial register window returns the measured reset values
+(`TxDATA 0xFF`, `RxDATA 0x00`, `S-CTRL 0x00`) recorded `declared-approximate`,
+and every other undecoded address stays fail-closed.
+Header strings and region
 hints never override the caller's explicit profile. Loader validation initially
 requires even size 514–4,194,304, an even reset PC in loaded ROM at/after 0x200,
 and an even 32-bit reset A7 whose first six-byte exception-frame span after

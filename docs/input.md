@@ -79,8 +79,24 @@ Registers are byte-wide and decoded only at these odd addresses:
 | `0xA10009` | Port 0 control | read/write |
 | `0xA1000B` | Port 1 control | read/write |
 
-Word and longword access, even addresses and every other `0xA1xxxx` address stay
-fail-closed with `GW_STOP_UNSUPPORTED_ADDRESS` (including `0xA10000`). There are no
+The serial block at `0xA1000F..0xA1001F` is decoded byte-wide at its odd
+addresses for ports 1-3. Every serial write is ignored, and reads return the
+measured reset table:
+
+| Address | Register | Read value |
+|---|---|---|
+| `0xA1000F`, `0xA10015`, `0xA1001B` | TxDATA | `0xFF` |
+| `0xA10011`, `0xA10017`, `0xA1001D` | RxDATA | `0x00` |
+| `0xA10013`, `0xA10019`, `0xA1001F` | S-CTRL | `0x00` |
+
+The primary source permits byte and word access with only the lower byte
+meaningful. The core deliberately models byte-only at odd addresses, so even
+addresses and word/long accesses in this block stay fail-closed with
+`GW_STOP_UNSUPPORTED_ADDRESS`. The core does not model serial transmit/receive
+dynamics; the read values are the measured reset table recorded
+`declared-approximate`. Word and longword access and even addresses to the pad
+registers above stay fail-closed with `GW_STOP_UNSUPPORTED_ADDRESS` (including
+`0xA10000`). Every other `0xA1xxxx` address stays fail-closed, and there are no
 mirrors.
 
 A data read composes each bit from the data latch where the bit is an output and
