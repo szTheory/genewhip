@@ -21,6 +21,8 @@ IMAGE_DOC = "docs/image.md"
 CORE_DOC = "docs/core.md"
 DELIVERY_DOC = "docs/delivery.md"
 COMPATIBILITY_DOC = "docs/compatibility.md"
+DESKTOP_DOC = "docs/desktop.md"
+LIBRETRO_DOC = "docs/libretro.md"
 RELEASE_RECORD = "evidence/phase42-release.json"
 ADOPTION_RECORD = "evidence/phase42-adoption.json"
 
@@ -90,6 +92,25 @@ CORE_TOKENS = (
     "declared-approximate",
 )
 
+DESKTOP_TOKENS = (
+    "`--print-image-info`",
+    "genewhip-image-v1",
+    "downloaded-release",
+)
+
+LIBRETRO_TOKENS = (
+    "`.info` version is `0.8.0`",
+    "downloaded-release",
+)
+LIBRETRO_RETIRED = "stays `0.7.0`"
+
+COMPATIBILITY_TOKENS = (
+    "emulator-derived",
+    "declared-approximate",
+    "measured-secondary",
+    "downloaded-release",
+)
+
 
 def fail(reason):
     print("FAIL: " + reason)
@@ -134,6 +155,16 @@ require_tokens(normalized(read_text(IMAGE_DOC)), IMAGE_TOKENS, "docs/image.md")
 
 # ------------------------------------------------------------- core page ---
 require_tokens(normalized(read_text(CORE_DOC)), CORE_TOKENS, "docs/core.md")
+
+# ------------------------------------------- desktop, libretro, compat ---
+require_tokens(normalized(read_text(DESKTOP_DOC)), DESKTOP_TOKENS,
+               "docs/desktop.md")
+libretro = normalized(read_text(LIBRETRO_DOC))
+require_tokens(libretro, LIBRETRO_TOKENS, "docs/libretro.md")
+if LIBRETRO_RETIRED in libretro:
+    fail("docs/libretro.md still pins the .info version with %r" % LIBRETRO_RETIRED)
+require_tokens(normalized(read_text(COMPATIBILITY_DOC)), COMPATIBILITY_TOKENS,
+               "docs/compatibility.md")
 
 # ------------------------------------------------- published v0.8 (guard) ---
 delivery_raw = read_text(DELIVERY_DOC)
