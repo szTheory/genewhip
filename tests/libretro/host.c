@@ -1661,6 +1661,36 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
     puts("PASS: actual Libretro save RAM size, stable mirror and bidirectional synchronization");
 }
 
+/* One bounded load of the SMD battery-save twin through the real module. The
+ * adapter maps decoded header facts to the save profile before gw_create, so a
+ * regression to a raw container offset would expose no save region here even
+ * though the image line would still report the decoded header flag. */
+static void run_save_memory_smd(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+    uint8_t *mirror;
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the SMD battery-save twin from memory");
+    CHECK(api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == (size_t)GW_SAVE_SIZE_8K,
+        "the SMD twin selects the 8K save profile through decoded header facts");
+    mirror = (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(mirror != NULL, "the SMD twin exposes a non-NULL save buffer");
+    CHECK(save_word(mirror) == 0u, "the SMD twin starts from zero save bytes");
+    begin_run_observation();
+    api->run();
+    CHECK(save_word(mirror) == 1u,
+        "the SMD twin guest writes through the decoded save profile");
+    api->unload_game();
+    api->deinit();
+    free(rom);
+    puts("PASS: actual Libretro adapter selects the decoded SMD save profile");
+}
+
 /* One bounded load through the real module, reporting the adapter's own typed
  * line for the supplied bytes. A successful load prints the genewhip-image-v1
  * line; a failed load prints the genewhip load-rejected line. The evidence
@@ -2159,6 +2189,8 @@ int main(int argc, char **argv)
         run_input_probe(&api, argv[3]);
     else if (strcmp(argv[1], "save-memory") == 0)
         run_save_memory(&api, argv[3]);
+    else if (strcmp(argv[1], "save-memory-smd") == 0)
+        run_save_memory_smd(&api, argv[3]);
     else if (strcmp(argv[1], "mapper") == 0)
         run_mapper(&api, argv[3]);
     else if (strcmp(argv[1], "log-rejection") == 0)
@@ -2168,7 +2200,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, mapper, log-rejection, region-notice or image-parity");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, mapper, log-rejection, region-notice or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;

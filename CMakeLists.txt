@@ -321,6 +321,11 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin")
     set_tests_properties(libretro_save_memory PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_save_memory_smd COMMAND libretro_host
+      save-memory-smd
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.smd")
+    set_tests_properties(libretro_save_memory_smd PROPERTIES TIMEOUT 30)
     add_test(NAME libretro_mapper COMMAND libretro_host
       mapper
       "$<TARGET_FILE:genewhip_libretro>"
