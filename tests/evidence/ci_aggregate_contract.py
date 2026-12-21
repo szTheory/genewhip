@@ -345,10 +345,12 @@ class AggregateContract(unittest.TestCase):
                               f"macos-lane-not-pr-excluded:{lane}")
                 self.assertIn("github.event_name != 'merge_group'", first,
                               f"macos-lane-not-merge-excluded:{lane}")
-        self.assertRegex(text, r"(?ms)^  libretro:\n(?:(?!^  [a-z0-9_-]+:\n).)*?if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group' \|\| \(github\.event_name == 'push' && github\.ref == 'refs/heads/main'\)",
+        self.assertRegex(text, r"(?ms)^  libretro:\n(?:(?!^  [a-z0-9_-]+:\n).)*?if: \$\{\{ !cancelled\(\) && \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group' \|\| \(github\.event_name == 'push' && github\.ref == 'refs/heads/main'\)\) \}\}",
                          "libretro-normal-event-only-policy-mismatch")
         libretro = re.search(r"(?ms)^  libretro:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
         self.assertIsNotNone(libretro, "libretro-job-missing")
+        self.assertIn("needs: changes", libretro["body"],
+                      "libretro-changes-dependency-missing")
         self.assertNotIn("github.event_name == 'schedule'", libretro["body"],
                          "libretro-scheduled-qualification-enabled")
         for identity in ("source_sha", "head_sha", "base_sha"):

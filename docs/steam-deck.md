@@ -52,7 +52,7 @@ Extract the verified Linux archive. It contains `genewhip_libretro.so` and the m
 1. In Steam Deck Desktop Mode, install RetroArch from Discover. Record the RetroArch and Flatpak versions if you are collecting an observation.
 2. Open RetroArch and use **Settings → Directory → Cores** and **Settings → Directory → Core Info** to see the configured writable directories. These configured values are authoritative; Flatpak locations differ from native installations and can vary by configuration.
 3. Copy `genewhip_libretro.so` to the configured Cores directory and `genewhip_libretro.info` to Core Info. Restart RetroArch.
-4. To launch from the interface, choose **Load Core → Genewhip**, then **Load Content** and select a user-owned `.bin`, `.gen`, `.md`, `.smd` or `.mdx` file. An archive may be selected too: the frontend extracts one member and passes the extracted bytes to the core.
+4. To launch from the interface, choose **Load Core → Genewhip**, then **Load Content** and select a user-owned `.bin`, `.gen`, `.md`, `.smd` or `.mdx` file. An archive may be selected too: the frontend extracts one member and passes the extracted bytes to the core. A zipped `.smd` is therefore extracted by RetroArch; neither the core nor the desktop runner opens archives itself.
 
 For a direct command-line launch, replace the placeholders with the paths reported by RetroArch and a content path visible to its Flatpak sandbox. Quote each path as one shell argument:
 

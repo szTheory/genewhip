@@ -289,6 +289,17 @@ false, so snapshots, rewind and netplay remain explicitly unsupported. The
 corresponding mandatory ABI entry points otherwise return null, zero, or false, or
 remain inert as appropriate.
 
+The accepted content containers are raw `.bin`/`.gen`/`.md` and the SMD and MDX
+container forms `.smd`/`.mdx`; a zipped `.smd` is extracted by the frontend, and
+only the extracted bytes reach the core. Phase 40 proves the downloaded-byte
+adoption lane on a release-shaped local archive: the archive is built with the
+release tooling from the tested binaries and the committed twins, served from a
+loopback endpoint, digest-verified and safely extracted, and the downloaded
+`.smd` must reach the same decoded identity, field-hash checkpoint and save word
+as its `.bin` twin. That archive is release-shaped, not a public release; the
+`.info` version stays `0.7.0`, and the public v0.8.0 downloaded-release leg is
+Phase 42 evidence.
+
 These statements describe the implemented adapter contract. They do not claim
 whole-game compatibility, broad hardware correctness, physical video/audio
 quality, latency, or support on platforms that have not been tested.

@@ -26,10 +26,12 @@ the `changes` path filter and the `base-judge` gate. A pull request whose diff
 matches the source, test, tool, fixture, evidence, script, workflow, or
 documented-image path groups also runs the macOS PR lane; that lane is required
 only when the `changes` output selects it, so a docs-only pull request skips it
-without blocking the aggregate. The PR lane runs only the five deterministic
+without blocking the aggregate. The PR lane's registered CTest roster is the five deterministic
 APPLE-registered tests; the macOS-only fixture-assembly and FM-comparison tests
 that the Linux lanes exclude are deliberately post-merge-only and run on the
-macOS release gate before any release. Every new `tests/evidence/` contract must be
+macOS release gate before any release. An image-path pull request additionally
+builds the SDL desktop on the `macos-pr` lane and runs the route-parity and
+release-shaped adoption steps; unrelated pull requests skip those steps. Every new `tests/evidence/` contract must be
 added to `REQUIRED_CTEST_ROSTER` in
 `tests/evidence/ctest_registration_contract.py`, because the roster is the only
 set whose declaration and configured entry are both asserted; APPLE, tools,
@@ -395,6 +397,23 @@ The release remains unsigned and unnotarized. The sanitized source-bound
 release record, the eleven asset digests and every remaining unproven claim and
 named unknown are in
 [`evidence/phase35-release.json`](../evidence/phase35-release.json).
+
+## v0.8 image adoption (Phase 40)
+
+The Phase 40 lane stages a release-shaped local archive from the just-built
+binaries and the committed `save.bin`/`save.smd`/`save.mdx` twins, serves it
+from a loopback endpoint, downloads the archive and its SHA-256 sidecar,
+verifies the sidecar digest, and extracts with a bounded no-follow reader. It
+then proves the downloaded `.smd` twin reaches the same decoded `rom_size`,
+`rom_digest` and `header_flags`, the same per-field `fnv1a64` checkpoint
+sequence, the same final `ram_fnv1a64` and the same save-word transition as its
+`.bin` twin, on macOS and hosted Ubuntu. The record is
+`genewhip-image-adoption-v1` with `byte_source: release-shaped-local`; it
+carries repository-relative member names, sizes and digests only.
+
+This archive is release-shaped, not a public release. The `.info` version stays
+`0.7.0` and `libretro-adoption.yml` gains no `v0.8.0` choice in Phase 40. The
+public v0.8.0 downloaded-release leg is Phase 42 evidence (REL-03/REL-05).
 
 ## Local repository preflight
 
