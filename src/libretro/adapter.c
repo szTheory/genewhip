@@ -69,34 +69,6 @@ static bool is_unsupported_stop(uint32_t reason)
         reason == GW_STOP_UNSUPPORTED_STATE;
 }
 
-/* Host-side, advisory profile selection from the cartridge header's extra-memory
- * field at 0x01b0: "RA", type 0xe0 (16-bit battery-backed), 0x20, start
- * 0x00200000 and end 0x00201fff. The core never parses headers; a different or
- * absent field loads with GW_SAVE_PROFILE_NONE and unchanged behavior. */
-static bool header_declares_save_profile(const uint8_t *data, size_t size)
-{
-    static const uint8_t extra_start[4] = {0x00u, 0x20u, 0x00u, 0x00u};
-    static const uint8_t extra_end[4] = {0x00u, 0x20u, 0x1fu, 0xffu};
-
-    if (data == NULL || size < (size_t)UINT32_C(0x01bc))
-        return false;
-    return data[UINT32_C(0x01b0)] == 0x52u && data[UINT32_C(0x01b1)] == 0x41u &&
-        data[UINT32_C(0x01b2)] == 0xe0u && data[UINT32_C(0x01b3)] == 0x20u &&
-        memcmp(data + UINT32_C(0x01b4), extra_start, sizeof(extra_start)) == 0 &&
-        memcmp(data + UINT32_C(0x01b8), extra_end, sizeof(extra_end)) == 0;
-}
-
-/* Host-side, advisory mapper selection from the cartridge header's system name
- * at 0x0100: exactly eight bytes "SEGA SSF" request the one documented mapper
- * profile. The header only selects a profile; the core validates ROM size and
- * never trusts cartridge identity. Any other content loads as NONE. */
-static bool header_declares_sega_mapper(const uint8_t *data, size_t size)
-{
-    if (data == NULL || size < (size_t)UINT32_C(0x0108))
-        return false;
-    return memcmp(data + UINT32_C(0x0100), "SEGA SSF", 8u) == 0;
-}
-
 static void clear_save_state(void)
 {
     save_available = false;
@@ -194,6 +166,28 @@ static void log_typed_rejection(const gw_load_result *result)
     log_load_rejection(load_stage_name(result->stage),
         load_reason_name(result->reason), result->observed_size,
         result->observed_stack_vector, result->observed_reset_vector);
+}
+
+/* One bounded, closed-field line per successful load. It carries only typed
+ * names and numbers, never ROM bytes, titles, paths or free-form input.
+ * Truncated output is dropped rather than emitted partially. */
+static void log_image_info(const gw_image_info *info)
+{
+    char line[320];
+    int written;
+
+    written = snprintf(line, sizeof(line),
+        "{\"schema\":\"genewhip-image-v1\",\"route\":\"libretro\",\"status\":0,"
+        "\"stage\":\"cartridge\",\"reason\":\"none\",\"format\":%u,"
+        "\"input_size\":%llu,\"input_digest\":\"%016llx\",\"rom_size\":%u,"
+        "\"rom_digest\":\"%016llx\",\"header_flags\":%u}",
+        (unsigned int)info->format, (unsigned long long)info->input_size,
+        (unsigned long long)info->input_digest, (unsigned int)info->rom_size,
+        (unsigned long long)info->rom_digest, (unsigned int)info->header_flags);
+    if (written < 0 || (size_t)written >= sizeof(line))
+        return;
+    if (log_printf != NULL)
+        log_printf(RETRO_LOG_INFO, "%s\n", line);
 }
 
 static bool reject_game_load(gw_machine *candidate)
@@ -436,7 +430,10 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
         return;
     info->library_name = "Genewhip";
     info->library_version = "0.7.0";
-    info->valid_extensions = "bin|gen";
+    info->valid_extensions = "bin|gen|md|smd|mdx";
+    /* need_fullpath = false and block_extract = false delegate archive
+     * extraction to the frontend: RetroArch extracts a member and passes the
+     * extracted bytes here, so neither the core nor this adapter reads a zip. */
     info->need_fullpath = false;
     info->block_extract = false;
 }
@@ -578,6 +575,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     gw_config config = {0};
     gw_machine *candidate = NULL;
     gw_machine *previous;
+    gw_image_info image = {0};
 
     clear_save_state();
     if (game == NULL || game->data == NULL) {
@@ -596,9 +594,19 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     config.port_device[0] = GW_DEVICE_PAD3;
     config.port_device[1] = GW_DEVICE_PAD3;
     config.audio_rate_hz = GW_LIBRETRO_AUDIO_RATE;
-    config.save_profile = header_declares_save_profile(game->data, game->size)
+    /* One pre-classification call reports the decoded block-0 header facts. The
+     * core stays the sole profile authority: the adapter only maps the advisory
+     * flags to the profiles the core defines and never reads a raw container
+     * offset as a cartridge header. A rejected classification still creates and
+     * loads once so the typed reason can be reported. */
+    image.struct_size = sizeof(image);
+    image.version = GW_API_VERSION;
+    if (gw_classify_image(game->data, game->size, GW_IMAGE_FORMAT_AUTO,
+            &image) != GW_OK)
+        image.header_flags = 0;
+    config.save_profile = (image.header_flags & GW_IMAGE_HEADER_SRAM_PROFILE) != 0
         ? GW_SAVE_PROFILE_SRAM_8K_16BIT : GW_SAVE_PROFILE_NONE;
-    config.mapper_profile = header_declares_sega_mapper(game->data, game->size)
+    config.mapper_profile = (image.header_flags & GW_IMAGE_HEADER_SEGA_MAPPER) != 0
         ? GW_MAPPER_PROFILE_SEGA_512K_8BANK : GW_MAPPER_PROFILE_NONE;
     if (gw_classify_config(&config, &typed_load_result) != GW_OK) {
         log_typed_rejection(&typed_load_result);
@@ -615,9 +623,10 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
             typed_load_result.observed_reset_vector);
         return reject_game_load(NULL);
     }
-    if (gw_load_rom_ex(candidate, game->data, game->size, &typed_load_result) != GW_OK) {
+    if (gw_load_rom_image_ex(candidate, game->data, game->size,
+            GW_IMAGE_FORMAT_AUTO, &typed_load_result) != GW_OK) {
         if (typed_load_result.reason == GW_LOAD_REASON_NONE) {
-            /* gw_load_rom_ex populates a typed reason on every validation
+            /* The image load populates a typed reason on every validation
              * failure. A failure that leaves reason=none (cold init, or an
              * argument/version rejection) resolves after the bytes were
              * accepted, so report a distinct host-side reason instead of the
@@ -629,6 +638,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
             log_typed_rejection(&typed_load_result);
         }
         return reject_game_load(candidate);
+    }
+    {
+        gw_image_info loaded = {0};
+
+        loaded.struct_size = sizeof(loaded);
+        loaded.version = GW_API_VERSION;
+        if (gw_get_image_info(candidate, &loaded) == GW_OK)
+            log_image_info(&loaded);
     }
     if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT) {
         save_identity.struct_size = sizeof(save_identity);

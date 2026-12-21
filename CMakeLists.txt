@@ -338,6 +338,13 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/region-pal.bin")
     set_tests_properties(libretro_region_notice PROPERTIES TIMEOUT 30
       LABELS triage-contract)
+    add_test(NAME libretro_image_route COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_image_route.py
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --out ${CMAKE_CURRENT_BINARY_DIR}/libretro-image-route.json)
+    set_tests_properties(libretro_image_route PROPERTIES TIMEOUT 60)
     if(BUILD_TESTING AND GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE)
       add_library(libretro_input_probe SHARED tests/libretro/input_probe.c)
       target_include_directories(libretro_input_probe PRIVATE src/libretro/vendor)

@@ -278,8 +278,8 @@ static uint8_t *read_content(const char *path, size_t *size_out)
     CHECK(file != NULL, "open diagnostic ROM source");
     CHECK(fseek(file, 0, SEEK_END) == 0, "seek diagnostic ROM source");
     length = ftell(file);
-    CHECK(length >= (long)GW_MIN_ROM_SIZE && length <= (long)GW_MAX_ROM_SIZE,
-        "bounded ROM length");
+    CHECK(length >= (long)GW_MIN_ROM_SIZE && length <= (long)GW_MAX_IMAGE_SIZE,
+        "bounded image length");
     CHECK(fseek(file, 0, SEEK_SET) == 0, "rewind diagnostic ROM source");
     bytes = (uint8_t *)malloc((size_t)length);
     CHECK(bytes != NULL, "allocate caller-owned diagnostic ROM");
@@ -516,7 +516,8 @@ static void check_system_contract(libretro_api *api)
     api->get_system_info(&system);
     CHECK(system.library_name != NULL && strcmp(system.library_name, "Genewhip") == 0,
         "system name");
-    CHECK(system.valid_extensions != NULL && strcmp(system.valid_extensions, "bin|gen") == 0,
+    CHECK(system.valid_extensions != NULL &&
+        strcmp(system.valid_extensions, "bin|gen|md|smd|mdx") == 0,
         "supported extensions");
     CHECK(!system.need_fullpath && !system.block_extract,
         "memory content and no extraction requirement");
@@ -1658,6 +1659,26 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
     puts("PASS: actual Libretro save RAM size, stable mirror and bidirectional synchronization");
 }
 
+/* One bounded load through the real module, reporting the adapter's own typed
+ * line for the supplied bytes. A successful load prints the genewhip-image-v1
+ * line; a failed load prints the genewhip load-rejected line. The evidence
+ * harness compares those lines across a container and its raw twin. */
+static void run_image_parity(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    (void)api->load_game(&game);
+    printf("%s\n", last_log);
+    api->unload_game();
+    api->deinit();
+    free(rom);
+}
+
 static void run_mapper(libretro_api *api, const char *rom_path)
 {
     size_t rom_size = 0u;
@@ -2140,8 +2161,10 @@ int main(int argc, char **argv)
         run_log_rejection(&api, argv[3]);
     else if (strcmp(argv[1], "region-notice") == 0)
         run_region_notice(&api, argv[3]);
+    else if (strcmp(argv[1], "image-parity") == 0)
+        run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, mapper, log-rejection or region-notice");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, mapper, log-rejection, region-notice or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;
