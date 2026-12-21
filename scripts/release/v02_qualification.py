@@ -7263,7 +7263,7 @@ def _dimension_semantic_errors(name: str, evidence_path: pathlib.Path,
                     _sha(attempt_path) != doc.get("attempt_sha256")):
                 return ["proof-privacy-attempt-binding-invalid"]
             attempt = json.loads(attempt_path.read_text(encoding="utf-8"))
-            expected_stdout = ("hygiene controls: 7/7 intended rejections; plain-text accepted; "
+            expected_stdout = ("hygiene controls: 9/9 intended rejections; plain-text accepted; "
                                "original upstream notices preserved\n"
                                "public hygiene: PASS\n")
             if (attempt.get("label") != "public-hygiene" or attempt.get("argv") != ["bash", "scripts/ci/public-hygiene.sh", "--self-test"] or
