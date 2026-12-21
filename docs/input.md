@@ -90,14 +90,18 @@ measured reset table:
 | `0xA10013`, `0xA10019`, `0xA1001F` | S-CTRL | `0x00` |
 
 The primary source permits byte and word access with only the lower byte
-meaningful. The core deliberately models byte-only at odd addresses, so even
-addresses and word/long accesses in this block stay fail-closed with
-`GW_STOP_UNSUPPORTED_ADDRESS`. The core does not model serial transmit/receive
-dynamics; the read values are the measured reset table recorded
-`declared-approximate`. Word and longword access and even addresses to the pad
-registers above stay fail-closed with `GW_STOP_UNSUPPORTED_ADDRESS` (including
-`0xA10000`). Every other `0xA1xxxx` address stays fail-closed, and there are no
-mirrors.
+meaningful. The core deliberately models byte-only at odd addresses: byte reads
+and writes at even addresses, and word and long writes, in this block fail
+closed with `GW_STOP_UNSUPPORTED_ADDRESS`. The core does not model serial
+transmit/receive dynamics; the read values are the measured reset table recorded
+`declared-approximate`. For the pad registers above, byte reads and writes and
+word and long writes at even addresses fail closed (including `0xA10000`); a
+word read at an even address whose odd neighbour is a modeled register is
+accepted with the lower byte duplicated (Sega Software Manual p74), and a long
+read is two such word reads. Within the `0xA10000` I/O register block, every
+address other than the modeled registers above stays fail-closed. The Z80
+bus/reset registers at `0xA11100`/`0xA11200` and the SRAM/mapper registers at
+`0xA130F1..0xA130FF` are modeled separately, and there are no mirrors.
 
 A data read composes each bit from the data latch where the bit is an output and
 from the pin level elsewhere: output bits are `control | 0x80` (bit 7 is always
