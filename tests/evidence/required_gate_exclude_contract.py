@@ -44,6 +44,7 @@ NON_DARWIN_NAMES = [
     "z80_toolchain",
     "z80_toolchain_negative_control",
     "z80_original_rom_pipeline",
+    "bus_window_reproduction",
 ]
 
 DARWIN_EXCLUDE = "^performance_baseline_contract$"
@@ -51,7 +52,8 @@ NON_DARWIN_EXCLUDE = (
     "^(performance_baseline_contract|mapper_scenario_contract|fixture_manifest|"
     "battery_save_admission|mapper_fixture_admission|ym_port_fidelity|"
     "ym_nuked_compare|ym_nuked_negative_control|ym_compare_repeat|z80_toolchain|"
-    "z80_toolchain_negative_control|z80_original_rom_pipeline)$"
+    "z80_toolchain_negative_control|z80_original_rom_pipeline|"
+    "bus_window_reproduction)$"
 )
 APPLE_BLOCK = "if(APPLE AND GENEWHIP_BUILD_TOOLS)"
 
@@ -81,6 +83,8 @@ DOCUMENTED_EXCLUDE_REASONS = {
         "builds the signed z80 assembler toolchain",
     "z80_original_rom_pipeline":
         "builds the signed z80 assembler toolchain",
+    "bus_window_reproduction":
+        "rebuilds authored fixtures with the macOS-only signed assembler",
 }
 
 
