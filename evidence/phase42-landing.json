@@ -1,0 +1,54 @@
+{
+  "schema": "genewhip-phase42-landing-v1",
+  "milestone": "v0.8",
+  "release_version": "0.8.0",
+  "pre_merge_main": "988d9aa3677bf62e11fed035d09b704ee81571e7",
+  "merge_style": "--no-ff",
+  "merge_order": [
+    {
+      "phase": 36,
+      "branch": "gsd/phase-36-delivery-hardening",
+      "tip": "3dc8d31f97ff21a2292ad2e07d926a6e55431b90"
+    },
+    {
+      "phase": 37,
+      "branch": "gsd/phase-37-image-contract-and-typed-rejection",
+      "tip": "880af35b2f211e2220217dd726f732229510012e"
+    },
+    {
+      "phase": 38,
+      "branch": "gsd/phase-38-smd-decode-and-normalization",
+      "tip": "9355195b048282f63fc49c6956a3e566a2ac6ba0"
+    },
+    {
+      "phase": 39,
+      "branch": "gsd/phase-39-mdx-decision-and-decode",
+      "tip": "b2ff86875020db022a6a4a0e2afb86642453da09"
+    },
+    {
+      "phase": 40,
+      "branch": "gsd/phase-40-adopter-loading-routes",
+      "tip": "40f7d7faf21330a84a5a3e2255993e6fc01cdf33"
+    },
+    {
+      "phase": 41,
+      "branch": "gsd/phase-41-post-admission-black-screen-diagnosis",
+      "tip": "b38b10ba288351bfc07d918e40d8aed26a2907eb"
+    },
+    {
+      "phase": 42,
+      "branch": "gsd/phase-42-regression-evidence-docs-and-exact-source-v0-8-0-release",
+      "tip": "4cb5e0cc9ec069c88cc15f73b5cfa246c2f4fb2a"
+    }
+  ],
+  "gate": {
+    "command": "GENEWHIP_PROCESS_CONTEXT=host-cleanup-v1 bash scripts/ci/required-gate.sh",
+    "process_context": "host-cleanup-v1",
+    "lanes": [
+      "native",
+      "sanitizer",
+      "production"
+    ]
+  },
+  "notes": "Each phase lands as a two-parent --no-ff merge commit only after the full required gate is green on the merged tree. This record is committed on main before the final phase 42 merge, so the pushed release source is that final two-parent merge commit and differs from the phase 42 branch tip only by this file."
+}
