@@ -345,6 +345,13 @@ if(BUILD_TESTING)
       --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
       --out ${CMAKE_CURRENT_BINARY_DIR}/libretro-image-route.json)
     set_tests_properties(libretro_image_route PROPERTIES TIMEOUT 60)
+    add_test(NAME libretro_zip_smd COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_zip_smd.py
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --out ${CMAKE_CURRENT_BINARY_DIR}/libretro-zip-smd.json)
+    set_tests_properties(libretro_zip_smd PROPERTIES TIMEOUT 60)
     if(BUILD_TESTING AND GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE)
       add_library(libretro_input_probe SHARED tests/libretro/input_probe.c)
       target_include_directories(libretro_input_probe PRIVATE src/libretro/vendor)
