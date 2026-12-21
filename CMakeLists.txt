@@ -798,7 +798,9 @@ if(BUILD_TESTING)
   # The newest record wins: a later phase that changes a measured input writes
   # its own record rather than rewriting an earlier phase's history.
   set(GENEWHIP_REBASELINE_RECORD "")
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-rtf-rebaseline.json)
+    set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-rtf-rebaseline.json)
+  elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
     set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
   elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
     set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)

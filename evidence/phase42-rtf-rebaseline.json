@@ -1,0 +1,34 @@
+{
+  "attempts": [
+    {
+      "attempt": 1,
+      "cores": 18,
+      "load1": 34.85,
+      "load_budget": 9.0,
+      "outcome": "skipped",
+      "reason": "host-busy"
+    },
+    {
+      "attempt": 2,
+      "cores": 18,
+      "load1": 19.55,
+      "load_budget": 9.0,
+      "outcome": "skipped",
+      "reason": "host-busy"
+    }
+  ],
+  "baseline": "evidence/phase27-rtf-baseline.json",
+  "current_measurement_identity_sha256": "5fd99d5ccdb35336ff1c2e769b078a6a57c69772f03c92bf07d08f15afdc0c1a",
+  "floor_rtf": 1.0,
+  "host": "Darwin 25.6.0 arm64",
+  "max_relative_drop": 0.1,
+  "measurement_note": "Two bounded refresh attempts were made against the live baseline evidence/phase27-rtf-baseline.json on the Darwin 25.6.0 arm64 host class. Both were refused before measuring by the host-busy guard: attempt 1 read a 1-minute load average of 34.85 and attempt 2 read 19.55 on 18 cores against the 9.00 measurement budget. No new medians exist, so the committed baseline keeps its identity a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31 and stays stale against the current measured-input set 5fd99d5ccdb3. The v0.7 report and baseline were not rewritten. The re-measurement belongs to a future quiet-window refresh and must run on a quiet macOS arm64 host.",
+  "new_baseline": "evidence/phase27-rtf-baseline.json",
+  "new_measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
+  "old_measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
+  "outcome": "skipped",
+  "playable_denominator": 3,
+  "reason": "host-busy",
+  "schema": "genewhip-phase42-rtf-rebaseline-v1",
+  "trigger": "Phase 42 milestone-exit refresh of the stale v0.7 baseline"
+}
