@@ -122,7 +122,9 @@ int main(int argc, char **argv)
         header[0x0A] = 0x06;
         snprintf(path, sizeof(path), "%s/truncated.smd", dir);
         write_bytes(path, header, sizeof(header));
-        CHECK(gw_session_open(&session, &config, header, sizeof(header)) != 0,
+        CHECK(gw_read_rom_file(path, buffer, sizeof(buffer), &size, &reason) == 0,
+              "read truncated SMD");
+        CHECK(gw_session_open(&session, &config, buffer, size) != 0,
               "truncated SMD core rejection");
         CHECK(gw_session_load_result(&session, &result) == 0, "truncated load result");
         CHECK(result.stage == GW_LOAD_STAGE_IMAGE, "truncated stage is image");
