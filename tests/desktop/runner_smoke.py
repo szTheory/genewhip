@@ -518,6 +518,43 @@ def runner_save():
             assert replaced.read_bytes() == before, "old save was overwritten under the new identity"
 
 
+def runner_save_twin():
+    # rom is the raw battery-save twin; pad_echo is the SMD twin of the same
+    # decoded image, so a save written from one must continue on the other.
+    assert rom.name == "save.bin", rom
+    assert pad_echo is not None and pad_echo.name == "save.smd", pad_echo
+    with tempfile.TemporaryDirectory() as directory:
+        container = Path(directory) / "container.gwsv"
+        args = ("--fields", 8, "--save-profile", "sram-8k", "--save", container,
+                "--print-field-hashes")
+        raw = run(*args, rom)
+        assert raw.returncode == 0, raw.stderr
+        assert container.stat().st_size == 8228, container.stat().st_size
+        assert b"SAVE: wrote" in raw.stderr, raw.stderr
+        assert sram_word(container) == 1, sram_word(container)
+        raw_hashes = hash_lines(raw)
+        assert len(raw_hashes) == 9, len(raw_hashes)
+
+        continued = run(*args, pad_echo)
+        assert continued.returncode == 0, continued.stderr
+        assert b"SAVE: wrote" in continued.stderr, continued.stderr
+        assert b"SAVE: reject identity" not in continued.stderr, continued.stderr
+        assert sram_word(container) == 2, sram_word(container)
+        continued_hashes = hash_lines(continued)
+        assert raw_hashes != continued_hashes, "continuation did not change the field hashes"
+        assert raw_hashes[-1] != continued_hashes[-1], "final field hash did not change"
+
+        mutated = bytearray(container.read_bytes())
+        mutated[20] ^= 0xFF  # the ROM digest field, valid header
+        bad = Path(directory) / "mutated.gwsv"
+        bad.write_bytes(mutated)
+        rejected = run("--fields", 8, "--save-profile", "sram-8k", "--save", bad,
+                       "--print-field-hashes", rom)
+        assert rejected.returncode == 0, rejected.stderr
+        assert b"SAVE: reject identity" in rejected.stderr, rejected.stderr
+        assert hash_lines(rejected) == raw_hashes, "mutated identity did not stay fresh"
+
+
 def runner_mapper():
     # rom is the authored Sega mapper fixture: a 1 MiB SEGA SSF image whose
     # guest selects page 0 for field 3 and page 1 for field 11.
@@ -658,7 +695,8 @@ CASES = {"runner_fields": runner_fields, "runner_errors": runner_errors,
          "runner_audio_reset": runner_audio_reset,
          "runner_stats": runner_stats,
          "runner_input_replay": runner_input_replay, "runner_drop": runner_drop,
-         "runner_save": runner_save, "runner_mapper": runner_mapper,
+         "runner_save": runner_save, "runner_save_twin": runner_save_twin,
+         "runner_mapper": runner_mapper,
          "runner_live_display": runner_live_display,
          "runner_live_audio": runner_live_audio}
 if case == "runner_presentation_contract":

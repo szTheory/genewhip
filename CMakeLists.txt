@@ -859,6 +859,14 @@ if(BUILD_TESTING)
     add_test(NAME ${contract} COMMAND ${contract})
     set_tests_properties(${contract} PROPERTIES TIMEOUT 15)
   endforeach()
+  # Public-API-only twin contract: the committed raw/SMD twins and the save API,
+  # so it needs no test hooks and registers unconditionally.
+  add_executable(save_twin_contract tests/api/save_twin_contract.c)
+  target_link_libraries(save_twin_contract PRIVATE Genewhip::core)
+  set_target_properties(save_twin_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME save_twin_contract COMMAND save_twin_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
+  set_tests_properties(save_twin_contract PROPERTIES TIMEOUT 30 LABELS triage-contract)
   set_tests_properties(movem_contract PROPERTIES TIMEOUT 30)
   set_tests_properties(cpu_timing_scaffold_contract cpu_helpers_contract PROPERTIES TIMEOUT 30)
   set_tests_properties(cpu_register_families_contract PROPERTIES TIMEOUT 60)
