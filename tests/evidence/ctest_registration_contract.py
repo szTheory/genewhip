@@ -99,6 +99,11 @@ PHASE42_CONTRACTS = (
     # retired v0.7 package contract (which asserted the retired 0.7.0
     # literals) and is registered unconditionally.
     "v08_package_contract",
+    # The v0.8.0 eleven-file inventory, delivery-record and adoption-schema
+    # contracts are unconditional static release-lane checks.
+    "v08_inventory_contract",
+    "v08_delivery_contract",
+    "v08_adoption_contract",
 )
 
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
@@ -346,8 +351,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 31)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 31)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 34)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 34)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
