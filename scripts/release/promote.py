@@ -283,6 +283,10 @@ def validate_qualified_inventory(directory: pathlib.Path, inventory: dict[str, A
         return validate_v03_libretro_inventory(directory, inventory, source_sha)
     spec = RELEASE_SPECS.get(str(inventory.get("version")))
     if spec is not None:
+        # A release with a dedicated entry point resolves through it so the
+        # publish path and the attestation path share one validator.
+        if spec.version == V08_RELEASE_VERSION:
+            return validate_v08_inventory(directory, inventory, source_sha)
         return validate_combined_inventory(directory, inventory, source_sha, spec)
     if inventory.get("source_revision") != source_sha or inventory.get("version") != "0.1.0":
         return ["inventory-source-mismatch"]
@@ -620,6 +624,12 @@ def validate_v07_inventory(directory: pathlib.Path, inventory: dict[str, Any],
                            source_sha: str) -> list[str]:
     """v0.7.0 entry point over the generic combined-inventory implementation."""
     return validate_combined_inventory(directory, inventory, source_sha, V07_SPEC)
+
+
+def validate_v08_inventory(directory: pathlib.Path, inventory: dict[str, Any],
+                           source_sha: str) -> list[str]:
+    """v0.8.0 entry point over the generic combined-inventory implementation."""
+    return validate_combined_inventory(directory, inventory, source_sha, V08_SPEC)
 
 
 def validate_recovery_version(version: str, authorized_recovery_release_id: int) -> list[str]:
@@ -1394,6 +1404,20 @@ class GitHub:
             # required-ci is enforced above with the same blocker; every other job
             # name in the spec derives its own stable blocker.
             for name in sorted(V07_SPEC.required_jobs):
+                if name == "required-ci":
+                    continue
+                blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
+                           "trusted-attestation-job-not-success" if name == "attestation" else
+                           f"{name}-job-not-success")
+                observed = [row for row in rows or []
+                            if isinstance(row, dict) and row.get("name") == name]
+                if (len(observed) != 1 or observed[0].get("status") != "completed"
+                        or observed[0].get("conclusion") != "success"):
+                    raise PromotionError(blocker)
+        if release_version == V08_RELEASE_VERSION:
+            # required-ci is enforced above with the same blocker; every other job
+            # name in the spec derives its own stable blocker.
+            for name in sorted(V08_SPEC.required_jobs):
                 if name == "required-ci":
                     continue
                 blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
