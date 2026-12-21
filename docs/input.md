@@ -90,8 +90,8 @@ measured reset table:
 | `0xA10013`, `0xA10019`, `0xA1001F` | S-CTRL | `0x00` |
 
 The primary source permits byte and word access with only the lower byte
-meaningful. The core deliberately models byte-only at odd addresses: byte reads
-and writes at even addresses, and word and long writes, in this block fail
+meaningful. The core deliberately models byte-only at odd addresses: byte
+accesses at even addresses and all word and long accesses in this block fail
 closed with `GW_STOP_UNSUPPORTED_ADDRESS`. The core does not model serial
 transmit/receive dynamics; the read values are the measured reset table recorded
 `declared-approximate`. For the pad registers above, byte reads and writes and
