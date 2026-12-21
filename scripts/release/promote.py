@@ -59,18 +59,22 @@ V04_SPEC = RELEASE_SPECS["0.4.0"]
 V05_SPEC = RELEASE_SPECS["0.5.0"]
 V06_SPEC = RELEASE_SPECS["0.6.0"]
 V07_SPEC = RELEASE_SPECS["0.7.0"]
+V08_SPEC = RELEASE_SPECS["0.8.0"]
 V04_RELEASE_VERSION = V04_SPEC.version
 V05_RELEASE_VERSION = V05_SPEC.version
 V06_RELEASE_VERSION = V06_SPEC.version
 V07_RELEASE_VERSION = V07_SPEC.version
+V08_RELEASE_VERSION = V08_SPEC.version
 V04_INVENTORY_SCHEMA = V04_SPEC.inventory_schema
 V05_INVENTORY_SCHEMA = V05_SPEC.inventory_schema
 V06_INVENTORY_SCHEMA = V06_SPEC.inventory_schema
 V07_INVENTORY_SCHEMA = V07_SPEC.inventory_schema
+V08_INVENTORY_SCHEMA = V08_SPEC.inventory_schema
 V04_ARCHIVES = dict(V04_SPEC.archives)
 V05_ARCHIVES = dict(V05_SPEC.archives)
 V06_ARCHIVES = dict(V06_SPEC.archives)
 V07_ARCHIVES = dict(V07_SPEC.archives)
+V08_ARCHIVES = dict(V08_SPEC.archives)
 # The published v0.3.0-v0.7.0 cores advertise only the raw containers. The
 # accepted `.smd`/`.mdx` extensions ship in the newer package, so the published
 # `bin|gen` expectation stays exact for every historical version and the newer
@@ -90,11 +94,15 @@ def expected_libretro_extensions(version: str) -> str:
 V05_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V06_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V07_PACKAGE_KINDS = V04_PACKAGE_KINDS
+V08_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V05_RELEASE_BODY = V05_SPEC.release_body
 V06_RELEASE_BODY = V06_SPEC.release_body
 V07_RELEASE_BODY = V07_SPEC.release_body
+V08_RELEASE_BODY = V08_SPEC.release_body
 V07_UNKNOWNS = _spec.V07_UNKNOWNS
 V07_UNPROVEN_CLAIMS = _spec.V07_UNPROVEN_CLAIMS
+V08_UNKNOWNS = _spec.V08_UNKNOWNS
+V08_UNPROVEN_CLAIMS = _spec.V08_UNPROVEN_CLAIMS
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")

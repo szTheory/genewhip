@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Genewhip VERSION 0.7.0 LANGUAGES C)
+project(Genewhip VERSION 0.8.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
