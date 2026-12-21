@@ -20,8 +20,18 @@
  * ignored and reads return the documented reset table. See docs/input.md. */
 #define IO_SERIAL_FIRST UINT32_C(0xa1000f)
 #define IO_SERIAL_LAST UINT32_C(0xa1001f)
+#define IO_SERIAL_TXDATA0_ADDRESS UINT32_C(0xa1000f)
+#define IO_SERIAL_RXDATA0_ADDRESS UINT32_C(0xa10011)
+#define IO_SERIAL_SCTRL0_ADDRESS UINT32_C(0xa10013)
+#define IO_SERIAL_TXDATA1_ADDRESS UINT32_C(0xa10015)
+#define IO_SERIAL_RXDATA1_ADDRESS UINT32_C(0xa10017)
+#define IO_SERIAL_SCTRL1_ADDRESS UINT32_C(0xa10019)
+#define IO_SERIAL_TXDATA2_ADDRESS UINT32_C(0xa1001b)
+#define IO_SERIAL_RXDATA2_ADDRESS UINT32_C(0xa1001d)
+#define IO_SERIAL_SCTRL2_ADDRESS UINT32_C(0xa1001f)
 #define IO_SERIAL_TXDATA_VALUE UINT32_C(0xff)
 #define IO_SERIAL_RXDATA_VALUE UINT32_C(0x00)
+#define IO_SERIAL_SCTRL_VALUE UINT32_C(0x00)
 /* Assumption A6: bit 7 overseas, bit 6 NTSC (0), bit 5 no expansion unit (1),
  * bits 3-0 hardware version 0. plutiedev io-ports documents this layout; the
  * value is the profile's documented choice, not measured from a console. */
@@ -77,9 +87,22 @@ int gw_io_serial_decodes(uint32_t address)
 
 static uint32_t serial_read_value(uint32_t address)
 {
-    return (address == UINT32_C(0xa1000f) || address == UINT32_C(0xa10015) ||
-            address == UINT32_C(0xa1001b)) ? IO_SERIAL_TXDATA_VALUE
-                                           : IO_SERIAL_RXDATA_VALUE;
+    /* One named reset table for all three serial ports. The core does not model
+     * transmit/receive dynamics; see docs/input.md. */
+    static const struct { uint32_t address; uint32_t value; } table[] = {
+        { IO_SERIAL_TXDATA0_ADDRESS, IO_SERIAL_TXDATA_VALUE },
+        { IO_SERIAL_RXDATA0_ADDRESS, IO_SERIAL_RXDATA_VALUE },
+        { IO_SERIAL_SCTRL0_ADDRESS, IO_SERIAL_SCTRL_VALUE },
+        { IO_SERIAL_TXDATA1_ADDRESS, IO_SERIAL_TXDATA_VALUE },
+        { IO_SERIAL_RXDATA1_ADDRESS, IO_SERIAL_RXDATA_VALUE },
+        { IO_SERIAL_SCTRL1_ADDRESS, IO_SERIAL_SCTRL_VALUE },
+        { IO_SERIAL_TXDATA2_ADDRESS, IO_SERIAL_TXDATA_VALUE },
+        { IO_SERIAL_RXDATA2_ADDRESS, IO_SERIAL_RXDATA_VALUE },
+        { IO_SERIAL_SCTRL2_ADDRESS, IO_SERIAL_SCTRL_VALUE },
+    };
+    for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); ++i)
+        if (table[i].address == address) return table[i].value;
+    return IO_SERIAL_RXDATA_VALUE;
 }
 
 uint32_t gw_io_pad_pins(uint32_t buttons, int th_high)
