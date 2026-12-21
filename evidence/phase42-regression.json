@@ -1,0 +1,25 @@
+{
+  "vector": {
+    "lane": "full",
+    "denominator": {
+      "upstream_files": 127,
+      "records": 317500,
+      "pass": 60530,
+      "fail": 0,
+      "unsupported": 16916,
+      "excluded": 240054
+    },
+    "baseline": {
+      "lane": "full",
+      "outcome": "pass",
+      "cells": 180
+    },
+    "denominator_contract": "pass",
+    "bounds": {
+      "peak_rss_mib": 90.58,
+      "wall_seconds": 10.06,
+      "max_rss_mib": 256.0,
+      "max_seconds": 120.0
+    }
+  }
+}
