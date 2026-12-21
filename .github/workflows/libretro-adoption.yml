@@ -6,7 +6,7 @@ on:
         description: Published Linux Libretro prerelease tag
         required: true
         type: choice
-        options: [v0.3.0, v0.3.1, v0.4.0, v0.5.0, v0.6.0, v0.7.0]
+        options: [v0.3.0, v0.3.1, v0.4.0, v0.5.0, v0.6.0, v0.7.0, v0.8.0]
       source_sha:
         description: Exact source commit used to build the release
         required: true
@@ -96,6 +96,21 @@ jobs:
             --run-id "$RUN_ID" --run-attempt "$RUN_ATTEMPT" \
             --download-dir build/phase35/downloaded-release \
             --evidence-out build/phase35/downloaded-release-evidence.json
+      - name: Verify exact downloaded v0.8.0 release bytes
+        if: inputs.release_tag == 'v0.8.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          RUN_ID: ${{ inputs.run_id }}
+          RUN_ATTEMPT: ${{ inputs.run_attempt }}
+        run: |
+          python3 -I scripts/release/qualify_delivery.py --verify --download-only \
+            --version 0.8.0 --release-tag "$RELEASE_TAG" \
+            --repository "$GITHUB_REPOSITORY" --source-sha "$SOURCE_SHA" \
+            --run-id "$RUN_ID" --run-attempt "$RUN_ATTEMPT" \
+            --download-dir build/phase42/downloaded-release \
+            --evidence-out build/phase42/downloaded-release-evidence.json
       - name: Verify exact downloaded v0.3 release bytes
         if: startsWith(inputs.release_tag, 'v0.3')
         env:
@@ -142,6 +157,29 @@ jobs:
           path: build/phase35/source
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: inputs.release_tag == 'v0.8.0'
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: build/phase42/source
+          persist-credentials: false
+      - name: Build the exact-source headless runner and Libretro host
+        if: inputs.release_tag == 'v0.8.0'
+        run: |
+          cmake -S build/phase42/source -B build/phase42/linux-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DGENEWHIP_BUILD_LIBRETRO=ON \
+            -DGENEWHIP_BUILD_DESKTOP=OFF \
+            -DGENEWHIP_TEST_HOOKS=ON
+          cmake --build build/phase42/linux-build --target gw_headless libretro_host --parallel 2
+      - name: Stage the digest-verified downloaded module
+        if: inputs.release_tag == 'v0.8.0'
+        run: |
+          ( cd build/phase42/downloaded-release && sha256sum -c genewhip-0.8.0-linux-x86_64-libretro.tar.gz.sha256 )
+          mkdir -p build/phase42/downloaded-module
+          tar -xzf build/phase42/downloaded-release/genewhip-0.8.0-linux-x86_64-libretro.tar.gz \
+            -C build/phase42/downloaded-module genewhip_libretro.so
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         if: startsWith(inputs.release_tag, 'v0.3')
         with:
           ref: ${{ inputs.source_sha }}
@@ -183,6 +221,26 @@ jobs:
             --download-dir build/phase35/downloaded-release \
             --source-tree build/phase35/source \
             --out evidence/phase35-adoption-linux.json
+      - name: Adopt the downloaded v0.8.0 core with a host built from exact source
+        if: inputs.release_tag == 'v0.8.0'
+        run: |
+          python3 -I scripts/release/adopt_v08.py --linux \
+            --release-evidence build/phase42/downloaded-release-evidence.json \
+            --download-dir build/phase42/downloaded-release \
+            --source-tree build/phase42/source \
+            --out evidence/phase42-adoption-linux.json
+      - name: Adopt the downloaded image twins with the exact-source runner and module
+        if: inputs.release_tag == 'v0.8.0'
+        run: |
+          python3 -I tests/evidence/image_adoption.py --downloaded --release-tag v0.8.0 \
+            --release-evidence build/phase42/downloaded-release-evidence.json \
+            --download-dir build/phase42/downloaded-release \
+            --headless build/phase42/linux-build/tools/session/gw_headless \
+            --host build/phase42/linux-build/libretro_host \
+            --library build/phase42/downloaded-module/genewhip_libretro.so \
+            --fixtures-dir fixtures/battery-save-v1 \
+            --platform linux \
+            --out evidence/phase42-image-adoption-linux.json
       - name: Run downloaded module ABI smoke without credentials
         if: startsWith(inputs.release_tag, 'v0.3')
         env:
@@ -235,6 +293,16 @@ jobs:
         with:
           name: libretro-adoption-${{ github.run_id }}-${{ github.run_attempt }}
           path: evidence/phase35-adoption-linux.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload bounded sanitized v0.8.0 adoption receipts
+        if: always() && inputs.release_tag == 'v0.8.0' && hashFiles('evidence/phase42-adoption-linux.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase42-adoption-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            evidence/phase42-adoption-linux.json
+            evidence/phase42-image-adoption-linux.json
           if-no-files-found: error
           retention-days: 30
       - name: Upload bounded sanitized adoption receipt
