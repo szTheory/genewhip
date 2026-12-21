@@ -138,6 +138,7 @@ static const char *load_stage_name(uint32_t stage)
     case GW_LOAD_STAGE_NONE: return "none";
     case GW_LOAD_STAGE_CONFIG: return "config";
     case GW_LOAD_STAGE_CARTRIDGE: return "cartridge";
+    case GW_LOAD_STAGE_IMAGE: return "image";
     default: return "unknown";
     }
 }
@@ -156,6 +157,10 @@ static const char *load_reason_name(uint32_t reason)
     case GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED: return "region-profile-unsupported";
     case GW_LOAD_REASON_RESET_POLICY_UNSUPPORTED: return "reset-policy-unsupported";
     case GW_LOAD_REASON_MEMORY: return "memory";
+    case GW_LOAD_REASON_IMAGE_TRUNCATED: return "image-truncated";
+    case GW_LOAD_REASON_IMAGE_AMBIGUOUS: return "image-ambiguous";
+    case GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED: return "image-encoding-unsupported";
+    case GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED: return "image-decoded-size-unsupported";
     default: return "unknown";
     }
 }

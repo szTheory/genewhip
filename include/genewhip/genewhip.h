@@ -32,13 +32,16 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(8)
+#define GW_API_VERSION UINT32_C(9)
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
 #define GW_CPU_DIVIDER UINT32_C(7)
 #define GW_MIN_ROM_SIZE UINT32_C(514)
 #define GW_MAX_ROM_SIZE UINT32_C(4194304)
+/* Image-path container ceiling: a raw image plus its copier header. The raw
+ * gw_load_rom_ex boundary stays GW_MAX_ROM_SIZE. */
+#define GW_MAX_IMAGE_SIZE (GW_MAX_ROM_SIZE + UINT32_C(512))
 #define GW_RAM_SIZE UINT32_C(65536)
 #define GW_EVENT_CAPACITY UINT32_C(64)
 #define GW_DIAGNOSTIC_CAPACITY UINT32_C(256)
@@ -101,17 +104,23 @@ enum {
 };
 /* Load-result stage: which validation layer produced the status. NONE is the
  * initial/unknown value; CONFIG is a gw_config rejection; CARTRIDGE is a
- * gw_load_rom_ex input rejection or a successful load. */
+ * gw_load_rom_ex input rejection or a successful load; IMAGE is a
+ * gw_load_rom_image_ex classification rejection (truncated, ambiguous,
+ * encoding-unsupported or decoded-size-unsupported). */
 enum {
     GW_LOAD_STAGE_NONE = 0,
     GW_LOAD_STAGE_CONFIG = 1,
-    GW_LOAD_STAGE_CARTRIDGE = 2
+    GW_LOAD_STAGE_CARTRIDGE = 2,
+    GW_LOAD_STAGE_IMAGE = 3
 };
 /* Typed load failure reason. NONE accompanies success and validation failures
  * that carry no content reason (ARGUMENT, VERSION). The cartridge reasons are
  * reported in the documented precedence order. REGION_PROFILE_UNSUPPORTED is
  * reachable at CONFIG (a profile or save profile) and at CARTRIDGE (a region
- * declaration that names neither Japan nor the Americas). */
+ * declaration that names neither Japan nor the Americas). The IMAGE reasons are
+ * reported at GW_LOAD_STAGE_IMAGE and never displace the raw precedence: a
+ * recognized SMD or MDX container is classified and rejected with
+ * IMAGE_ENCODING_UNSUPPORTED until its decoder exists. */
 enum {
     GW_LOAD_REASON_NONE = 0,
     GW_LOAD_REASON_INPUT_TOO_SMALL = 1,
@@ -123,7 +132,11 @@ enum {
     GW_LOAD_REASON_MAPPER_POLICY_UNSUPPORTED = 7,
     GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED = 8, /* config: profile/save; cartridge: region declaration */
     GW_LOAD_REASON_RESET_POLICY_UNSUPPORTED = 9,
-    GW_LOAD_REASON_MEMORY = 10
+    GW_LOAD_REASON_MEMORY = 10,
+    GW_LOAD_REASON_IMAGE_TRUNCATED = 11,
+    GW_LOAD_REASON_IMAGE_AMBIGUOUS = 12,
+    GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED = 13,
+    GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED = 14
 };
 /* gw_load_result.flags bit 0, set on a successful load whose region declaration
  * names Europe (first byte 'E'/'e', including the first three bytes of EUROPE,
@@ -132,6 +145,20 @@ enum {
  * at PAL speed. 60 Hz, blank and all-zero declarations carry no notice; every
  * rejected load leaves flags zero. */
 #define GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED UINT32_C(0x01)
+/* Image-format vocabulary. NONE is the initial/unknown value. AUTO is a
+ * hint-only value accepted by gw_load_rom_image_ex and gw_classify_image and is
+ * never reported in gw_image_info.format. AMBIGUOUS reports conflicting
+ * positive content evidence rather than a guess. */
+#define GW_IMAGE_FORMAT_NONE UINT32_C(0)
+#define GW_IMAGE_FORMAT_RAW UINT32_C(1)
+#define GW_IMAGE_FORMAT_SMD UINT32_C(2)
+#define GW_IMAGE_FORMAT_MDX UINT32_C(3)
+#define GW_IMAGE_FORMAT_AUTO UINT32_C(4)
+#define GW_IMAGE_FORMAT_AMBIGUOUS UINT32_C(5)
+/* Advisory header facts in gw_image_info.header_flags. They describe the image
+ * bytes and select no profile or mapper; hosts keep their own policy. */
+#define GW_IMAGE_HEADER_SRAM_PROFILE UINT32_C(0x01)
+#define GW_IMAGE_HEADER_SEGA_MAPPER UINT32_C(0x02)
 enum {
     GW_STOP_TARGET = 0,
     GW_STOP_CPU_STOPPED = 1,
@@ -205,9 +232,11 @@ typedef struct gw_save_info {
  * before passing it; a wrong size/version returns GW_ERROR_VERSION and leaves
  * the result unchanged. `status` repeats the function's gw_status return.
  * `stage` is GW_LOAD_STAGE_*: CONFIG for gw_classify_config and cartridge
- * failures, CARTRIDGE for a successful or failed load. `reason` is
+ * failures, CARTRIDGE for a successful or failed gw_load_rom_ex load, and IMAGE
+ * for a gw_load_rom_image_ex classification rejection. `reason` is
  * GW_LOAD_REASON_NONE on success and for ARGUMENT/VERSION, otherwise the typed
- * content reason. `observed_size` is the caller-provided size when it is known
+ * content reason; the four IMAGE reasons are IMAGE_TRUNCATED, IMAGE_AMBIGUOUS,
+ * IMAGE_ENCODING_UNSUPPORTED and IMAGE_DECODED_SIZE_UNSUPPORTED. `observed_size` is the caller-provided size when it is known
  * (zero for config validation); the two observed vectors are the input's reset
  * stack pointer and reset PC when the size was large enough to read them and
  * zero otherwise. flags and reserved must be zero. The result is a copy: no
@@ -227,6 +256,29 @@ typedef struct gw_load_result {
     uint32_t observed_reset_vector; /* Input words 4..7 (reset PC), else zero. */
     uint32_t reserved[2];           /* Must be zero. */
 } gw_load_result;
+
+/* Image facts. Exactly 56 bytes. Zero-initialize, set struct_size = sizeof(struct)
+ * and version = GW_API_VERSION before passing it to gw_classify_image or
+ * gw_get_image_info; a wrong size/version returns GW_ERROR_VERSION and leaves the
+ * bytes unchanged. format is GW_IMAGE_FORMAT_* (never AUTO). flags is reserved
+ * zero. input_size is the exact caller-provided length; input_digest is FNV-1a 64
+ * over those exact input bytes and is provenance only. rom_size is the decoded
+ * image length. rom_digest is FNV-1a 64 over the decoded bytes and is the
+ * machine/save identity; it equals input_digest for RAW and is zero for a
+ * container until its decoder exists. header_flags carries GW_IMAGE_HEADER_*
+ * advisory facts for RAW only. reserved must be zero. */
+typedef struct gw_image_info {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t format;        /* GW_IMAGE_FORMAT_*; NONE before a query. */
+    uint32_t flags;         /* Reserved; zero. */
+    uint64_t input_size;    /* Exact caller-provided length. */
+    uint64_t input_digest;  /* FNV-1a 64 over the exact input bytes. */
+    uint32_t rom_size;      /* Decoded image length. */
+    uint32_t header_flags;  /* GW_IMAGE_HEADER_* advisory facts; RAW only. */
+    uint64_t rom_digest;    /* FNV-1a 64 over decoded bytes; zero for containers. */
+    uint32_t reserved[2];   /* Must be zero. */
+} gw_image_info;
 
 /* VDP observation capacities and identifiers (API 8). */
 #define GW_OBSERVATION_VDP_REGISTERS UINT32_C(24)
@@ -475,6 +527,46 @@ gw_status gw_load_rom(gw_machine *machine, const void *bytes, size_t size);
  * the machine unchanged. */
 gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
     gw_load_result *result);
+/* Image load entry point. Same validation, result structure and no-mutation
+ * guarantee as gw_load_rom_ex, plus a format_hint of GW_IMAGE_FORMAT_RAW, SMD,
+ * MDX or AUTO. A hint outside that set returns GW_ERROR_ARGUMENT with the result
+ * unchanged. An input above GW_MAX_IMAGE_SIZE is rejected at the cartridge stage
+ * with INPUT_TOO_LARGE. The input is classified on positive content evidence;
+ * every RAW outcome delegates to gw_load_rom_ex unchanged, reproducing its result
+ * byte-for-byte. A recognized, correctly sized container is classified and
+ * rejected at GW_LOAD_STAGE_IMAGE with IMAGE_ENCODING_UNSUPPORTED until its
+ * decoder exists; a truncated, ambiguous or decoded-size-unsupported input
+ * reports its specific image reason. Nothing is transformed in this version.
+ * gw_load_rom_ex stays raw-only and unchanged. */
+gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t size,
+    uint32_t format_hint, gw_load_result *result);
+/* Classify an image without allocating or mutating anything. format_hint is
+ * GW_IMAGE_FORMAT_RAW, SMD, MDX or AUTO; any other value returns ARGUMENT. The
+ * hint is validated before the size ceiling, so an invalid hint returns ARGUMENT
+ * even for an oversized declared size.
+ * Positive content evidence only. The SMD evidence class is the strict copier
+ * signature: AA BB at 0x08..0x09 with the documented ROM type 0x06 at 0x0A. A
+ * bare AA BB, or an AA BB with any other type byte, is not evidence, so an
+ * ordinary raw image whose bus-error vector begins AA BB stays RAW. A copier
+ * signature whose split byte at 0x02 is non-zero is reported as
+ * GW_IMAGE_FORMAT_SMD with the UNSUPPORTED outcome. The XOR-hidden SEGA marker selects MDX; everything else is
+ * RAW. A raw image that merely has the container shape stays RAW. Two kinds of
+ * evidence, or a hint that disagrees with the content, reports AMBIGUOUS rather
+ * than a guess. On a filled outcome *info reports format, input size, decoded
+ * size, input digest, decoded digest (RAW only) and advisory header flags (RAW
+ * only). GW_OK identifies format and size arithmetic only: it applies no cartridge
+ * gate and does not promise the image will load. AMBIGUOUS, TRUNCATED, UNSUPPORTED
+ * and DECODED_SIZE_UNSUPPORTED outcomes fill *info and return GW_ERROR_ROM; an
+ * input above GW_MAX_IMAGE_SIZE fills format NONE with zero digests and returns
+ * GW_ERROR_ROM. ARGUMENT and VERSION leave *info unchanged. */
+gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint,
+    gw_image_info *info);
+/* Copy image facts for the loaded image. ARGUMENT for NULL machine/info; VERSION
+ * for a wrong struct_size/version; NOT_LOADED before a successful load. For the
+ * RAW loads this version admits, format is RAW, input and decoded sizes are the
+ * loaded ROM length, input and decoded digests are the machine ROM digest, and
+ * header_flags reports the advisory header facts. On failure *info is unchanged. */
+gw_status gw_get_image_info(const gw_machine *machine, gw_image_info *info);
 /* Classify a configuration without allocating or mutating anything. Applies
  * exactly the gw_create validation order and status values: VERSION,
  * PROFILE with REGION_PROFILE_UNSUPPORTED for an unknown profile or save

@@ -1,0 +1,653 @@
+/* SPDX-License-Identifier: MIT
+ * Phase 37 image contract. Exercises the public image entry point, the pure
+ * positive-evidence classifier, the post-load image-info query and the
+ * no-mutation guarantees. One RAW load must reproduce the legacy result
+ * byte-for-byte; a recognized container must never reach the raw loader.
+ */
+#include "contract.h"
+#ifdef GW_TEST_HOOKS
+#include "internal.h"
+#endif
+
+#define RAW_SIZE 65536u
+#define SMD_SIZE (512u + 16384u)
+
+static void init_info(gw_image_info *info)
+{
+    memset(info, 0, sizeof(*info));
+    info->struct_size = sizeof(*info);
+    info->version = GW_API_VERSION;
+}
+
+static void init_result(gw_load_result *r)
+{
+    memset(r, 0, sizeof(*r));
+    r->struct_size = sizeof(*r);
+    r->version = GW_API_VERSION;
+}
+
+static void check_reserved_zero(const gw_load_result *r, const char *name)
+{
+    CHECK(r->flags == 0 && r->reserved[0] == 0 && r->reserved[1] == 0, name);
+}
+
+static gw_machine *save_machine(void)
+{
+    gw_machine *m = NULL;
+    gw_config c = {sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
+        GW_RESET_DETERMINISTIC_ZERO, 1, {0, 0}, 0};
+    c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+    CHECK(gw_create(&c, &m) == GW_OK, "save machine create");
+    return m;
+}
+
+static void smd_fixture(uint8_t *buf, size_t size)
+{
+    memset(buf, 0, size);
+    buf[0x08] = 0xaa;
+    buf[0x09] = 0xbb;
+    buf[0x0a] = 0x06;
+}
+
+static void mdx_fixture(uint8_t *buf, size_t size)
+{
+    memset(buf, 0, size);
+    buf[0x104] = 0x13;
+    buf[0x105] = 0x05;
+    buf[0x106] = 0x07;
+    buf[0x107] = 0x01;
+}
+
+/* Classify and check the status, format, decoded size and input size. */
+static void classify_case(const uint8_t *bytes, size_t size, uint32_t hint,
+    gw_status expected, uint32_t format, uint32_t rom_size, const char *name)
+{
+    gw_image_info info;
+    init_info(&info);
+    CHECK(gw_classify_image(bytes, size, hint, &info) == expected, name);
+    CHECK(info.format == format, name);
+    CHECK(info.rom_size == rom_size, name);
+    CHECK(info.input_size == (uint64_t)size, name);
+}
+
+/* Machine-state no-mutation check for an image-path rejection. The machine must
+ * already hold a loaded ROM so the ROM bytes can be compared. */
+static void rejected_image(gw_machine *m, const void *rom, size_t size, uint32_t hint,
+    gw_status expected, uint32_t expected_stage, uint32_t expected_reason, const char *name)
+{
+    gw_diagnostic_record before = snapshot(m), after;
+    uint8_t ram_before[GW_RAM_SIZE], ram_after[GW_RAM_SIZE];
+    uint8_t rom_before[1024], rom_after[1024];
+    gw_load_result r;
+#ifdef GW_TEST_HOOKS
+    uint64_t alloc_before = gw_test_allocation_count(m);
+    size_t owned_before = gw_test_owned_bytes_current(m);
+#endif
+
+    init_result(&r);
+    CHECK(gw_peek_memory(m, 0xff0000, ram_before, sizeof(ram_before)) == GW_OK,
+          "prior RAM for image rejection");
+    CHECK(gw_peek_memory(m, 0, rom_before, sizeof(rom_before)) == GW_OK,
+          "prior ROM for image rejection");
+    CHECK(gw_load_rom_image_ex(m, rom, size, hint, &r) == expected, name);
+    CHECK(r.status == expected && r.stage == expected_stage &&
+          r.reason == expected_reason, name);
+    CHECK(r.observed_size == (uint64_t)size, name);
+    check_reserved_zero(&r, name);
+    after = snapshot(m);
+    CHECK(memcmp(&before, &after, sizeof(before)) == 0, name);
+    CHECK(gw_peek_memory(m, 0xff0000, ram_after, sizeof(ram_after)) == GW_OK, name);
+    CHECK(gw_peek_memory(m, 0, rom_after, sizeof(rom_after)) == GW_OK, name);
+    CHECK(memcmp(ram_before, ram_after, sizeof(ram_after)) == 0, name);
+    CHECK(memcmp(rom_before, rom_after, sizeof(rom_after)) == 0, name);
+#ifdef GW_TEST_HOOKS
+    CHECK(gw_test_allocation_count(m) == alloc_before, name);
+    CHECK(gw_test_owned_bytes_current(m) == owned_before, name);
+#endif
+}
+
+static void task1_raw_identity(void)
+{
+    uint8_t raw[RAW_SIZE];
+    gw_machine *a = machine();
+    gw_machine *b = machine();
+    gw_load_result ra, rb;
+    gw_image_info info;
+
+    rom_init(raw, sizeof(raw));
+    init_result(&ra);
+    init_result(&rb);
+    CHECK(gw_load_rom_ex(a, raw, sizeof(raw), &ra) == GW_OK, "legacy raw load");
+    CHECK(gw_load_rom_image_ex(b, raw, sizeof(raw), GW_IMAGE_FORMAT_RAW, &rb) == GW_OK,
+          "image raw load");
+    CHECK(memcmp(&ra, &rb, sizeof(ra)) == 0,
+          "image raw result is byte-identical to legacy");
+    same(a, b);
+
+    {
+        gw_machine *fresh = machine();
+        init_info(&info);
+        CHECK(gw_get_image_info(fresh, &info) == GW_ERROR_NOT_LOADED,
+              "image info before load is not-loaded");
+        gw_destroy(fresh);
+    }
+
+    init_info(&info);
+    CHECK(gw_get_image_info(b, &info) == GW_OK, "image info after raw load");
+    CHECK(info.format == GW_IMAGE_FORMAT_RAW, "image info reports raw");
+    CHECK(info.input_size == RAW_SIZE && info.rom_size == RAW_SIZE,
+          "image info reports input and decoded size");
+    CHECK(info.input_digest == info.rom_digest, "raw input and decoded digests are equal");
+    CHECK(info.header_flags == 0, "plain raw fixture has no advisory header flags");
+    CHECK(info.flags == 0 && info.reserved[0] == 0 && info.reserved[1] == 0,
+          "image info reserved words are zero");
+
+    {
+        uint8_t before[sizeof(info)], after[sizeof(info)];
+        memset(&info, 0xa5, sizeof(info));
+        memcpy(before, &info, sizeof(before));
+        CHECK(gw_get_image_info(b, &info) == GW_ERROR_VERSION,
+              "image info version mismatch rejected");
+        memcpy(after, &info, sizeof(after));
+        CHECK(memcmp(before, after, sizeof(before)) == 0,
+              "image info version leaves bytes unchanged");
+
+        init_info(&info);
+        info.version = GW_API_VERSION + 1;
+        info.format = 0xdeadbeefu;
+        memcpy(before, &info, sizeof(before));
+        CHECK(gw_get_image_info(b, &info) == GW_ERROR_VERSION,
+              "image info wrong version rejected");
+        memcpy(after, &info, sizeof(after));
+        CHECK(memcmp(before, after, sizeof(before)) == 0,
+              "image info wrong version leaves bytes unchanged");
+
+        init_info(&info);
+        info.struct_size = sizeof(info) + 1;
+        info.format = 0xdeadbeefu;
+        memcpy(before, &info, sizeof(before));
+        CHECK(gw_get_image_info(b, &info) == GW_ERROR_VERSION,
+              "image info wrong size rejected");
+        memcpy(after, &info, sizeof(after));
+        CHECK(memcmp(before, after, sizeof(before)) == 0,
+              "image info wrong size leaves bytes unchanged");
+
+        init_info(&info);
+        info.format = 0xdeadbeefu;
+        memcpy(before, &info, sizeof(before));
+        CHECK(gw_get_image_info(NULL, &info) == GW_ERROR_ARGUMENT,
+              "image info NULL machine rejected");
+        memcpy(after, &info, sizeof(after));
+        CHECK(memcmp(before, after, sizeof(before)) == 0,
+              "image info NULL machine leaves bytes unchanged");
+    }
+
+    CHECK(gw_get_image_info(b, NULL) == GW_ERROR_ARGUMENT, "image info NULL output rejected");
+
+    /* A recognized container is never delegated to the raw loader. */
+    {
+        gw_machine *seed = machine();
+        uint8_t seed_raw[1024];
+        uint8_t smd[SMD_SIZE];
+        rom_init(seed_raw, sizeof(seed_raw));
+        CHECK(gw_load_rom_ex(seed, seed_raw, sizeof(seed_raw), NULL) == GW_OK,
+              "container seed load");
+        smd_fixture(smd, sizeof(smd));
+        rejected_image(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
+            GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+            "recognized SMD container is never loaded as raw");
+        gw_destroy(seed);
+    }
+
+    gw_destroy(a);
+    gw_destroy(b);
+}
+
+static void task2_classification_matrix(void)
+{
+    uint8_t raw[1024];
+    uint8_t smd[SMD_SIZE];
+    uint8_t small_smd[513];
+    uint8_t small_mdx[264];
+    uint8_t valid_mdx[1028];
+    uint8_t odd_mdx[1029];
+    gw_image_info first, second;
+
+    rom_init(raw, sizeof(raw));
+    smd_fixture(smd, sizeof(smd));
+
+    /* Strict SMD signature selects SMD and reports the decoded size. */
+    classify_case(smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_SMD, 16384, "SMD decoded size is size minus 512");
+
+    /* Two kinds of evidence is ambiguous, never a guess. */
+    {
+        uint8_t ambiguous[SMD_SIZE];
+        memcpy(ambiguous, smd, sizeof(ambiguous));
+        memcpy(ambiguous + 0x100, "SEGA", 4);
+        classify_case(ambiguous, sizeof(ambiguous), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_AMBIGUOUS, 0, "ambiguous SMD and raw evidence reports ambiguous");
+    }
+
+    /* A raw image with the SMD container shape stays raw and still loads. */
+    {
+        uint8_t shaped[SMD_SIZE];
+        gw_machine *m = machine();
+        rom_init(shaped, sizeof(shaped));
+        memcpy(shaped + 0x100, "SEGA", 4);
+        classify_case(shaped, sizeof(shaped), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, SMD_SIZE, "raw-with-SMD-shape stays raw");
+        CHECK(gw_load_rom_ex(m, shaped, sizeof(shaped), NULL) == GW_OK,
+              "raw-with-SMD-shape loads through the legacy raw loader");
+        gw_destroy(m);
+    }
+
+    /* A recognized signature with an unusable body is truncated. */
+    smd_fixture(small_smd, sizeof(small_smd));
+    classify_case(small_smd, sizeof(small_smd), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_SMD, 0, "truncated SMD reports a zero decoded size");
+
+    /* A split byte on a genuine copier signature is encoding-unsupported; a
+     * non-0x06 type is not evidence at all and stays raw. */
+    {
+        uint8_t split[SMD_SIZE];
+        uint8_t other_type[SMD_SIZE];
+        memcpy(split, smd, sizeof(split));
+        split[0x02] = 0x01;
+        classify_case(split, sizeof(split), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_SMD, 0, "split copier is encoding-unsupported");
+        memcpy(other_type, smd, sizeof(other_type));
+        other_type[0x0a] = 0x07;
+        /* Only the documented ROM type 0x06 is copier evidence. A non-0x06
+         * type is not positive evidence, so the input classifies as raw. */
+        classify_case(other_type, sizeof(other_type), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, sizeof(other_type),
+            "non-0x06 copier type is not SMD evidence");
+    }
+
+    /* Encoding-unsupported is evaluated before truncation. */
+    {
+        uint8_t overlap[513];
+        smd_fixture(overlap, sizeof(overlap));
+        overlap[0x02] = 0x01;
+        classify_case(overlap, sizeof(overlap), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_SMD, 0,
+            "unsupported-and-truncated overlap reports encoding-unsupported");
+    }
+
+    /* The split-byte test is gated on the copier marker. */
+    {
+        uint8_t nonzero_raw[1024];
+        rom_init(nonzero_raw, sizeof(nonzero_raw));
+        nonzero_raw[0x02] = 0x40;
+        classify_case(nonzero_raw, sizeof(nonzero_raw), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, 1024,
+            "raw-with-nonzero-0x02 stays raw");
+    }
+
+    /* A bare AA BB in a raw image's bus-error vector is not copier evidence when
+     * the type byte is outside the documented copier types. */
+    {
+        uint8_t bus_error_raw[1024];
+        gw_machine *m = machine();
+        rom_init(bus_error_raw, sizeof(bus_error_raw));
+        memcpy(bus_error_raw + 0x100, "SEGA", 4);
+        bus_error_raw[0x08] = 0xaa;
+        bus_error_raw[0x09] = 0xbb;
+        bus_error_raw[0x0a] = 0x00;
+        classify_case(bus_error_raw, sizeof(bus_error_raw), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, sizeof(bus_error_raw),
+            "raw bus-error AA BB with a non-copier type stays raw");
+        CHECK(gw_load_rom_image_ex(m, bus_error_raw, sizeof(bus_error_raw),
+              GW_IMAGE_FORMAT_AUTO, NULL) == GW_OK,
+              "raw bus-error AA BB loads through the image path");
+        gw_destroy(m);
+    }
+
+    /* A copier marker plus a valid MDX signature is ambiguous, not SMD. */
+    {
+        uint8_t copier_mdx[1028];
+        mdx_fixture(copier_mdx, sizeof(copier_mdx));
+        copier_mdx[0x08] = 0xaa;
+        copier_mdx[0x09] = 0xbb;
+        copier_mdx[0x0a] = 0x06;
+        classify_case(copier_mdx, sizeof(copier_mdx), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_AMBIGUOUS, 0,
+            "copier marker with a valid MDX signature is ambiguous");
+    }
+
+    /* MDX marker selects MDX; small, valid and odd-trailing-byte sizes. */
+    mdx_fixture(small_mdx, sizeof(small_mdx));
+    classify_case(small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_MDX, 260, "small MDX reports its decoded size");
+    mdx_fixture(valid_mdx, sizeof(valid_mdx));
+    classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1024, "valid MDX decoded size");
+    mdx_fixture(odd_mdx, sizeof(odd_mdx));
+    classify_case(odd_mdx, sizeof(odd_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1024, "odd-trailing-byte MDX decoded size");
+
+    /* Hint controls: any hint/content disagreement is ambiguous. */
+    classify_case(smd, sizeof(smd), GW_IMAGE_FORMAT_RAW, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "RAW hint on SMD evidence is ambiguous");
+    classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_SMD, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "SMD hint on MDX evidence is ambiguous");
+    classify_case(smd, sizeof(smd), GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "MDX hint on SMD evidence is ambiguous");
+    classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_SMD, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "SMD hint on raw evidence is ambiguous");
+    classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
+        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "MDX hint on raw evidence is ambiguous");
+    classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_MDX, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1024, "MDX hint on MDX evidence loads");
+    classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1024, "AUTO hint on MDX evidence selects MDX");
+
+    /* An unknown hint is an argument error and leaves the struct unchanged. */
+    {
+        uint8_t before[sizeof(first)], after[sizeof(first)];
+        uint32_t hints[2];
+        hints[0] = GW_IMAGE_FORMAT_NONE;
+        hints[1] = 99u;
+        for (size_t i = 0; i < 2; ++i) {
+            init_info(&first);
+            first.format = 0xdeadbeefu;
+            memcpy(before, &first, sizeof(before));
+            CHECK(gw_classify_image(smd, sizeof(smd), hints[i], &first) == GW_ERROR_ARGUMENT,
+                  "unknown format hint rejected");
+            memcpy(after, &first, sizeof(after));
+            CHECK(memcmp(before, after, sizeof(before)) == 0,
+                  "unknown format hint leaves info unchanged");
+        }
+    }
+
+    /* Short input classifies as raw: classification is not a cartridge gate. */
+    {
+        uint8_t tiny[4] = {0, 0, 0, 0};
+        classify_case(tiny, sizeof(tiny), GW_IMAGE_FORMAT_AUTO, GW_OK,
+            GW_IMAGE_FORMAT_RAW, 4, "short input classifies as raw");
+    }
+
+    /* An invalid hint is ARGUMENT before the size ceiling; info is unchanged. */
+    {
+        uint8_t one_byte = 0;
+        uint8_t before[sizeof(first)], after[sizeof(first)];
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        init_info(&first);
+        first.format = 0xdeadbeefu;
+        memcpy(before, &first, sizeof(before));
+        CHECK(gw_classify_image(&one_byte, declared, GW_IMAGE_FORMAT_NONE, &first) ==
+              GW_ERROR_ARGUMENT, "invalid hint precedes the classifier size ceiling");
+        memcpy(after, &first, sizeof(after));
+        CHECK(memcmp(before, after, sizeof(before)) == 0,
+              "invalid hint on an oversized size leaves info unchanged");
+    }
+
+    /* Oversized declared size fills NONE without reading the buffer. */
+    {
+        uint8_t one_byte = 0;
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        init_info(&first);
+        CHECK(gw_classify_image(&one_byte, declared, GW_IMAGE_FORMAT_AUTO, &first) ==
+              GW_ERROR_ROM, "oversized declared size rejected");
+        CHECK(first.format == GW_IMAGE_FORMAT_NONE, "oversized declared size reports NONE");
+        CHECK(first.input_size == (uint64_t)declared,
+              "oversized declared size reports the caller size");
+        CHECK(first.rom_size == 0 && first.input_digest == 0 && first.rom_digest == 0 &&
+              first.header_flags == 0, "oversized declared size zeroes the digests");
+    }
+
+    /* The query has no hidden state: two identical passes are byte-identical. */
+    init_info(&first);
+    init_info(&second);
+    CHECK(gw_classify_image(smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO, &first) == GW_OK,
+          "repeat classification pass one");
+    CHECK(gw_classify_image(smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO, &second) == GW_OK,
+          "repeat classification pass two");
+    CHECK(memcmp(&first, &second, sizeof(first)) == 0,
+          "repeated classification is byte-identical");
+}
+
+static void task3_post_load_and_rejections(void)
+{
+    uint8_t raw[RAW_SIZE];
+    uint8_t flags_raw[RAW_SIZE];
+    uint8_t smd[SMD_SIZE];
+    uint8_t ambiguous[SMD_SIZE];
+    uint8_t truncated[513];
+    uint8_t split[SMD_SIZE];
+    uint8_t other_type[SMD_SIZE];
+    uint8_t overlap[513];
+    uint8_t small_mdx[264];
+    uint8_t valid_mdx[1028];
+    uint8_t copier_mdx[1028];
+    gw_machine *m = save_machine();
+    gw_machine *seed = machine();
+    gw_image_info info;
+    gw_save_info save;
+    gw_load_result legacy, image;
+
+    /* A save-profile machine reports the same identity as gw_get_save_info. */
+    rom_init(raw, sizeof(raw));
+    CHECK(gw_load_rom_image_ex(m, raw, sizeof(raw), GW_IMAGE_FORMAT_RAW, NULL) == GW_OK,
+          "save-profile raw image load");
+    init_info(&info);
+    CHECK(gw_get_image_info(m, &info) == GW_OK, "save-profile image info");
+    memset(&save, 0, sizeof(save));
+    save.struct_size = sizeof(save);
+    save.version = GW_API_VERSION;
+    CHECK(gw_get_save_info(m, &save) == GW_OK, "save info after raw load");
+    CHECK(info.format == GW_IMAGE_FORMAT_RAW, "save-profile image info reports raw");
+    CHECK(info.input_size == RAW_SIZE && info.rom_size == RAW_SIZE,
+          "save-profile input and decoded sizes");
+    CHECK(info.input_digest == info.rom_digest,
+          "save-profile input and decoded digests are equal");
+    CHECK(info.rom_digest == save.rom_digest,
+          "save-profile decoded digest matches the save identity");
+    CHECK(info.header_flags == 0, "plain save-profile fixture has no header flags");
+
+    /* Advisory header facts are reported for both documented fields. */
+    rom_init(flags_raw, sizeof(flags_raw));
+    memcpy(flags_raw + 0x0100, "SEGA SSF", 8);
+    flags_raw[0x01b0] = 'R';
+    flags_raw[0x01b1] = 'A';
+    flags_raw[0x01b2] = 0xe0;
+    flags_raw[0x01b3] = 0x20;
+    flags_raw[0x01b4] = 0x00;
+    flags_raw[0x01b5] = 0x20;
+    flags_raw[0x01b6] = 0x00;
+    flags_raw[0x01b7] = 0x00;
+    flags_raw[0x01b8] = 0x00;
+    flags_raw[0x01b9] = 0x20;
+    flags_raw[0x01ba] = 0x1f;
+    flags_raw[0x01bb] = 0xff;
+    CHECK(gw_load_rom_image_ex(m, flags_raw, sizeof(flags_raw), GW_IMAGE_FORMAT_RAW,
+          NULL) == GW_OK, "advisory header fixture loads");
+    init_info(&info);
+    CHECK(gw_get_image_info(m, &info) == GW_OK, "advisory header image info");
+    CHECK((info.header_flags & GW_IMAGE_HEADER_SRAM_PROFILE) != 0,
+          "advisory SRAM profile bit is reported");
+    CHECK((info.header_flags & GW_IMAGE_HEADER_SEGA_MAPPER) != 0,
+          "advisory SEGA mapper bit is reported");
+
+    /* Seed a loaded ROM so the no-mutation ROM comparison is meaningful. */
+    rom_init(raw, sizeof(raw));
+    CHECK(gw_load_rom_ex(seed, raw, sizeof(raw), NULL) == GW_OK, "seed raw load");
+
+    smd_fixture(smd, sizeof(smd));
+    memcpy(ambiguous, smd, sizeof(ambiguous));
+    memcpy(ambiguous + 0x100, "SEGA", 4);
+    smd_fixture(truncated, sizeof(truncated));
+    memcpy(split, smd, sizeof(split));
+    split[0x02] = 0x01;
+    memcpy(other_type, smd, sizeof(other_type));
+    other_type[0x0a] = 0x07;
+    smd_fixture(overlap, sizeof(overlap));
+    overlap[0x02] = 0x01;
+    mdx_fixture(small_mdx, sizeof(small_mdx));
+    mdx_fixture(valid_mdx, sizeof(valid_mdx));
+    mdx_fixture(copier_mdx, sizeof(copier_mdx));
+    copier_mdx[0x08] = 0xaa;
+    copier_mdx[0x09] = 0xbb;
+    copier_mdx[0x0a] = 0x06;
+
+    /* Each typed image reason is asserted at the image stage by a distinct
+     * fixture; every rejection leaves the machine unchanged. */
+    rejected_image(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "valid SMD container is recognized but not decodable");
+    rejected_image(seed, valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "valid MDX container is recognized but not decodable");
+    rejected_image(seed, ambiguous, sizeof(ambiguous), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+        "ambiguous evidence is a typed image rejection");
+    rejected_image(seed, copier_mdx, sizeof(copier_mdx), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_AMBIGUOUS,
+        "copier marker plus MDX evidence is a typed ambiguous rejection");
+    rejected_image(seed, truncated, sizeof(truncated), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_TRUNCATED,
+        "truncated SMD is a typed image rejection");
+    rejected_image(seed, split, sizeof(split), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "split copier is encoding-unsupported");
+    rejected_image(seed, overlap, sizeof(overlap), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+        "encoding-unsupported precedes truncation in the image path");
+    rejected_image(seed, small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO,
+        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+        GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
+        "small MDX decoded size is unsupported");
+
+    /* Classification precedes the raw size gates: the same 513-byte SMD-shaped
+     * input is input-too-small through the legacy loader but truncated through
+     * the image entry point, and the legacy result is unchanged. */
+    {
+        init_result(&legacy);
+        CHECK(gw_load_rom_ex(seed, truncated, sizeof(truncated), &legacy) == GW_ERROR_ROM,
+              "legacy 513-byte SMD-shaped input rejects");
+        CHECK(legacy.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              legacy.reason == GW_LOAD_REASON_INPUT_TOO_SMALL,
+              "legacy 513-byte input is input-too-small");
+        init_result(&image);
+        CHECK(gw_load_rom_image_ex(seed, truncated, sizeof(truncated),
+              GW_IMAGE_FORMAT_AUTO, &image) == GW_ERROR_ROM,
+              "image 513-byte SMD-shaped input rejects");
+        CHECK(image.stage == GW_LOAD_STAGE_IMAGE &&
+              image.reason == GW_LOAD_REASON_IMAGE_TRUNCATED,
+              "image 513-byte input is truncated");
+    }
+
+    /* Controls: the ambiguous fixture is never collapsed to
+     * encoding-unsupported, and the valid SMD is never reported as raw or
+     * truncated. */
+    {
+        gw_load_result control;
+        init_result(&control);
+        CHECK(gw_load_rom_image_ex(seed, ambiguous, sizeof(ambiguous),
+              GW_IMAGE_FORMAT_AUTO, &control) == GW_ERROR_ROM,
+              "ambiguous control rejects");
+        CHECK(control.reason != GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+              "ambiguous is not reported as encoding-unsupported");
+        init_result(&control);
+        CHECK(gw_load_rom_image_ex(seed, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
+              &control) == GW_ERROR_ROM,
+              "valid SMD control rejects instead of loading raw");
+        CHECK(control.stage == GW_LOAD_STAGE_IMAGE &&
+              control.reason != GW_LOAD_REASON_IMAGE_TRUNCATED,
+              "valid SMD is not reported as raw or truncated");
+        CHECK(control.reason == GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
+              "valid SMD is recognized and rejected as encoding-unsupported");
+    }
+
+    /* An unknown hint is an argument error with the result byte-identical. */
+    {
+        uint8_t before[48], after[48];
+        uint32_t hints[2];
+        hints[0] = GW_IMAGE_FORMAT_NONE;
+        hints[1] = 99u;
+        for (size_t i = 0; i < 2; ++i) {
+            init_result(&image);
+            image.status = 0xdeadbeefu;
+            memcpy(before, &image, sizeof(before));
+            CHECK(gw_load_rom_image_ex(seed, raw, sizeof(raw), hints[i], &image) ==
+                  GW_ERROR_ARGUMENT, "image entry unknown hint rejected");
+            memcpy(after, &image, sizeof(after));
+            CHECK(memcmp(before, after, sizeof(before)) == 0,
+                  "image entry unknown hint leaves result unchanged");
+        }
+    }
+
+    /* An invalid hint is ARGUMENT before the size ceiling on the entry point. */
+    {
+        uint8_t one_byte = 0;
+        uint8_t before[48], after[48];
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        init_result(&image);
+        image.status = 0xdeadbeefu;
+        memcpy(before, &image, sizeof(before));
+        CHECK(gw_load_rom_image_ex(seed, &one_byte, declared, GW_IMAGE_FORMAT_NONE,
+              &image) == GW_ERROR_ARGUMENT,
+              "image entry invalid hint precedes the size ceiling");
+        memcpy(after, &image, sizeof(after));
+        CHECK(memcmp(before, after, sizeof(before)) == 0,
+              "image entry invalid hint on an oversized size leaves result unchanged");
+    }
+
+    /* The image ceiling rejects before any read; a one-byte buffer is safe. */
+    {
+        uint8_t one_byte = 0;
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        rejected_image(seed, &one_byte, declared, GW_IMAGE_FORMAT_AUTO,
+            GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INPUT_TOO_LARGE,
+            "image ceiling rejects the declared size without reading the buffer");
+        init_info(&info);
+        CHECK(gw_classify_image(&one_byte, declared, GW_IMAGE_FORMAT_AUTO, &info) ==
+              GW_ERROR_ROM, "classifier ceiling rejected");
+        CHECK(info.format == GW_IMAGE_FORMAT_NONE &&
+              info.input_size == (uint64_t)declared,
+              "classifier ceiling fills NONE and the caller size");
+    }
+
+    /* The legacy raw ceiling is unchanged and reproduced through a RAW hint. */
+    {
+        init_result(&legacy);
+        init_result(&image);
+        CHECK(gw_load_rom_ex(seed, raw, (size_t)GW_MAX_ROM_SIZE + 1, &legacy) ==
+              GW_ERROR_ROM, "legacy raw ceiling unchanged");
+        CHECK(legacy.reason == GW_LOAD_REASON_INPUT_TOO_LARGE,
+              "legacy raw ceiling reason");
+        CHECK(gw_load_rom_image_ex(seed, raw, (size_t)GW_MAX_ROM_SIZE + 1,
+              GW_IMAGE_FORMAT_RAW, &image) == GW_ERROR_ROM,
+              "image raw ceiling reproduces the legacy status");
+        CHECK(memcmp(&legacy, &image, sizeof(legacy)) == 0,
+              "image raw ceiling reproduces the legacy result byte-for-byte");
+    }
+
+    gw_destroy(seed);
+    gw_destroy(m);
+}
+
+int main(void)
+{
+    CHECK(GW_API_VERSION == 9, "API version 9");
+    CHECK(gw_api_version() == 9, "reported API version 9");
+    CHECK(sizeof(gw_image_info) == 56, "image info is 56 bytes");
+    CHECK(sizeof(gw_load_result) == 48, "load result stays 48 bytes");
+
+    task1_raw_identity();
+    task2_classification_matrix();
+    task3_post_load_and_rejections();
+
+    puts("image_contract: PASS");
+    return 0;
+}

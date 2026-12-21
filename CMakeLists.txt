@@ -12,7 +12,7 @@ option(GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE "Build the test-only Libretro keyboar
 set(GENEWHIP_INSTALL_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING
   "Version advertised by the installed Genewhip CMake package")
 
-add_library(genewhip_core STATIC src/core.c src/cpu68000.c src/z80.c src/z80_bus.c src/bus.c src/vdp.c src/io.c src/psg.c src/ym2612.c src/state_digest.c src/render.c src/diagnostic.c src/diagnostics.c src/audio_out.c)
+add_library(genewhip_core STATIC src/core.c src/cpu68000.c src/z80.c src/z80_bus.c src/bus.c src/vdp.c src/io.c src/psg.c src/ym2612.c src/state_digest.c src/render.c src/diagnostic.c src/diagnostics.c src/audio_out.c src/image.c)
 add_library(Genewhip::core ALIAS genewhip_core)
 set_target_properties(genewhip_core PROPERTIES EXPORT_NAME core C_STANDARD 17
   C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -510,7 +510,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/triage_fixture_contract.py
     --headless $<TARGET_FILE:gw_headless>
     --root ${CMAKE_CURRENT_SOURCE_DIR})
-  set_tests_properties(triage_fixture_contract PROPERTIES TIMEOUT 120
+  # CPU-bound: it runs a real headless workload, so under the gate's bounded
+  # -j it shares cores with its neighbours and takes roughly twice its serial
+  # 42 s. The timeout covers contention; it does not hide a hang.
+  set_tests_properties(triage_fixture_contract PROPERTIES TIMEOUT 300
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME triage_boot_checkpoint_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/triage_boot_checkpoint_contract.py
@@ -808,7 +811,7 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME diagnostics_contract COMMAND diagnostics_contract ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
   set_tests_properties(diagnostics_contract PROPERTIES TIMEOUT 15)
-  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract region_notice_contract cpu_timing_scaffold_contract cpu_helpers_contract cpu_register_families_contract cpu_exception_path_contract)
+  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract region_notice_contract cpu_timing_scaffold_contract cpu_helpers_contract cpu_register_families_contract cpu_exception_path_contract image_contract)
     add_executable(${contract} tests/api/${contract}.c)
     target_link_libraries(${contract} PRIVATE Genewhip::core)
     set_target_properties(${contract} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -842,6 +845,11 @@ if(BUILD_TESTING)
   if(GENEWHIP_TEST_HOOKS)
     target_include_directories(load_result_contract PRIVATE src)
     target_compile_definitions(load_result_contract PRIVATE GW_TEST_HOOKS)
+  endif()
+  set_tests_properties(image_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  if(GENEWHIP_TEST_HOOKS)
+    target_include_directories(image_contract PRIVATE src)
+    target_compile_definitions(image_contract PRIVATE GW_TEST_HOOKS)
   endif()
   # The observation contract programs private VDP registers directly and then
   # asserts the display it enabled, so it only has a meaningful hooks build.

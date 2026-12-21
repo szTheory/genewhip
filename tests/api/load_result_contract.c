@@ -91,6 +91,14 @@ int main(void)
         GW_RESET_DETERMINISTIC_ZERO, 0, {0, 0}, 0};
 
     CHECK(sizeof(gw_load_result) == 48, "load result is 48 bytes");
+    /* The image stage and the four image reasons are append-only values; the
+     * 48-byte layout above and every existing reason value are unchanged. */
+    CHECK(GW_LOAD_STAGE_IMAGE == 3, "image stage is value 3");
+    CHECK(GW_LOAD_REASON_IMAGE_TRUNCATED == 11 &&
+          GW_LOAD_REASON_IMAGE_AMBIGUOUS == 12 &&
+          GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED == 13 &&
+          GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED == 14,
+          "image reason values are exactly 11..14");
     rom_init(rom, sizeof(rom));
     CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "baseline load");
     /* rom_init leaves the region field at 0x1F0 zero; an unspecified (blank)

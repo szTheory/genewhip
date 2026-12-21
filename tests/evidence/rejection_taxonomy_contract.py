@@ -37,10 +37,23 @@ REASONS = (
     "region-profile-unsupported",
     "reset-policy-unsupported",
     "memory",
+    "image-truncated",
+    "image-ambiguous",
+    "image-encoding-unsupported",
+    "image-decoded-size-unsupported",
 )
 CLASSES = ("size", "header", "region", "mapper", "config", "infrastructure")
 REQUIRED_CLASSES = ("size", "header", "region", "mapper")
-STAGES = ("none", "config", "cartridge")
+STAGES = ("none", "config", "cartridge", "image")
+# The image-stage evaluation order recorded in the taxonomy. The C controls in
+# tests/api/image_contract.c prove the classifier evaluates the same order; this
+# tuple keeps the machine-readable table and RT-8 from drifting from it.
+IMAGE_PRECEDENCE = (
+    "image-ambiguous",
+    "image-encoding-unsupported",
+    "image-truncated",
+    "image-decoded-size-unsupported",
+)
 EXPECTED = {
     "none": (None, "none"),
     "input-too-small": ("size", "cartridge"),
@@ -53,10 +66,14 @@ EXPECTED = {
     "region-profile-unsupported": ("region", "config", ("cartridge",)),
     "reset-policy-unsupported": ("config", "config"),
     "memory": ("infrastructure", "cartridge"),
+    "image-truncated": ("header", "image"),
+    "image-ambiguous": ("header", "image"),
+    "image-encoding-unsupported": ("header", "image"),
+    "image-decoded-size-unsupported": ("size", "image"),
 }
 DISPOSITION = "typed-rejection-recorded-no-shared-defect-demonstrated"
 DISPOSITION_MAX = 64
-RT_CLAUSES = tuple(f"RT-{number}" for number in range(1, 8))
+RT_CLAUSES = tuple(f"RT-{number}" for number in range(1, 9))
 NP_CLAUSES = ("NP-1", "NP-2", "NP-3", "NP-4")
 # Clause IDs are permanent and superseded, never edited. The new NP-5 and RT-7
 # carry the pinned supersession terms inside their bodies, so a heading with no
@@ -89,6 +106,14 @@ HEADLESS_FIELDS = 1
 HEADER_ENUM_RE = re.compile(r"(GW_LOAD_REASON_[A-Z_]+)\s*=\s*(\d+)")
 CASE_RETURN_RE = re.compile(
     r'case\s+(GW_LOAD_REASON_[A-Z_]+)\s*:\s*return\s+"([a-z0-9-]+)"\s*;')
+CASE_STAGE_RETURN_RE = re.compile(
+    r'case\s+(GW_LOAD_STAGE_[A-Z_]+)\s*:\s*return\s+"([a-z0-9-]+)"\s*;')
+STAGE_MAPPING = {
+    "GW_LOAD_STAGE_NONE": "none",
+    "GW_LOAD_STAGE_CONFIG": "config",
+    "GW_LOAD_STAGE_CARTRIDGE": "cartridge",
+    "GW_LOAD_STAGE_IMAGE": "image",
+}
 ADAPTER_LITERAL_RE = re.compile(
     r'log_load_rejection\(\s*"([a-z-]+)"\s*,\s*"([a-z-]+)"')
 
@@ -132,7 +157,7 @@ def read_header_enum(root):
     check(len(pairs) == len(REASONS),
           f"header enum has {len(pairs)} reasons, expected {len(REASONS)}")
     check(sorted(int(value) for _, value in pairs) == list(range(len(REASONS))),
-          "header enum values are not the contiguous range 0..10")
+          "header enum values are not the contiguous range 0..14")
     return {reason_key(name): int(value) for name, value in pairs}
 
 
@@ -147,6 +172,21 @@ def parse_switch(root, relative, label):
         mapping[macro] = returned
     check("unknown" not in mapping.values(),
           f"{label}: the default fallback was compared as a typed arm")
+    return mapping
+
+
+def parse_stage_switch(root, relative, label):
+    text = (root / relative).read_text(encoding="utf-8")
+    pairs = CASE_STAGE_RETURN_RE.findall(text)
+    check(len(pairs) == len(STAGE_MAPPING),
+          f"{label}: {len(pairs)} explicit stage case arms, expected "
+          f"{len(STAGE_MAPPING)}")
+    mapping = {}
+    for macro, returned in pairs:
+        check(macro not in mapping, f"{label}: duplicate stage case arm {macro}")
+        mapping[macro] = returned
+    check(mapping == STAGE_MAPPING,
+          f"{label}: stage mapping {mapping!r} != {STAGE_MAPPING!r}")
     return mapping
 
 
@@ -388,7 +428,12 @@ def check_taxonomy(data, header_keys):
     check(set(REQUIRED_CLASSES) <= set(data.get("classes", ())),
           "a required class is missing from the taxonomy")
     check(set(data.get("stages", ())) == set(STAGES),
-          "taxonomy stages are not none/config/cartridge")
+          "taxonomy stages are not none/config/cartridge/image")
+    image_precedence = data.get("image_precedence")
+    check(isinstance(image_precedence, list),
+          "taxonomy has no image_precedence list")
+    check(tuple(image_precedence) == IMAGE_PRECEDENCE,
+          f"image precedence {image_precedence!r} != {list(IMAGE_PRECEDENCE)!r}")
     for reason in REASONS:
         entry = reasons[reason]
         expected = EXPECTED[reason]
@@ -512,6 +557,17 @@ def check_policy_document(root, data):
     check("gw_classify_config" in text and "gw_create" in text,
           "policy document omits the config-stage interpretation")
 
+    rt8 = clause_body(text, "RT-8")
+    check(rt8 is not None, "policy document is missing clause RT-8")
+    order_marker = rt8.find("evaluation order")
+    check(order_marker != -1, "RT-8 does not state the image evaluation order")
+    order_tail = rt8[order_marker:]
+    positions = [order_tail.find(f"`{reason}`") for reason in IMAGE_PRECEDENCE]
+    check(all(position != -1 for position in positions),
+          "RT-8 does not name every image reason in its evaluation order")
+    check(positions == sorted(positions),
+          "RT-8 names the image reasons out of the recorded precedence order")
+
     json_text = json.dumps(data)
     for reason in REASONS:
         check(f'"{reason}"' in json_text, f"taxonomy JSON does not name `{reason}`")
@@ -538,6 +594,8 @@ def run_checks(root, headless):
           "session switch macro->name mapping differs from the taxonomy")
     check(adapter == expected_mapping,
           "adapter switch macro->name mapping differs from the taxonomy")
+    parse_stage_switch(root, "tools/session/session.c", "session stage switch")
+    parse_stage_switch(root, "src/libretro/adapter.c", "adapter stage switch")
 
     class_map, labels = parse_classifier(root)
     check(set(class_map) <= set(REASONS),
