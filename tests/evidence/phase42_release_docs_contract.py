@@ -111,6 +111,35 @@ COMPATIBILITY_TOKENS = (
     "downloaded-release",
 )
 
+DELIVERY_TOKENS = (
+    "three package kinds",
+    "eleven assets",
+    "`save.smd`",
+    "`save.mdx`",
+    "`image.md`",
+    "unsigned and unnotarized",
+    "Whole-game compatibility",
+    "physical display and audio quality",
+    "latency",
+    "unmeasured platforms",
+    "emulator-derived",
+    "declared-approximate",
+    "measured-secondary",
+    "no-black-frame-hypothesis",
+    "PAL/SECAM",
+    "save/load states",
+    "rewind",
+    "run-ahead",
+    "deferred to v0.9",
+    "Interlace mode 1",
+    "window left-boundary disfigurement bug",
+    "VRAM-copy/sprite-cache corruption asymmetry",
+    "line-224 HINT/VINT race fallback",
+    "per-tick H table",
+    "CRAM mid-line effects",
+    "128 KiB VRAM",
+)
+
 
 def fail(reason):
     print("FAIL: " + reason)
@@ -166,8 +195,18 @@ if LIBRETRO_RETIRED in libretro:
 require_tokens(normalized(read_text(COMPATIBILITY_DOC)), COMPATIBILITY_TOKENS,
                "docs/compatibility.md")
 
-# ------------------------------------------------- published v0.8 (guard) ---
+# --------------------------------------------- v0.8 delivery section ---
 delivery_raw = read_text(DELIVERY_DOC)
+if V08_SECTION not in delivery_raw:
+    fail("docs/delivery.md has no %r section" % V08_SECTION)
+if PUBLISHED_V07_HEADING not in delivery_raw:
+    fail("docs/delivery.md lost its %r section" % PUBLISHED_V07_HEADING)
+if delivery_raw.index(V08_SECTION) < delivery_raw.index(PUBLISHED_V07_HEADING):
+    fail("docs/delivery.md v0.8.0 section does not follow the published v0.7.0 section")
+require_tokens(section(delivery_raw, V08_SECTION), DELIVERY_TOKENS,
+               "docs/delivery.md v0.8.0 section")
+
+# ------------------------------------------------- published v0.8 (guard) ---
 if (ROOT / RELEASE_RECORD).exists():
     if PUBLISHED_V08_HEADING not in delivery_raw:
         fail("docs/delivery.md has no %r section" % PUBLISHED_V08_HEADING)
