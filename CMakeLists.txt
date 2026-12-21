@@ -911,6 +911,8 @@ if(BUILD_TESTING)
   target_link_libraries(bus_window_contract PRIVATE Genewhip::core)
   set_target_properties(bus_window_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   add_test(NAME bus_window_contract COMMAND bus_window_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/io_window.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/z80_ram_word.bin
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/init_combined.bin)
   set_tests_properties(bus_window_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
   set_tests_properties(movem_contract PROPERTIES TIMEOUT 30)
