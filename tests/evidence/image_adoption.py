@@ -235,9 +235,18 @@ def package_members(args) -> dict:
         require(expected == sha256_file(archive_path),
                 "release-packaging-digest-mismatch")
         members = {}
+        count = 0
+        total = 0
         with tarfile.open(archive_path, "r:gz") as bundle:
-            for member in bundle.getmembers():
+            for member in bundle:
+                count += 1
+                require(count <= MAX_MEMBERS, "release-packaging-member-unsafe")
                 require(member.isfile(), "release-packaging-member-unsafe")
+                require(member.size <= MAX_MEMBER_BYTES,
+                        "release-packaging-member-unsafe")
+                total += member.size
+                require(total <= MAX_TOTAL_BYTES,
+                        "release-packaging-member-unsafe")
                 stream = bundle.extractfile(member)
                 require(stream is not None, "release-packaging-member-unreadable")
                 members[member.name] = (stream.read(), member.mode & 0o777)
@@ -314,9 +323,10 @@ def safe_extract(archive: pathlib.Path, destination: pathlib.Path):
     written = []
     total = 0
     with tarfile.open(archive, "r:gz") as bundle:
-        members = bundle.getmembers()
-        require(len(members) <= MAX_MEMBERS, "archive-member-unsafe")
-        for member in members:
+        count = 0
+        for member in bundle:
+            count += 1
+            require(count <= MAX_MEMBERS, "archive-member-unsafe")
             name = member.name
             pure = PurePosixPath(name)
             require(not pure.is_absolute(), "archive-member-unsafe")
