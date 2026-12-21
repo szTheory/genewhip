@@ -317,7 +317,7 @@ class AggregateContract(unittest.TestCase):
             self.assertRegex(text, rf"(?m)^  {lane}:\s*$", f"required-lane-job-missing:{lane}")
         self.assertRegex(text, r"(?m)^  v08-package:\s*$", "v08-package-job-missing")
         self.assertRegex(text, r"(?m)^  release-source:\s*$", "release-source-job-missing")
-        self.assertIn("python3 -I tests/evidence/v07_package_contract.py", text,
+        self.assertIn("python3 -I tests/evidence/v08_package_contract.py", text,
                       "package-contract-not-run")
         self.assertIn("python3 -I tests/evidence/v07_inventory_contract.py", text,
                       "inventory-contract-not-run")

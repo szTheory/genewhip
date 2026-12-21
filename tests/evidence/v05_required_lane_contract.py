@@ -105,7 +105,7 @@ class V06RequiredLaneContract(unittest.TestCase):
                            "promote.py prepare --release-version 0.8.0"):
             self.assertIn(invocation, job)
         self.assertIn("tests/evidence/v07_inventory_contract.py", job)
-        self.assertIn("tests/evidence/v07_package_contract.py", job)
+        self.assertIn("tests/evidence/v08_package_contract.py", job)
         self.assertIn("tests/evidence/release_staging_hygiene_contract.py --root . "
                       "--staging build/v08-release-assets", job)
         self.assertIn("name: v08-release-input-${{ github.run_id }}-${{ github.run_attempt }}",

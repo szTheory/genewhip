@@ -95,6 +95,10 @@ FIXTURE_CONTRACTS = (
 PHASE42_CONTRACTS = (
     # Unconditional image and v0.8.0 documentation contract.
     "phase42_release_docs_contract",
+    # The v0.8.0 live version-identity and roster contract replaces the
+    # retired v0.7 package contract (which asserted the retired 0.7.0
+    # literals) and is registered unconditionally.
+    "v08_package_contract",
 )
 
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
@@ -342,8 +346,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 30)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 30)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 31)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 31)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

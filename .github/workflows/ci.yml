@@ -151,7 +151,7 @@ jobs:
         run: bash scripts/ci/prepare_evidence_dependencies.sh
       - name: Run v0.7 package and inventory contracts
         run: |
-          python3 -I tests/evidence/v07_package_contract.py
+          python3 -I tests/evidence/v08_package_contract.py
           python3 -I tests/evidence/v07_inventory_contract.py
       - run: bash scripts/ci/required-gate.sh
       - name: Stage validated, sanitized safety evidence
@@ -736,7 +736,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run v0.7 package and inventory contracts
         run: |
-          python3 -I tests/evidence/v07_package_contract.py
+          python3 -I tests/evidence/v08_package_contract.py
           python3 -I tests/evidence/v07_inventory_contract.py
       - name: Download exact Linux Libretro input from this run attempt
         if: github.event_name == 'push'

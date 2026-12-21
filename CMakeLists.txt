@@ -661,9 +661,9 @@ if(BUILD_TESTING)
     --root ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(release_staging_hygiene_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
-  add_test(NAME v07_package_contract COMMAND ${Python3_EXECUTABLE} -I
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_package_contract.py)
-  set_tests_properties(v07_package_contract PROPERTIES TIMEOUT 60
+  add_test(NAME v08_package_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_package_contract.py)
+  set_tests_properties(v08_package_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v07_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_inventory_contract.py)
