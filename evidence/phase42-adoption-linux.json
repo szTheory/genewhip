@@ -1,0 +1,110 @@
+{
+  "adoption_workflow": {
+    "ref": "refs/heads/main",
+    "run_attempt": "1",
+    "run_id": "51080690372",
+    "workflow": ".github/workflows/libretro-adoption.yml"
+  },
+  "asset_digests": {
+    "SHA256SUMS": "3ba680e649ea7a4eba4d345fdfe72a5301bd2c282a6bb0afde90f36a67f5ba9a",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz": "07d853651fd4a50c9b4d61f3eead1e6d42a1c122371adfbcdd901fe886ad9236",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.qualification.json": "9ea289940842402a606ae75fc2f148fc88eb1b1344e5aee2f563101751fc6eb7",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.sha256": "a3bd3e1e97721367f38d49a15aff8379075cfc70d4db342295ca46613c8a044c",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz": "0e8c16f7c0d9c0e5490779efdbd55e9944c3b393cd3f7127a7a66fdd8303b139",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.qualification.json": "e775474c28e7ea159741698aa1dedbce5ecd0166d2ef3c97f7ee21b07e64ea1a",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.sha256": "bf462f93728d6898a18578ea2e0a4f33ce80e90699053fc11eb4e3aa44645739",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz": "1d18a3404bf922b69d08ed0e056f13be5277e7b319c2938c51b43f4e09b6a067",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json": "2d6b8f70aba09292ce5e92285e5fb092988c4eb06dc749ef9e5f82206bbd322e",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256": "e013331914fc9f101a89008bed6b9aff751986b2e85a5807c051e16a3238d76f",
+    "inventory.json": "e3126960666a9806744d457b3c0e5f2a61eb09ac723c8539d936ddc1601c0c84"
+  },
+  "fixtures": {
+    "battery_save_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+    "sega_mapper_sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+    "source": "downloaded-desktop-archive"
+  },
+  "host": "Linux x86_64",
+  "host_build": {
+    "source_revision": "724abb830845545a88fffcfe46d7977b52e21408",
+    "source_state": "exact-checkout",
+    "target": "libretro_host"
+  },
+  "inputs": {
+    "mapper": [
+      "libretro_host",
+      "mapper",
+      "<module>",
+      "<mapper-fixture>"
+    ],
+    "save_memory": [
+      "libretro_host",
+      "save-memory",
+      "<module>",
+      "<battery-save-fixture>"
+    ],
+    "smoke": [
+      "libretro_host",
+      "smoke",
+      "<module>",
+      "<battery-save-fixture>"
+    ]
+  },
+  "lanes": {
+    "mapper": {
+      "exit": 0,
+      "mode": "mapper",
+      "outcome": "pass",
+      "pass_line": "PASS: actual Libretro adapter selects the SEGA SSF mapper and renders bank-dependent fields"
+    },
+    "save_memory": {
+      "exit": 0,
+      "mode": "save-memory",
+      "outcome": "pass",
+      "pass_line": "PASS: actual Libretro save RAM size, stable mirror and bidirectional synchronization"
+    },
+    "smoke": {
+      "exit": 0,
+      "mode": "smoke",
+      "outcome": "pass",
+      "pass_line": "PASS: actual Libretro module loaded memory content and completed a field"
+    }
+  },
+  "mapper": {
+    "asserted_by": "libretro_host mapper mode (two distinct page colors)",
+    "pages_distinct": true
+  },
+  "module_archive": {
+    "name": "genewhip-0.8.0-linux-x86_64-libretro.tar.gz",
+    "sha256": "07d853651fd4a50c9b4d61f3eead1e6d42a1c122371adfbcdd901fe886ad9236"
+  },
+  "module_qualification": {
+    "archive_sha256": "07d853651fd4a50c9b4d61f3eead1e6d42a1c122371adfbcdd901fe886ad9236",
+    "module_sha256": "c30c1a9d8dd7ccd0c52679760491e99f6b0e1de2a821d5dbf3a2ddfd4aa21ec7",
+    "name": "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.qualification.json",
+    "sha256": "9ea289940842402a606ae75fc2f148fc88eb1b1344e5aee2f563101751fc6eb7",
+    "source_revision": "724abb830845545a88fffcfe46d7977b52e21408"
+  },
+  "module_sha256": "c30c1a9d8dd7ccd0c52679760491e99f6b0e1de2a821d5dbf3a2ddfd4aa21ec7",
+  "outcome": "pass",
+  "privacy": "repository-relative member names and digests only",
+  "publisher": {
+    "correlation_id": "v080-publish-20261222T061556Z",
+    "run_attempt": 1,
+    "run_id": "50988564605",
+    "workflow": ".github/workflows/release.yml"
+  },
+  "qualification": {
+    "run_attempt": 1,
+    "run_id": "50985443634",
+    "workflow": ".github/workflows/ci.yml"
+  },
+  "release_tag": "v0.8.0",
+  "repository": "szTheory/genewhip",
+  "save": {
+    "asserted_by": "libretro_host save-memory mode (exactly 8192 bytes)",
+    "continuation": "pass",
+    "save_size": 8192
+  },
+  "schema": "genewhip-v08-adoption-linux-v1",
+  "source_sha": "724abb830845545a88fffcfe46d7977b52e21408"
+}

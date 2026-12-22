@@ -298,10 +298,11 @@ loopback endpoint, digest-verified and safely extracted, and the downloaded
 `.smd` must reach the same decoded identity, field-hash checkpoint and save word
 as its `.bin` twin. That archive is release-shaped, not a public release. The
 v0.8.0 `.info` version is `0.8.0`, and the Phase 42 downloaded-release lane is
-the public v0.8.0 leg: it verifies the published archive and requires the
-downloaded `.smd` to reach the same decoded identity, field-hash checkpoint and
-save word as its `.bin` twin. Until its record exists it states the lane and its
-acceptance condition without a pass claim.
+the public v0.8.0 leg: it verifies the published archive and the downloaded
+`.smd` reached the same decoded identity, field-hash checkpoint and save word
+as its `.bin` twin on macOS arm64 and hosted Linux. The lanes are recorded
+separately in `evidence/phase42-image-adoption-macos.json` and
+`evidence/phase42-image-adoption-linux.json`.
 
 These statements describe the implemented adapter contract. They do not claim
 whole-game compatibility, broad hardware correctness, physical video/audio

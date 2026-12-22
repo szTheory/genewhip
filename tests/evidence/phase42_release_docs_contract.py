@@ -34,6 +34,21 @@ ADOPTION_SENTENCE = (
     "Downloaded-byte adoption passed for v0.8.0 on macOS arm64 and hosted Linux."
 )
 
+README_CURRENT_SENTENCE = "v0.8.0 is the current published prerelease"
+README_V07_HISTORY = (
+    "Those checks and the independent downloaded-byte adoption passed for "
+    "v0.4.0, v0.5.0, v0.6.0 and v0.7.0 on macOS arm64 and hosted Linux."
+)
+README_V08_ADOPTION = (
+    "The v0.8.0 prerelease passed the same independent downloaded-byte adoption "
+    "on macOS arm64 and hosted Linux."
+)
+README_IMAGE_MEMBERS = ("`save.smd`", "`save.mdx`", "`image.md`")
+LIBRETRO_DOWNLOADED_RESULT = (
+    "the downloaded `.smd` reached the same decoded identity, field-hash "
+    "checkpoint and save word as its `.bin` twin"
+)
+
 IMAGE_TOKENS = (
     "GW_IMAGE_FORMAT_RAW",
     "GW_IMAGE_FORMAT_SMD",
@@ -224,10 +239,30 @@ if (ROOT / RELEASE_RECORD).exists():
             fail("docs/delivery.md published v0.8.0 table lacks the row %r" % row)
     require_sentence(published, "unsigned and unnotarized",
                      "docs/delivery.md published v0.8.0 unsigned status")
+    for label, run in (("qualification", release_record["qualification"]),
+                       ("publisher", release_record["publisher"])):
+        link = "actions/runs/%s/attempts/%s" % (run["run_id"], run["run_attempt"])
+        require_sentence(published, link,
+                         "docs/delivery.md published v0.8.0 %s run link" % label)
+    require_sentence(published, ADOPTION_SENTENCE,
+                     "docs/delivery.md published v0.8.0 adoption result")
 
 # ---------------------------------------------------- adoption (guarded) ---
 if (ROOT / ADOPTION_RECORD).exists():
     require_sentence(normalized(read_text(COMPATIBILITY_DOC)), ADOPTION_SENTENCE,
                      "docs/compatibility.md downloaded-byte adoption result")
+
+# ------------------------------------- README and libretro (guarded) ---
+if (ROOT / RELEASE_RECORD).exists():
+    readme = normalized(read_text("README.md"))
+    require_sentence(readme, README_CURRENT_SENTENCE,
+                     "README.md current published prerelease")
+    require_sentence(readme, README_V07_HISTORY,
+                     "README.md v0.7.0 adoption history")
+    require_sentence(readme, README_V08_ADOPTION,
+                     "README.md v0.8.0 adoption result")
+    require_tokens(readme, README_IMAGE_MEMBERS, "README.md image members")
+    require_sentence(libretro, LIBRETRO_DOWNLOADED_RESULT,
+                     "docs/libretro.md downloaded-release result")
 
 print("PASS: phase42_release_docs_contract")

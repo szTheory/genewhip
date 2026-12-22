@@ -1,0 +1,154 @@
+{
+  "adoption_outcome": "pass",
+  "asset_digests": {
+    "SHA256SUMS": "3ba680e649ea7a4eba4d345fdfe72a5301bd2c282a6bb0afde90f36a67f5ba9a",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz": "07d853651fd4a50c9b4d61f3eead1e6d42a1c122371adfbcdd901fe886ad9236",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.qualification.json": "9ea289940842402a606ae75fc2f148fc88eb1b1344e5aee2f563101751fc6eb7",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.sha256": "a3bd3e1e97721367f38d49a15aff8379075cfc70d4db342295ca46613c8a044c",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz": "0e8c16f7c0d9c0e5490779efdbd55e9944c3b393cd3f7127a7a66fdd8303b139",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.qualification.json": "e775474c28e7ea159741698aa1dedbce5ecd0166d2ef3c97f7ee21b07e64ea1a",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.sha256": "bf462f93728d6898a18578ea2e0a4f33ce80e90699053fc11eb4e3aa44645739",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz": "1d18a3404bf922b69d08ed0e056f13be5277e7b319c2938c51b43f4e09b6a067",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json": "2d6b8f70aba09292ce5e92285e5fb092988c4eb06dc749ef9e5f82206bbd322e",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256": "e013331914fc9f101a89008bed6b9aff751986b2e85a5807c051e16a3238d76f",
+    "inventory.json": "e3126960666a9806744d457b3c0e5f2a61eb09ac723c8539d936ddc1601c0c84"
+  },
+  "lanes": {
+    "linux": {
+      "adoption_workflow": {
+        "ref": "refs/heads/main",
+        "run_attempt": "1",
+        "run_id": "51080690372",
+        "workflow": ".github/workflows/libretro-adoption.yml"
+      },
+      "blocker": null,
+      "downloaded_digest": "c30c1a9d8dd7ccd0c52679760491e99f6b0e1de2a821d5dbf3a2ddfd4aa21ec7",
+      "host": "Linux x86_64",
+      "label": "linux",
+      "mapper": {
+        "asserted_by": "libretro_host mapper mode (two distinct page colors)",
+        "pages_distinct": true
+      },
+      "outcome": "pass",
+      "save": {
+        "asserted_by": "libretro_host save-memory mode (exactly 8192 bytes)",
+        "continuation": "pass",
+        "save_size": 8192
+      }
+    },
+    "macos": {
+      "adoption_workflow": null,
+      "blocker": null,
+      "downloaded_digest": "e1da4c3fd68421773aa8aa2588453431929d965198a81592d6ffd9aa869771d3",
+      "host": "Darwin 25.6.0 arm64",
+      "label": "macos",
+      "mapper": {
+        "control": {
+          "exit": 1,
+          "fault_address": 10563827,
+          "id": "mapper-off",
+          "reached_fields": 1,
+          "stop_reason": 3,
+          "unsupported": 1
+        },
+        "desktop": {
+          "field11_hash": "52c9c7610f156325",
+          "field3_hash": "1a63da8d27df2325",
+          "fields": 16
+        },
+        "inputs": {
+          "control": [
+            "--fields",
+            "4",
+            "--mapper",
+            "none",
+            "--peek",
+            "0x00FF0010",
+            "2"
+          ],
+          "desktop": [
+            "--fields",
+            "16",
+            "--mapper",
+            "sega",
+            "--print-field-hashes",
+            "<fixture>"
+          ],
+          "headless": [
+            "--fields",
+            "<4|12>",
+            "--mapper",
+            "sega",
+            "--dump-fields",
+            "<scratch>",
+            "--peek",
+            "0x00FF0010",
+            "2"
+          ]
+        },
+        "outcome": "pass",
+        "page0": {
+          "field": 3,
+          "fnv1a64": "1a63da8d27df2325",
+          "height": 224,
+          "pixel": 13565815,
+          "sha256": "ac2aa7536121f6cf0ebaabb0ee940d1f1101dfa35034dae2bfd61dd72c029e12",
+          "width": 256
+        },
+        "page1": {
+          "field": 11,
+          "fnv1a64": "52c9c7610f156325",
+          "height": 224,
+          "pixel": 5714225,
+          "sha256": "bf431427443dde88b1183e7c4e5f11c338f565f66887f1c4379bfe094505af24",
+          "width": 256
+        },
+        "pages_distinct": true
+      },
+      "outcome": "pass",
+      "save": {
+        "container_sha256": {
+          "continued": "2156bbae3a2656ee4879a43044b8a2692d9ca72419cc489917d76131c0568ec5",
+          "fresh": "11d87108913cb9a7ff77550004179ce28860fe32abd60f0a2c8852feb5489e72"
+        },
+        "container_size": 8228,
+        "continued_field_sha256": "6465ec8e3e0cf54da4450e09537ace89fe4ffe39de26dc2362fe63bfcd2064c1",
+        "fresh_field_sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788",
+        "fresh_repeat_field_sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788",
+        "inputs": [
+          "--fields",
+          "8",
+          "--save-profile",
+          "sram-8k",
+          "--dump-fields",
+          "<scratch>/fields",
+          "--peek",
+          "0x00FF0010",
+          "2"
+        ],
+        "outcome": "pass",
+        "save_size": 8192,
+        "sram_word": {
+          "continued": 2,
+          "fresh": 1
+        }
+      }
+    }
+  },
+  "publisher": {
+    "correlation_id": "v080-publish-20261222T061556Z",
+    "run_attempt": 1,
+    "run_id": "50988564605",
+    "workflow": ".github/workflows/release.yml"
+  },
+  "qualification": {
+    "run_attempt": 1,
+    "run_id": "50985443634",
+    "workflow": ".github/workflows/ci.yml"
+  },
+  "release_tag": "v0.8.0",
+  "repository": "szTheory/genewhip",
+  "rule": "lanes are kept separate; a non-pass lane is never promoted to pass",
+  "schema": "genewhip-v08-adoption-v1",
+  "source_sha": "724abb830845545a88fffcfe46d7977b52e21408"
+}
