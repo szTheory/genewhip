@@ -9,9 +9,17 @@ sets disagree. The ``GW_TEST_HOOKS`` tail of ``struct gw_machine`` is
 build-conditional test state and is removed before parsing; any other
 conditional inside a parsed struct is refused rather than guessed at.
 
-``--check`` proves every invariant falsifiable by rewriting one declaration or
-one roster row in a copied temporary tree and requiring the named refusal.
-Standard library only; run isolated with ``-I``.
+It also enforces the locked class split by name (execution, output-continuation,
+identity, config, excluded-with-disposition) and binds ``src/state_digest.c`` to
+the roster: every ``m->`` reference in the digest must resolve to a roster row or
+a rostered struct prefix. The digest's element aliases (``e->tick``,
+``c->slot`` and the other public element-struct members) are not name-bound; a
+change inside a public element struct is already a public API change, so the
+binding covers the machine-level names it can and does not pretend otherwise.
+
+``--check`` proves every invariant falsifiable by rewriting one declaration, one
+roster row or one digest line in a copied temporary tree and requiring the named
+refusal. Standard library only; run isolated with ``-I``.
 """
 import argparse
 import pathlib
@@ -23,6 +31,7 @@ sys.dont_write_bytecode = True
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ROSTER = "src/state_roster.h"
+DIGEST_SOURCE = "src/state_digest.c"
 HEADERS = (
     "src/internal.h",
     "src/io.h",
@@ -37,9 +46,45 @@ CLASSES = ("EXECUTION", "OUTPUT_CONTINUATION", "IDENTITY", "CONFIG", "EXCLUDED")
 DISPOSITIONS = ("NONE", "RESET", "CLEAR_PRESERVE_CAPACITY", "PER_RUN_SCRATCH", "TEST_ONLY")
 MIN_ROWS = 200
 
+# The locked class split, enforced by name so a roster edit cannot silently
+# reclassify state that the serializer or the load path depends on.
+CLASS_INVARIANTS = (
+    ("cpu.stop_reason", "EXECUTION", None),
+    ("audio.integrator", "OUTPUT_CONTINUATION", None),
+    ("audio.delta_ring", "OUTPUT_CONTINUATION", None),
+    ("audio.finalised_frames", "OUTPUT_CONTINUATION", None),
+    ("audio.queue", "OUTPUT_CONTINUATION", None),
+    ("audio.queue_head", "OUTPUT_CONTINUATION", None),
+    ("audio.queue_count", "OUTPUT_CONTINUATION", None),
+    ("audio.first_index", "OUTPUT_CONTINUATION", None),
+    ("ym.last_output", "OUTPUT_CONTINUATION", None),
+    ("video.buffers", "OUTPUT_CONTINUATION", None),
+    ("diagnostic_events", "EXCLUDED", "CLEAR_PRESERVE_CAPACITY"),
+    ("audio.trace", "EXCLUDED", "CLEAR_PRESERVE_CAPACITY"),
+    ("diagnostic_capacity", "EXCLUDED", "NONE"),
+    ("audio.trace_capacity", "EXCLUDED", "NONE"),
+    ("video.has_field", "EXCLUDED", "RESET"),
+    ("video.front_width", "EXCLUDED", "RESET"),
+    ("video.front_sequence", "EXCLUDED", "RESET"),
+    ("image_format", "EXCLUDED", "NONE"),
+    ("image_input_size", "EXCLUDED", "NONE"),
+    ("image_input_digest", "EXCLUDED", "NONE"),
+    ("config.port_device", "CONFIG", None),
+    ("config.audio_rate_hz", "CONFIG", None),
+    ("config.save_profile", "CONFIG", None),
+    ("config.mapper_profile", "CONFIG", None),
+    ("save_profile", "CONFIG", None),
+    ("mapper_profile", "CONFIG", None),
+    ("io.device", "CONFIG", None),
+    ("rom", "IDENTITY", None),
+    ("rom_size", "IDENTITY", None),
+    ("rom_digest", "IDENTITY", None),
+)
+
 DIRECTIVE = re.compile(r"#\s*(ifdef|ifndef|if|elif|else|endif)\b")
 TEST_TAIL = re.compile(r"#\s*ifdef\s+GW_TEST_HOOKS\b")
 STRUCT_OPEN = re.compile(r"\bstruct\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
+DIGEST_REF = re.compile(r"m->([A-Za-z0-9_.]+)")
 ROW = re.compile(r"^    X\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*([A-Z_]+)\s*,\s*([A-Z_]+)"
                  r"\s*,\s*(SCALAR|ARRAY)\s*\)\s*\\?\s*$", re.M)
 DECLARATOR = re.compile(r"(\*?)([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)")
@@ -177,6 +222,31 @@ def roster_rows(root):
     return [match.groups() for match in ROW.finditer(text)]
 
 
+def check_invariants(row_map):
+    """The locked class split, by name, plus the zero-TEST_ONLY rule."""
+    for path, class_name, disposition in CLASS_INVARIANTS:
+        row = row_map.get(path)
+        check(row is not None, "roster-class-invariant: %s is not rostered" % path)
+        check(row[0] == class_name,
+              "roster-class-invariant: %s is %s, not %s" % (path, row[0], class_name))
+        if disposition is not None:
+            check(row[1] == disposition,
+                  "roster-disposition-invariant: %s is %s, not %s"
+                  % (path, row[1], disposition))
+    for path, (_class_name, disposition, _kind) in row_map.items():
+        check(disposition != "TEST_ONLY",
+              "roster-disposition-invariant: %s is TEST_ONLY" % path)
+
+
+def check_digest_binding(root, row_map):
+    """Every ``m->`` reference in the digest must name a rostered path or prefix."""
+    text = strip_comments((pathlib.Path(root) / DIGEST_SOURCE).read_text(encoding="utf-8"))
+    paths = tuple(row_map)
+    for name in sorted(set(DIGEST_REF.findall(text))):
+        resolved = name in row_map or any(path.startswith(name + ".") for path in paths)
+        check(resolved, "digest-field-unrostered: %s" % name)
+
+
 def check_tree(root):
     """Re-derive the leaves under ``root`` and refuse every roster disagreement."""
     bodies = struct_bodies(root)
@@ -205,15 +275,22 @@ def check_tree(root):
           "roster-count-floor: %d roster rows is below %d" % (len(rows), MIN_ROWS))
     for path, kind in derived:
         check(row_map[path][2] == kind, "roster-kind-mismatch: %s" % path)
+    check_invariants(row_map)
+    check_digest_binding(root, row_map)
     return rows
 
 
 def _stage(root):
     """Copy the contract's whole input set into a temporary tree, same layout."""
-    for relative in HEADERS + (ROSTER,):
+    for relative in HEADERS + (ROSTER, DIGEST_SOURCE):
         target = pathlib.Path(root) / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
+
+
+def _append(root, relative, text):
+    target = pathlib.Path(root) / relative
+    target.write_text(target.read_text(encoding="utf-8") + text, encoding="utf-8")
 
 
 def _rewrite(root, relative, old, new):
@@ -272,6 +349,11 @@ def run_controls():
         _require_rejection(root, "roster-field-unclassified: cpu.pc")
         print("control ok: roster-field-unclassified: cpu.pc")
 
+        _stage(root)
+        _append(root, DIGEST_SOURCE, "\nm->roster_probe\n")
+        _require_rejection(root, "digest-field-unrostered: roster_probe")
+        print("control ok: digest-field-unrostered: roster_probe")
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -283,7 +365,7 @@ def main(argv=None):
         rows = check_tree(ROOT)
         run_controls()
         print("PASS: state_roster_contract (%d roster rows match %d derived leaves; "
-              "5 copied-tree controls)" % (len(rows), len(rows)))
+              "6 copied-tree controls)" % (len(rows), len(rows)))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
