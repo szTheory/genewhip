@@ -1,0 +1,153 @@
+{
+  "adoption": "pass",
+  "adoption_lanes": {
+    "linux": "pass",
+    "macos": "pass"
+  },
+  "adoption_record": "evidence/phase42-adoption.json",
+  "asset_digests": {
+    "SHA256SUMS": "3ba680e649ea7a4eba4d345fdfe72a5301bd2c282a6bb0afde90f36a67f5ba9a",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz": "07d853651fd4a50c9b4d61f3eead1e6d42a1c122371adfbcdd901fe886ad9236",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.qualification.json": "9ea289940842402a606ae75fc2f148fc88eb1b1344e5aee2f563101751fc6eb7",
+    "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.sha256": "a3bd3e1e97721367f38d49a15aff8379075cfc70d4db342295ca46613c8a044c",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz": "0e8c16f7c0d9c0e5490779efdbd55e9944c3b393cd3f7127a7a66fdd8303b139",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.qualification.json": "e775474c28e7ea159741698aa1dedbce5ecd0166d2ef3c97f7ee21b07e64ea1a",
+    "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.sha256": "bf462f93728d6898a18578ea2e0a4f33ce80e90699053fc11eb4e3aa44645739",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz": "1d18a3404bf922b69d08ed0e056f13be5277e7b319c2938c51b43f4e09b6a067",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json": "2d6b8f70aba09292ce5e92285e5fb092988c4eb06dc749ef9e5f82206bbd322e",
+    "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256": "e013331914fc9f101a89008bed6b9aff751986b2e85a5807c051e16a3238d76f",
+    "inventory.json": "e3126960666a9806744d457b3c0e5f2a61eb09ac723c8539d936ddc1601c0c84"
+  },
+  "downloaded_bytes": "verified",
+  "outcome": "qualified",
+  "privacy": "repository-relative identities and digests only",
+  "publication": {
+    "correlation_id": "v080-publish-20261222T061556Z",
+    "observed_asset_count": 11,
+    "publisher_run_attempt": 1,
+    "publisher_run_id": "50988564605",
+    "release_signature_status": "unsigned_and_unnotarized",
+    "source_sha": "724abb830845545a88fffcfe46d7977b52e21408",
+    "tag": "v0.8.0",
+    "tag_commit": "724abb830845545a88fffcfe46d7977b52e21408"
+  },
+  "publisher": {
+    "correlation_id": "v080-publish-20261222T061556Z",
+    "run_attempt": 1,
+    "run_id": "50988564605",
+    "workflow": ".github/workflows/release.yml"
+  },
+  "qualification": {
+    "run_attempt": 1,
+    "run_id": "50985443634",
+    "workflow": ".github/workflows/ci.yml"
+  },
+  "release": {
+    "assets": [
+      {
+        "name": "SHA256SUMS",
+        "sha256": "3ba680e649ea7a4eba4d345fdfe72a5301bd2c282a6bb0afde90f36a67f5ba9a",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/SHA256SUMS"
+      },
+      {
+        "name": "genewhip-0.8.0-linux-x86_64-libretro.tar.gz",
+        "sha256": "07d853651fd4a50c9b4d61f3eead1e6d42a1c122371adfbcdd901fe886ad9236",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-linux-x86_64-libretro.tar.gz"
+      },
+      {
+        "name": "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.qualification.json",
+        "sha256": "9ea289940842402a606ae75fc2f148fc88eb1b1344e5aee2f563101751fc6eb7",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-linux-x86_64-libretro.tar.gz.qualification.json"
+      },
+      {
+        "name": "genewhip-0.8.0-linux-x86_64-libretro.tar.gz.sha256",
+        "sha256": "a3bd3e1e97721367f38d49a15aff8379075cfc70d4db342295ca46613c8a044c",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-linux-x86_64-libretro.tar.gz.sha256"
+      },
+      {
+        "name": "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz",
+        "sha256": "0e8c16f7c0d9c0e5490779efdbd55e9944c3b393cd3f7127a7a66fdd8303b139",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-playable-preview-macos-arm64.tar.gz"
+      },
+      {
+        "name": "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.qualification.json",
+        "sha256": "e775474c28e7ea159741698aa1dedbce5ecd0166d2ef3c97f7ee21b07e64ea1a",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.qualification.json"
+      },
+      {
+        "name": "genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.sha256",
+        "sha256": "bf462f93728d6898a18578ea2e0a4f33ce80e90699053fc11eb4e3aa44645739",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.sha256"
+      },
+      {
+        "name": "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz",
+        "sha256": "1d18a3404bf922b69d08ed0e056f13be5277e7b319c2938c51b43f4e09b6a067",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz"
+      },
+      {
+        "name": "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json",
+        "sha256": "2d6b8f70aba09292ce5e92285e5fb092988c4eb06dc749ef9e5f82206bbd322e",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json"
+      },
+      {
+        "name": "genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256",
+        "sha256": "e013331914fc9f101a89008bed6b9aff751986b2e85a5807c051e16a3238d76f",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256"
+      },
+      {
+        "name": "inventory.json",
+        "sha256": "e3126960666a9806744d457b3c0e5f2a61eb09ac723c8539d936ddc1601c0c84",
+        "url": "https://github.com/szTheory/genewhip/releases/download/v0.8.0/inventory.json"
+      }
+    ],
+    "release_url": "https://github.com/szTheory/genewhip/releases/tag/v0.8.0",
+    "source_sha": "724abb830845545a88fffcfe46d7977b52e21408",
+    "tag": "v0.8.0",
+    "version": "0.8.0"
+  },
+  "release_signature_status": "unsigned_and_unnotarized",
+  "release_tag": "v0.8.0",
+  "repository": "szTheory/genewhip",
+  "schema": "genewhip-v08-release-v1",
+  "source_commit": "724abb830845545a88fffcfe46d7977b52e21408",
+  "source_sha": "724abb830845545a88fffcfe46d7977b52e21408",
+  "tag_commit": "724abb830845545a88fffcfe46d7977b52e21408",
+  "tree_sha": "fff659e6a0bf0c915a8099ba2d62b26532d4375f",
+  "twin_container_digests": {
+    "mdx": "3916257c5fe089abbce94e57b1c395f409b814b6d508261db1ff5752c8a3c215",
+    "smd": "df921bc0a7e6b7e0eff609904fae8c9894d6e2275630b9f99f62d6a3fee18079"
+  },
+  "unknowns": {
+    "additional_mappers": "unknown",
+    "deferred_vdp_depth": [
+      "Interlace mode 1",
+      "window left-boundary disfigurement bug",
+      "VRAM-copy/sprite-cache corruption asymmetry",
+      "line-224 HINT/VINT race fallback",
+      "per-tick H table",
+      "CRAM mid-line effects",
+      "128 KiB VRAM"
+    ],
+    "european_post_fix_observations": "no-black-frame-hypothesis observations, never compatibility passes",
+    "machine_snapshots": "unknown",
+    "mdx_encoding": "emulator-derived, unknown",
+    "pal_secam_region_selection": "deferred to v0.9, unknown",
+    "phase12_desktop_stock_retroarch_lanes": "owner-deferred human items, unknown",
+    "physical_device_acceptance": "unknown",
+    "private_commercial_rows": "43 named rows unknown (private-rom-not-available)",
+    "retroarch_save_states_rewind_run_ahead": "deferred to v0.9, unknown",
+    "serial_word_lane": "measured-secondary, declared-approximate",
+    "tas_genesis_write_completion": "unknown",
+    "unmeasured_platforms": "unknown",
+    "z80_word_lane": "measured-secondary, declared-approximate"
+  },
+  "unproven_claims": [
+    "whole-game compatibility",
+    "physical display and audio quality",
+    "input latency",
+    "unmeasured host platforms",
+    "cycle accuracy",
+    "mdx correctness against a real MDX file"
+  ],
+  "version": "0.8.0"
+}
