@@ -813,6 +813,10 @@ const char *gw_session_load_reason_name(uint32_t reason)
     case GW_LOAD_REASON_IMAGE_AMBIGUOUS: return "image-ambiguous";
     case GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED: return "image-encoding-unsupported";
     case GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED: return "image-decoded-size-unsupported";
+    case GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED: return "image-split-unsupported";
+    case GW_LOAD_REASON_IMAGE_SAVE_RAM_UNSUPPORTED: return "image-save-ram-unsupported";
+    case GW_LOAD_REASON_IMAGE_TYPE_UNSUPPORTED: return "image-type-unsupported";
+    case GW_LOAD_REASON_IMAGE_HEADER_INCONSISTENT: return "image-header-inconsistent";
     default: return "unknown";
     }
 }

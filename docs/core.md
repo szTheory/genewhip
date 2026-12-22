@@ -573,20 +573,43 @@ is rejected at the cartridge stage with `INPUT_TOO_LARGE`, so the raw
 unchanged `gw_load_rom_ex` and reproduces its result byte-for-byte, so existing
 callers see no behavior change.
 
-Classification uses positive content evidence only. The SMD evidence class is the
-strict `0xAA 0xBB 0x06` signature at offsets 8..10: `AA BB` with the documented
-ROM type `0x06`. A bare `AA BB`, or an `AA BB` with any other type byte, is not
-evidence, so an ordinary raw image whose bus-error vector begins `AA BB` stays
-RAW. A copier signature whose split byte at `0x02` is non-zero is reported as
-`GW_IMAGE_FORMAT_SMD` with the `IMAGE_ENCODING_UNSUPPORTED` outcome.
-The XOR-hidden `SEGA` marker (`13 05 07 01` at input offsets `0x104..0x107`)
-selects MDX under `AUTO`; everything else is RAW. A filename, extension or
-size-parity heuristic never selects a transform, and a raw image that merely has
-the SMD container shape stays RAW. Two kinds of evidence at once, or a hint that
-disagrees with the content, reports `GW_IMAGE_FORMAT_AMBIGUOUS` rather than
-guessing. The image reasons are `GW_LOAD_REASON_IMAGE_TRUNCATED`,
-`IMAGE_AMBIGUOUS`, `IMAGE_ENCODING_UNSUPPORTED` and
-`IMAGE_DECODED_SIZE_UNSUPPORTED`, reported at `GW_LOAD_STAGE_IMAGE`.
+Classification uses positive content evidence only. The SMD evidence class is
+`AA BB` at offsets 8..9 plus a documented copier type `0x02..0x07` at offset 10;
+type `0x06` is the ROM image this version decodes, `0x07` is save-RAM, and
+`0x02..0x05` are other copier types. A bare `AA BB`, or an `AA BB` with a type
+outside the documented set, is not evidence, so an ordinary raw image whose
+bus-error vector begins `AA BB` stays RAW. The XOR-hidden `SEGA` marker
+(`13 05 07 01` at input offsets `0x104..0x107`) selects MDX under `AUTO`;
+everything else is RAW. A filename, extension or size-parity heuristic never
+selects a transform, and a raw image that merely has the SMD container shape
+stays RAW. Two kinds of evidence at once, or a hint that disagrees with the
+content, reports `GW_IMAGE_FORMAT_AMBIGUOUS` rather than guessing.
+
+An SMD container is validated by the 512-byte header matrix before any decode:
+the copier ID, `AA BB`, the image type, the split flag and a nonzero block-count
+cross-check. A split container, a save-RAM type, a non-ROM type and a block-count
+mismatch return the distinct typed reasons
+`GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED`, `IMAGE_SAVE_RAM_UNSUPPORTED`,
+`IMAGE_TYPE_UNSUPPORTED` and `IMAGE_HEADER_INCONSISTENT`, while a zero-block or
+partial body is `IMAGE_TRUNCATED`. A valid type-`0x06` container decodes through
+`gw_load_rom_image_ex` with the pinned odd-first 16 KiB de-interleave: even
+decoded bytes come from the second 8 KiB half of a block and odd decoded bytes
+from the first half. Decoded size is exactly `blocks * 16384`; no trailing byte
+is trimmed, a legitimate trailing `0xFF` survives, and a partial final block is
+`IMAGE_TRUNCATED` rather than a repaired image.
+
+Every cartridge gate (size envelope, stack vector, reset PC, mapper size and
+region declaration) runs on the decoded bytes through the decoded-view accessor
+before any allocation. The decoded bytes become the machine ROM and the save
+identity (`rom_size`, `rom_digest`), while the container length and digest are
+retained as provenance only (`input_size`, `input_digest`). The single decoded
+allocation happens last; a rejected load or a failed allocation leaves the
+machine, allocation count, owned-bytes current and owned-bytes peak unchanged. A
+PAL notice is read from the decoded region field, not the container header. MDX
+stays classified and rejected with `IMAGE_ENCODING_UNSUPPORTED` until its Phase
+39 decoder. The image reasons are reported at `GW_LOAD_STAGE_IMAGE`, except a
+decoded cartridge-gate failure, which is reported at `GW_LOAD_STAGE_CARTRIDGE`
+with the decoded vectors.
 
 `gw_classify_image` is pure, allocation-free and takes no machine: it fills a
 `gw_image_info` for classification outcomes and returns `GW_OK` for a recognized
@@ -602,16 +625,19 @@ copy-out contract: zero-initialize, set `struct_size = sizeof(struct)` and
 `AUTO`), `input_size`, `input_digest`, `rom_size`, `rom_digest` and
 `header_flags`. Both digests are FNV-1a 64; `rom_digest` is the decoded digest and
 the machine/save identity, while `input_digest` is the container/input digest and
-provenance only. They are equal for RAW, and a container's `rom_digest` stays zero
-until its decoder exists. `header_flags` carries `GW_IMAGE_HEADER_SRAM_PROFILE`
-and `GW_IMAGE_HEADER_SEGA_MAPPER` as advisory facts for RAW only; they select no
+provenance only. They are equal for RAW, differ for a decoded SMD, and a
+classified-but-unloaded SMD reports `rom_digest` zero until it is loaded.
+`header_flags` carries `GW_IMAGE_HEADER_SRAM_PROFILE` and
+`GW_IMAGE_HEADER_SEGA_MAPPER` as advisory facts for RAW only; they select no
 profile or mapper. `ARGUMENT` and `VERSION` leave the struct bytes unchanged.
 
-This version performs no transform. A recognized SMD or MDX container is
-classified and sized, then rejected with `IMAGE_ENCODING_UNSUPPORTED` until the
-SMD (Phase 38) and MDX (Phase 39) decoders exist; `gw_load_rom_ex` stays raw-only.
-Byte-swapped normalization and whole-file interleave are not part of this
-contract.
+`gw_load_rom_ex` stays raw-only and byte-identical to its API 8 behavior; a
+direct raw load after an SMD load reports RAW through `gw_get_image_info`. A
+headerless SMD (no 512-byte copier header) whose decoded cartridge header lacks
+`SEGA` at offset `0x100` remains a documented limitation: it is not detected and
+is treated as RAW, because detection requires the copier marker rather than a
+decoded-header probe. Byte-swapped normalization and whole-file interleave are
+not part of this contract.
 
 ## API 8 observation additions
 

@@ -851,6 +851,18 @@ if(BUILD_TESTING)
     target_include_directories(image_contract PRIVATE src)
     target_compile_definitions(image_contract PRIVATE GW_TEST_HOOKS)
   endif()
+  # The SMD contract reads the internal gw_image_smd_* primitives and the
+  # gw_test_* counters, so it only has a meaningful hooks build. The
+  # public-API-only image coverage stays in the unconditional image_contract.
+  if(GENEWHIP_TEST_HOOKS)
+    add_executable(image_smd_contract tests/api/image_smd_contract.c)
+    target_link_libraries(image_smd_contract PRIVATE Genewhip::core)
+    set_target_properties(image_smd_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(image_smd_contract PRIVATE src)
+    target_compile_definitions(image_smd_contract PRIVATE GW_TEST_HOOKS)
+    add_test(NAME image_smd_contract COMMAND image_smd_contract)
+    set_tests_properties(image_smd_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  endif()
   # The observation contract programs private VDP registers directly and then
   # asserts the display it enabled, so it only has a meaningful hooks build.
   # Registering it unconditionally made the hooks-off production lane compile the

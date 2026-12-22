@@ -92,6 +92,22 @@
     "image-decoded-size-unsupported": {
       "class": "size",
       "stage": "image"
+    },
+    "image-split-unsupported": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-save-ram-unsupported": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-type-unsupported": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-header-inconsistent": {
+      "class": "header",
+      "stage": "image"
     }
   },
   "dispositions": {
@@ -108,12 +124,20 @@
     "image-truncated": "typed-rejection-recorded-no-shared-defect-demonstrated",
     "image-ambiguous": "typed-rejection-recorded-no-shared-defect-demonstrated",
     "image-encoding-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
-    "image-decoded-size-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated"
+    "image-decoded-size-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-split-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-save-ram-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-type-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-header-inconsistent": "typed-rejection-recorded-no-shared-defect-demonstrated"
   },
   "image_precedence": [
     "image-ambiguous",
-    "image-encoding-unsupported",
+    "image-split-unsupported",
     "image-truncated",
+    "image-save-ram-unsupported",
+    "image-type-unsupported",
+    "image-header-inconsistent",
+    "image-encoding-unsupported",
     "image-decoded-size-unsupported"
   ],
   "agreement": {

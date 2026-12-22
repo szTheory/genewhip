@@ -34,6 +34,10 @@ failure. A reason with zero classes or with two classes is invalid.
 | `image-ambiguous` | `header` | `image` |
 | `image-encoding-unsupported` | `header` | `image` |
 | `image-decoded-size-unsupported` | `size` | `image` |
+| `image-split-unsupported` | `header` | `image` |
+| `image-save-ram-unsupported` | `header` | `image` |
+| `image-type-unsupported` | `header` | `image` |
+| `image-header-inconsistent` | `header` | `image` |
 
 ### RT-2 — Complete coverage
 
@@ -134,3 +138,36 @@ transform: a recognized SMD or MDX container is classified and sized, then
 rejected as `image-encoding-unsupported` until its decoder lands in a later
 phase. RT-1's six-class map and RT-2's coverage are extended by these rows, not
 superseded.
+
+### RT-9 — SMD decode and header matrix
+
+The SMD evidence class widens from the Phase 37 strict type-`0x06` signature to
+the documented copier header: `AA BB` at `0x08`–`0x09` plus an image type in
+`0x02`–`0x07` at `0x0A`. A type outside that set, and a bare `AA BB` with no
+documented type, stays raw, so an ordinary raw image whose bus-error vector
+begins `AA BB` is still raw and the Phase 37 bus-error control is preserved.
+The 512-byte header is validated for the split flag at `0x02`, the type byte at
+`0x0A`, the copier ID (`0x01` equal to `0x03`) and the nonzero block count
+against `(size - 512) / 16384`. A split image returns
+`image-split-unsupported`, a save-RAM type returns
+`image-save-ram-unsupported` and a non-ROM type returns
+`image-type-unsupported`; a zero or partial body returns `image-truncated`, and
+a nonzero block-count mismatch returns `image-header-inconsistent`. The decode
+is the pinned odd-first 16 KiB de-interleave: the decoded size is exactly
+`blocks * 16384` and no trailing byte is trimmed.
+
+The image evaluation order for SMD is `image-ambiguous`, then
+`image-split-unsupported`, then `image-truncated`, then
+`image-save-ram-unsupported`, then `image-type-unsupported`, then
+`image-header-inconsistent`, then `image-encoding-unsupported`, then
+`image-decoded-size-unsupported`, recorded as the separate image precedence;
+the raw precedence in RT-2 is unchanged. The split check precedes the
+body-shape truncation check, which precedes the type check, so a short
+type-`0x07` or type-`0x00` container reports `image-truncated` rather than a
+type reason.
+
+RT-9 supersedes, for SMD only, four RT-8 statements: the strict `0x06`-only
+evidence sentence, the split-byte `image-encoding-unsupported` sentence, the
+`no transform until its decoder lands` sentence and the four-reason image
+evaluation-order paragraph. RT-8's MDX selection, ambiguity rule and
+no-filename or size-heuristic statements remain in force.
