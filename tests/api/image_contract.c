@@ -81,6 +81,18 @@ static void smd_from_raw(uint8_t *container, const uint8_t *raw, size_t blocks)
         encode_block(raw + b * 16384u, container + 512u + b * 16384u);
 }
 
+/* Independent skip-4/XOR-0x40 encoder written from the construction; the
+ * production lane cannot call the internal decoder. */
+static void mdx_from_raw(uint8_t *container, const uint8_t *raw, size_t raw_size)
+{
+    container[0] = 0xde;
+    container[1] = 0xad;
+    container[2] = 0xbe;
+    container[3] = 0xef;
+    for (size_t i = 0; i < raw_size; ++i)
+        container[4u + i] = (uint8_t)(raw[i] ^ 0x40u);
+}
+
 /* Classify and check the status, format, decoded size and input size. */
 static void classify_case(const uint8_t *bytes, size_t size, uint32_t hint,
     gw_status expected, uint32_t format, uint32_t rom_size, const char *name)
@@ -410,6 +422,62 @@ static void task2_classification_matrix(void)
     classify_case(odd_mdx, sizeof(odd_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
         GW_IMAGE_FORMAT_MDX, 1024, "odd-trailing-byte MDX decoded size");
 
+    /* The classifier reports the decoded digest for a decodable MDX and zero on
+     * every rejection. The public lane pins nonzero and distinct from the
+     * container digest; image_mdx_contract pins the exact decoded value. */
+    {
+        gw_image_info mdx_info;
+        init_info(&mdx_info);
+        CHECK(gw_classify_image(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO,
+              &mdx_info) == GW_OK, "MDX classification for the digest");
+        CHECK(mdx_info.rom_digest != 0 && mdx_info.rom_digest != mdx_info.input_digest,
+              "classifier reports a distinct decoded MDX digest");
+        init_info(&mdx_info);
+        CHECK(gw_classify_image(small_mdx, sizeof(small_mdx), GW_IMAGE_FORMAT_AUTO,
+              &mdx_info) == GW_ERROR_ROM, "small MDX rejection for the digest");
+        CHECK(mdx_info.rom_digest == 0,
+              "classifier leaves the MDX digest zero on rejection");
+    }
+
+    /* No size parity or length heuristic selects MDX under AUTO: a marker-less
+     * 1028-byte and 1029-byte input stay RAW. */
+    {
+        uint8_t no_marker_1028[1028];
+        uint8_t no_marker_1029[1029];
+        rom_init(no_marker_1028, sizeof(no_marker_1028));
+        classify_case(no_marker_1028, sizeof(no_marker_1028), GW_IMAGE_FORMAT_AUTO,
+            GW_OK, GW_IMAGE_FORMAT_RAW, sizeof(no_marker_1028),
+            "marker-less 1028 bytes under AUTO stays RAW");
+        rom_init(no_marker_1029, sizeof(no_marker_1029));
+        classify_case(no_marker_1029, sizeof(no_marker_1029), GW_IMAGE_FORMAT_AUTO,
+            GW_OK, GW_IMAGE_FORMAT_RAW, sizeof(no_marker_1029),
+            "marker-less 1029 bytes under AUTO stays RAW");
+    }
+
+    /* A raw image carrying SEGA at 0x100 under an explicit MDX hint is
+     * ambiguous: the plain SEGA marker is positive RAW evidence. */
+    {
+        uint8_t sega_raw[1024];
+        rom_init(sega_raw, sizeof(sega_raw));
+        memcpy(sega_raw + 0x100, "SEGA", 4);
+        classify_case(sega_raw, sizeof(sega_raw), GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_AMBIGUOUS, 0,
+            "SEGA-bearing raw under an MDX hint is ambiguous");
+    }
+
+    /* The decoded-size envelope: a container at GW_MAX_IMAGE_SIZE decodes to
+     * GW_MAX_IMAGE_SIZE - 4, which exceeds GW_MAX_ROM_SIZE. */
+    {
+        size_t max_size = (size_t)GW_MAX_IMAGE_SIZE;
+        uint8_t *max_mdx = malloc(max_size);
+        CHECK(max_mdx != NULL, "max MDX container allocation");
+        memset(max_mdx, 0, max_size);
+        classify_case(max_mdx, max_size, GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
+            GW_IMAGE_FORMAT_MDX, (uint32_t)(max_size - 4u),
+            "max-image-size MDX exceeds the ROM envelope");
+        free(max_mdx);
+    }
+
     /* Hint controls: any hint/content disagreement is ambiguous. */
     classify_case(smd, sizeof(smd), GW_IMAGE_FORMAT_RAW, GW_ERROR_ROM,
         GW_IMAGE_FORMAT_AMBIGUOUS, 0, "RAW hint on SMD evidence is ambiguous");
@@ -419,8 +487,8 @@ static void task2_classification_matrix(void)
         GW_IMAGE_FORMAT_AMBIGUOUS, 0, "MDX hint on SMD evidence is ambiguous");
     classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_SMD, GW_ERROR_ROM,
         GW_IMAGE_FORMAT_AMBIGUOUS, 0, "SMD hint on raw evidence is ambiguous");
-    classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_MDX, GW_ERROR_ROM,
-        GW_IMAGE_FORMAT_AMBIGUOUS, 0, "MDX hint on raw evidence is ambiguous");
+    classify_case(raw, sizeof(raw), GW_IMAGE_FORMAT_MDX, GW_OK,
+        GW_IMAGE_FORMAT_MDX, 1020, "MDX hint on raw evidence decodes the even body");
     classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_MDX, GW_OK,
         GW_IMAGE_FORMAT_MDX, 1024, "MDX hint on MDX evidence loads");
     classify_case(valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO, GW_OK,
@@ -581,9 +649,9 @@ static void task3_post_load_and_rejections(void)
         GW_LOAD_REASON_INVALID_STACK_VECTOR,
         "valid SMD header decodes to a rejected decoded stack vector");
     rejected_image(seed, valid_mdx, sizeof(valid_mdx), GW_IMAGE_FORMAT_AUTO,
-        GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
-        GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED,
-        "valid MDX container is recognized but not decodable");
+        GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+        GW_LOAD_REASON_INVALID_STACK_VECTOR,
+        "valid MDX container decodes to a rejected decoded stack vector");
     rejected_image(seed, ambiguous, sizeof(ambiguous), GW_IMAGE_FORMAT_AUTO,
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_AMBIGUOUS,
@@ -612,6 +680,25 @@ static void task3_post_load_and_rejections(void)
         GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
         GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
         "small MDX decoded size is unsupported");
+
+    /* A marker-less raw buffer under an explicit MDX hint is decoded, not
+     * ambiguous. The skip-4 mapping makes decoded offset 0 read container bytes
+     * 4..7 (00 00 02 00) and decoded offset 4 read bytes 8..11 (00 00 00 00),
+     * both XORed with 0x40, so the vectors are the decoded ones. */
+    {
+        gw_load_result decoded;
+        init_result(&decoded);
+        CHECK(gw_load_rom_image_ex(seed, raw, sizeof(raw), GW_IMAGE_FORMAT_MDX,
+              &decoded) == GW_ERROR_ROM,
+              "marker-less raw under an MDX hint decodes and rejects");
+        CHECK(decoded.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              decoded.reason == GW_LOAD_REASON_INVALID_STACK_VECTOR,
+              "marker-less raw under an MDX hint rejects at the cartridge stage");
+        CHECK(decoded.observed_stack_vector == 0x40404240u,
+              "decoded SSP skips the four-byte prefix");
+        CHECK(decoded.observed_reset_vector == 0x40404040u,
+              "decoded reset PC skips the four-byte prefix");
+    }
 
     /* The valid-SMD control is now a decoded load: a block-aligned container
      * built from a rom_init raw twin loads and its bytes match the twin. */
@@ -660,6 +747,62 @@ static void task3_post_load_and_rejections(void)
               "observed stack vector is the decoded SSP, not the container header");
         CHECK(decoded_result.observed_reset_vector == 0x00000200u,
               "observed reset vector is the decoded PC");
+    }
+
+    /* Public decoded-gate control: a marker-bearing MDX whose decoded bytes are
+     * valid loads with a cartridge success and its peeked bytes equal the
+     * authored twin; the same container with an invalid decoded SSP rejects at
+     * the cartridge stage with the decoded vector, not the container prefix. */
+    {
+        uint8_t raw_twin[16384];
+        uint8_t decoded_container[4u + 16384u];
+        uint8_t peeked[16384];
+        gw_machine *decoded_machine = machine();
+        gw_load_result decoded_result;
+
+        rom_init(raw_twin, sizeof(raw_twin));
+        memcpy(raw_twin + 0x100, "SEGA", 4);
+        mdx_from_raw(decoded_container, raw_twin, sizeof(raw_twin));
+        CHECK(decoded_container[0x104] == 0x13 &&
+              decoded_container[0x105] == 0x05 &&
+              decoded_container[0x106] == 0x07 &&
+              decoded_container[0x107] == 0x01,
+              "marker-bearing MDX container carries the XOR-hidden SEGA marker");
+        init_result(&decoded_result);
+        CHECK(gw_load_rom_image_ex(decoded_machine, decoded_container,
+              sizeof(decoded_container), GW_IMAGE_FORMAT_AUTO,
+              &decoded_result) == GW_OK,
+              "valid decoded MDX loads through the public image path");
+        CHECK(decoded_result.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              decoded_result.reason == GW_LOAD_REASON_NONE,
+              "valid decoded MDX is a cartridge success");
+        CHECK(gw_peek_memory(decoded_machine, 0, peeked, sizeof(peeked)) == GW_OK,
+              "decoded MDX bytes are readable");
+        CHECK(memcmp(peeked, raw_twin, sizeof(raw_twin)) == 0,
+              "decoded MDX bytes equal the authored twin");
+        gw_destroy(decoded_machine);
+    }
+    {
+        uint8_t raw_twin[16384];
+        uint8_t decoded_container[4u + 16384u];
+        gw_machine *decoded_machine = machine();
+        gw_load_result decoded_result;
+
+        rom_init(raw_twin, sizeof(raw_twin));
+        memcpy(raw_twin + 0x100, "SEGA", 4);
+        put32(raw_twin, 0x00000000u); /* even but below 0xe00006 */
+        mdx_from_raw(decoded_container, raw_twin, sizeof(raw_twin));
+        init_result(&decoded_result);
+        CHECK(gw_load_rom_image_ex(decoded_machine, decoded_container,
+              sizeof(decoded_container), GW_IMAGE_FORMAT_AUTO,
+              &decoded_result) == GW_ERROR_ROM,
+              "marker-bearing MDX with an invalid decoded SSP rejects");
+        CHECK(decoded_result.stage == GW_LOAD_STAGE_CARTRIDGE &&
+              decoded_result.reason == GW_LOAD_REASON_INVALID_STACK_VECTOR,
+              "invalid decoded SSP is a cartridge-stage rejection");
+        CHECK(decoded_result.observed_stack_vector == 0x00000000u,
+              "observed stack vector is the decoded SSP, not the container prefix");
+        gw_destroy(decoded_machine);
     }
 
     /* Classification precedes the raw size gates: the same 513-byte SMD-shaped
@@ -749,6 +892,32 @@ static void task3_post_load_and_rejections(void)
         CHECK(info.format == GW_IMAGE_FORMAT_NONE &&
               info.input_size == (uint64_t)declared,
               "classifier ceiling fills NONE and the caller size");
+    }
+
+    /* The MDX hint does not bypass the image ceiling: the size check precedes
+     * classification. */
+    {
+        uint8_t one_byte = 0;
+        size_t declared = (size_t)GW_MAX_IMAGE_SIZE + 1;
+        rejected_image(seed, &one_byte, declared, GW_IMAGE_FORMAT_MDX,
+            GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INPUT_TOO_LARGE,
+            "MDX hint above the image ceiling rejects as input-too-large");
+    }
+
+    /* The decoded-size ceiling allocates nothing: an MDX container at
+     * GW_MAX_IMAGE_SIZE decodes above GW_MAX_ROM_SIZE and rejects at the image
+     * stage with the machine and every allocation counter unchanged. */
+    {
+        size_t max_size = (size_t)GW_MAX_IMAGE_SIZE;
+        uint8_t *max_mdx = malloc(max_size);
+        CHECK(max_mdx != NULL, "max-image-size MDX load fixture allocation");
+        memset(max_mdx, 0, max_size);
+        rejected_image(seed, max_mdx, max_size, GW_IMAGE_FORMAT_MDX,
+            GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED,
+            "max-image-size MDX decoded size rejects without allocating");
+        free(max_mdx);
     }
 
     /* The legacy raw ceiling is unchanged and reproduced through a RAW hint. */

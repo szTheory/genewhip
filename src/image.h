@@ -68,4 +68,19 @@ size_t gw_image_smd_decoded_size(size_t container_size);
 void gw_image_smd_materialize(const uint8_t *input, size_t container_size,
     uint8_t *out);
 
+/* MDX decoded view: the four-byte opaque prefix is skipped and every remaining
+ * byte is XORed with 0x40. This is the single place the transform is expressed;
+ * the accessors, the digest and the materialize loop all call it. */
+size_t gw_image_mdx_decoded_size(size_t container_size);
+/* O(1) decoded-view accessor: decoded offset -> container byte. */
+uint8_t gw_image_mdx_byte(const uint8_t *input, size_t decoded_offset);
+/* Bounded span read through the same mapping (vectors, region, header facts). */
+void gw_image_mdx_read(const uint8_t *input, size_t decoded_offset, void *out,
+    size_t length);
+/* FNV-1a 64 over the decoded bytes; zero length hashes the empty span. */
+uint64_t gw_image_mdx_digest(const uint8_t *input, size_t container_size);
+/* Materializing skip-4/XOR-0x40 decode into a caller-provided buffer. */
+void gw_image_mdx_materialize(const uint8_t *input, size_t container_size,
+    uint8_t *out);
+
 #endif

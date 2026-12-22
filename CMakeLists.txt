@@ -175,6 +175,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ci_baseline_contract.py)
   set_tests_properties(ci_baseline_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # The independent MDX fixture construction: standard-library Python that never
+  # imports or invokes the C decoder.
+  add_test(NAME mdx_fixture_builder COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/api/mdx_fixture_builder.py)
+  set_tests_properties(mdx_fixture_builder PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME required_gate_exclude_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/required_gate_exclude_contract.py)
   set_tests_properties(required_gate_exclude_contract PROPERTIES TIMEOUT 30
@@ -750,6 +756,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/vdp_sources_contract.py --check)
   set_tests_properties(vdp_sources_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME image_sources_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/image_sources_contract.py --check)
+  set_tests_properties(image_sources_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # REG-03: every bound ledger row's fixture must be a CTest-registered binary
   # and the committed ledger delta is regenerated and recomputed here. The
   # historical boundary commits live on public main, so the check is meaningful
@@ -862,6 +872,17 @@ if(BUILD_TESTING)
     target_compile_definitions(image_smd_contract PRIVATE GW_TEST_HOOKS)
     add_test(NAME image_smd_contract COMMAND image_smd_contract)
     set_tests_properties(image_smd_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  endif()
+  # The MDX contract reads the internal gw_image_mdx_* primitives and the
+  # gw_test_* counters, so it only has a meaningful hooks build.
+  if(GENEWHIP_TEST_HOOKS)
+    add_executable(image_mdx_contract tests/api/image_mdx_contract.c)
+    target_link_libraries(image_mdx_contract PRIVATE Genewhip::core)
+    set_target_properties(image_mdx_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(image_mdx_contract PRIVATE src)
+    target_compile_definitions(image_mdx_contract PRIVATE GW_TEST_HOOKS)
+    add_test(NAME image_mdx_contract COMMAND image_mdx_contract)
+    set_tests_properties(image_mdx_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
   endif()
   # The observation contract programs private VDP registers directly and then
   # asserts the display it enabled, so it only has a meaningful hooks build.

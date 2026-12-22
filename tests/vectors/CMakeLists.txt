@@ -90,6 +90,10 @@ if(GENEWHIP_TEST_HOOKS)
   # bounds this gate at 1200 s so a loaded runner does not report infrastructure.
   add_test(NAME smd_decode_mutation_gate COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/../api/smd_decode_mutation_gate.py)
+  # A full configure plus six clean-first rebuilds of a copied tree; the plan
+  # bounds this gate at 1200 s so a loaded runner does not report infrastructure.
+  add_test(NAME mdx_decode_mutation_gate COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../api/mdx_decode_mutation_gate.py)
   add_test(NAME gameplay_family_contract COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/gameplay_family_contract.py
     $<TARGET_FILE:gw_headless>)
@@ -113,6 +117,8 @@ if(GENEWHIP_TEST_HOOKS)
   set_tests_properties(image_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
     RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
   set_tests_properties(smd_decode_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(mdx_decode_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
     RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
   set_tests_properties(gameplay_family_contract PROPERTIES TIMEOUT 180)
   # Authored MC68000UM-derived interrupt-entry tests (plan GW-02-10); hooks only.

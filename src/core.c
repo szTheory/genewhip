@@ -327,13 +327,24 @@ gw_status gw_load_rom(gw_machine *m, const void *bytes, size_t size)
     return gw_load_rom_ex(m, bytes, size, NULL);
 }
 
-/* Decoded SMD load. Every cartridge gate runs on the decoded view through the
- * odd-first accessor before any allocation, the single decoded allocation
- * happens last, and the decoded bytes become the machine ROM and save identity.
- * The container length/digest are retained as provenance only. Nothing here
- * allocates or writes machine state until every gate has passed. */
-static gw_status load_smd_image(gw_machine *m, const uint8_t *input, size_t size,
-    size_t decoded_size, gw_load_result *result)
+/* The decoded-view accessor table a format supplies to the one shared
+ * decode-commit path. Both decoded formats read every cartridge gate through
+ * the format's accessor and materialize through the format's materializer. */
+typedef struct {
+    void (*read)(const uint8_t *input, size_t decoded_offset, void *out,
+        size_t length);
+    void (*materialize)(const uint8_t *input, size_t container_size, uint8_t *out);
+    uint32_t format;
+} decoded_image_accessors;
+
+/* The one decode-commit path. Every cartridge gate runs on the decoded view
+ * through the format's accessor before any allocation, the single decoded
+ * allocation happens last, and the decoded bytes become the machine ROM and save
+ * identity. The container length/digest are retained as provenance only.
+ * Nothing here allocates or writes machine state until every gate has passed. */
+static gw_status load_decoded_image(gw_machine *m, const uint8_t *input, size_t size,
+    size_t decoded_size, const decoded_image_accessors *accessors,
+    gw_load_result *result)
 {
     uint8_t vector_bytes[8];
     uint8_t region_field[3];
@@ -342,7 +353,7 @@ static gw_status load_smd_image(gw_machine *m, const uint8_t *input, size_t size
     int region;
     gw_status status;
 
-    gw_image_smd_read(input, 0, vector_bytes, sizeof(vector_bytes));
+    accessors->read(input, 0, vector_bytes, sizeof(vector_bytes));
     sp = gw_be32(vector_bytes);
     pc = gw_be32(vector_bytes + 4);
     if (!stack_vector_valid(sp)) {
@@ -360,7 +371,7 @@ static gw_status load_smd_image(gw_machine *m, const uint8_t *input, size_t size
             GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
     }
-    gw_image_smd_read(input, 0x1F0, region_field, sizeof(region_field));
+    accessors->read(input, 0x1F0, region_field, sizeof(region_field));
     region = region_declaration_class_field(region_field);
     if (region == REGION_CLASS_MALFORMED) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
@@ -373,12 +384,12 @@ static gw_status load_smd_image(gw_machine *m, const uint8_t *input, size_t size
             GW_LOAD_REASON_MEMORY, size, sp, pc);
         return GW_ERROR_MEMORY;
     }
-    gw_image_smd_materialize(input, size, copy);
+    accessors->materialize(input, size, copy);
     core_free(m, m->rom, m->rom_size);
     m->rom = copy;
     m->rom_size = decoded_size;
     m->rom_digest = rom_digest(copy, decoded_size);
-    m->image_format = GW_IMAGE_FORMAT_SMD;
+    m->image_format = accessors->format;
     m->image_input_size = (uint64_t)size;
     m->image_input_digest = gw_image_digest(input, size);
     memset(m->save, 0, sizeof(m->save));
@@ -395,10 +406,30 @@ static gw_status load_smd_image(gw_machine *m, const uint8_t *input, size_t size
     return status;
 }
 
+static const decoded_image_accessors smd_accessors = {
+    gw_image_smd_read, gw_image_smd_materialize, GW_IMAGE_FORMAT_SMD
+};
+static const decoded_image_accessors mdx_accessors = {
+    gw_image_mdx_read, gw_image_mdx_materialize, GW_IMAGE_FORMAT_MDX
+};
+
+static gw_status load_smd_image(gw_machine *m, const uint8_t *input, size_t size,
+    size_t decoded_size, gw_load_result *result)
+{
+    return load_decoded_image(m, input, size, decoded_size, &smd_accessors, result);
+}
+
+static gw_status load_mdx_image(gw_machine *m, const uint8_t *input, size_t size,
+    size_t decoded_size, gw_load_result *result)
+{
+    return load_decoded_image(m, input, size, decoded_size, &mdx_accessors, result);
+}
+
 /* Image entry point. Classification is pure; every RAW outcome delegates to the
  * untouched raw loader, so the legacy result is reproduced exactly. A valid SMD
- * is decoded after classification; MDX stays classified and rejected with
- * IMAGE_ENCODING_UNSUPPORTED until its Phase 39 decoder. */
+ * or MDX container is decoded after classification through the one shared
+ * decode-commit path. Every current GW_IMAGE_CLASS_* outcome is handled above,
+ * so the default is a defensive guard reserved for a future outcome. */
 gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
     uint32_t format_hint, gw_load_result *result)
 {
@@ -449,7 +480,14 @@ gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
         return load_smd_image(m, (const uint8_t *)bytes, size,
             classification.decoded_size, result);
     case GW_IMAGE_CLASS_MDX:
+        /* The explicit hint or the XOR-hidden marker selected MDX; the same
+         * decoded-view gates and single allocation apply. */
+        return load_mdx_image(m, (const uint8_t *)bytes, size,
+            classification.decoded_size, result);
     default:
+        /* Unreachable from the current classifier: every GW_IMAGE_CLASS_* value
+         * has an explicit arm above. Kept as a reserved guard so a future
+         * classification outcome cannot silently fall through as success. */
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
             GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED, size, 0, 0);
         return GW_ERROR_ROM;
