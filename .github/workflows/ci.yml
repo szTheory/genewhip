@@ -709,7 +709,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: test -n "$GITHUB_SHA"
   v08-package:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [libretro]
     runs-on: macos-26
     timeout-minutes: 60
