@@ -12,7 +12,11 @@ conditional inside a parsed struct is refused rather than guessed at.
 It also enforces the locked class split by name (execution, output-continuation,
 identity, config, excluded-with-disposition) and binds ``src/state_digest.c`` to
 the roster: every ``m->`` reference in the digest must resolve to a roster row or
-a rostered struct prefix. The digest's element aliases (``e->tick``,
+a rostered struct prefix. It binds the published totals in ``docs/core.md`` as
+well: the ``## State roster (v0.9)`` class and excluded-disposition tables are
+parsed and every ``Rows`` cell is compared with the count the roster derives, so
+the human view cannot drift from the only field list. The digest's element
+aliases (``e->tick``,
 ``c->slot`` and the other public element-struct members) are not name-bound; a
 change inside a public element struct is already a public API change, so the
 binding covers the machine-level names it can and does not pretend otherwise.
@@ -32,6 +36,28 @@ sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ROSTER = "src/state_roster.h"
 DIGEST_SOURCE = "src/state_digest.c"
+CORE_DOC = "docs/core.md"
+ROSTER_HEADING = "## State roster (v0.9)"
+PHASE2_HEADING = "## State inventory (Phase 2 plus PSG)"
+CLASS_HEADER = "| Class | Rows | Serialized? | Load policy |"
+DISPOSITION_HEADER = "| Disposition | Rows | Meaning |"
+DOC_CLASS = {
+    "execution": "EXECUTION",
+    "output-continuation": "OUTPUT_CONTINUATION",
+    "identity": "IDENTITY",
+    "config": "CONFIG",
+    "excluded": "EXCLUDED",
+}
+DOC_DISPOSITION = {
+    "none": "NONE",
+    "reset": "RESET",
+    "clear-preserve-capacity": "CLEAR_PRESERVE_CAPACITY",
+    "per-run-scratch": "PER_RUN_SCRATCH",
+    "test-only": "TEST_ONLY",
+}
+SUBSYSTEM_TOKENS = ("VDP", "Z80", "YM2612", "mapper", "video buffers")
+CONFLICT_TOKENS = ("next_line_tick", "raster authority", "has_field",
+                   "reset on load", "buffers[video.back^1]")
 HEADERS = (
     "src/internal.h",
     "src/io.h",
@@ -222,6 +248,88 @@ def roster_rows(root):
     return [match.groups() for match in ROW.finditer(text)]
 
 
+def docs_section(text, heading):
+    """The body of a level-2 markdown section up to the next level-2 heading."""
+    start = text.find(heading)
+    check(start >= 0, "docs-section-missing: %r" % heading)
+    body = text[start + len(heading):]
+    end = body.find("\n## ")
+    return body if end < 0 else body[:end]
+
+
+def docs_table(body, header):
+    """The data rows of the pipe table whose header line is ``header``."""
+    lines = [line.strip() for line in body.splitlines()]
+    try:
+        start = lines.index(header)
+    except ValueError:
+        raise ContractError("docs-table-missing: %r" % header)
+    rows = []
+    for line in lines[start + 1:]:
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if all(set(cell) <= set("-: ") for cell in cells):
+            continue
+        rows.append(cells)
+    check(rows, "docs-table-missing: %r" % header)
+    return rows
+
+
+def roster_counts(rows):
+    """Per-class counts over every row, per-disposition counts over EXCLUDED rows.
+
+    ``NONE`` is the disposition of every non-excluded row too, so an unfiltered
+    ``NONE`` count would be nearly the whole roster; only an ``EXCLUDED`` row
+    contributes to the disposition totals.
+    """
+    class_counts = {name: 0 for name in CLASSES}
+    disposition_counts = {name: 0 for name in DISPOSITIONS}
+    for _path, class_name, disposition, _kind in rows:
+        class_counts[class_name] += 1
+        if class_name == "EXCLUDED":
+            disposition_counts[disposition] += 1
+    return class_counts, disposition_counts
+
+
+def check_docs(root, rows):
+    """Bind the published class and disposition totals, and the prose, to the roster."""
+    text = (pathlib.Path(root) / CORE_DOC).read_text(encoding="utf-8")
+    class_counts, disposition_counts = roster_counts(rows)
+    body = docs_section(text, ROSTER_HEADING)
+
+    published = {}
+    for cells in docs_table(body, CLASS_HEADER):
+        key = DOC_CLASS.get(cells[0].lower())
+        check(key is not None, "docs-class-unknown: %s" % cells[0])
+        published[key] = int(cells[1])
+    for key, expected in class_counts.items():
+        check(published.get(key) == expected,
+              "docs-class-count-mismatch: %s (published %s, roster %d)"
+              % (key, published.get(key), expected))
+
+    published = {}
+    for cells in docs_table(body, DISPOSITION_HEADER):
+        key = DOC_DISPOSITION.get(cells[0].lower())
+        check(key is not None, "docs-disposition-unknown: %s" % cells[0])
+        published[key] = int(cells[1])
+    for key, expected in disposition_counts.items():
+        check(published.get(key) == expected,
+              "docs-disposition-count-mismatch: %s (published %s, roster %d)"
+              % (key, published.get(key), expected))
+
+    for token in SUBSYSTEM_TOKENS:
+        check(token in body, "docs-subsystem-missing: %s" % token)
+    for token in CONFLICT_TOKENS:
+        check(token in body, "docs-class-conflict-note-missing: %s" % token)
+    check("State roster (v0.9)" in docs_section(text, PHASE2_HEADING),
+          "docs-cross-reference-missing: the Phase 2 section has no cross-reference")
+    check("exactly 440 bytes" not in text,
+          "docs-stale-observation-size: the 440-byte claim returned")
+    check("480 bytes" in text,
+          "docs-stale-observation-size: the 480-byte API 8 size is absent")
+
+
 def check_invariants(row_map):
     """The locked class split, by name, plus the zero-TEST_ONLY rule."""
     for path, class_name, disposition in CLASS_INVARIANTS:
@@ -277,12 +385,13 @@ def check_tree(root):
         check(row_map[path][2] == kind, "roster-kind-mismatch: %s" % path)
     check_invariants(row_map)
     check_digest_binding(root, row_map)
+    check_docs(root, rows)
     return rows
 
 
 def _stage(root):
     """Copy the contract's whole input set into a temporary tree, same layout."""
-    for relative in HEADERS + (ROSTER, DIGEST_SOURCE):
+    for relative in HEADERS + (ROSTER, DIGEST_SOURCE, CORE_DOC):
         target = pathlib.Path(root) / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
@@ -354,6 +463,23 @@ def run_controls():
         _require_rejection(root, "digest-field-unrostered: roster_probe")
         print("control ok: digest-field-unrostered: roster_probe")
 
+        _stage(root)
+        _rewrite(root, CORE_DOC, "| execution | 148 |", "| execution | 999 |")
+        _require_rejection(root, "docs-class-count-mismatch: EXECUTION")
+        print("control ok: docs-class-count-mismatch: EXECUTION")
+
+        _stage(root)
+        _rewrite(root, CORE_DOC,
+                 "API 8 grew the snapshot to 480 bytes",
+                 "API 8 grew the snapshot to exactly 440 bytes")
+        _require_rejection(root, "docs-stale-observation-size")
+        print("control ok: docs-stale-observation-size")
+
+        _stage(root)
+        _rewrite(root, CORE_DOC, "raster authority", "raster")
+        _require_rejection(root, "docs-class-conflict-note-missing: raster authority")
+        print("control ok: docs-class-conflict-note-missing: raster authority")
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -365,7 +491,7 @@ def main(argv=None):
         rows = check_tree(ROOT)
         run_controls()
         print("PASS: state_roster_contract (%d roster rows match %d derived leaves; "
-              "6 copied-tree controls)" % (len(rows), len(rows)))
+              "9 copied-tree controls)" % (len(rows), len(rows)))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
