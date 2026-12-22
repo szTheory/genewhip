@@ -157,11 +157,99 @@ static void compare_pcm(gw_machine *a, gw_machine *b)
     free(ba);
 }
 
+static int has_nonzero_byte(const void *p, size_t n)
+{
+    const uint8_t *bytes = (const uint8_t *)p;
+    for (size_t i = 0; i < n; ++i)
+        if (bytes[i]) return 1;
+    return 0;
+}
+
+/* Control 1: zeroing a copied execution row must make the comparator fail and name
+ * that row. vdp.sat_cache is the documented re-derivation trap: it is live
+ * execution state the renderer draws from, so a wrong exclusion would be silent.
+ * The control is itself vacuous if the sampled cache is already zero, so it
+ * requires a non-zero byte and advances up to four fields before giving up. */
+static void control_sat_cache(const char *path)
+{
+    gw_machine *source = load_title(path);
+    gw_machine *copy;
+    const char *diverged;
+    /* The independent-game-v2 fixture populates the sprite attribute cache early;
+     * Tank Battle's cache stays empty for at least 120 fields, which would make
+     * this control vacuous. The target is mid-field inside the first five fields. */
+    uint64_t target = 5u * (uint64_t)GW_FIELD_TICKS + 12345u;
+    unsigned attempt;
+    run(source, target);
+    copy = malloc(sizeof(struct gw_machine));
+    CHECK(copy != NULL, "sat_cache control copy allocation");
+    memcpy(copy, source, sizeof(struct gw_machine));
+    apply_load_policy(copy);
+    for (attempt = 0; attempt < 4; ++attempt) {
+        uint64_t next;
+        if (has_nonzero_byte(copy->vdp.sat_cache, sizeof copy->vdp.sat_cache)) break;
+        next = source->tick + (uint64_t)GW_FIELD_TICKS;
+        run(source, next);
+        run(copy, next);
+    }
+    CHECK(attempt < 4, "control invalid: vdp.sat_cache empty");
+    memset(copy->vdp.sat_cache, 0, sizeof copy->vdp.sat_cache);
+    diverged = first_divergence(source, copy);
+    CHECK(diverged != NULL && strcmp(diverged, "vdp.sat_cache") == 0,
+          diverged ? diverged : "sat_cache control did not diverge");
+    free(copy);
+    gw_destroy(source);
+    puts("control ok: vdp.sat_cache divergence is named");
+}
+
+/* Control 2: the execution comparator covers cpu.stop_reason, the field STATE-02
+ * adds to the digest. */
+static void control_stop_reason(const char *path)
+{
+    gw_machine *source = load_title(path);
+    gw_machine *copy;
+    const char *diverged;
+    run(source, 10u * (uint64_t)GW_FIELD_TICKS + 54321u);
+    copy = malloc(sizeof(struct gw_machine));
+    CHECK(copy != NULL, "stop_reason control copy allocation");
+    memcpy(copy, source, sizeof(struct gw_machine));
+    apply_load_policy(copy);
+    copy->cpu.stop_reason ^= 1u;
+    diverged = first_divergence(source, copy);
+    CHECK(diverged != NULL && strcmp(diverged, "cpu.stop_reason") == 0,
+          diverged ? diverged : "stop_reason control did not diverge");
+    free(copy);
+    gw_destroy(source);
+    puts("control ok: cpu.stop_reason divergence is named");
+}
+
+/* Control 3: two otherwise identical machines that differ only in cpu.stop_reason
+ * must hash differently, proving the unconditional digest insertion is observable. */
+static void control_digest(const char *path)
+{
+    gw_machine *a = load_title(path);
+    gw_machine *b = load_title(path);
+    uint64_t target = 10u * (uint64_t)GW_FIELD_TICKS + 54321u;
+    run(a, target);
+    run(b, target);
+    CHECK(a->tick == b->tick && gw_test_state_digest(a) == gw_test_state_digest(b),
+          "digest control baseline");
+    a->cpu.stop_reason ^= 1u;
+    CHECK(gw_test_state_digest(a) != gw_test_state_digest(b),
+          "digest distinguishes cpu.stop_reason");
+    gw_destroy(a);
+    gw_destroy(b);
+    puts("control ok: digest distinguishes cpu.stop_reason");
+}
+
 int main(int argc, char **argv)
 {
     static const unsigned sample_fields[] = { 10u, 30u, 60u };
     CHECK(argc == 4, "usage: state_roster_replay "
           "<phase5-a/game.bin> <phase5-b/game.bin> <independent-game-v2/game.bin>");
+    control_sat_cache(argv[3]);
+    control_stop_reason(argv[1]);
+    control_digest(argv[1]);
     for (size_t title = 0; title < 3; ++title) {
         for (size_t sample = 0; sample < sizeof(sample_fields) / sizeof(sample_fields[0]);
              ++sample) {
@@ -197,6 +285,7 @@ int main(int argc, char **argv)
             gw_destroy(source);
         }
     }
-    puts("state_roster_replay: PASS (three-title corpus, two-field continuation)");
+    puts("state_roster_replay: PASS (sat_cache and stop_reason controls, digest control, "
+         "three-title corpus)");
     return 0;
 }
