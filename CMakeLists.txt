@@ -1027,6 +1027,22 @@ if(BUILD_TESTING)
     add_test(NAME observation_contract COMMAND observation_contract)
     set_tests_properties(observation_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
   endif()
+  # The state-roster differential replay copies struct gw_machine and applies the
+  # roster's load policy, so it reads hooks-only internals and only has a hooks
+  # build. The three tracked corpus fixtures are passed as argv[1..3]; the bounded
+  # first-90-field sampling window keeps the lane inside its timeout.
+  if(GENEWHIP_TEST_HOOKS)
+    add_executable(state_roster_replay tests/api/state_roster_replay.c)
+    target_link_libraries(state_roster_replay PRIVATE Genewhip::core)
+    set_target_properties(state_roster_replay PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(state_roster_replay PRIVATE src)
+    target_compile_definitions(state_roster_replay PRIVATE GW_TEST_HOOKS)
+    add_test(NAME state_roster_replay COMMAND state_roster_replay
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-a/game.bin
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-b/game.bin
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/independent-game-v2/game.bin)
+    set_tests_properties(state_roster_replay PROPERTIES TIMEOUT 120 LABELS triage-contract)
+  endif()
   # The ordered access trace and its accessors are private test surface, so this
   # contract body reads the hooks-only struct and only has a hooks build.
   if(GENEWHIP_TEST_HOOKS)

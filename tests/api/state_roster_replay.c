@@ -1,0 +1,202 @@
+/* SPDX-License-Identifier: MIT
+ * In-process struct-copy differential replay of the leaf state roster.
+ *
+ * A raw struct copy is identical by construction, so a replay that copies and
+ * compares everything is vacuous. This test therefore applies the roster's load
+ * policy to the heap copy first: excluded content is reset or cleared, the
+ * host-configured capacities and the copied ROM identity are left alone, and the
+ * execution and output-continuation rows are carried forward. A field the roster
+ * wrongly excludes produces a divergence when the copy is run beside its source.
+ *
+ * Sampling is bounded and fixed-seed: the LCG seed is 0x43u and the sample fields
+ * are 10, 30 and 60, so every tick stays inside the first 90 fields of each title.
+ * The sampled tick is mid-field (never a field boundary) and both machines then run
+ * two continuation fields. The three-title corpus is the tracked Tank Battle,
+ * RECURSION94 and independent-game-v2 fixtures, passed as argv[1..3]. The lane
+ * prints pass/fail and row names only; no state, ROM or PCM bytes are committed.
+ *
+ * The replay is hooks-only: it reads struct gw_machine internals and needs
+ * gw_test_state_digest for the STATE-02 control.
+ */
+#include "contract.h"
+#ifdef GW_TEST_HOOKS
+#include "internal.h"
+#include "state_roster.h"
+#include "state_digest.h"
+#endif
+
+/* Which roster classes are serialized and therefore compared field by field.
+ * Identity (the copied ROM and its digest) and config travel with the copy but
+ * are not part of the differential comparison; excluded rows never travel. */
+#define GW_STATE_SERIALIZED_EXECUTION 1
+#define GW_STATE_SERIALIZED_OUTPUT_CONTINUATION 1
+#define GW_STATE_SERIALIZED_IDENTITY 0
+#define GW_STATE_SERIALIZED_CONFIG 0
+#define GW_STATE_SERIALIZED_EXCLUDED 0
+
+/* First serialized roster row whose bytes differ, or NULL when they all agree.
+ * The returned token is the roster path, so a failure names the field. */
+static const char *first_divergence(const gw_machine *a, const gw_machine *b)
+{
+#define DIVERGE_ROW(path, klass, disp, kind)                                    \
+    do {                                                                        \
+        if (GW_STATE_SERIALIZED_##klass &&                                      \
+            memcmp(&a->path, &b->path, sizeof a->path) != 0)                    \
+            return #path;                                                       \
+    } while (0);
+    GW_STATE_ROSTER(DIVERGE_ROW)
+    return NULL;
+}
+
+/* The roster's load policy: excluded content is reset or cleared, per-run scratch
+ * is cleared, and everything else (config, identity, execution and
+ * output-continuation state) is carried forward unchanged. Clearing a content
+ * array leaves its host-configured capacity scalar untouched by a separate
+ * EXCLUDED, NONE row. */
+#define GW_STATE_APPLY_NONE(path) ((void)0)
+#define GW_STATE_APPLY_RESET(path) (memset(&dst->path, 0, sizeof dst->path))
+#define GW_STATE_APPLY_CLEAR_PRESERVE_CAPACITY(path) (memset(&dst->path, 0, sizeof dst->path))
+#define GW_STATE_APPLY_PER_RUN_SCRATCH(path) (memset(&dst->path, 0, sizeof dst->path))
+#define GW_STATE_APPLY_TEST_ONLY(path) ((void)0)
+#define APPLY_ROW(path, klass, disp, kind) GW_STATE_APPLY_##disp(path);
+
+static void apply_load_policy(gw_machine *dst)
+{
+    GW_STATE_ROSTER(APPLY_ROW)
+}
+
+static uint32_t lcg_state = 0x43u;
+static uint32_t lcg(void)
+{
+    lcg_state = lcg_state * 1664525u + 1013904223u;
+    return lcg_state >> 8;
+}
+
+/* Audio-enabled machine creation, matching tests/api/load_contract.c, so the PCM
+ * continuation is observable. The corpus ROMs are heap-sized and gw_load_rom
+ * copies them, so the file buffer is freed immediately after the load. */
+static gw_machine *load_title(const char *path)
+{
+    gw_config c = { sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
+        GW_RESET_DETERMINISTIC_ZERO, 1, { GW_DEVICE_PAD3, GW_DEVICE_PAD3 }, 22050 };
+    gw_machine *m = NULL;
+    FILE *file = fopen(path, "rb");
+    uint8_t *bytes;
+    long length;
+    CHECK(file != NULL, "corpus ROM open");
+    CHECK(fseek(file, 0, SEEK_END) == 0, "corpus ROM seek");
+    length = ftell(file);
+    CHECK(length >= (long)GW_MIN_ROM_SIZE, "corpus ROM size");
+    CHECK(fseek(file, 0, SEEK_SET) == 0, "corpus ROM rewind");
+    bytes = malloc((size_t)length);
+    CHECK(bytes != NULL, "corpus ROM buffer");
+    CHECK(fread(bytes, 1, (size_t)length, file) == (size_t)length, "corpus ROM read");
+    CHECK(fclose(file) == 0, "corpus ROM close");
+    CHECK(gw_create(&c, &m) == GW_OK, "corpus machine create");
+    CHECK(gw_load_rom(m, bytes, (size_t)length) == GW_OK, "corpus ROM load");
+    /* gw_configure_audio_trace is the only writer of audio.trace_capacity; without
+     * this call the capacity-preservation assertion would compare 0 to 0. */
+    CHECK(gw_configure_audio_trace(m, 64) == GW_OK, "corpus audio trace configure");
+    free(bytes);
+    return m;
+}
+
+/* A policy-applied copy must advertise no field: gw_get_video_field reports EMPTY
+ * and has_field/front_width/front_sequence are zero, so stale front pixels can
+ * never be read from a restored machine. */
+static void expect_empty_video(const gw_machine *m)
+{
+    gw_video_field f = {0};
+    const uint32_t *pixels = NULL;
+    f.struct_size = sizeof(f);
+    f.version = GW_API_VERSION;
+    CHECK(gw_get_video_field(m, &f, &pixels) == GW_ERROR_EMPTY,
+          "load policy resets field publication");
+}
+
+/* Compare the delivered picture. sequence and dropped are excluded by design, so
+ * only the metadata both machines derive from the same absolute field index and
+ * the defined width-by-height pixels enter the comparison. */
+static void compare_video(const gw_machine *a, const gw_machine *b)
+{
+    gw_video_field af = {0}, bf = {0};
+    const uint32_t *ap = NULL, *bp = NULL;
+    af.struct_size = bf.struct_size = sizeof(af);
+    af.version = bf.version = GW_API_VERSION;
+    CHECK(gw_get_video_field(a, &af, &ap) == GW_OK, "delivered picture a");
+    CHECK(gw_get_video_field(b, &bf, &bp) == GW_OK, "delivered picture b");
+    CHECK(af.pixel_format == bf.pixel_format && af.width == bf.width &&
+          af.height == bf.height && af.pitch_bytes == bf.pitch_bytes &&
+          af.start_tick == bf.start_tick && af.end_tick == bf.end_tick,
+          "delivered picture metadata");
+    for (uint32_t y = 0; y < af.height; ++y)
+        CHECK(memcmp((const uint8_t *)ap + (size_t)y * af.pitch_bytes,
+                     (const uint8_t *)bp + (size_t)y * bf.pitch_bytes,
+                     (size_t)af.width * sizeof(*ap)) == 0,
+              "delivered picture pixels");
+}
+
+/* Compare the PCM stream. first_index is output-continuation and must match; the
+ * loss and clipping counters are excluded and reset by the policy, so they are not
+ * compared. */
+static void compare_pcm(gw_machine *a, gw_machine *b)
+{
+    int16_t *aa = malloc(sizeof(int16_t) * 2u * GW_AUDIO_QUEUE_FRAMES);
+    int16_t *ba = malloc(sizeof(int16_t) * 2u * GW_AUDIO_QUEUE_FRAMES);
+    gw_audio_read_result ar = {0}, br = {0};
+    CHECK(aa != NULL && ba != NULL, "PCM buffers");
+    ar.struct_size = br.struct_size = sizeof(ar);
+    ar.version = br.version = GW_API_VERSION;
+    CHECK(gw_audio_read(a, aa, GW_AUDIO_QUEUE_FRAMES, &ar) == GW_OK, "PCM read a");
+    CHECK(gw_audio_read(b, ba, GW_AUDIO_QUEUE_FRAMES, &br) == GW_OK, "PCM read b");
+    CHECK(ar.produced == br.produced, "PCM produced frames agree");
+    CHECK(ar.first_index == br.first_index, "PCM first_index continuation agrees");
+    CHECK(memcmp(aa, ba, (size_t)ar.produced * 2u * sizeof(int16_t)) == 0,
+          "PCM samples agree");
+    free(aa);
+    free(ba);
+}
+
+int main(int argc, char **argv)
+{
+    static const unsigned sample_fields[] = { 10u, 30u, 60u };
+    CHECK(argc == 4, "usage: state_roster_replay "
+          "<phase5-a/game.bin> <phase5-b/game.bin> <independent-game-v2/game.bin>");
+    for (size_t title = 0; title < 3; ++title) {
+        for (size_t sample = 0; sample < sizeof(sample_fields) / sizeof(sample_fields[0]);
+             ++sample) {
+            gw_machine *source = load_title(argv[title + 1]);
+            uint64_t target = (uint64_t)sample_fields[sample] * (uint64_t)GW_FIELD_TICKS +
+                              1u + (uint64_t)(lcg() % (GW_FIELD_TICKS - 1u));
+            gw_machine *copy;
+            const char *diverged;
+            run(source, target);
+            copy = malloc(sizeof(struct gw_machine));
+            CHECK(copy != NULL, "replay copy allocation");
+            memcpy(copy, source, sizeof(struct gw_machine));
+            apply_load_policy(copy);
+            CHECK(copy->video.has_field == 0 && copy->video.front_sequence == 0 &&
+                  copy->video.front_width == 0, "load policy resets field publication");
+            expect_empty_video(copy);
+            CHECK(source->diagnostic_capacity != 0 && source->audio.trace_capacity != 0,
+                  "host-configured capacities are non-zero");
+            CHECK(copy->diagnostic_capacity == source->diagnostic_capacity,
+                  "diagnostic capacity preserved");
+            CHECK(copy->audio.trace_capacity == source->audio.trace_capacity,
+                  "audio trace capacity preserved");
+            run(source, target + 2u * (uint64_t)GW_FIELD_TICKS);
+            run(copy, target + 2u * (uint64_t)GW_FIELD_TICKS);
+            CHECK(source->tick == copy->tick, "continuation tick agrees");
+            CHECK(source->cpu.stop_reason == copy->cpu.stop_reason,
+                  "continuation stop reason agrees");
+            diverged = first_divergence(source, copy);
+            CHECK(diverged == NULL, diverged ? diverged : "serialized roster rows agree");
+            compare_video(source, copy);
+            compare_pcm(source, copy);
+            free(copy);
+            gw_destroy(source);
+        }
+    }
+    puts("state_roster_replay: PASS (three-title corpus, two-field continuation)");
+    return 0;
+}

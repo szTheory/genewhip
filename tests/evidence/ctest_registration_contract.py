@@ -62,6 +62,9 @@ HOOKS_ROSTER = frozenset({
     "vector_baseline_mutation",
     # Registered only under `if(GENEWHIP_TEST_HOOKS)` beside the mutation gates.
     "ctest_properties_contract",
+    # Phase 43 differential replay: reads struct gw_machine internals and the
+    # hooks-only state digest, so it only has a hooks build.
+    "state_roster_replay",
 })
 
 PHASE36_CONTRACTS = (
@@ -358,8 +361,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 35)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 35)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 36)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 36)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
