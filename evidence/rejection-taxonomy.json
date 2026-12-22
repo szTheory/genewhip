@@ -4,7 +4,8 @@
   "stages": [
     "none",
     "config",
-    "cartridge"
+    "cartridge",
+    "image"
   ],
   "classes": [
     "size",
@@ -75,6 +76,38 @@
     "memory": {
       "class": "infrastructure",
       "stage": "cartridge"
+    },
+    "image-truncated": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-ambiguous": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-encoding-unsupported": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-decoded-size-unsupported": {
+      "class": "size",
+      "stage": "image"
+    },
+    "image-split-unsupported": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-save-ram-unsupported": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-type-unsupported": {
+      "class": "header",
+      "stage": "image"
+    },
+    "image-header-inconsistent": {
+      "class": "header",
+      "stage": "image"
     }
   },
   "dispositions": {
@@ -87,8 +120,26 @@
     "mapper-policy-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
     "region-profile-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
     "reset-policy-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
-    "memory": "typed-rejection-recorded-no-shared-defect-demonstrated"
+    "memory": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-truncated": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-ambiguous": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-encoding-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-decoded-size-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-split-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-save-ram-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-type-unsupported": "typed-rejection-recorded-no-shared-defect-demonstrated",
+    "image-header-inconsistent": "typed-rejection-recorded-no-shared-defect-demonstrated"
   },
+  "image_precedence": [
+    "image-ambiguous",
+    "image-split-unsupported",
+    "image-truncated",
+    "image-save-ram-unsupported",
+    "image-type-unsupported",
+    "image-header-inconsistent",
+    "image-encoding-unsupported",
+    "image-decoded-size-unsupported"
+  ],
   "agreement": {
     "classifier": "scripts/evidence/header_classify.py",
     "classifier_labels": {

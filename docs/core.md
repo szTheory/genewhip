@@ -5,7 +5,7 @@
 ## v0.4.0 package scope
 
 Package version 0.4.0 is a distinct release label, not an API version: this source
-header reports API 8, and input logs keep the independent `genewhip-input-log 1`
+header reports API 10, and input logs keep the independent `genewhip-input-log 1`
 format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
 the installed C API, static core, CMake package files, diagnostic runner/validator,
 consumer example, notices and metadata; it contains no admitted game corpus. The
@@ -36,9 +36,9 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 8, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 10, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
-The C17 API 8 core executes original diagnostic and independent-game guests through
+The C17 API 10 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
 connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, and deterministic
 PCM. See [video](video.md), [input](input.md), and [audio](audio.md) for component
@@ -52,11 +52,11 @@ master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
 registers are deterministic Genewhip policies, not power-on hardware claims.
 No firmware, TMSS bypass, environment configuration or runtime dependency is used.
 
-## Integrator contract (API 8)
+## Integrator contract (API 10)
 
-`GW_API_VERSION` is 8 and is independent of the published 0.1.0 package and local
+`GW_API_VERSION` is 10 and is independent of the published 0.1.0 package and local
 v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
-API 4 and remains historical; this source tree is API 8. Input logs use the separate
+API 4 and remains historical; this source tree is API 10. Input logs use the separate
 format string
 `genewhip-input-log 1`; neither contract changed for package version 0.2.0.
 Configuration/event/result structures must be
@@ -124,7 +124,11 @@ before allocation. The Z80 nine-bit bank path remains physical and is not
 translated through the 68000 mapper table. SSF2, 32X, lock-on, other mappers,
 region variants and commercial compatibility remain unproven. Work RAM is 64 KiB,
 mirrored in the 0xe00000–0xffffff region. CPU addresses are masked to 24 bits.
-There is no open-bus approximation or mapper fallback. Header strings and region
+The core has no open-bus approximation or mapper fallback, with one bounded
+exception: the unmodeled serial register window returns the measured reset values
+(`TxDATA 0xFF`, `RxDATA 0x00`, `S-CTRL 0x00`) recorded `declared-approximate`,
+and every other undecoded address stays fail-closed.
+Header strings and region
 hints never override the caller's explicit profile. Loader validation initially
 requires even size 514–4,194,304, an even reset PC in loaded ROM at/after 0x200,
 and an even 32-bit reset A7 whose first six-byte exception-frame span after
@@ -204,7 +208,9 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 8 (API 8 adds the
+The structure contract is exact-size at source API version 10 (API 10 adds
+decoded image header facts; API 9 adds the image entry point and classifier;
+API 8 adds the
 observation fields; API 7 adds the
 typed load result; API 6 adds the
 cartridge mapper profile; API 5 added the save
@@ -414,7 +420,7 @@ successful load the stage is `CARTRIDGE` and the reason is `GW_LOAD_REASON_NONE`
 `flags` is zero on input; on a successful load it carries
 `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` when the region declaration names
 Europe and zero otherwise, and every rejected load leaves it zero. The API stays
-at version 8 and the result layout is unchanged.
+at version 10 and the result layout is unchanged.
 
 The cartridge-stage reasons are reported in this fixed precedence: size below
 `GW_MIN_ROM_SIZE` is `INPUT_TOO_SMALL`; size above `GW_MAX_ROM_SIZE` is
@@ -511,8 +517,9 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current source and desktop metadata record API 8, while the already-published v0.2.0
-  SDK artifact remains API 4 and their package smokes reject other values.
+  current source header records API 10 (it recorded API 8 when this note was written),
+  while the already-published v0.2.0 SDK artifact remains API 4 and their package smokes
+  reject other values.
 
 STOP behavior (02-18; STOP wake per D-22 and research Open Question 5). Each entry names
 file, assertion or sentence, old expectation, new expectation and reason:
@@ -558,6 +565,108 @@ file, assertion or sentence, old expectation, new expectation and reason:
 - Field stop while stopped: a zero-flag request still returns `GW_STOP_FIELD_COMPLETE`
   at a field end during STOP (option-d, 02-01); the `time_contract.c` STOP cases use the
   run-to-target helper and are unaffected.
+
+## API 10 decoded header facts
+
+API 9 added the separate image entry point and classifier without changing the
+raw path. API 10 changes `gw_image_info.header_flags` to report decoded SMD/MDX
+facts (through the format's decoded view) instead of RAW-only facts; the struct
+layout is unchanged. `gw_load_rom_image_ex` takes the same arguments and
+no-mutation guarantee as
+`gw_load_rom_ex` plus a `format_hint` of `GW_IMAGE_FORMAT_RAW`, `SMD`, `MDX` or
+`AUTO`; any other hint returns `GW_ERROR_ARGUMENT` with the result unchanged. An
+input above `GW_MAX_IMAGE_SIZE` (`GW_MAX_ROM_SIZE` plus a 512-byte copier header)
+is rejected at the cartridge stage with `INPUT_TOO_LARGE`, so the raw
+`GW_MAX_ROM_SIZE` boundary is untouched. Every RAW outcome delegates to the
+unchanged `gw_load_rom_ex` and reproduces its result byte-for-byte, so existing
+callers see no behavior change.
+
+Classification uses positive content evidence only. The SMD evidence class is
+`AA BB` at offsets 8..9 plus a documented copier type `0x02..0x07` at offset 10;
+type `0x06` is the ROM image this version decodes, `0x07` is save-RAM, and
+`0x02..0x05` are other copier types. A bare `AA BB`, or an `AA BB` with a type
+outside the documented set, is not evidence, so an ordinary raw image whose
+bus-error vector begins `AA BB` stays RAW. An explicit `MDX` hint selects MDX
+even without the marker; under `AUTO` only the XOR-hidden `SEGA` marker
+(`13 05 07 01` at input offsets `0x104..0x107`) selects it, and everything else
+is RAW. A filename, extension or size-parity heuristic never selects a transform,
+and a raw image that merely has the SMD container shape stays RAW. Two kinds of
+evidence at once, or a hint that disagrees with the content, reports
+`GW_IMAGE_FORMAT_AMBIGUOUS` rather than guessing.
+
+An SMD container is validated by the 512-byte header matrix before any decode:
+the copier ID, `AA BB`, the image type, the split flag and a nonzero block-count
+cross-check. A split container, a save-RAM type, a non-ROM type and a block-count
+mismatch return the distinct typed reasons
+`GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED`, `IMAGE_SAVE_RAM_UNSUPPORTED`,
+`IMAGE_TYPE_UNSUPPORTED` and `IMAGE_HEADER_INCONSISTENT`, while a zero-block or
+partial body is `IMAGE_TRUNCATED`. A valid type-`0x06` container decodes through
+`gw_load_rom_image_ex` with the pinned odd-first 16 KiB de-interleave: even
+decoded bytes come from the second 8 KiB half of a block and odd decoded bytes
+from the first half. Decoded size is exactly `blocks * 16384`; no trailing byte
+is trimmed, a legitimate trailing `0xFF` survives, and a partial final block is
+`IMAGE_TRUNCATED` rather than a repaired image.
+
+Every cartridge gate (size envelope, stack vector, reset PC, mapper size and
+region declaration) runs on the decoded bytes through the decoded-view accessor
+before any allocation. The decoded bytes become the machine ROM and the save
+identity (`rom_size`, `rom_digest`), while the container length and digest are
+retained as provenance only (`input_size`, `input_digest`). The single decoded
+allocation happens last; a rejected load or a failed allocation leaves the
+machine, allocation count, owned-bytes current and owned-bytes peak unchanged. A
+PAL notice is read from the decoded region field, not the container header. An
+MDX container is decoded by the same path: an explicit `MDX` hint decodes even
+without the XOR-hidden `SEGA` marker, while under `AUTO` only `13 05 07 01` at
+input `0x104` selects MDX. The decode skips the four-byte prefix and XORs every
+remaining byte with `0x40`; the decoded size is `(size - 4) & ~1`, so a trailing
+odd byte is dropped rather than XORed into the image. Every cartridge gate runs
+on the decoded bytes, the decoded bytes are the identity, and the container
+length and digest are provenance only. `IMAGE_ENCODING_UNSUPPORTED` is reserved:
+no current classifier outcome emits it, and the loader keeps a defensive default
+for a future outcome. The image reasons are reported at
+`GW_LOAD_STAGE_IMAGE`, except a decoded cartridge-gate failure, which is reported
+at `GW_LOAD_STAGE_CARTRIDGE` with the decoded vectors.
+
+`gw_classify_image` is pure, allocation-free and takes no machine: it fills a
+`gw_image_info` for classification outcomes and returns `GW_OK` for a recognized
+format, or `GW_ERROR_ROM` for a truncated, ambiguous, unsupported or
+decoded-size-unsupported outcome. `GW_OK` identifies format and size arithmetic
+only; it applies no cartridge gate and does not promise the image will load.
+`gw_get_image_info` is the const post-load query and reports `NOT_LOADED` before a
+successful load.
+
+`gw_image_info` is exactly 56 bytes and follows the shared exact-size/versioned
+copy-out contract: zero-initialize, set `struct_size = sizeof(struct)` and
+`version = GW_API_VERSION`. It carries `format` (`GW_IMAGE_FORMAT_*`, never
+`AUTO`), `input_size`, `input_digest`, `rom_size`, `rom_digest` and
+`header_flags`. Both digests are FNV-1a 64; `rom_digest` is the decoded digest and
+the machine/save identity, while `input_digest` is the container/input digest and
+provenance only. They are equal for RAW and differ for a decoded SMD or MDX. A
+classified-but-unloaded SMD reports `rom_digest` zero; `gw_classify_image` reports
+the MDX decoded digest for a decodable MDX classification and zero on every
+rejection.
+`header_flags` carries `GW_IMAGE_HEADER_SRAM_PROFILE` and
+`GW_IMAGE_HEADER_SEGA_MAPPER` as advisory facts for RAW and decoded SMD/MDX, read
+through the format's decoded view; they select no profile or mapper. `ARGUMENT` and `VERSION` leave the struct bytes unchanged.
+
+`gw_load_rom_ex` stays raw-only and byte-identical to its API 8 behavior; a
+direct raw load after an SMD load reports RAW through `gw_get_image_info`. A
+headerless SMD (no 512-byte copier header) whose decoded cartridge header lacks
+`SEGA` at offset `0x100` remains a documented limitation: it is not detected and
+is treated as RAW, because detection requires the copier marker rather than a
+decoded-header probe. Byte-swapped normalization and whole-file interleave are
+not part of this contract.
+
+The adopter-facing image contract — the format hint and positive-evidence-only
+classification, the SMD header matrix and decode, the MDX transform and its
+authority limit, decoded identity versus container provenance, the public API,
+the typed reasons and stages, and every remaining limitation — is documented in
+[image.md](image.md). Phase 42 adds the downloaded-release image lane: it
+repeats the Phase 40 release-shaped check against the published v0.8.0 assets,
+and until that record exists it states the lane and its acceptance condition
+without a pass claim. The MDX transform remains `emulator-derived` and
+declared-approximate, proven only to run as declared and never against a real
+MDX file.
 
 ## API 8 observation additions
 

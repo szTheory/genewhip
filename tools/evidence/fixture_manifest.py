@@ -642,7 +642,8 @@ def _nested_keys(value: object):
 def _validate_battery_save(row: dict, root: Path) -> str:
     """Admit the authored battery-save fixture only with exact, offline-checkable identities.
 
-    Reasons: path, admission, notice, content, source, build, oracle, evidence.
+    Reasons: path, admission, notice, content, source, build, oracle, evidence,
+    container-twin.
     Rebuilding is a separate reproducibility stage (fixtures/battery-save-v1/build.sh).
     """
     root = Path(root)
@@ -737,6 +738,37 @@ def _validate_battery_save(row: dict, root: Path) -> str:
             or not isinstance(evidence.get("clean_builds"), str)
             or not evidence["clean_builds"].startswith("pass")):
         return "evidence"
+    twins = row.get("container_twins")
+    if not isinstance(twins, list) or not twins:
+        return "container-twin"
+    if sorted(entry.get("container") for entry in twins
+              if isinstance(entry, dict)) != ["mdx", "smd"]:
+        return "container-twin"
+    fixture_dir = Path(row["rom"]).parent
+    for entry in twins:
+        if not isinstance(entry, dict):
+            return "container-twin"
+        twin_path = entry.get("path")
+        if (not public_path(twin_path)
+                or Path(twin_path).parent != fixture_dir
+                or Path(twin_path).suffix != "." + str(entry.get("container"))):
+            return "container-twin"
+        if entry.get("format") != entry.get("container"):
+            return "container-twin"
+        raw = entry.get("raw")
+        if (not isinstance(raw, dict)
+                or raw.get("path") != row.get("rom")
+                or raw.get("bytes") != row.get("rom_bytes")
+                or raw.get("sha256") != row.get("sha256")):
+            return "container-twin"
+        try:
+            twin_bytes = (root / twin_path).read_bytes()
+        except OSError:
+            return "container-twin"
+        if (entry.get("sha256") != digest_bytes(twin_bytes)
+                or entry.get("decoded_sha256") != row.get("sha256")
+                or entry.get("decoded_bytes") != row.get("rom_bytes")):
+            return "container-twin"
     return "ok"
 
 

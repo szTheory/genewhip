@@ -52,7 +52,7 @@ Extract the verified Linux archive. It contains `genewhip_libretro.so` and the m
 1. In Steam Deck Desktop Mode, install RetroArch from Discover. Record the RetroArch and Flatpak versions if you are collecting an observation.
 2. Open RetroArch and use **Settings → Directory → Cores** and **Settings → Directory → Core Info** to see the configured writable directories. These configured values are authoritative; Flatpak locations differ from native installations and can vary by configuration.
 3. Copy `genewhip_libretro.so` to the configured Cores directory and `genewhip_libretro.info` to Core Info. Restart RetroArch.
-4. To launch from the interface, choose **Load Core → Genewhip**, then **Load Content** and select a user-owned `.bin` or `.gen` file.
+4. To launch from the interface, choose **Load Core → Genewhip**, then **Load Content** and select a user-owned `.bin`, `.gen`, `.md`, `.smd` or `.mdx` file. An archive may be selected too: the frontend extracts one member and passes the extracted bytes to the core. A zipped `.smd` is therefore extracted by RetroArch; neither the core nor the desktop runner opens archives itself.
 
 For a direct command-line launch, replace the placeholders with the paths reported by RetroArch and a content path visible to its Flatpak sandbox. Quote each path as one shell argument:
 
@@ -120,7 +120,7 @@ These are bounded fixture checks. The macOS Desktop run is not Steam Deck eviden
 
 ## Add an ES-DE custom system
 
-The complete custom entry is [packaging/libretro/es_systems.xml](../packaging/libretro/es_systems.xml). Copy its `<system>` element into `~/ES-DE/custom_systems/es_systems.xml`, creating the directory if needed. Do not edit ES-DE's bundled system file. This adds a uniquely named Genewhip system and accepts only `.bin` and `.gen`, matching the core metadata.
+The complete custom entry is [packaging/libretro/es_systems.xml](../packaging/libretro/es_systems.xml). Copy its `<system>` element into `~/ES-DE/custom_systems/es_systems.xml`, creating the directory if needed. Do not edit ES-DE's bundled system file. This adds a uniquely named Genewhip system and accepts `.bin`, `.gen`, `.md`, `.smd` and `.mdx`, matching the core metadata.
 
 The launch command uses ES-DE's documented `%EMULATOR_RETROARCH%`, `%CORE_RETROARCH%`, and `%ROM%` variables. In ES-DE's emulator settings, choose the RetroArch Flatpak installation and the `genewhip_libretro` core for this system. Confirm that its selected emulator resolves to the Flatpak app, not a separately installed native RetroArch. The XML variable contract and syntax follow ES-DE's current Linux system definitions; the actual Flatpak executable and core find-rule resolution must be checked with the installed ES-DE version on the Deck.
 

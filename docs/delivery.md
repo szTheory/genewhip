@@ -19,9 +19,33 @@ open audio continues video-only, but that outcome cannot qualify an audio row.
 
 Pull requests, default-branch pushes, merge-queue (`merge_group`) events, and
 manual runs use the same `required-ci` aggregate, over an event-specific roster.
-Pull requests and merge-queue events run the Linux-only required set: the
+Pull requests and merge-queue events run the Linux required set: the
 `safety-linux` lane (privacy, rights, package, documentation, schema, matrix, and
-delivery contracts, plus the bounded evidence contracts) and the `libretro` lane.
+delivery contracts, plus the bounded evidence contracts), the `libretro` lane,
+the `changes` path filter and the `base-judge` gate. A pull request whose diff
+matches the source, test, tool, fixture, evidence, script, workflow, or
+documented-image path groups also runs the macOS PR lane; that lane is required
+only when the `changes` output selects it, so a docs-only pull request skips it
+without blocking the aggregate. The PR lane's registered CTest roster is the five deterministic
+APPLE-registered tests; the macOS-only fixture-assembly and FM-comparison tests
+that the Linux lanes exclude are deliberately post-merge-only and run on the
+macOS release gate before any release. An image-path pull request additionally
+builds the SDL desktop on the `macos-pr` lane and runs the route-parity and
+release-shaped adoption steps; unrelated pull requests skip those steps. Every new `tests/evidence/` contract must be
+added to `REQUIRED_CTEST_ROSTER` in
+`tests/evidence/ctest_registration_contract.py`, because the roster is the only
+set whose declaration and configured entry are both asserted; APPLE, tools,
+hooks, headless and libretro declarations stay conditional.
+
+The `base-judge` gate reads both trees as text and never executes head code. It
+compares the exclude roster as data (`scripts/ci/exclude-roster.json`) and
+requires the gate's derivation block — the reader, the platform selection and
+the whole `ctest` line carrying `-E "$exclude"` — to be byte-identical to the
+base tree. It does not, and cannot, prove that a pull request cannot weaken its
+own harness: a head may shadow `python3`, `uname` or `ctest` with a shell
+function, or satisfy `add_test_names` from an orphan or quoted declaration.
+Those are recorded limitations, not guarantees; review and branch protection
+remain the control for a head that rewrites its own harness.
 Default-branch pushes, manual runs, and the weekly changed-only schedule add the
 macOS release gate — `safety`, `product-smoke`, `performance`, `v07-package`, and
 `release-source` — including a bounded current-source smoke through both public
@@ -373,6 +397,59 @@ The release remains unsigned and unnotarized. The sanitized source-bound
 release record, the eleven asset digests and every remaining unproven claim and
 named unknown are in
 [`evidence/phase35-release.json`](../evidence/phase35-release.json).
+
+## v0.8 image adoption (Phase 40)
+
+The Phase 40 lane stages a release-shaped local archive from the just-built
+binaries and the committed `save.bin`/`save.smd`/`save.mdx` twins, serves it
+from a loopback endpoint, downloads the archive and its SHA-256 sidecar,
+verifies the sidecar digest, and extracts with a bounded no-follow reader. It
+then proves the downloaded `.smd` twin reaches the same decoded `rom_size`,
+`rom_digest` and `header_flags`, the same per-field `fnv1a64` checkpoint
+sequence, the same final `ram_fnv1a64` and the same save-word transition as its
+`.bin` twin, on macOS and hosted Ubuntu. The record is
+`genewhip-image-adoption-v1` with `byte_source: release-shaped-local`; it
+carries repository-relative member names, sizes and digests only.
+
+This archive is release-shaped, not a public release. The `.info` version stays
+`0.7.0` and `libretro-adoption.yml` gains no `v0.8.0` choice in Phase 40. The
+public v0.8.0 downloaded-release leg is Phase 42 evidence (REL-03/REL-05).
+
+## v0.8.0 prerelease documentation
+
+The v0.8.0 prerelease is documented before publication as a limited preview. It
+ships the same three package kinds and eleven assets as v0.7.0: the macOS arm64
+SDL-free SDK/diagnostic archive, the macOS arm64 SDL3 Desktop archive and the
+Linux x86_64 Libretro core archive, each with a checksum sidecar and a
+qualification receipt, bound by `inventory.json` and `SHA256SUMS`. The Desktop
+archive now ships the admitted `save.smd` and `save.mdx` container twins and the
+adopter-facing `image.md` page, so the downloaded-release image lane can use the
+published bytes.
+
+The release is unsigned and unnotarized. Whole-game compatibility, physical
+display and audio quality, latency, and unmeasured platforms remain unproven.
+No cycle-accuracy or whole-game-compatibility claim is made, and the release
+carries no commercial title, capture or save data.
+
+The image contract is recorded with its authority classes. The MDX transform is
+`emulator-derived` and declared-approximate and is not proven against a real MDX
+file. The serial and Z80 word lanes are `measured-secondary` and
+declared-approximate. Two European post-fix observations record that no
+classified black frame remained: they are `no-black-frame-hypothesis`
+observations, never compatibility passes, and this page names no commercial
+title.
+
+The deferred work stays deferred. PAL/SECAM automatic region selection is
+deferred to v0.9, and RetroArch save/load states, rewind and run-ahead are
+deferred to v0.9. The seven v0.7 VDP depth unknowns remain unknown: Interlace
+mode 1, the window left-boundary disfigurement bug, the VRAM-copy/sprite-cache
+corruption asymmetry, the line-224 HINT/VINT race fallback, a per-tick H table,
+CRAM mid-line effects and 128 KiB VRAM. The Phase 12 desktop stock-RetroArch
+lanes remain owner-deferred human items and are unknown.
+
+The public v0.8.0 downloaded-release adoption leg is recorded only after the
+release record exists; until then the lane and its acceptance condition are
+stated without a pass claim.
 
 ## Local repository preflight
 

@@ -75,6 +75,11 @@ class DeliveryContract(unittest.TestCase):
             self.assertGreater(len(blocks), 1)
             for block in blocks[1:]:
                 checkout = block.split("\n      - ", 1)[0].split("\n      uses:", 1)[0]
+                if "path: base" in checkout:
+                    # The base judge reads the base tree as text only; it never
+                    # runs repository code or the provenance scan, so it needs
+                    # just the base commit. The head checkout keeps full history.
+                    continue
                 self.assertIn("fetch-depth: 0", checkout, workflow.name)
 
     def test_hosted_runs_are_bound_to_the_authored_workflow_path(self):

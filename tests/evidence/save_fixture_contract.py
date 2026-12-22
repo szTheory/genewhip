@@ -205,6 +205,44 @@ def main(argv):
         check(run_case("missing-notice", remove_notice) == "notice",
               "missing notice is rejected as notice")
 
+        def flip_twin_byte(case_root, _row):
+            path = case_root / "fixtures/battery-save-v1/save.smd"
+            data = bytearray(path.read_bytes())
+            data[600] ^= 1
+            path.write_bytes(bytes(data))
+
+        check(run_case("flipped-twin", flip_twin_byte) == "container-twin",
+              "flipped SMD twin byte is rejected as container-twin")
+
+        def twin_of(variant, container):
+            return next(entry for entry in variant["container_twins"]
+                        if entry.get("container") == container)
+
+        def flip_container_digest(_case_root, variant):
+            entry = twin_of(variant, "smd")
+            entry["sha256"] = ("0" if entry["sha256"][0] != "0" else "1") + entry["sha256"][1:]
+
+        check(run_case("flipped-digest", flip_container_digest) == "container-twin",
+              "flipped container digest is rejected as container-twin")
+
+        def wrong_decoded_digest(_case_root, variant):
+            twin_of(variant, "mdx")["decoded_sha256"] = "0" * 64
+
+        check(run_case("wrong-decoded", wrong_decoded_digest) == "container-twin",
+              "wrong decoded digest is rejected as container-twin")
+
+        def wrong_format(_case_root, variant):
+            twin_of(variant, "smd")["format"] = "mdx"
+
+        check(run_case("wrong-format", wrong_format) == "container-twin",
+              "wrong format is rejected as container-twin")
+
+        def missing_raw(_case_root, variant):
+            del twin_of(variant, "mdx")["raw"]
+
+        check(run_case("missing-raw", missing_raw) == "container-twin",
+              "missing raw reference is rejected as container-twin")
+
     print("PASS: save_fixture_contract")
     return 0
 

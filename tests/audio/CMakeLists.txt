@@ -71,6 +71,9 @@ add_test(NAME no_lgpl_in_install COMMAND ${Python3_EXECUTABLE} -I
 add_test(NAME no_lgpl_in_install_negative_control COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/no_lgpl_in_install.py --negative-control ${PROJECT_SOURCE_DIR})
 set_tests_properties(no_lgpl_in_install no_lgpl_in_install_negative_control PROPERTIES TIMEOUT 120)
+# The install-tree scan shares the build directory's install_manifest.txt with
+# installed_consumer; serialise the two.
+set_tests_properties(no_lgpl_in_install PROPERTIES RESOURCE_LOCK "gw-install-tree")
 if(GENEWHIP_TEST_HOOKS)
   add_executable(ym_sample_boundary ym_sample_boundary.c)
   target_compile_definitions(ym_sample_boundary PRIVATE GW_TEST_HOOKS)

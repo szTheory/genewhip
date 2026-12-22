@@ -201,7 +201,7 @@ class CIDependencyContract(unittest.TestCase):
 
     def test_safety_and_desktop_provision_dependencies_before_ctest(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        safety = workflow.split("  safety:\n", 1)[1].split("  gameplay:\n", 1)[0]
+        safety = workflow.split("  safety:\n", 1)[1].split("\n  safety-linux:", 1)[0]
         desktop = workflow.split("  desktop:\n", 1)[1].split("  package:\n", 1)[0]
         self.assertLess(safety.index("prepare_evidence_dependencies.sh"),
                         safety.index("scripts/ci/required-gate.sh"))
@@ -268,6 +268,13 @@ class CIDependencyContract(unittest.TestCase):
             tools.mkdir()
             build = root / "build/ci/native"
             build.mkdir(parents=True)
+            # The helper reads its exclude roster relative to the gate root;
+            # mirror that path under the temporary cwd.
+            roster = root / "scripts/ci/exclude-roster.json"
+            roster.parent.mkdir(parents=True)
+            roster.write_text(
+                (ROOT / "scripts/ci/exclude-roster.json").read_text(encoding="utf-8"),
+                encoding="utf-8")
             junit = build / "ctest-junit.xml"
             events = root / "events.log"
             ctest = tools / "ctest"
@@ -294,6 +301,9 @@ exit 7
             python = tools / "python3"
             python.write_text("""#!/bin/sh
 case "$1" in
+  -I)
+    exec "$REAL_PYTHON" "$@"
+    ;;
   */phase4_report.py)
     case "$2" in
       safety-sanitize-junit) printf 'sanitize\\n' >> "$EVENTS" ;;

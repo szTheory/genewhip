@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Offline three-adapter YM2612 comparison; reference sources stay in build/audio-refs."""
+"""Offline three-adapter YM2612 comparison; reference sources stay in build/audio-refs.
+
+``--model`` writes the tracked deviation ledger atomically and refuses to replace
+different committed bytes unless ``--refresh`` is given.
+"""
 import argparse
 import hashlib
 import json
@@ -208,8 +212,46 @@ def calibrate(directory, port_runner):
     return result
 
 
+def encode_ledger(ledger):
+    payload = (json.dumps(ledger, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    if len(payload) > 2 * 1024 * 1024:
+        raise EvidenceError(f"ledger exceeds 2 MiB: {len(payload)} bytes; stop for scope decision")
+    return payload
+
+
+def write_ledger_bytes(path, payload, refresh=False):
+    """Write the ledger atomically, refusing to replace different committed bytes.
+
+    Returns ``True`` when the committed file changed and ``False`` when the
+    generated ledger already matched it. An in-place replacement of different
+    bytes requires ``refresh``.
+    """
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = path.read_bytes() if path.is_file() else None
+    if existing == payload:
+        return False
+    if existing is not None and not refresh:
+        raise EvidenceError("ledger drift; re-run with --refresh")
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".fm-ledger-",
+                                         delete=False) as stream:
+            temp_name = stream.name
+            stream.write(payload)
+        os.replace(temp_name, path)
+        temp_name = None
+    finally:
+        if temp_name is not None:
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass
+    return True
+
+
 def model_compare(seam_runner, directory, ledger_path, alignment=None, variant_source=None,
-                  write_ledger=True, input_override=None, port_runner=None):
+                  write_ledger=True, input_override=None, port_runner=None, refresh=False):
     traces = capture(seam_runner, directory)
     tolerance_path = HERE / "tolerance.json"
     tolerance = json.loads(tolerance_path.read_text())
@@ -281,12 +323,9 @@ def model_compare(seam_runner, directory, ledger_path, alignment=None, variant_s
     report["ledger_sha256"] = None
     report_bytes = (json.dumps(report, sort_keys=True, indent=2) + "\n").encode()
     if write_ledger:
-        ledger_path.parent.mkdir(parents=True, exist_ok=True)
-        ledger_bytes = (json.dumps(ledger, sort_keys=True, separators=(",", ":")) + "\n").encode()
-        if len(ledger_bytes) > 2 * 1024 * 1024:
-            raise EvidenceError(f"ledger exceeds 2 MiB: {len(ledger_bytes)} bytes; stop for scope decision")
-        ledger_path.write_bytes(ledger_bytes)
-        report["ledger_sha256"] = hashlib.sha256(ledger_bytes).hexdigest()
+        ledger_bytes = encode_ledger(ledger)
+        write_ledger_bytes(ledger_path, ledger_bytes, refresh)
+        report["ledger_sha256"] = hashlib.sha256(pathlib.Path(ledger_path).read_bytes()).hexdigest()
         report_bytes = (json.dumps(report, sort_keys=True, indent=2) + "\n").encode()
     return report_bytes, ledger if write_ledger else None
 
@@ -323,6 +362,8 @@ def main():
     parser.add_argument("--port-runner")
     parser.add_argument("--report")
     parser.add_argument("--ledger", default=str(ROOT / "evidence/fm-deviation-ledger.json"))
+    parser.add_argument("--refresh", action="store_true",
+                        help="replace a drifted ledger (--model only)")
     args = parser.parse_args()
     try:
         if args.fetch or args.build:
@@ -359,7 +400,7 @@ def main():
                 report = check_fidelity(args.seam_runner, directory, args.port_runner)
                 if args.report: pathlib.Path(args.report).write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
             if args.model:
-                report_bytes, ledger = model_compare(args.seam_runner, directory, pathlib.Path(args.ledger), port_runner=args.port_runner)
+                report_bytes, ledger = model_compare(args.seam_runner, directory, pathlib.Path(args.ledger), port_runner=args.port_runner, refresh=args.refresh)
                 pathlib.Path(args.report).write_bytes(report_bytes) if args.report else None
                 for name, data in ledger["scripts"].items():
                     print(f"model: {name} variant={VARIANT} samples={data['port_samples']} classes={json.dumps(data['classes'], sort_keys=True)} status_mismatches={data['status_transition_mismatches']}")

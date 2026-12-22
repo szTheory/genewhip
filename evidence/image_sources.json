@@ -1,0 +1,54 @@
+{
+  "schema": "genewhip-image-sources-v1",
+  "schema_version": 1,
+  "rows": [
+    {
+      "constant": "gw_image_mdx_byte",
+      "authority_class": "emulator-derived",
+      "citation": "fileformats.org MDX page, http://fileformats.org/code/firmware/md/mdx/ (retrieved 2026-12-20): \"This is a decision, not a fact from a source\"",
+      "fixture": "tests/api/mdx_fixture_builder.py",
+      "fixture_digest": "4dec59c257121a8bbac5d3eaf4e3f25c02511e4a7e816897ddbbe0461b1e08b9",
+      "status": "declared-unknown",
+      "control": {
+        "failing_before": "mdx_decode_mutation_gate M1 (prefix 0) and M2 (XOR 0) make image_mdx_contract fail first at 'marker-less MDX hint decodes fixture A'.",
+        "mutations": [
+          {
+            "id": "M1",
+            "first_assertion": "marker-less MDX hint decodes fixture A"
+          },
+          {
+            "id": "M2",
+            "first_assertion": "marker-less MDX hint decodes fixture A"
+          }
+        ],
+        "passing_after": "image_mdx_contract and mdx_fixture_builder pass with the mapping restored and the hand-computed vector pinned as a literal."
+      },
+      "behavior": "The MDX transform skips the four-byte prefix and XORs every remaining byte with 0x40.",
+      "note": "Declared approximate / no independent non-emulator specification. The only non-emulator publication, fileformats.org, states the rule but labels it \"This is a decision, not a fact from a source\" and says its content comes from emulator source. A conflicting 2011 AssemblerGames community recipe says to \"remove the first 4 bytes and the last byte\" unconditionally. Genesis Plus GX (size - 5) and MAME (word XOR 0x4040) are behavioural references only; no code, identifier or comment is copied from them. Circularity limit: the Python builder and the C encoder both implement the same rule, so the fixtures prove \"the transform ran as declared\", never that the format is correct against a real MDX file."
+    },
+    {
+      "constant": "gw_image_mdx_decoded_size",
+      "authority_class": "emulator-derived",
+      "citation": "fileformats.org MDX page, http://fileformats.org/code/firmware/md/mdx/ (retrieved 2026-12-20): \"This is a decision, not a fact from a source\"",
+      "fixture": "tests/api/mdx_fixture_builder.py",
+      "fixture_digest": "4dec59c257121a8bbac5d3eaf4e3f25c02511e4a7e816897ddbbe0461b1e08b9",
+      "status": "declared-unknown",
+      "control": {
+        "failing_before": "mdx_decode_mutation_gate M4 (size - 5) makes image_mdx_contract fail first at 'fixture A decoded size is the raw twin length'; M3 (odd-byte-kept) fails first at 'fixture B decoded size is the raw twin length'.",
+        "mutations": [
+          {
+            "id": "M4",
+            "first_assertion": "fixture A decoded size is the raw twin length"
+          },
+          {
+            "id": "M3",
+            "first_assertion": "fixture B decoded size is the raw twin length"
+          }
+        ],
+        "passing_after": "image_mdx_contract and mdx_fixture_builder pass with the largest-even-body rule restored."
+      },
+      "behavior": "The decoded MDX length is (size - 4) & ~1, the largest even body; a trailing odd byte is dropped.",
+      "note": "Declared approximate / no independent non-emulator specification. The parity rule is the largest even body: an odd trailing byte is padding and is dropped, never rejected and never XORed into the image. This conflicts with the 2011 AssemblerGames recipe to \"remove the first 4 bytes and the last byte\" and with Genesis Plus GX's unconditional size - 5, which drops a good byte on an even body. MAME (word XOR 0x4040) is a behavioural reference only; no code, identifier or comment is copied. Circularity limit: the fixtures prove the arithmetic ran as declared, not that the format is correct against a real MDX file."
+    }
+  ]
+}

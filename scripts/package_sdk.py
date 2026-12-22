@@ -203,6 +203,10 @@ V07_SPEC = {"version": "0.7.0", "roster": "packaging/v07-members.json",
             "schema": "genewhip-v07-package-members-v1", "schema_version": 7,
             "sdk_name": "genewhip-0.7.0-sdk-diagnostic-darwin-arm64",
             "desktop_name": "genewhip-0.7.0-playable-preview-macos-arm64"}
+V08_SPEC = {"version": "0.8.0", "roster": "packaging/v08-members.json",
+            "schema": "genewhip-v08-package-members-v1", "schema_version": 8,
+            "sdk_name": "genewhip-0.8.0-sdk-diagnostic-darwin-arm64",
+            "desktop_name": "genewhip-0.8.0-playable-preview-macos-arm64"}
 
 
 def _load_release_roster(spec, path=None):
@@ -669,14 +673,14 @@ def _build_v04(args):
 def main():
     if "--release-version" in sys.argv[1:]:
         parser = argparse.ArgumentParser(description="Build explicitly versioned Genewhip SDK archives")
-        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.7.0"))
+        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.8.0"))
         parser.add_argument("--source-sha", required=True)
         parser.add_argument("--public-evidence", type=pathlib.Path)
         parser.add_argument("--output-dir", required=True, type=pathlib.Path)
         parser.add_argument("--development-only", action="store_true")
         args = parser.parse_args()
-        if args.release_version == "0.7.0":
-            _build_release(args, V07_SPEC)
+        if args.release_version == "0.8.0":
+            _build_release(args, V08_SPEC)
             return
         if args.release_version == "0.2.0":
             if args.public_evidence is None:

@@ -1,0 +1,49 @@
+{
+  "gate": {
+    "lanes": [
+      "native",
+      "sanitizer",
+      "production"
+    ],
+    "outcome": "pass",
+    "process_context": "host-cleanup-v1"
+  },
+  "host": "Darwin 25.6.0 arm64",
+  "privacy": {
+    "scan": "pass"
+  },
+  "schema": "genewhip-v08-regression-evidence-v1",
+  "source_revision": "b3897251233ac7cb1d0771b4f409ccbe681a07a6",
+  "supplementary": {
+    "outcome": "pass",
+    "tests": {
+      "battery_save_admission": "pass",
+      "mapper_fixture_admission": "pass",
+      "mapper_scenario_contract": "pass",
+      "save_fresh_process_contract": "pass"
+    }
+  },
+  "vector": {
+    "baseline": {
+      "cells": 180,
+      "lane": "full",
+      "outcome": "pass"
+    },
+    "bounds": {
+      "max_rss_mib": 256.0,
+      "max_seconds": 120.0,
+      "peak_rss_mib": 90.58,
+      "wall_seconds": 10.06
+    },
+    "denominator": {
+      "excluded": 240054,
+      "fail": 0,
+      "pass": 60530,
+      "records": 317500,
+      "unsupported": 16916,
+      "upstream_files": 127
+    },
+    "denominator_contract": "pass",
+    "lane": "full"
+  }
+}

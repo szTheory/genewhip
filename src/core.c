@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "internal.h"
+#include "image.h"
 #include <stdlib.h>
 
 /* The only core allocation sites. Counting is per-instance, never global. */
@@ -46,15 +47,11 @@ void gw_test_fail_next_rom_allocation(gw_machine *m) { if (m) m->fail_next_rom_a
 uint32_t gw_api_version(void) { return GW_API_VERSION; }
 
 /* FNV-1a 64 over the exact copied ROM bytes. Binds a save to its cartridge
- * without reading a path, clock or environment. */
+ * without reading a path, clock or environment. The loop lives in image.c so
+ * the raw and image paths cannot drift. */
 static uint64_t rom_digest(const uint8_t *bytes, size_t size)
 {
-    uint64_t hash = UINT64_C(14695981039346656037);
-    for (size_t i = 0; i < size; ++i) {
-        hash ^= bytes[i];
-        hash *= UINT64_C(1099511628211);
-    }
-    return hash;
+    return gw_image_digest(bytes, size);
 }
 
 static int reset_stack_frame_in_work_ram(uint32_t sp)
@@ -63,6 +60,27 @@ static int reset_stack_frame_in_work_ram(uint32_t sp)
      * The six-byte initial exception frame is written below the reset A7. */
     uint32_t frame = (sp - UINT32_C(6)) & UINT32_C(0xffffff);
     return frame >= UINT32_C(0xe00000) && frame <= UINT32_C(0xfffffa);
+}
+
+/* Shared cartridge gate predicates. The raw and decoded-SMD paths call these
+ * in the same order, so the two cannot drift and the two vector reasons stay
+ * separately reachable. */
+static int stack_vector_valid(uint32_t sp)
+{
+    return !(sp & 1u) && sp >= UINT32_C(0xe00006) &&
+        reset_stack_frame_in_work_ram(sp);
+}
+
+static int reset_vector_valid(uint32_t pc, size_t size)
+{
+    return !(pc & 1u) && pc >= 512 && (uint64_t)pc <= (uint64_t)size - 2;
+}
+
+static int mapper_size_supported(uint32_t profile, size_t size)
+{
+    if (profile != GW_MAPPER_PROFILE_SEGA_512K_8BANK) return 1;
+    return size == UINT32_C(0x100000) || size == UINT32_C(0x200000) ||
+        size == UINT32_C(0x400000);
 }
 
 /* Writes a typed load/config outcome. Callers validate result->struct_size and
@@ -190,9 +208,8 @@ static int ascii_hex_nibble(uint8_t byte)
     return -1;
 }
 
-static int region_declaration_class(const uint8_t *input)
+static int region_declaration_class_field(const uint8_t field[3])
 {
-    const uint8_t *field = input + 0x1F0;
     int blank = 1;
     unsigned i;
     /* Europe first: 'E'/'e' must not match the legacy U inside "EUROPE". */
@@ -209,6 +226,11 @@ static int region_declaration_class(const uint8_t *input)
         if (nibble < 0 || nibble == 0xE) return REGION_CLASS_MALFORMED;
         return (nibble & 0x5) != 0 ? REGION_CLASS_SIXTY_HZ : REGION_CLASS_MALFORMED;
     }
+}
+
+static int region_declaration_class(const uint8_t *input)
+{
+    return region_declaration_class_field(input + 0x1F0);
 }
 
 gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
@@ -240,12 +262,12 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     /* size is now 514..4 MiB and even, so the two reset vectors are readable. */
     sp = gw_be32(input);
     pc = gw_be32(input + 4);
-    if ((sp & 1u) || sp < UINT32_C(0xe00006) || !reset_stack_frame_in_work_ram(sp)) {
+    if (!stack_vector_valid(sp)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_INVALID_STACK_VECTOR, size, sp, pc);
         return GW_ERROR_ROM;
     }
-    if ((pc & 1u) || pc < 512 || (uint64_t)pc > (uint64_t)size - 2) {
+    if (!reset_vector_valid(pc, size)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_INVALID_RESET_VECTOR, size, sp, pc);
         return GW_ERROR_ROM;
@@ -253,9 +275,7 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     /* The Sega mapper profile accepts exactly 1, 2 or 4 MiB power-of-two
      * images (2, 4 or 8 pages). Every other size is rejected before allocation,
      * so a failed replacement leaves the machine unchanged. */
-    if (m->mapper_profile == GW_MAPPER_PROFILE_SEGA_512K_8BANK &&
-        size != UINT32_C(0x100000) && size != UINT32_C(0x200000) &&
-        size != UINT32_C(0x400000)) {
+    if (!mapper_size_supported(m->mapper_profile, size)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
@@ -282,6 +302,11 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     m->rom = copy;
     m->rom_size = size;
     m->rom_digest = rom_digest(copy, size);
+    /* Observation-only identity: a raw load reports itself as RAW, and the
+     * image path's RAW delegation inherits these fields from this commit. */
+    m->image_format = GW_IMAGE_FORMAT_RAW;
+    m->image_input_size = (uint64_t)size;
+    m->image_input_digest = m->rom_digest;
     memset(m->save, 0, sizeof(m->save));
     m->save_enabled = 0;
     status = gw_cold_init(m);
@@ -300,6 +325,173 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
 gw_status gw_load_rom(gw_machine *m, const void *bytes, size_t size)
 {
     return gw_load_rom_ex(m, bytes, size, NULL);
+}
+
+/* The decoded-view accessor table a format supplies to the one shared
+ * decode-commit path. Both decoded formats read every cartridge gate through
+ * the format's accessor and materialize through the format's materializer. */
+typedef struct {
+    void (*read)(const uint8_t *input, size_t decoded_offset, void *out,
+        size_t length);
+    void (*materialize)(const uint8_t *input, size_t container_size, uint8_t *out);
+    uint32_t format;
+} decoded_image_accessors;
+
+/* The one decode-commit path. Every cartridge gate runs on the decoded view
+ * through the format's accessor before any allocation, the single decoded
+ * allocation happens last, and the decoded bytes become the machine ROM and save
+ * identity. The container length/digest are retained as provenance only.
+ * Nothing here allocates or writes machine state until every gate has passed. */
+static gw_status load_decoded_image(gw_machine *m, const uint8_t *input, size_t size,
+    size_t decoded_size, const decoded_image_accessors *accessors,
+    gw_load_result *result)
+{
+    uint8_t vector_bytes[8];
+    uint8_t region_field[3];
+    uint32_t sp, pc;
+    uint8_t *copy;
+    int region;
+    gw_status status;
+
+    accessors->read(input, 0, vector_bytes, sizeof(vector_bytes));
+    sp = gw_be32(vector_bytes);
+    pc = gw_be32(vector_bytes + 4);
+    if (!stack_vector_valid(sp)) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INVALID_STACK_VECTOR, size, sp, pc);
+        return GW_ERROR_ROM;
+    }
+    if (!reset_vector_valid(pc, decoded_size)) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INVALID_RESET_VECTOR, size, sp, pc);
+        return GW_ERROR_ROM;
+    }
+    if (!mapper_size_supported(m->mapper_profile, decoded_size)) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
+        return GW_ERROR_ROM;
+    }
+    accessors->read(input, 0x1F0, region_field, sizeof(region_field));
+    region = region_declaration_class_field(region_field);
+    if (region == REGION_CLASS_MALFORMED) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED, size, sp, pc);
+        return GW_ERROR_ROM;
+    }
+    copy = core_allocate(m, decoded_size);
+    if (!copy) {
+        finish_load_result(result, GW_ERROR_MEMORY, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_MEMORY, size, sp, pc);
+        return GW_ERROR_MEMORY;
+    }
+    accessors->materialize(input, size, copy);
+    core_free(m, m->rom, m->rom_size);
+    m->rom = copy;
+    m->rom_size = decoded_size;
+    m->rom_digest = rom_digest(copy, decoded_size);
+    m->image_format = accessors->format;
+    m->image_input_size = (uint64_t)size;
+    m->image_input_digest = gw_image_digest(input, size);
+    memset(m->save, 0, sizeof(m->save));
+    m->save_enabled = 0;
+    status = gw_cold_init(m);
+    if (status == GW_OK) {
+        finish_load_result(result, GW_OK, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_NONE, size, sp, pc);
+        /* The notice is read from the decoded region field, not the container
+         * header, and it selects no timing profile. */
+        if (result && region == REGION_CLASS_EUROPE)
+            result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
+    }
+    return status;
+}
+
+static const decoded_image_accessors smd_accessors = {
+    gw_image_smd_read, gw_image_smd_materialize, GW_IMAGE_FORMAT_SMD
+};
+static const decoded_image_accessors mdx_accessors = {
+    gw_image_mdx_read, gw_image_mdx_materialize, GW_IMAGE_FORMAT_MDX
+};
+
+static gw_status load_smd_image(gw_machine *m, const uint8_t *input, size_t size,
+    size_t decoded_size, gw_load_result *result)
+{
+    return load_decoded_image(m, input, size, decoded_size, &smd_accessors, result);
+}
+
+static gw_status load_mdx_image(gw_machine *m, const uint8_t *input, size_t size,
+    size_t decoded_size, gw_load_result *result)
+{
+    return load_decoded_image(m, input, size, decoded_size, &mdx_accessors, result);
+}
+
+/* Image entry point. Classification is pure; every RAW outcome delegates to the
+ * untouched raw loader, so the legacy result is reproduced exactly. A valid SMD
+ * or MDX container is decoded after classification through the one shared
+ * decode-commit path. Every current GW_IMAGE_CLASS_* outcome is handled above,
+ * so the default is a defensive guard reserved for a future outcome. */
+gw_status gw_load_rom_image_ex(gw_machine *m, const void *bytes, size_t size,
+    uint32_t format_hint, gw_load_result *result)
+{
+    gw_image_classification classification;
+
+    if (!m || !bytes) return GW_ERROR_ARGUMENT;
+    if (result && (result->struct_size != sizeof(*result) ||
+        result->version != GW_API_VERSION)) return GW_ERROR_VERSION;
+    if (format_hint != GW_IMAGE_FORMAT_RAW && format_hint != GW_IMAGE_FORMAT_SMD &&
+        format_hint != GW_IMAGE_FORMAT_MDX && format_hint != GW_IMAGE_FORMAT_AUTO)
+        return GW_ERROR_ARGUMENT;
+    if (size > (size_t)GW_MAX_IMAGE_SIZE) {
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
+            GW_LOAD_REASON_INPUT_TOO_LARGE, size, 0, 0);
+        return GW_ERROR_ROM;
+    }
+    if (gw_image_classify(bytes, size, format_hint, &classification) != GW_OK)
+        return GW_ERROR_ARGUMENT;
+    if (classification.outcome == GW_IMAGE_CLASS_RAW)
+        return gw_load_rom_ex(m, bytes, size, result);
+
+    switch (classification.outcome) {
+    case GW_IMAGE_CLASS_AMBIGUOUS:
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_AMBIGUOUS, size, 0, 0);
+        return GW_ERROR_ROM;
+    case GW_IMAGE_CLASS_TRUNCATED:
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_TRUNCATED, size, 0, 0);
+        return GW_ERROR_ROM;
+    case GW_IMAGE_CLASS_DECODED_SIZE_UNSUPPORTED:
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_DECODED_SIZE_UNSUPPORTED, size, 0, 0);
+        return GW_ERROR_ROM;
+    case GW_IMAGE_CLASS_UNSUPPORTED:
+        /* A format-SMD header rejection. The classifier applied the matrix
+         * before its truncation/envelope branches, so the header outcome maps
+         * to its own typed reason here: GW_LOAD_REASON_IMAGE_SPLIT_UNSUPPORTED,
+         * IMAGE_SAVE_RAM_UNSUPPORTED, IMAGE_TYPE_UNSUPPORTED or
+         * IMAGE_HEADER_INCONSISTENT. */
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            gw_image_smd_reason((enum gw_smd_header_outcome)
+                classification.header_outcome), size, 0, 0);
+        return GW_ERROR_ROM;
+    case GW_IMAGE_CLASS_SMD:
+        /* The header matrix validated the container; decode into the final
+         * allocation after every cartridge gate has read the decoded view. */
+        return load_smd_image(m, (const uint8_t *)bytes, size,
+            classification.decoded_size, result);
+    case GW_IMAGE_CLASS_MDX:
+        /* The explicit hint or the XOR-hidden marker selected MDX; the same
+         * decoded-view gates and single allocation apply. */
+        return load_mdx_image(m, (const uint8_t *)bytes, size,
+            classification.decoded_size, result);
+    default:
+        /* Unreachable from the current classifier: every GW_IMAGE_CLASS_* value
+         * has an explicit arm above. Kept as a reserved guard so a future
+         * classification outcome cannot silently fall through as success. */
+        finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_IMAGE,
+            GW_LOAD_REASON_IMAGE_ENCODING_UNSUPPORTED, size, 0, 0);
+        return GW_ERROR_ROM;
+    }
 }
 
 gw_status gw_cold_init(gw_machine *m)
@@ -562,6 +754,34 @@ gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
         (v->dma.mode == GW_VDP_DMA_FILL || v->dma.mode == GW_VDP_DMA_COPY)
             ? v->dma.remaining : 0u;
     memset(o->reserved, 0, sizeof(o->reserved));
+    return GW_OK;
+}
+
+gw_status gw_get_image_info(const gw_machine *m, gw_image_info *info)
+{
+    if (!m || !info) return GW_ERROR_ARGUMENT;
+    if (info->struct_size != sizeof(*info) || info->version != GW_API_VERSION)
+        return GW_ERROR_VERSION;
+    if (!m->rom) return GW_ERROR_NOT_LOADED;
+    info->flags = 0;
+    if (m->image_format == GW_IMAGE_FORMAT_NONE) {
+        /* Legacy fallback: a load that predates the identity fields (or a
+         * machine whose ROM was installed without a commit) reports RAW with
+         * the decoded bytes as both input and decoded identity. */
+        info->format = GW_IMAGE_FORMAT_RAW;
+        info->input_size = (uint64_t)m->rom_size;
+        info->input_digest = m->rom_digest;
+        info->header_flags = gw_image_header_flags(m->rom, m->rom_size);
+    } else {
+        info->format = m->image_format;
+        info->input_size = m->image_input_size;
+        info->input_digest = m->image_input_digest;
+        info->header_flags = gw_image_header_flags(m->rom, m->rom_size);
+    }
+    info->rom_size = (uint32_t)m->rom_size;
+    info->rom_digest = m->rom_digest;
+    info->reserved[0] = 0;
+    info->reserved[1] = 0;
     return GW_OK;
 }
 

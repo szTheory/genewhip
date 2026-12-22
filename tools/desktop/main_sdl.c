@@ -77,7 +77,7 @@ static const struct { SDL_GamepadButton button; uint32_t mask; } PAD_MAP[] = {
 };
 #define MAX_GAMEPADS 4
 
-static uint8_t rom_buffer[GW_MAX_ROM_SIZE];
+static uint8_t rom_buffer[GW_MAX_IMAGE_SIZE];
 static uint8_t save_buffer[GW_SAVE_SIZE_8K];
 
 static int dump_audio_frames(FILE *out, const int16_t *frames, uint32_t count)
@@ -105,6 +105,7 @@ static int usage(void)
 {
     fputs("usage: genewhip-desktop [--fields N] [--host-script FILE] [--scale N]\n"
           "       [--record LOG | --replay LOG] [--dump-audio FILE] [--print-field-hashes] [--stats FILE]\n"
+          "       [--print-image-info]\n"
           "       [--route-plan FILE --route-report FILE]\n"
           "       [--dump-fields DIR [--capture-field N | --capture-attempt-tick A T] --capture-identity SHA256]\n"
           "       [--route-input-source virtual-gamepad --route-diagnostic FILE]\n"
@@ -555,7 +556,7 @@ static void load_dropped(runner *r, const char *path)
     }
     status = gw_session_replace_rom(&r->session, rom_buffer, size);
     if (status != 0) {
-        fprintf(stderr, "REJECT: %s %s\n", status == (int)GW_ERROR_ROM ? "invalid-rom" : "load-failed", name);
+        (void)gw_session_print_load_rejection(&r->session, stderr, name);
         return;
     }
     r->reset_count_before_loads += prior_resets;
@@ -915,7 +916,7 @@ int main(int argc, char **argv)
         GW_RESET_DETERMINISTIC_ZERO, 0, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}, GW_RUNNER_AUDIO_HZ,
         GW_SAVE_PROFILE_NONE, GW_MAPPER_PROFILE_NONE};
     gw_input_log log;
-    int have_log = 0, print_hashes = 0;
+    int have_log = 0, print_hashes = 0, print_image_info = 0;
     runner r;
     runner_audio audio;
     script_entry script[HOST_SCRIPT_MAX];
@@ -1018,6 +1019,8 @@ int main(int argc, char **argv)
             route_renderer_capture_path = argv[++i];
         } else if (!strcmp(argv[i], "--print-field-hashes")) {
             print_hashes = 1;
+        } else if (!strcmp(argv[i], "--print-image-info")) {
+            print_image_info = 1;
         } else if ((!strcmp(argv[i], "--port1") || !strcmp(argv[i], "--port2")) && i + 1 < argc) {
             unsigned port = argv[i][6] == '2';
             const char *value = argv[++i];
@@ -1102,12 +1105,12 @@ int main(int argc, char **argv)
     }
     status = gw_session_open(&r.session, &config, rom_buffer, rom_size);
     if (status != 0) {
-        fprintf(stderr, "REJECT: %s %s\n",
-            status == (int)GW_ERROR_ROM ? "invalid-rom" : "load-failed", r.name);
+        (void)gw_session_print_load_rejection(&r.session, stderr, r.name);
         if (have_log) gw_input_log_free(&log);
         return 1;
     }
     if (have_log) (void)gw_session_attach_log(&r.session, &log, replay_path ? GW_SESSION_REPLAY : GW_SESSION_RECORD);
+    if (print_image_info) (void)gw_session_print_image_info(&r.session, stdout, "desktop");
     if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT) {
         initial_save_info.struct_size = sizeof(initial_save_info);
         initial_save_info.version = GW_API_VERSION;

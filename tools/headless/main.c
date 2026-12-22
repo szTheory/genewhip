@@ -21,7 +21,7 @@
 #define GW_MAX_FIELD_ROW_BYTES (320u * 4u)
 #define GW_ROUTE_CAPTURE_AUDIO_MAX_BYTES (16u * 1024u * 1024u)
 
-static uint8_t rom_buffer[GW_MAX_ROM_SIZE];
+static uint8_t rom_buffer[GW_MAX_IMAGE_SIZE];
 static uint8_t save_buffer[GW_SAVE_SIZE_8K];
 static gw_audio_write audio_trace[GW_AUDIO_TRACE_CAPACITY];
 
@@ -34,6 +34,7 @@ static int usage(void)
           "                 [--audio-rate N] [--dump-audio FILE] [--dump-audio-trace FILE]\n"
           "                 [--dump-instruction-trace FILE]\n"
           "                 [--save FILE --save-profile none|sram-8k]\n"
+          "                 [--print-image-info]\n"
           "                 [--mapper none|sega]\n"
           "  devices: pad3 | none\n", stderr);
     return 2;
@@ -295,6 +296,7 @@ int main(int argc, char **argv)
     int route_instruction_probe = 0;
     int route_probe_only = 0;
     int route_probe_stack_before_a7 = 0;
+    int print_image_info = 0;
     gw_session_route_plan route_plan = {0};
     FILE *route_report = NULL;
     FILE *audio_out = NULL;
@@ -372,6 +374,8 @@ int main(int argc, char **argv)
             else if (!strcmp(argv[i + 1], "sram-8k")) config.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
             else return usage();
             ++i;
+        } else if (!strcmp(argv[i], "--print-image-info")) {
+            print_image_info = 1;
         } else if (!strcmp(argv[i], "--mapper") && i + 1 < argc) {
             if (!strcmp(argv[i + 1], "none")) config.mapper_profile = GW_MAPPER_PROFILE_NONE;
             else if (!strcmp(argv[i + 1], "sega")) config.mapper_profile = GW_MAPPER_PROFILE_SEGA_512K_8BANK;
@@ -432,6 +436,7 @@ int main(int argc, char **argv)
     }
     if (replay_path) (void)gw_session_attach_log(&session, &log, GW_SESSION_REPLAY);
     else if (record_path) (void)gw_session_attach_log(&session, &log, GW_SESSION_RECORD);
+    if (print_image_info) (void)gw_session_print_image_info(&session, stdout, "headless");
     if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT && save_path) {
         gw_save_info info = {0};
         const char *save_reason = NULL;

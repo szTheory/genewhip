@@ -168,7 +168,7 @@ if legacy_status == "identity-unavailable":
           "v1 admission/consumer outcome remains unknown.")
     sys.exit(77)
 
-with tempfile.TemporaryDirectory(prefix=".gw-admission-", dir=root) as temp:
+with tempfile.TemporaryDirectory(prefix=".gw-admission-") as temp:
     temp_root = Path(temp)
     temporary_manifest = temp_root / "manifest.json"
     temporary_evidence = temp_root / "independent-game.json"
@@ -236,7 +236,11 @@ mutated_route_control()
 
 if len(sys.argv) == 4 and sys.argv[3] == "--consumer-gate":
     consumer = root / "scripts/fixtures/run_admitted.py"
-    with tempfile.TemporaryDirectory(prefix=".gw-consumer-", dir=root) as temp:
+    # The consumer receives a repository-relative manifest path, so the temporary
+    # directory stays inside the checkout; build/ is gitignored, so a mutation
+    # gate copying `git ls-files --others` never sees it.
+    (root / "build").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".gw-consumer-", dir=root / "build") as temp:
         temp_root = Path(temp)
         manifest_path = temp_root / "manifest.json"
 

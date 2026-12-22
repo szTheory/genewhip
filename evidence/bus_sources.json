@@ -1,0 +1,107 @@
+{
+  "schema": "genewhip-bus-sources-v1",
+  "schema_version": 1,
+  "authored_fixtures": [
+    {
+      "fixture": "tests/devices/roms/io_window.bin",
+      "sha256": "e13bf39ea2e556b45aef6457ac3b8ad6b0323f7dc08f8bbe02e61c43ead80fcc",
+      "source": "tests/devices/roms/io_window.s",
+      "source_sha256": "2c68a9a84912ea5327b4c6e9f3b3ca3c5fefc45a3cdfa6363d1fe30d6f58fbb0"
+    },
+    {
+      "fixture": "tests/devices/roms/z80_ram_word.bin",
+      "sha256": "f8eca97e16e0507f4827b48a51ba89b99274cef799ddcf9c2163321cae71bd07",
+      "source": "tests/devices/roms/z80_ram_word.s",
+      "source_sha256": "52549116ff0a751df93934d281c113506350337d44a6a8b1a3ffb1f968c5d111"
+    },
+    {
+      "fixture": "tests/devices/roms/init_combined.bin",
+      "sha256": "11b5b4179aacc7df5cc07006cc96a99fa74b4e016b8c73de35c9ebb1eaef0158",
+      "source": "tests/devices/roms/init_combined.s",
+      "source_sha256": "a4e5f8008564bdc27c7368ecd1f94e8c7c1cce3e325fda5bdcc44a658d0d83b3"
+    }
+  ],
+  "rows": [
+    {
+      "constant": "gw_io_serial_window_byte_decode",
+      "authority_class": "primary",
+      "citation": "Sega Technical Overview 1.00 p.74 serial register map at 0xA1000F..0xA1001F; the primary source permits byte and word access with only the lower byte meaningful, and the core deliberately models byte-only at odd addresses, leaving word and long accesses fail-closed",
+      "fixture": "tests/devices/roms/io_window.bin",
+      "fixture_digest": "e13bf39ea2e556b45aef6457ac3b8ad6b0323f7dc08f8bbe02e61c43ead80fcc",
+      "status": "modeled",
+      "control": {
+        "failing_before": "M1 serial-decode-removed makes bus_window_contract fail first at 'io window reaches target'; M6 serial-write-latch makes it fail first at 'serial write does not touch the port control'.",
+        "mutations": [
+          {
+            "id": "M1",
+            "first_assertion": "io window reaches target"
+          },
+          {
+            "id": "M6",
+            "first_assertion": "serial write does not touch the port control"
+          }
+        ],
+        "passing_after": "bus_window_contract passes with the serial writes ignored and the byte reads returning the modeled reset table."
+      }
+    },
+    {
+      "constant": "gw_io_serial_window_read_value",
+      "authority_class": "measured-secondary",
+      "citation": "Charles MacDonald, gen-hw.txt v0.8 section 3.0: 0xA1000F TxDATA reset 0xFF, 0xA10011 RxDATA 0x00, 0xA10013 S-CTRL 0x00",
+      "fixture": "tests/devices/roms/io_window.bin",
+      "fixture_digest": "e13bf39ea2e556b45aef6457ac3b8ad6b0323f7dc08f8bbe02e61c43ead80fcc",
+      "status": "declared-approximate",
+      "control": {
+        "failing_before": "M2 txdata-read-value makes bus_window_contract fail first at 'TxDATA read value'.",
+        "mutations": [
+          {
+            "id": "M2",
+            "first_assertion": "TxDATA read value"
+          }
+        ],
+        "passing_after": "bus_window_contract passes with TxDATA 0xFF, RxDATA 0x00 and S-CTRL 0x00."
+      },
+      "note": "The values are the measured reset table while serial transmit/receive dynamics are not modeled, so the row is a declared approximation rather than live serial state."
+    },
+    {
+      "constant": "gw_z80_ram_word_write_lane",
+      "authority_class": "measured-secondary",
+      "citation": "Charles MacDonald, gen-hw.txt v0.8 section 1.2: word-wide writes to Z80 RAM store only the MSB and ignore the LSB",
+      "fixture": "tests/devices/roms/z80_ram_word.bin",
+      "fixture_digest": "f8eca97e16e0507f4827b48a51ba89b99274cef799ddcf9c2163321cae71bd07",
+      "status": "modeled",
+      "control": {
+        "failing_before": "M3 z80-size-rejection makes bus_window_contract fail first at 'z80 ram reaches target'; M4 word-write-lsb makes it fail first at 'word write stores the MSB only'.",
+        "mutations": [
+          {
+            "id": "M3",
+            "first_assertion": "z80 ram reaches target"
+          },
+          {
+            "id": "M4",
+            "first_assertion": "word write stores the MSB only"
+          }
+        ],
+        "passing_after": "bus_window_contract passes with 0x12 stored at 0xA00000 and 0xBB still at 0xA00001."
+      }
+    },
+    {
+      "constant": "gw_z80_ram_word_read_duplicate",
+      "authority_class": "measured-secondary",
+      "citation": "Charles MacDonald, gen-hw.txt v0.8 section 1.2: word-wide reads of Z80 RAM duplicate the addressed byte into both halves",
+      "fixture": "tests/devices/roms/z80_ram_word.bin",
+      "fixture_digest": "f8eca97e16e0507f4827b48a51ba89b99274cef799ddcf9c2163321cae71bd07",
+      "status": "modeled",
+      "control": {
+        "failing_before": "M5 word-read-zero-extended makes bus_window_contract fail first at 'word read duplicates the byte'.",
+        "mutations": [
+          {
+            "id": "M5",
+            "first_assertion": "word read duplicates the byte"
+          }
+        ],
+        "passing_after": "bus_window_contract passes with the word read returning 0x1212 from the addressed byte 0x12."
+      }
+    }
+  ]
+}

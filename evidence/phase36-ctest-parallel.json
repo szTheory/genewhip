@@ -1,0 +1,152 @@
+{
+  "analysis": {
+    "parallel_median_wall_seconds": 165.36,
+    "reason": "serial and parallel executed the same 260-test roster with one identical executed-result digest across 5 repeats each; the parallel median 165.36s was lower than the serial median 381.43s",
+    "result_digest_identical": true,
+    "serial_median_wall_seconds": 381.43,
+    "speedup": 2.307,
+    "status": "measured",
+    "wall_seconds_delta": 216.07
+  },
+  "build": {
+    "command": "cmake --build build/phase36/measure --parallel 2",
+    "configure_plus_build_seconds": 5.78,
+    "directory": "build/phase36/measure"
+  },
+  "caching": {
+    "configure_plus_build_seconds": 5.78,
+    "configure_plus_build_share_percent": 1.49,
+    "decision": "rejected",
+    "reason": "The configure-plus-build stage measured 5.78s (1.49% of the 387.21s serial lane), so a build cache cannot remove the dominant cost, which is the CTest roster. The evidence-identity guard also refuses compiler launchers (\"Evidence configuration does not support command launchers\"), so ccache or a build-directory cache would change the measured command identity rather than produce comparable evidence."
+  },
+  "commands": {
+    "parallel": "cd build/phase36/measure && ctest -j 4 -E '^(performance_baseline_contract|phase36_ci_hardening_contract)$' --schedule-random --output-junit parallel-<n>.xml",
+    "serial": "cd build/phase36/measure && ctest -j 1 -E '^(performance_baseline_contract|phase36_ci_hardening_contract)$' --schedule-random --output-junit serial-<n>.xml"
+  },
+  "configure": {
+    "command": "cmake -S . -B build/phase36/measure -DCMAKE_BUILD_TYPE=Release -DGENEWHIP_TEST_HOOKS=ON",
+    "seconds": 2.47
+  },
+  "environment": {
+    "GENEWHIP_PROCESS_CONTEXT": "host-cleanup-v1"
+  },
+  "excluded": [
+    "performance_baseline_contract",
+    "phase36_ci_hardening_contract"
+  ],
+  "excluded_reason": "performance_baseline_contract is the 900-second load-sensitive advisory live measurement, and phase36_ci_hardening_contract validates the record this run creates, so neither can take part in a stable timing comparison; the required gate runs both once the record exists.",
+  "host": {
+    "ctest_version": "ctest version 4.4.3",
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "parallel": {
+    "jobs": 4,
+    "median_wall_seconds": 165.36,
+    "repeats": [
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 1,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 179.83
+      },
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 2,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 170.07
+      },
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 3,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 148.45
+      },
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 4,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 165.36
+      },
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 5,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 161.65
+      }
+    ]
+  },
+  "roster": {
+    "count": 260,
+    "sha256": "cb6b3fb06f9dbd9670951b0933d97519a508d07d7f53b7cd5c96431db7033816"
+  },
+  "roster_command": "ctest --test-dir build/phase36/measure -N --show-only=json-v1",
+  "schema": "genewhip-phase36-ctest-parallel-v1",
+  "serial": {
+    "jobs": 1,
+    "median_wall_seconds": 381.43,
+    "repeats": [
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 1,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 439.43
+      },
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 2,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 340.69
+      },
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 3,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 487.68
+      },
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 4,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 381.43
+      },
+      {
+        "executed": 260,
+        "fail": 1,
+        "pass": 257,
+        "repeat": 5,
+        "result_sha256": "e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3",
+        "skip": 2,
+        "wall_seconds": 325.86
+      }
+    ]
+  }
+}

@@ -24,6 +24,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = ROOT / "scripts/release/v02_qualification.py"
+EXPECTED_WORKFLOW_JOBS = frozenset({
+    "safety", "safety-linux", "changes", "macos-pr", "base-judge",
+    "gameplay", "libretro", "product-smoke", "phase7-fast", "desktop",
+    "package", "v08-package", "release-source", "attestation",
+    "performance", "v02-runtime", "v02-benchmark-control",
+    "v02-benchmark-recursion94", "v02-benchmark-tank-battle",
+    "v02-package", "v02-release-qualification", "required-aggregate",
+    "schedule-changed", "extended",
+})
 
 
 def evaluate_ci_condition(expression, *, event, diagnostic_case):
@@ -257,7 +266,8 @@ class QualificationCoordinatorContract(unittest.TestCase):
         import shutil
 
         module = load_module(self)
-        expected_stdout = ("hygiene controls: 4/4 intended rejections; original upstream notices preserved\n"
+        expected_stdout = ("hygiene controls: 9/9 intended rejections; plain-text accepted; "
+                           "original upstream notices preserved\n"
                            "public hygiene: PASS\n")
         identity = {"source_sha": "a" * 40, "head_sha": "a" * 40, "base_sha": "b" * 40,
             "run_id": "123", "run_attempt": "1"}
@@ -2759,33 +2769,52 @@ print(json.dumps({'parent_limit':resource.getrlimit(resource.RLIMIT_FSIZE),'stat
                 current = match.group(1); jobs[current] = []
             elif current:
                 jobs[current].append(line)
-        self.assertEqual(len(jobs), 17)
-        ordinary = {"safety", "gameplay", "libretro", "product-smoke", "phase7-fast", "desktop", "package", "performance", "required-aggregate"}
-        scenarios = [("pull_request", "refs/pull/1/merge", "", ordinary),
-            ("merge_group", "refs/heads/main", "", ordinary),
-            ("push", "refs/heads/main", "", ordinary | {"attestation"}),
-            ("workflow_dispatch", "refs/heads/main", "none", set(jobs) - {"extended", "libretro"}),
-            ("schedule", "refs/heads/main", "", {"extended"}),
-            ("workflow_dispatch", "refs/heads/reviewed", "recursion94-withhold-first-plate", {"v02-runtime"}),
-            ("workflow_dispatch", "refs/heads/reviewed", "recursion94-native-prefix", {"v02-runtime"}),
-            ("workflow_dispatch", "refs/heads/main", "recursion94-withhold-first-plate", {"v02-runtime"}),
-            ("workflow_dispatch", "refs/heads/main", "recursion94-native-prefix", {"v02-runtime"}),
-            ("workflow_dispatch", "refs/heads/reviewed", "original-control", {"v02-runtime"}),
-            ("workflow_dispatch", "refs/heads/main", "original-control", {"v02-runtime"}),
-            ("workflow_dispatch", "refs/heads/reviewed", "unrecognized", {"v02-runtime"})]
-        for event, ref, selector, expected in scenarios:
+        self.assertEqual(set(jobs), EXPECTED_WORKFLOW_JOBS, "workflow-job-set-changed")
+        pr_selected = {"safety-linux", "changes", "macos-pr", "base-judge",
+                       "libretro", "required-aggregate"}
+        pr_doc_only = pr_selected - {"macos-pr"}
+        push_selected = {"safety", "product-smoke", "performance", "libretro",
+                         "v08-package", "release-source", "attestation",
+                         "required-aggregate"}
+        dispatch_none = set(jobs) - {"safety-linux", "changes", "macos-pr",
+                                     "base-judge", "libretro", "v08-package",
+                                     "release-source", "schedule-changed",
+                                     "extended"}
+        schedule_selected = {"schedule-changed", "extended"}
+        scenarios = [
+            ("pull_request", "refs/pull/1/merge", "", "true", pr_selected),
+            ("pull_request", "refs/pull/1/merge", "", "false", pr_doc_only),
+            ("merge_group", "refs/heads/main", "", "true", pr_selected),
+            ("push", "refs/heads/main", "", "", push_selected),
+            ("workflow_dispatch", "refs/heads/main", "none", "", dispatch_none),
+            ("schedule", "refs/heads/main", "", "", schedule_selected),
+            ("workflow_dispatch", "refs/heads/reviewed", "recursion94-withhold-first-plate", "", {"v02-runtime"}),
+            ("workflow_dispatch", "refs/heads/reviewed", "recursion94-native-prefix", "", {"v02-runtime"}),
+            ("workflow_dispatch", "refs/heads/main", "recursion94-withhold-first-plate", "", {"v02-runtime"}),
+            ("workflow_dispatch", "refs/heads/main", "recursion94-native-prefix", "", {"v02-runtime"}),
+            ("workflow_dispatch", "refs/heads/reviewed", "original-control", "", {"v02-runtime"}),
+            ("workflow_dispatch", "refs/heads/main", "original-control", "", {"v02-runtime"}),
+            ("workflow_dispatch", "refs/heads/reviewed", "unrecognized", "", {"v02-runtime"})]
+        for event, ref, selector, macos, expected in scenarios:
             selected = set()
             for name, lines in jobs.items():
                 expression = next(line.strip()[4:] for line in lines if line.startswith("    if: "))
-                expression = expression.replace("always()", "True").replace("&&", "and").replace("||", "or")
+                if expression.startswith("${{") and expression.endswith("}}"):
+                    expression = expression[3:-2].strip()
+                expression = (expression.replace("!cancelled()", "True")
+                              .replace("always()", "True").replace("&&", "and").replace("||", "or"))
+                expression = re.sub(r"needs\.([a-z0-9-]+)\.outputs\.([A-Za-z0-9_-]+)",
+                                    r"needs_outputs['\1']['\2']", expression)
                 expression = re.sub(r"needs\.([a-z0-9-]+)\.result", r"needs_result['\1']", expression)
                 result = eval(compile(expression, "<trusted-workflow-condition>", "eval"), {"__builtins__": {}},
                     {"github": SimpleNamespace(event_name=event, ref=ref),
                      "inputs": SimpleNamespace(native_diagnostic_case=selector),
-                     "needs_result": {key: "success" for key in jobs}})
+                     "needs_result": {key: "success" for key in jobs},
+                     "needs_outputs": {"changes": {"macos": macos},
+                                       "schedule-changed": {"changed": "true"}}})
                 if result:
                     selected.add(name)
-            with self.subTest(event=event, selector=selector):
+            with self.subTest(event=event, selector=selector, macos=macos):
                 self.assertEqual(selected, expected)
         import shlex
         from unittest import mock
@@ -3831,7 +3860,7 @@ with (root/'runner-receipt.json').open('x+', encoding='utf-8') as receipt:
         self.assertIn("name: release-input-${{ github.run_id }}-${{ github.run_attempt }}", v02_package)
         self.assertIn("path: build/v02/package-transfer/payload/artifacts/release-assets/*", v02_package)
         attestation = workflow.split("  attestation:\n", 1)[1].split("  performance:\n", 1)[0]
-        self.assertIn("needs: [package, v02-package, v02-release-qualification, libretro]", attestation)
+        self.assertIn("needs: [package, v08-package, v02-package, v02-release-qualification, libretro]", attestation)
         self.assertIn("name: release-input-${{ github.run_id }}-${{ github.run_attempt }}", attestation)
         self.assertIn("name: release-identity-${{ github.run_id }}-${{ github.run_attempt }}", attestation)
         self.assertIn("verify_attestation_inputs.py verify", attestation)
@@ -6557,15 +6586,19 @@ with (root/'runner-receipt.json').open('x+', encoding='utf-8') as receipt:
         self.assertRegex(text, r"(?m)^  product-smoke:\s*$")
         smoke_predicate = next(line.strip()[4:] for line in smoke_job.splitlines() if line.strip().startswith("if:"))
         fast_predicate = next(line.strip()[4:] for line in fast_job.splitlines() if line.strip().startswith("if:"))
-        expected_predicate = "github.event_name != 'schedule' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')"
-        self.assertEqual(smoke_predicate, fast_predicate)
-        self.assertEqual(smoke_predicate, expected_predicate)
+        expected_smoke = ("github.event_name != 'schedule' && github.event_name != 'pull_request' "
+                          "&& github.event_name != 'merge_group' && (inputs.native_diagnostic_case == '' "
+                          "|| inputs.native_diagnostic_case == 'none')")
+        expected_fast = ("github.event_name == 'workflow_dispatch' && "
+                         "(inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')")
+        self.assertEqual(smoke_predicate, expected_smoke)
+        self.assertEqual(fast_predicate, expected_fast)
         trigger_block = text.split("jobs:", 1)[0]
         for event in ("pull_request", "push", "merge_group", "schedule", "workflow_dispatch"):
             self.assertIn(event + ":", trigger_block)
         self.assertIn("branches: [main]", trigger_block)
-        event_cases = (("pull_request", "", True), ("push", "", True),
-            ("merge_group", "", True), ("workflow_dispatch", "", True),
+        event_cases = (("pull_request", "", False), ("push", "", True),
+            ("merge_group", "", False), ("workflow_dispatch", "", True),
             ("workflow_dispatch", "none", True),
             ("workflow_dispatch", "recursion94-native-prefix", False),
             ("workflow_dispatch", "recursion94-withhold-first-plate", False),
@@ -6586,7 +6619,8 @@ with (root/'runner-receipt.json').open('x+', encoding='utf-8') as receipt:
             if line.strip().startswith("if:"))
         self.assertIn("always()", aggregate_predicate)
         self.assertEqual(aggregate_predicate,
-            "always() && " + expected_predicate)
+            "always() && github.event_name != 'schedule' && "
+            "(inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')")
         self.assertIn("required-aggregate", text)
         self.assertIn("scripts/evidence/v02_run.py --mode smoke", text)
         self.assertNotIn("v02_execution_contract.py --contracts", smoke_job)
@@ -6742,7 +6776,7 @@ with (root/'runner-receipt.json').open('x+', encoding='utf-8') as receipt:
         self.assertIn("needs: [v02-runtime, v02-benchmark-control, v02-benchmark-recursion94, v02-benchmark-tank-battle, v02-package]",
             sections["v02-release-qualification"])
         self.assertIn("max-parallel: 1", workflow)
-        self.assertEqual(len(headers), 17,
+        self.assertEqual(set(sections), EXPECTED_WORKFLOW_JOBS,
             "removing the dependency edge must preserve the exact job roster")
 
     def test_runtime_transfer_download_layout_matches_extracted_artifact_root(self):

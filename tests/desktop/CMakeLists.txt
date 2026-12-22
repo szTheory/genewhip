@@ -172,6 +172,10 @@ if(GENEWHIP_BUILD_DESKTOP)
     runner_save $<TARGET_FILE:genewhip_desktop> ${PROJECT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin
     ${PROJECT_BINARY_DIR}/tests/devices/backdrop.bin)
   set_tests_properties(runner_save PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+  add_test(NAME runner_save_twin COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/runner_smoke.py
+    runner_save_twin $<TARGET_FILE:genewhip_desktop> ${PROJECT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin
+    ${PROJECT_SOURCE_DIR}/fixtures/battery-save-v1/save.smd ${PROJECT_BINARY_DIR}/tests/devices/backdrop.bin)
+  set_tests_properties(runner_save_twin PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
   add_test(NAME runner_mapper COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/runner_smoke.py
     runner_mapper $<TARGET_FILE:genewhip_desktop> ${PROJECT_SOURCE_DIR}/fixtures/sega-mapper-v1/mapper.bin)
   set_tests_properties(runner_mapper PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")

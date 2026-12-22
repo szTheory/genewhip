@@ -82,6 +82,22 @@ if(GENEWHIP_TEST_HOOKS)
   # bounds this gate at 1200 s so a loaded runner is not reported as infrastructure.
   add_test(NAME helper_mutation_gate COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/../api/helper_mutation_gate.py)
+  # A full configure plus six clean-first rebuilds of a copied tree; the plan
+  # bounds this gate at 1200 s so a loaded runner does not report infrastructure.
+  add_test(NAME image_mutation_gate COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../api/image_mutation_gate.py)
+  # A full configure plus five clean-first rebuilds of a copied tree; the plan
+  # bounds this gate at 1200 s so a loaded runner does not report infrastructure.
+  add_test(NAME smd_decode_mutation_gate COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../api/smd_decode_mutation_gate.py)
+  # A full configure plus six clean-first rebuilds of a copied tree; the plan
+  # bounds this gate at 1200 s so a loaded runner does not report infrastructure.
+  add_test(NAME mdx_decode_mutation_gate COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../api/mdx_decode_mutation_gate.py)
+  # A full configure plus six clean-first rebuilds of a copied tree; the plan
+  # bounds this gate at 1200 s so a loaded runner does not report infrastructure.
+  add_test(NAME bus_window_mutation_gate COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../api/bus_window_mutation_gate.py)
   add_test(NAME gameplay_family_contract COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/gameplay_family_contract.py
     $<TARGET_FILE:gw_headless>)
@@ -90,12 +106,26 @@ if(GENEWHIP_TEST_HOOKS)
     vector_taxonomy vector_selection vector_baseline_selected PROPERTIES TIMEOUT 60)
   # Two full configures and builds of a copied tree; 600 s keeps a loaded
   # runner from surfacing a timeout as an infrastructure failure.
-  set_tests_properties(vector_baseline_mutation PROPERTIES TIMEOUT 600)
-  set_tests_properties(cpu_family_mutation PROPERTIES TIMEOUT 1200)
-  set_tests_properties(cpu_exception_mutation PROPERTIES TIMEOUT 1200)
-  set_tests_properties(cpu_memory_rmw_mutation PROPERTIES TIMEOUT 1800)
-  set_tests_properties(cpu_timing_mutation PROPERTIES TIMEOUT 1200)
-  set_tests_properties(helper_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation")
+  set_tests_properties(vector_baseline_mutation PROPERTIES TIMEOUT 600
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build")
+  set_tests_properties(cpu_family_mutation PROPERTIES TIMEOUT 1200
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(cpu_exception_mutation PROPERTIES TIMEOUT 1200
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(cpu_memory_rmw_mutation PROPERTIES TIMEOUT 1800
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(cpu_timing_mutation PROPERTIES TIMEOUT 1200
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(helper_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(image_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(smd_decode_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(mdx_decode_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
+  set_tests_properties(bus_window_mutation_gate PROPERTIES TIMEOUT 1200 LABELS "hooks;mutation"
+    RUN_SERIAL TRUE RESOURCE_LOCK "gw-mutation-build;gw-repo-untracked")
   set_tests_properties(gameplay_family_contract PROPERTIES TIMEOUT 180)
   # Authored MC68000UM-derived interrupt-entry tests (plan GW-02-10); hooks only.
   add_executable(cpu_interrupt cpu_interrupt.c)

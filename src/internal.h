@@ -60,6 +60,15 @@ struct gw_machine {
     uint8_t save_enabled;
     uint32_t save_profile;
     uint64_t rom_digest;
+    /* Observation-only image identity for gw_get_image_info. Never read by
+     * execution and excluded from the state digest; gw_create's memset leaves
+     * them zero (GW_IMAGE_FORMAT_NONE). The raw commit stores RAW with the ROM
+     * bytes as both input and decoded identity; the SMD commit stores the
+     * container length/digest as provenance and the decoded digest as the
+     * machine/save identity. */
+    uint32_t image_format;
+    uint64_t image_input_size;
+    uint64_t image_input_digest;
     /* Instance-owned cartridge mapper. Only GW_MAPPER_PROFILE_SEGA_512K_8BANK
      * uses the table; slot 0 is always page 0 and slots 1-7 are selected by
      * byte writes to 0x00a130f3..0x00a130ff. Eight inline bytes, no allocation. */

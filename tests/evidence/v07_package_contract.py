@@ -237,8 +237,8 @@ def main() -> int:
     check(len(set(literals.values())) == 1, f"version literals drift: {literals!r}")
 
     header = (ROOT / "include/genewhip/genewhip.h").read_text(encoding="utf-8")
-    check("#define GW_API_VERSION UINT32_C(8)" in header,
-          "live development header is not API 8 (the version bump must not change the API)")
+    check("#define GW_API_VERSION UINT32_C(10)" in header,
+          "live development header is not API 10 (the version bump must not change the API)")
 
     check_registry()
     check_roster()

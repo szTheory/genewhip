@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from scripts import package_archive
 from scripts.release import promote
 
-VERSIONS = ("0.7.0",)
+VERSIONS = ("0.8.0",)
 MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_EXPANDED = 64 * 1024 * 1024
 MODULE_NAME = "genewhip_libretro.so"
@@ -101,7 +101,7 @@ def validate_bundle(directory: pathlib.Path, *, source_sha: str, version: str,
     if set(values) != INFO_KEYS:
         raise ValueError("libretro-info-contract-mismatch")
     expected = {"display_name": "Genewhip", "corename": "genewhip_libretro", "version": version,
-                "supported_extensions": "bin|gen", "need_fullpath": "false",
+                "supported_extensions": "bin|gen|md|smd|mdx", "need_fullpath": "false",
                 "block_extract": "false", "supports_no_game": "false"}
     if any(values.get(key) != value for key, value in expected.items()):
         raise ValueError("libretro-info-contract-mismatch")
@@ -183,7 +183,8 @@ def _validate_module_contract(path: pathlib.Path, expected_version: str) -> None
     except (OSError, AttributeError) as error:
         raise ValueError("libretro-module-invalid") from error
     if (info.library_name != b"Genewhip" or info.library_version != expected_version.encode()
-            or info.valid_extensions != b"bin|gen" or info.need_fullpath or info.block_extract):
+            or info.valid_extensions != b"bin|gen|md|smd|mdx"
+            or info.need_fullpath or info.block_extract):
         raise ValueError("libretro-module-info-mismatch")
 
 
@@ -215,7 +216,7 @@ def build(library: pathlib.Path, output_dir: pathlib.Path, source_sha: str, vers
     values = _info_values(info.decode("utf-8"))
     if set(values) != INFO_KEYS or any(values.get(key) != value for key, value in {
             "display_name": "Genewhip", "corename": "genewhip_libretro", "version": version,
-            "supported_extensions": "bin|gen", "need_fullpath": "false",
+            "supported_extensions": "bin|gen|md|smd|mdx", "need_fullpath": "false",
             "block_extract": "false", "supports_no_game": "false"}.items()):
         raise ValueError("libretro-info-contract-mismatch")
     qualification = {"schema": "genewhip-libretro-qualification-v1", "outcome": "pass",
@@ -265,8 +266,8 @@ def _self_test(library: pathlib.Path | None = None) -> None:
             # Supplied failures must be rejected as-is; they must never fall
             # through to a second, unrelated local build.
             module = supplied_library
-        build(module, out, source, "0.7.0", "1", "1")
-        inventory = validate_bundle(out, source_sha=source, version="0.7.0", run_id="1", run_attempt="1")
+        build(module, out, source, "0.8.0", "1", "1")
+        inventory = validate_bundle(out, source_sha=source, version="0.8.0", run_id="1", run_attempt="1")
         _recorded_publisher_closure(out, inventory, source)
     module_source = "supplied tested module" if supplied_library is not None else "temporary Release module"
     print(f"libretro-tracer: PASS ({module_source}; real Linux x86_64 module; production validators; "
@@ -289,7 +290,12 @@ def _recorded_publisher_closure(directory: pathlib.Path, inventory: dict, source
                                 run_id, attempt)[1]:
         raise ValueError("libretro-tracer-source-run-selection-mismatch")
     digests, blockers = promote.validate_release_inventory(directory, inventory)
-    if blockers or promote.validate_qualified_inventory(directory, inventory, source_sha):
+    # The live tree builds the next release's package before its `.info` version
+    # moves, so the tracer validates it against the live extension list. Every
+    # published release keeps its own exact historical expectation.
+    qualified = promote.validate_v03_libretro_inventory(
+        directory, inventory, source_sha, promote.CURRENT_EXTENSIONS)
+    if blockers or qualified:
         raise ValueError("libretro-tracer-publisher-validation-failed")
     selected = promote.release_plan(release=None, tag_sha=None, source_sha=source_sha, desired=digests)
     if selected["state"] != "create-draft" or selected["upload"] != sorted(digests):
@@ -323,7 +329,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--library", type=pathlib.Path)
     parser.add_argument("--source-sha")
-    parser.add_argument("--version", choices=VERSIONS, default="0.7.0")
+    parser.add_argument("--version", choices=VERSIONS, default="0.8.0")
     parser.add_argument("--output-dir", type=pathlib.Path)
     parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
     parser.add_argument("--run-attempt", default=os.environ.get("GITHUB_RUN_ATTEMPT", "1"))

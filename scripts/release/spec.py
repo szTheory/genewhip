@@ -89,6 +89,52 @@ V07_UNPROVEN_CLAIMS = [
     "unmeasured host platforms",
     "cycle accuracy",
 ]
+V08_RELEASE_BODY = (
+    "Qualified Genewhip v0.8.0 preview artifacts; see the attached package inventory and checksums.\n"
+    "\n"
+    "Documented limitations:\n"
+    "- This release is unsigned and unnotarized.\n"
+    "- Whole-game compatibility, physical display and audio quality, latency and unmeasured "
+    "platforms remain unproven.\n"
+    "- All 43 private commercial named rows remain unknown (reason: private-rom-not-available) "
+    "and are not a compatibility pass.\n"
+    "- No cycle-accuracy claim is made; timing results describe the deterministic model only.\n"
+    "- The TAS Genesis read-modify-write write-completion question remains UNKNOWN.\n"
+    "- Interlace mode 1 remains unknown.\n"
+    "- The window left-boundary disfigurement bug remains unknown.\n"
+    "- The VRAM-copy/sprite-cache corruption asymmetry remains unknown.\n"
+    "- The line-224 HINT/VINT race fallback remains unknown.\n"
+    "- A per-tick H table remains unknown.\n"
+    "- CRAM mid-line effects remain unknown.\n"
+    "- 128 KiB VRAM remains unknown.\n"
+    "- The Phase 12 desktop stock-RetroArch lanes remain owner-deferred human items and are "
+    "unknown.\n"
+    "- MDX support is emulator-derived and declared approximate; it is not proven against a "
+    "real MDX file.\n"
+    "- The serial and Z80 word lanes are measured-secondary and declared approximate.\n"
+    "- The two European post-fix observations are no-black-frame-hypothesis observations and "
+    "are never compatibility passes.\n"
+    "- PAL/SECAM automatic region selection is deferred to v0.9.\n"
+    "- RetroArch save/load states, rewind and run-ahead are deferred to v0.9.\n"
+)
+# The v0.8.0 delivery record's named unknowns and unproven claims. They extend
+# the v0.7.0 declarations with the MDX, region-selection, save-state, word-lane
+# and post-fix observation limits, kept here so the record generator and its
+# validator read one source instead of a hand-typed copy.
+V08_UNKNOWNS = {
+    **V07_UNKNOWNS,
+    "european_post_fix_observations": (
+        "no-black-frame-hypothesis observations, never compatibility passes"),
+    "mdx_encoding": "emulator-derived, unknown",
+    "pal_secam_region_selection": "deferred to v0.9, unknown",
+    "retroarch_save_states_rewind_run_ahead": "deferred to v0.9, unknown",
+    "serial_word_lane": "measured-secondary, declared-approximate",
+    "z80_word_lane": "measured-secondary, declared-approximate",
+}
+V08_UNPROVEN_CLAIMS = [
+    *V07_UNPROVEN_CLAIMS,
+    "mdx correctness against a real MDX file",
+]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -181,8 +227,25 @@ V07_SPEC = ReleaseSpec(
     blocker_prefix="v07",
 )
 
-RELEASE_SPECS = {spec.version: spec for spec in (V04_SPEC, V05_SPEC, V06_SPEC, V07_SPEC)}
+V08_SPEC = ReleaseSpec(
+    version="0.8.0",
+    release_tag="v0.8.0",
+    inventory_schema="genewhip.release-inventory.v8",
+    roster_path="packaging/v08-members.json",
+    roster_schema="genewhip-v08-package-members-v1",
+    archives=_archives("0.8.0"),
+    required_jobs=frozenset({"required-ci", "v08-package", "release-source",
+                             "libretro", "attestation"}),
+    release_body=V08_RELEASE_BODY,
+    delivery_schema="genewhip-v08-delivery-v1",
+    adoption_schemas=_adoption_schemas("v08"),
+    blocker_prefix="v08",
+)
+
+RELEASE_SPECS = {spec.version: spec
+                 for spec in (V04_SPEC, V05_SPEC, V06_SPEC, V07_SPEC, V08_SPEC)}
 
 # Every version the two CLI choice lists expose. The v0.1-v0.3 releases keep
 # their own explicit dispatch and are not registry entries.
-RELEASE_VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0", "0.7.0")
+RELEASE_VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0",
+                    "0.7.0", "0.8.0")

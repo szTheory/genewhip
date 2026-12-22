@@ -21,6 +21,13 @@ tolerated as a named finding and ``--publish-baseline`` applied, so a stale
 baseline can be replaced without relaxing the dirty-tree, host-class,
 Release+hooks or host-busy guards.
 
+The required gate is deterministic: ``--validate-only`` plus
+``--check-report`` on the committed baseline/report pair. ``--measure`` is the
+live advisory step, registered in CTest as ``performance_baseline_contract``:
+it stays load-sensitive, reports a visible host-busy skip, and its
+relative-drop result is advisory against the recorded 10 percent tolerance, so
+it never blocks the required lane.
+
 Records carry repository-relative paths and digests only: no ROM/save bytes,
 absolute home paths, emails or personal names.
 """

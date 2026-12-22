@@ -151,7 +151,7 @@ jobs:
         run: bash scripts/ci/prepare_evidence_dependencies.sh
       - name: Run v0.7 package and inventory contracts
         run: |
-          python3 -I tests/evidence/v07_package_contract.py
+          python3 -I tests/evidence/v08_package_contract.py
           python3 -I tests/evidence/v07_inventory_contract.py
       - run: bash scripts/ci/required-gate.sh
       - name: Stage validated, sanitized safety evidence
@@ -176,6 +176,152 @@ jobs:
           path: build/safety-export/
           if-no-files-found: warn
           retention-days: 30
+  changes:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      macos: ${{ steps.filter.outputs.macos }}
+      image: ${{ steps.filter.outputs.image }}
+      source_sha: ${{ github.sha }}
+      head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
+      run_id: ${{ github.run_id }}
+      run_attempt: ${{ github.run_attempt }}
+      event_name: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify event integration checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Select the macOS path group from the pull-request diff
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          git diff --name-only "$BASE" HEAD > changed.txt
+          if grep -Eq '^(src/|include/|tools/|tests/|fixtures/|evidence/|scripts/|cmake/|CMakeLists\.txt$|\.github/|packaging/|docs/(image\.md|core\.md|desktop\.md|libretro\.md|compatibility\.md|performance\.md|delivery\.md|ci-baseline\.md|policy/))' changed.txt; then
+            echo 'macos=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'macos=false' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(docs/image\.md|docs/policy/|fixtures/|evidence/rejection-taxonomy\.json|include/genewhip/genewhip\.h|src/image\.c|src/core\.c|src/libretro/|tools/session/|tools/desktop/|tools/headless/|tests/api/|tests/libretro/|tests/desktop/|tests/evidence/|packaging/libretro/|scripts/package_libretro\.py)' changed.txt; then
+            echo 'image=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'image=false' >> "$GITHUB_OUTPUT"
+          fi
+  macos-pr:
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    outputs:
+      source_sha: ${{ github.sha }}
+      head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
+      run_id: ${{ github.run_id }}
+      run_attempt: ${{ github.run_attempt }}
+      event_name: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify event integration checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Configure the APPLE-registered test set
+        run: cmake -S . -B build/ci/macos-pr -DGENEWHIP_BUILD_TOOLS=ON -DGENEWHIP_TEST_HOOKS=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build the benchmark target
+        run: cmake --build build/ci/macos-pr --target gw_core_benchmark --parallel 2
+      # The lane runs the five deterministic APPLE-registered tests. The sixth
+      # APPLE test, performance_baseline_contract, is the load-sensitive
+      # advisory measure the Darwin release gate already excludes; leaving it
+      # out is that documented exclusion, not a hand-picked subset (D-04,
+      # RESEARCH Q1, user Q1). A permanent --check-freshness step is
+      # deliberately absent: every source PR changes the measured-input
+      # identity, so it would be red by design; the registered
+      # performance_gate --validate-only test is the freshness-independent gate.
+      - name: Run the APPLE-registered tests
+        run: |
+          jobs=$(sysctl -n hw.ncpu)
+          case "$jobs" in ''|*[!0-9]*) jobs=1 ;; esac
+          if [ "$jobs" -lt 1 ]; then jobs=1; fi
+          if [ "$jobs" -gt 4 ]; then jobs=4; fi
+          ctest --test-dir build/ci/macos-pr -j "$jobs" --no-tests=error \
+            -R '^(benchmark_contract|corpus_rtf_contract|performance_gate|performance_gate_contract|corpus_checkpoint_record)$' \
+            --output-junit ctest-junit.xml
+          python3 scripts/ci/check_ctest_skips.py build/ci/macos-pr/ctest-junit.xml
+      - name: Prepare the SDL desktop image-path dependencies
+        if: needs.changes.outputs.image == 'true'
+        run: >-
+          python3 -I -c 'import sys;sys.path.insert(0,".");from scripts.release.v02_qualification import ci_desktop_setup_step;ci_desktop_setup_step("dependencies")'
+      - name: Configure the SDL desktop image-path tree
+        if: needs.changes.outputs.image == 'true'
+        run: >-
+          python3 -I -c 'import sys;sys.path.insert(0,".");from scripts.release.v02_qualification import ci_desktop_setup_step;ci_desktop_setup_step("configure")'
+      - name: Build the image-path desktop and readers
+        if: needs.changes.outputs.image == 'true'
+        run: cmake --build build/desktop --target genewhip_desktop gw_headless gw_reader_probe --parallel 2
+      - name: Run image route parity and release-shaped adoption
+        if: needs.changes.outputs.image == 'true'
+        run: |
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python3 -I tests/evidence/image_route_parity.py --desktop build/desktop/tools/desktop/genewhip-desktop --headless build/desktop/tools/session/gw_headless --reader-probe build/desktop/tools/session/gw_reader_probe --fixtures-dir fixtures/battery-save-v1 --out build/desktop/image-route-parity.json
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python3 -I tests/evidence/image_adoption.py --release-shaped-archive build/desktop --headless build/desktop/tools/session/gw_headless --desktop build/desktop/tools/desktop/genewhip-desktop --fixtures-dir fixtures/battery-save-v1 --platform macos --out build/desktop/image-adoption-macos.json
+      - name: Upload the image-path macOS records
+        if: needs.changes.outputs.image == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-path-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/desktop/image-route-parity.json
+            build/desktop/image-adoption-macos.json
+          if-no-files-found: error
+          retention-days: 30
+  base-judge:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source_sha: ${{ github.sha }}
+      head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
+      run_id: ${{ github.run_id }}
+      run_attempt: ${{ github.run_attempt }}
+      event_name: ${{ github.event_name }}
+    steps:
+      - name: Check out the pull-request head tree
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: head
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check out the pull-request base tree
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          path: base
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify event integration checkout
+        run: test "$(git -C head rev-parse HEAD)" = "$GITHUB_SHA"
+      # The first pull request after this phase has no base judge at its merge
+      # base, so the job bootstraps. From the next pull request the judge code
+      # comes from the trusted base and parses the head as text/AST only.
+      - name: Judge the head gate definitions against the base
+        run: |
+          if [ ! -f base/scripts/ci/base_judge.py ]; then
+            echo 'base-judge: bootstrap (absent at merge base)'
+            exit 0
+          fi
+          python3 -I base/scripts/ci/base_judge.py --base base --head head
   gameplay:
     if: github.event_name == 'workflow_dispatch' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
     runs-on: macos-26
@@ -215,7 +361,8 @@ jobs:
       - name: Check report and named gameplay mutations
         run: python3 tests/evidence/phase4_report_contract.py
   libretro:
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -241,8 +388,8 @@ jobs:
           -DGENEWHIP_BUILD_LIBRETRO=ON
           -DGENEWHIP_BUILD_DESKTOP=OFF
           -DCMAKE_BUILD_TYPE=Release
-      - name: Build release shared core and loader host
-        run: cmake --build build/libretro --target genewhip_libretro libretro_host --parallel 2
+      - name: Build release shared core, loader host and image readers
+        run: cmake --build build/libretro --target genewhip_libretro libretro_host gw_headless gw_reader_probe --parallel 2
       - name: Run aggregate and actual module contracts
         run: |
           python3 -I tests/evidence/ci_aggregate_contract.py
@@ -252,6 +399,25 @@ jobs:
           python3 -I tests/evidence/promotion_contract.py
           python3 -I tests/package/steam_deck_docs.py
           python3 -I tests/evidence/deck_route_contract.py
+      - name: Run the release-shaped image adoption lane
+        if: github.event_name == 'push' || needs.changes.outputs.image == 'true'
+        run: >-
+          python3 -I tests/evidence/image_adoption.py
+          --release-shaped-archive build/libretro
+          --headless build/libretro/tools/session/gw_headless
+          --host build/libretro/libretro_host
+          --library build/libretro/genewhip_libretro.so
+          --fixtures-dir fixtures/battery-save-v1
+          --platform linux
+          --out build/libretro/image-adoption-linux.json
+      - name: Upload the Linux image adoption record
+        if: github.event_name == 'push' || needs.changes.outputs.image == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-adoption-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/libretro/image-adoption-linux.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Run release actual-module and evidence tests
         run: >-
           ctest --test-dir build/libretro
@@ -291,22 +457,22 @@ jobs:
           python3 -I scripts/package_libretro.py
           --self-test --tracer
           --library build/libretro/genewhip_libretro.so
-      - name: Package tested Linux x86_64 core (v0.7.0)
+      - name: Package tested Linux x86_64 core (v0.8.0)
         if: github.event_name != 'workflow_dispatch'
         run: >-
           python3 -I scripts/package_libretro.py
           --library build/libretro/genewhip_libretro.so
           --source-sha "$GITHUB_SHA"
-          --version 0.7.0
-          --output-dir build/libretro-release-v07
+          --version 0.8.0
+          --output-dir build/libretro-release-v08
           --run-id "$GITHUB_RUN_ID"
           --run-attempt "$GITHUB_RUN_ATTEMPT"
       - name: Export immutable Linux core package for this run attempt
         if: github.event_name != 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: libretro-input-v07-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/libretro-release-v07/*
+          name: libretro-input-v08-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/libretro-release-v08/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -542,7 +708,7 @@ jobs:
       - name: Use qualified v0.2 release inputs on dispatch
         if: github.event_name == 'workflow_dispatch'
         run: test -n "$GITHUB_SHA"
-  v07-package:
+  v08-package:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
     needs: [libretro]
     runs-on: macos-26
@@ -570,20 +736,20 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run v0.7 package and inventory contracts
         run: |
-          python3 -I tests/evidence/v07_package_contract.py
+          python3 -I tests/evidence/v08_package_contract.py
           python3 -I tests/evidence/v07_inventory_contract.py
       - name: Download exact Linux Libretro input from this run attempt
         if: github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
-          name: libretro-input-v07-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v07/libretro-input
-      - name: Acquire the pinned SDL archive for offline 0.7.0 package builds
+          name: libretro-input-v08-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v08/libretro-input
+      - name: Acquire the pinned SDL archive for offline 0.8.0 package builds
         if: github.event_name == 'push'
         timeout-minutes: 3
         env:
-          GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v07-package-SDL3.tar.gz
+          GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v08-package-SDL3.tar.gz
         run: |
           python3 -I - <<'PY'
           import hashlib, json, os, pathlib, urllib.request
@@ -598,42 +764,42 @@ jobs:
           with pathlib.Path(os.environ["GENEWHIP_SDL3_ARCHIVE"]).open("xb") as output:
               output.write(raw)
           PY
-      - name: Build and assemble the combined 0.7.0 bundle
+      - name: Build and assemble the combined 0.8.0 bundle
         if: github.event_name == 'push'
         env:
-          GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v07-package-SDL3.tar.gz
+          GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v08-package-SDL3.tar.gz
         run: |
-          mkdir -p build/v07-staging build/v07-release-assets
-          python3 -I scripts/package_sdk.py --release-version 0.7.0 --source-sha "$GITHUB_SHA" --output-dir build/v07-staging
-          python3 -I scripts/package_desktop.py --release-version 0.7.0 --source-sha "$GITHUB_SHA" --output-dir build/v07-staging
-          cp build/v07/libretro-input/*.tar.gz build/v07/libretro-input/*.tar.gz.sha256 build/v07/libretro-input/*.tar.gz.qualification.json build/v07-staging/
-          python3 -I scripts/release/promote.py prepare --release-version 0.7.0 --input-dir build/v07-staging --output-dir build/v07-release-assets --source-sha "$GITHUB_SHA"
-      - name: Scan the assembled v07 release staging set for privacy and hygiene findings
+          mkdir -p build/v08-staging build/v08-release-assets
+          python3 -I scripts/package_sdk.py --release-version 0.8.0 --source-sha "$GITHUB_SHA" --output-dir build/v08-staging
+          python3 -I scripts/package_desktop.py --release-version 0.8.0 --source-sha "$GITHUB_SHA" --output-dir build/v08-staging
+          cp build/v08/libretro-input/*.tar.gz build/v08/libretro-input/*.tar.gz.sha256 build/v08/libretro-input/*.tar.gz.qualification.json build/v08-staging/
+          python3 -I scripts/release/promote.py prepare --release-version 0.8.0 --input-dir build/v08-staging --output-dir build/v08-release-assets --source-sha "$GITHUB_SHA"
+      - name: Scan the assembled v08 release staging set for privacy and hygiene findings
         if: github.event_name == 'push'
-        run: python3 -I tests/evidence/release_staging_hygiene_contract.py --root . --staging build/v07-release-assets
-      - name: Bind v07 package inputs to this workflow run
+        run: python3 -I tests/evidence/release_staging_hygiene_contract.py --root . --staging build/v08-release-assets
+      - name: Bind v08 package inputs to this workflow run
         if: github.event_name == 'push'
-        run: python3 scripts/ci/verify_attestation_inputs.py write-identity --directory build/v07-identity
-      - name: Export immutable v07 combined bundle for this run attempt
+        run: python3 scripts/ci/verify_attestation_inputs.py write-identity --directory build/v08-identity
+      - name: Export immutable v08 combined bundle for this run attempt
         if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: v07-release-input-${{ github.run_id }}-${{ github.run_attempt }}
+          name: v08-release-input-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            build/v07-release-assets/*.tar.gz
-            build/v07-release-assets/*.tar.gz.sha256
-            build/v07-release-assets/*.tar.gz.qualification.json
-            build/v07-release-assets/inventory.json
-            build/v07-release-assets/SHA256SUMS
+            build/v08-release-assets/*.tar.gz
+            build/v08-release-assets/*.tar.gz.sha256
+            build/v08-release-assets/*.tar.gz.qualification.json
+            build/v08-release-assets/inventory.json
+            build/v08-release-assets/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      - name: Export v07 run identity separately from release files
+      - name: Export v08 run identity separately from release files
         if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: v07-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v07-identity/_ci-identity.json
+          name: v08-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v08-identity/_ci-identity.json
           if-no-files-found: error
           retention-days: 30
   release-source:
@@ -673,8 +839,8 @@ jobs:
           --policy scripts/evidence/boot_policy.py
   attestation:
     name: attestation
-    if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.libretro.result == 'success' && needs.v07-package.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.v02-release-qualification.result == 'success')) && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
-    needs: [package, v07-package, v02-package, v02-release-qualification, libretro]
+    if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.libretro.result == 'success' && needs.v08-package.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.v02-release-qualification.result == 'success')) && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
+    needs: [package, v08-package, v02-package, v02-release-qualification, libretro]
     runs-on: macos-26
     timeout-minutes: 15
     permissions:
@@ -726,31 +892,31 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: 'build/release-assets/*.tar.gz,build/release-assets/inventory.json'
-      - name: Download immutable v07 combined bundle from this run attempt
+      - name: Download immutable v08 combined bundle from this run attempt
         if: github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
-          name: v07-release-input-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v07-release-assets
-      - name: Download matching v07 run identity from this attempt
+          name: v08-release-input-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v08-release-assets
+      - name: Download matching v08 run identity from this attempt
         if: github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
-          name: v07-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/v07-identity
-      - name: Verify exact v07 source and run attempt before attesting
+          name: v08-release-identity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v08-identity
+      - name: Verify exact v08 source and run attempt before attesting
         if: github.event_name == 'push'
         run: >-
-          python3 scripts/ci/verify_attestation_inputs.py verify --version 0.7.0
-          --directory build/v07-release-assets --identity-directory build/v07-identity
-      - name: Attest exact v07 SDK, Desktop, Linux archives and combined inventory
+          python3 scripts/ci/verify_attestation_inputs.py verify --version 0.8.0
+          --directory build/v08-release-assets --identity-directory build/v08-identity
+      - name: Attest exact v08 SDK, Desktop, Linux archives and combined inventory
         if: github.event_name == 'push'
         timeout-minutes: 5
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: 'build/v07-release-assets/*.tar.gz,build/v07-release-assets/inventory.json'
+          subject-path: 'build/v08-release-assets/*.tar.gz,build/v08-release-assets/inventory.json'
   performance:
     if: github.event_name != 'schedule' && github.event_name != 'pull_request' && github.event_name != 'merge_group' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
     runs-on: macos-26
@@ -1449,7 +1615,7 @@ jobs:
   required-aggregate:
     name: required-ci
     if: always() && github.event_name != 'schedule' && (inputs.native_diagnostic_case == '' || inputs.native_diagnostic_case == 'none')
-    needs: [safety, safety-linux, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v07-package, release-source, attestation, libretro]
+    needs: [safety, safety-linux, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v08-package, release-source, attestation, libretro, changes, macos-pr, base-judge]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1474,6 +1640,7 @@ jobs:
           EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.qualification_base_sha || github.event.before || github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
           EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
+          CHANGES_MACOS: ${{ needs.changes.outputs.macos }}
         run: python3 scripts/ci/aggregate.py
   schedule-changed:
     if: github.event_name == 'schedule'

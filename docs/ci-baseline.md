@@ -183,3 +183,62 @@ not applicable. The baseline contains one PR attempt, zero observations in the
 other event cohorts, and is not a stable trend. Unknown and skipped outcomes
 remain in [the machine-readable baseline](../evidence/phase8-ci-baseline.json)
 and [route report](../evidence/phase8-libretro-route.json).
+
+## Phase 36 measurement
+
+Phase 36 enables bounded CTest parallelism in the required gate. This section
+records the serial-versus-parallel comparison that justifies it and the
+measured rejection of build caching. Every number comes from
+`scripts/ci/ctest_parallel_measure.sh` on the host below, is committed in
+[`evidence/phase36-ctest-parallel.json`](../evidence/phase36-ctest-parallel.json),
+and is validated by
+`tests/evidence/phase36_ci_hardening_contract.py`. The result is a local
+single-host measurement, not a hosted-runner claim.
+
+The host is Darwin 25.6.0 arm64 with `ctest version 4.4.3`. The script
+configures a dedicated build with
+`cmake -S . -B build/phase36/measure -DCMAKE_BUILD_TYPE=Release -DGENEWHIP_TEST_HOOKS=ON`
+(2.47 seconds) and builds it with
+`cmake --build build/phase36/measure --parallel 2` (5.78 seconds including
+configure). It then runs the same bounded roster five times in each mode:
+
+```sh
+cd build/phase36/measure
+ctest -j 1 -E '^(performance_baseline_contract|phase36_ci_hardening_contract)$' \
+  --schedule-random --output-junit serial-<n>.xml
+ctest -j 4 -E '^(performance_baseline_contract|phase36_ci_hardening_contract)$' \
+  --schedule-random --output-junit parallel-<n>.xml
+```
+
+The 260-test roster is identical in both modes, with configured-roster SHA-256
+`cb6b3fb06f9dbd9670951b0933d97519a508d07d7f53b7cd5c96431db7033816`. The
+serial repeats measured 439.43, 340.69, 487.68, 381.43 and 325.86 seconds
+(median 381.43); the parallel repeats measured 179.83, 170.07, 148.45, 165.36
+and 161.65 seconds (median 165.36). The parallel median is 216.07 seconds
+lower, a 2.31x speedup on this host. All ten repeats produced one
+executed-result digest over the sorted `test-name:status` lines,
+`e4e467594f3b29a2207277cfd5f551a7343ea6c6cb6d694da354d0b26a5be6d3`, so
+parallel scheduling changed the wall clock, not the result set.
+
+The roster's split is 257 pass, 1 fail and 2 skip in every repeat. The two
+skips are the allowlisted `independent_game_admission` and
+`independent_game_consumer` host-dependent routes. The one failure is
+`phase35_rebaseline_contract`, whose recorded measured-input identity no
+longer matches the tree after an earlier Phase 36 plan changed a scoped input;
+it is deterministic and identical in both modes, and the measurement records
+it rather than hiding it. Refreshing that identity is outside this plan.
+
+Two tests are excluded from the timing roster. `performance_baseline_contract`
+is the 900-second load-sensitive advisory live measurement, so a busy host
+cannot contaminate the comparison; it is already excluded from the
+required-gate CTest roster. `phase36_ci_hardening_contract` validates the very
+record this run creates, so it cannot run before that record exists. The
+required gate runs both once the record is committed.
+
+Build caching stays rejected. The configure-plus-build stage measured 5.78
+seconds, 1.49 percent of the 387.21-second serial lane, so a cache cannot
+remove the dominant cost, which is the CTest roster. The evidence-identity
+guard also refuses compiler launchers
+(`FATAL_ERROR "Evidence configuration does not support command launchers"`),
+so ccache or a build-directory cache would change the measured command
+identity rather than produce comparable evidence.
