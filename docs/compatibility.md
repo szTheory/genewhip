@@ -28,7 +28,16 @@ Agreement with the core is one-directional: the core's typed load reason is auth
 
 The rejection taxonomy in [docs/policy/rejection-taxonomy.md](policy/rejection-taxonomy.md) is a static contract over the core's closed `GW_LOAD_REASON_*` enum, with the machine-readable table in [evidence/rejection-taxonomy.json](../evidence/rejection-taxonomy.json). Every typed reason maps to exactly one class and has a recorded disposition. A reason may be reachable at more than one load stage: `region-profile-unsupported` is recorded at `config` with `cartridge` as an additional stage, and the policy clause RT-7 documents both. The public artifact carries aggregate classes and dispositions only; per-title observations stay private. The advisory classifier is not a second source of truth, and no per-title compatibility claim or commercial digest is published. A successful load, a typed refusal or a recorded disposition is not a boot-check pass.
 
-The core image entry point classifies SMD and MDX on positive content evidence. An SMD container is decoded byte-exactly and loaded through the same cartridge gates as its raw twin; an MDX container is decoded by the skip-4/XOR-`0x40` transform with the largest-even-body rule and loaded through the same gates. The MDX transform is `emulator-derived` and declared-approximate, and is not proven against a real MDX file. The serial and Z80 word lanes are `measured-secondary` and declared-approximate. The raw path is unchanged. The Phase 42 downloaded-release lane is the public v0.8.0 image-adoption leg; until its record exists it states the lane and its acceptance condition rather than a pass.
+The core image entry point classifies SMD and MDX on positive content evidence. An SMD container is decoded byte-exactly and loaded through the same cartridge gates as its raw twin; an MDX container is decoded by the skip-4/XOR-`0x40` transform with the largest-even-body rule and loaded through the same gates. The MDX transform is `emulator-derived` and declared-approximate, and is not proven against a real MDX file. The serial and Z80 word lanes are `measured-secondary` and declared-approximate. The raw path is unchanged. The Phase 42 downloaded-release lane is the public
+v0.8.0 image-adoption leg: the digest-verified published archive was downloaded
+and its `.smd` twin reached the same decoded identity, field-hash checkpoint and
+save word as its `.bin` twin on macOS arm64 and hosted Linux. The macOS lane
+used the archive's own twin members and the hosted Linux lane used the committed
+twins. Downloaded-byte adoption passed for v0.8.0 on macOS arm64 and hosted
+Linux. Each lane is recorded separately in
+`evidence/phase42-image-adoption-macos.json` and
+`evidence/phase42-image-adoption-linux.json`, and neither is promoted from the
+other.
 
 ## Phase 12 playable corpus and visible checkpoints
 

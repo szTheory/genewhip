@@ -224,6 +224,13 @@ if (ROOT / RELEASE_RECORD).exists():
             fail("docs/delivery.md published v0.8.0 table lacks the row %r" % row)
     require_sentence(published, "unsigned and unnotarized",
                      "docs/delivery.md published v0.8.0 unsigned status")
+    for label, run in (("qualification", release_record["qualification"]),
+                       ("publisher", release_record["publisher"])):
+        link = "actions/runs/%s/attempts/%s" % (run["run_id"], run["run_attempt"])
+        require_sentence(published, link,
+                         "docs/delivery.md published v0.8.0 %s run link" % label)
+    require_sentence(published, ADOPTION_SENTENCE,
+                     "docs/delivery.md published v0.8.0 adoption result")
 
 # ---------------------------------------------------- adoption (guarded) ---
 if (ROOT / ADOPTION_RECORD).exists():

@@ -424,7 +424,8 @@ Linux x86_64 Libretro core archive, each with a checksum sidecar and a
 qualification receipt, bound by `inventory.json` and `SHA256SUMS`. The Desktop
 archive now ships the admitted `save.smd` and `save.mdx` container twins and the
 adopter-facing `image.md` page, so the downloaded-release image lane can use the
-published bytes.
+published bytes. The v0.8.0 image members and their authority classes are
+documented in [image.md](image.md).
 
 The release is unsigned and unnotarized. Whole-game compatibility, physical
 display and audio quality, latency, and unmeasured platforms remain unproven.
@@ -447,9 +448,62 @@ corruption asymmetry, the line-224 HINT/VINT race fallback, a per-tick H table,
 CRAM mid-line effects and 128 KiB VRAM. The Phase 12 desktop stock-RetroArch
 lanes remain owner-deferred human items and are unknown.
 
-The public v0.8.0 downloaded-release adoption leg is recorded only after the
-release record exists; until then the lane and its acceptance condition are
-stated without a pass claim.
+The public v0.8.0 downloaded-release adoption leg is recorded from the release
+record in the published section below.
+
+### Published v0.8.0 release
+
+The [v0.8.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.8.0)
+was published from source commit
+[`724abb830845545a88fffcfe46d7977b52e21408`](https://github.com/szTheory/genewhip/commit/724abb830845545a88fffcfe46d7977b52e21408),
+the two-parent release merge whose tree
+`fff659e6a0bf0c915a8099ba2d62b26532d4375f` is the qualified source tree.
+Exact-source qualification passed as
+[`ci.yml` run 50985443634, attempt 1](https://github.com/szTheory/genewhip/actions/runs/50985443634/attempts/1);
+the publisher ran as
+[`release.yml` run 50988564605, attempt 1](https://github.com/szTheory/genewhip/actions/runs/50988564605/attempts/1).
+An earlier publisher dispatch (run 50988206766) published no assets and is
+recorded as history. Downloaded-byte qualification recorded `qualified` with
+`downloaded_bytes` verified and `release_signature_status`
+`unsigned_and_unnotarized`. The `v0.8.0` tag resolves to the same commit, so
+the qualified source and the published source are identical.
+
+The release carries eleven digest-bound files:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `3ba680e649ea7a4eba4d345fdfe72a5301bd2c282a6bb0afde90f36a67f5ba9a` |
+| `genewhip-0.8.0-linux-x86_64-libretro.tar.gz` | `07d853651fd4a50c9b4d61f3eead1e6d42a1c122371adfbcdd901fe886ad9236` |
+| `genewhip-0.8.0-linux-x86_64-libretro.tar.gz.qualification.json` | `9ea289940842402a606ae75fc2f148fc88eb1b1344e5aee2f563101751fc6eb7` |
+| `genewhip-0.8.0-linux-x86_64-libretro.tar.gz.sha256` | `a3bd3e1e97721367f38d49a15aff8379075cfc70d4db342295ca46613c8a044c` |
+| `genewhip-0.8.0-playable-preview-macos-arm64.tar.gz` | `0e8c16f7c0d9c0e5490779efdbd55e9944c3b393cd3f7127a7a66fdd8303b139` |
+| `genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.qualification.json` | `e775474c28e7ea159741698aa1dedbce5ecd0166d2ef3c97f7ee21b07e64ea1a` |
+| `genewhip-0.8.0-playable-preview-macos-arm64.tar.gz.sha256` | `bf462f93728d6898a18578ea2e0a4f33ce80e90699053fc11eb4e3aa44645739` |
+| `genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz` | `1d18a3404bf922b69d08ed0e056f13be5277e7b319c2938c51b43f4e09b6a067` |
+| `genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json` | `2d6b8f70aba09292ce5e92285e5fb092988c4eb06dc749ef9e5f82206bbd322e` |
+| `genewhip-0.8.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256` | `e013331914fc9f101a89008bed6b9aff751986b2e85a5807c051e16a3238d76f` |
+| `inventory.json` | `e3126960666a9806744d457b3c0e5f2a61eb09ac723c8539d936ddc1601c0c84` |
+
+Downloaded-byte adoption passed for v0.8.0 on macOS arm64 and hosted Linux.
+The combined adoption outcome is `pass`. On macOS the digest-verified
+Desktop archive reproduced the recorded visible checkpoint and the save
+continuation, and the downloaded SDK's shipped consumer configured, built,
+linked and passed its CTest suite. The hosted Ubuntu 24.04 x86_64 lane
+([run 51080690372, attempt 1](https://github.com/szTheory/genewhip/actions/runs/51080690372/attempts/1))
+built only `libretro_host` from the exact source checkout and passed the smoke,
+save-memory and mapper modes against the downloaded Linux core. The
+downloaded-image twin lanes reached the same decoded identity, field-hash
+checkpoint and save transition as their `.bin` twins on both hosts. Each lane
+is recorded separately in
+[`evidence/phase42-adoption.json`](../evidence/phase42-adoption.json),
+[`evidence/phase42-image-adoption-macos.json`](../evidence/phase42-image-adoption-macos.json)
+and
+[`evidence/phase42-image-adoption-linux.json`](../evidence/phase42-image-adoption-linux.json),
+and neither lane is promoted from the other.
+
+The release remains unsigned and unnotarized. The source-bound release record,
+the eleven asset digests and every remaining unproven claim and named unknown
+are in [`evidence/phase42-release.json`](../evidence/phase42-release.json).
 
 ## Local repository preflight
 
