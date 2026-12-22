@@ -466,8 +466,8 @@ selects no timing profile.
 ## API 7 observation additions
 
 API 7 adds `gw_get_observation(const gw_machine *, gw_vdp_observation *)`, a
-bounded copy-out VDP snapshot of exactly 440 bytes. The caller zero-initializes
-the output with `struct_size = sizeof(gw_vdp_observation)` and
+bounded copy-out VDP snapshot (440 bytes at API 7; API 8 grew the snapshot to 480 bytes).
+The caller zero-initializes the output with `struct_size = sizeof(gw_vdp_observation)` and
 `version = GW_API_VERSION`; the query validates both before writing any field, so
 a wrong size/version returns `GW_ERROR_VERSION` and NULL arguments return
 `GW_ERROR_ARGUMENT` with the output byte-unchanged (threat T-14-03). The snapshot
@@ -812,6 +812,8 @@ still no public snapshot, so native layouts must not be serialized.
 | Sprite overflow entry count | cleared at line 0 | kept (latched at publish) | no |
 | DMA bytes remaining | 0 | 0 | yes; mirror of hashed `dma.remaining` |
 
+See [State roster (v0.9)](#state-roster-v09) for the serialization class of every field; the Phase 2 columns above answer cold-init/reset semantics only and are not the serialization roster.
+
 The raw digest includes all 24 VDP registers, so writes to registers 6, 8, 9 and
 14 change it even though no execution or render path reads them; the inert-register
 contract compares a four-byte-normalized copy and the rendered behavior, and the
@@ -856,6 +858,58 @@ the default is308. Original IRQ/marker/stack-fault guests compare exact source,
 input, field and PCM observations in both clients. The first243 real RECURSION
 source samples match the measured unoptimized prefix exactly. This changes
 tool call frequency, not the core scheduler or emulated clock.
+
+## State roster (v0.9)
+
+The [Phase 2 plus PSG inventory](#state-inventory-phase-2-plus-psg) answers
+cold-init/reset semantics and whether an item affects execution; this section
+answers a different question — the serialization class of every `struct
+gw_machine` leaf. The exhaustive list is `src/state_roster.h`; the tables here
+are a grouped summary, and the roster contract derives every published count
+from that header.
+
+| Class | Rows | Serialized? | Load policy |
+|---|---|---|---|
+| execution | 148 | yes | restored byte for byte |
+| output-continuation | 9 | yes | restored byte for byte so delivered pictures and PCM continue |
+| identity | 3 | no | validated and refused on mismatch |
+| config | 13 | no | validated and refused on mismatch, never restored |
+| excluded | 51 | no | disposition below |
+
+An excluded row carries one of five dispositions:
+
+| Disposition | Rows | Meaning |
+|---|---|---|
+| none | 7 | not in the state; the destination value is left unchanged — pure constants, host-configured capacities and image provenance |
+| reset | 41 | zeroed on load: observation counters, diagnostics counters, `has_field`/`front_width`/`front_sequence`, sprite deltas, fast-forward count |
+| clear-preserve-capacity | 2 | content cleared, host-configured capacity preserved: diagnostic records and audio trace |
+| per-run-scratch | 1 | zeroed; not machine state: `fields_this_run` |
+| test-only | 0 | the `GW_TEST_HOOKS` tail is not rostered |
+
+The roster reaches every subsystem: the VDP (`reg`, `vram`, `cram`, `vsram`,
+`sat_cache`, `sprite_eval`, `fifo`, DMA, interrupt scheduling, `advanced_tick`),
+the Z80 (register file, prefix/micro-op state, arbitration), the YM2612
+(registers, operators, channels, timers, DAC), the mapper (`mapper_bank`), the
+video buffers (`buffers[video.back]` only), and the PSG, I/O, save, audio and CPU
+state.
+
+Five points are worth stating explicitly. `video.buffers` is one roster row and
+only `buffers[video.back]` travels as output-continuation. `buffers[video.back^1]`
+is not serialized because a load clears `has_field`, so the destination
+re-renders it. `io.version` and `ym.waveform` are pure constants excluded with
+the `none` disposition because every machine already holds the identical value.
+The `GW_TEST_HOOKS` tail is not production state. The serializer, byte layout and
+size constant belong to Phase 44, so this phase ships no serializer.
+
+The Phase 2 plus PSG table is the historical cold-init/reset record and is not
+the serialization roster; where the two differ, the roster's class governs
+serialization. Two Phase 2 cells answer a different question than the roster
+answers: the `Field buffers (2 x 224 lines, XRGB8888), widths, has-field` row's
+`output only` answer and the `Per-run scratch (`fields_this_run`, next line
+tick)` row's `derived each run` answer. The resolution runs in one direction:
+`next_line` and `next_line_tick` are execution state — the raster authority,
+hashed by the digest — while `has_field`, `front_width` and `front_sequence` are
+reset on load, and `buffers[video.back]` is output-continuation.
 
 ## Consolidated limitations (Phase 2/4)
 
