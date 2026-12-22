@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The 24 audited CTest targets keep the properties that make `ctest -j` safe.
+"""The 26 audited CTest targets keep the properties that make `ctest -j` safe.
 
 Each entry is the hazard recorded by the 2026-12-18 parallelism audit: the
 mutation gates copy the tree and run clean builds, the assembler tests share a
@@ -40,11 +40,14 @@ EXPECTED_PROPERTIES = {
                                  "RESOURCE_LOCK": "gw-mutation-build;gw-repo-untracked"},
     "mdx_decode_mutation_gate": {"RUN_SERIAL": True,
                                  "RESOURCE_LOCK": "gw-mutation-build;gw-repo-untracked"},
+    "bus_window_mutation_gate": {"RUN_SERIAL": True,
+                                 "RESOURCE_LOCK": "gw-mutation-build;gw-repo-untracked"},
     "vector_baseline_mutation": {"RUN_SERIAL": True,
                                  "RESOURCE_LOCK": "gw-mutation-build"},
     "z80_toolchain": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "z80_toolchain_negative_control": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "z80_original_rom_pipeline": {"RESOURCE_LOCK": "gw-binutils-cache"},
+    "bus_window_reproduction": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "mapper_scenario_contract": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "battery_save_admission": {"RESOURCE_LOCK": "gw-binutils-cache"},
     "mapper_fixture_admission": {"RESOURCE_LOCK": "gw-binutils-cache"},
@@ -83,6 +86,8 @@ EXPECTED_BASELINE_PROPERTIES = {
     "smd_decode_mutation_gate": {"TIMEOUT": 1200,
                                  "LABELS": ["hooks", "mutation"]},
     "mdx_decode_mutation_gate": {"TIMEOUT": 1200,
+                                 "LABELS": ["hooks", "mutation"]},
+    "bus_window_mutation_gate": {"TIMEOUT": 1200,
                                  "LABELS": ["hooks", "mutation"]},
     "vector_baseline_mutation": {"TIMEOUT": 600},
     "z80_toolchain": {"TIMEOUT": 120, "SKIP_RETURN_CODE": 77},

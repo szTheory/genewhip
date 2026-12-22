@@ -79,9 +79,29 @@ Registers are byte-wide and decoded only at these odd addresses:
 | `0xA10009` | Port 0 control | read/write |
 | `0xA1000B` | Port 1 control | read/write |
 
-Word and longword access, even addresses and every other `0xA1xxxx` address stay
-fail-closed with `GW_STOP_UNSUPPORTED_ADDRESS` (including `0xA10000`). There are no
-mirrors.
+The serial block at `0xA1000F..0xA1001F` is decoded byte-wide at its odd
+addresses for ports 1-3. Every serial write is ignored, and reads return the
+measured reset table:
+
+| Address | Register | Read value |
+|---|---|---|
+| `0xA1000F`, `0xA10015`, `0xA1001B` | TxDATA | `0xFF` |
+| `0xA10011`, `0xA10017`, `0xA1001D` | RxDATA | `0x00` |
+| `0xA10013`, `0xA10019`, `0xA1001F` | S-CTRL | `0x00` |
+
+The primary source permits byte and word access with only the lower byte
+meaningful. The core deliberately models byte-only at odd addresses: byte
+accesses at even addresses and all word and long accesses in this block fail
+closed with `GW_STOP_UNSUPPORTED_ADDRESS`. The core does not model serial
+transmit/receive dynamics; the read values are the measured reset table recorded
+`declared-approximate`. For the pad registers above, byte reads and writes and
+word and long writes at even addresses fail closed (including `0xA10000`); a
+word read at an even address whose odd neighbour is a modeled register is
+accepted with the lower byte duplicated (Sega Software Manual p74), and a long
+read is two such word reads. Within the `0xA10000` I/O register block, every
+address other than the modeled registers above stays fail-closed. The Z80
+bus/reset registers at `0xA11100`/`0xA11200` and the SRAM/mapper registers at
+`0xA130F1..0xA130FF` are modeled separately, and there are no mirrors.
 
 A data read composes each bit from the data latch where the bit is an output and
 from the pin level elsewhere: output bits are `control | 0x80` (bit 7 is always

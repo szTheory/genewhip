@@ -574,3 +574,11 @@ add_test(NAME z80_original_rom_pipeline COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/z80_pipeline.py)
 set_tests_properties(z80_original_rom_pipeline PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
   RESOURCE_LOCK "gw-binutils-cache")
+# The three Phase 41 authored fixtures have no manifest row, so the default
+# reproduction pass never reaches them. Rebuild each cited `.s` twice with the
+# pinned assembler and require the committed `.bin` to match, so a digest-bound
+# but unrelated binary cannot satisfy the ledger.
+add_test(NAME bus_window_reproduction COMMAND ${Python3_EXECUTABLE} -I
+  ${CMAKE_CURRENT_SOURCE_DIR}/bus_window_reproduction.py)
+set_tests_properties(bus_window_reproduction PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
+  RESOURCE_LOCK "gw-binutils-cache")

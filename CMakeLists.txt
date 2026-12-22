@@ -829,6 +829,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/image_sources_contract.py --check)
   set_tests_properties(image_sources_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 41 bus-window ledger binds the serial window and the Z80 word
+  # lanes to authored fixture digests and to the mutation gate's assertions.
+  add_test(NAME bus_sources_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/bus_sources_contract.py --check)
+  set_tests_properties(bus_sources_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # REG-03: every bound ledger row's fixture must be a CTest-registered binary
   # and the committed ledger delta is regenerated and recomputed here. The
   # historical boundary commits live on public main, so the check is meaningful
@@ -905,6 +911,16 @@ if(BUILD_TESTING)
   add_test(NAME save_twin_contract COMMAND save_twin_contract
     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
   set_tests_properties(save_twin_contract PROPERTIES TIMEOUT 30 LABELS triage-contract)
+  # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
+  # test hooks, so it registers unconditionally.
+  add_executable(bus_window_contract tests/api/bus_window_contract.c)
+  target_link_libraries(bus_window_contract PRIVATE Genewhip::core)
+  set_target_properties(bus_window_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME bus_window_contract COMMAND bus_window_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/io_window.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/z80_ram_word.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/init_combined.bin)
+  set_tests_properties(bus_window_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
   set_tests_properties(movem_contract PROPERTIES TIMEOUT 30)
   set_tests_properties(cpu_timing_scaffold_contract cpu_helpers_contract PROPERTIES TIMEOUT 30)
   set_tests_properties(cpu_register_families_contract PROPERTIES TIMEOUT 60)

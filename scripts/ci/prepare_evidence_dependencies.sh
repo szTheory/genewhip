@@ -23,4 +23,7 @@ TIMEFORMAT='ci-stage m68k-receipt-validation %3R seconds'; time python3 tests/ev
 # Rebuild every frozen source-built ROM with these exact current-host receipts;
 # any output drift blocks the lane and requires fresh fixture admission.
 TIMEFORMAT='ci-stage rom-reproduction %3R seconds'; time bash scripts/fixtures/build-original-roms.sh --verify-reproducible
+# The three authored bus-window fixtures have no fixtures/manifest.json row, so
+# the default enumeration never reaches them. Verify them by their ledger names.
+TIMEFORMAT='ci-stage bus-window-reproduction %3R seconds'; time bash scripts/fixtures/build-original-roms.sh --verify-reproducible io_window z80_ram_word init_combined
 TIMEFORMAT='ci-stage fm-comparison-preparation %3R seconds'; time python3 -I scripts/ci/run_optional_fm.py -- python3 tools/evidence/fm_compare/compare.py --fetch --build

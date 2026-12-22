@@ -111,13 +111,24 @@ int gw_z80_int_asserted(const gw_machine *m, uint64_t tick)
 static int z80_ram_access(gw_machine *m,uint32_t address,unsigned size,int write,uint32_t *value)
 {
     gw_z80 *z=&m->z80;
-    if (size != 1 || address > UINT32_C(0x00a03fff)) goto unsupported;
+    if ((size != 1 && size != 2) || (size == 2 && (address & 1u)) || address > UINT32_C(0x00a03fff)) goto unsupported;
     if (z->busreq) {
         uint16_t at=(uint16_t)(address & UINT32_C(0x1fff));
-        if (write) z->ram[at]=(uint8_t)*value;
-        else *value=z->ram[at];
+        if (size == 1) {
+            if (write) z->ram[at]=(uint8_t)*value;
+            else *value=z->ram[at];
+        } else {
+            if (write) z->ram[at] = (uint8_t)(*value >> 8);
+            else {
+                uint32_t byte = z->ram[at];
+                *value = (uint32_t)byte | ((uint32_t)byte << 8);
+            }
+        }
     } else if (!write) {
-        *value=GW_Z80_UNKNOWN_READ; /* ungranted/reset read value is unknown */
+        /* Ungranted/reset read value is unknown. A word read duplicates the
+         * unknown byte, matching the granted word-read rule above, rather than
+         * zero-extending it to a real-looking 0x00FF. */
+        *value = size == 2 ? UINT32_C(0xffff) : GW_Z80_UNKNOWN_READ;
     }
     return 1;
 unsupported:

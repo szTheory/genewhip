@@ -58,6 +58,7 @@ HOOKS_ROSTER = frozenset({
     "image_mutation_gate",
     "smd_decode_mutation_gate",
     "mdx_decode_mutation_gate",
+    "bus_window_mutation_gate",
     "vector_baseline_mutation",
     # Registered only under `if(GENEWHIP_TEST_HOOKS)` beside the mutation gates.
     "ctest_properties_contract",
@@ -78,6 +79,13 @@ IMAGE_CONTRACTS = (
     "save_twin_contract",
 )
 
+BUS_CONTRACTS = (
+    "bus_sources_contract",
+    # The C passing-after control for every Phase 41 bus-ledger row. It is
+    # registered unconditionally, so pin its declaration and configured entry.
+    "bus_window_contract",
+)
+
 FIXTURE_CONTRACTS = (
     # Registered unconditionally beside the other BUILD_TESTING contracts.
     "mdx_fixture_builder",
@@ -87,6 +95,7 @@ FIXTURE_CONTRACTS = (
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE36_CONTRACTS)
                                      | set(IMAGE_CONTRACTS)
+                                     | set(BUS_CONTRACTS)
                                      | set(FIXTURE_CONTRACTS)))
 
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
@@ -327,8 +336,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 26)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 26)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 29)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 29)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

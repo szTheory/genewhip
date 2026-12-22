@@ -15,6 +15,7 @@
     "ym_compare_repeat",
     "z80_toolchain",
     "z80_toolchain_negative_control",
-    "z80_original_rom_pipeline"
+    "z80_original_rom_pipeline",
+    "bus_window_reproduction"
   ]
 }

@@ -293,6 +293,7 @@ int gw_bus_read(gw_machine *m, uint32_t address, unsigned size, uint32_t *value)
     }
     if (is_vdp(address)) return vdp_access(m, address, size, 0, value);
     if (is_psg(address)) return psg_access(m, address, size, 0, value);
+    if (size == 1 && gw_io_serial_decodes(address)) return io_access(m, address, 0, value);
     if (size == 1 && gw_io_decodes(address)) return io_access(m, address, 0, value);
     /* Sega Software Manual p74 permits aligned I/O word reads, with only
      * the lower byte meaningful. MacDonald hardware notes v0.8 section3
@@ -334,6 +335,7 @@ int gw_bus_write(gw_machine *m, uint32_t address, unsigned size, uint32_t value)
     }
     if (is_vdp(address)) return vdp_access(m, address, size, 1, &value);
     if (is_psg(address)) return psg_access(m, address, size, 1, &value);
+    if (size == 1 && gw_io_serial_decodes(address)) return io_access(m, address, 1, &value);
     if (size == 1 && gw_io_decodes(address)) return io_access(m, address, 1, &value);
     /* Sega mapper page registers: odd byte writes to 0x00a130f3..0x00a130ff
      * select the six-bit page for slots 1-7. Values 0x40..0xff fail closed

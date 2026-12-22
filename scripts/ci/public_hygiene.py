@@ -154,11 +154,60 @@ def _verified_manifest_binding(root, name, path):
         return False
 
 
+BUS_WINDOW_NOTICE = "tests/devices/roms/NOTICES.md"
+# The only three `.bin` fixtures the public gate admits through the bus ledger,
+# each bound to its authored source. The map is exact: a fourth ledger entry, an
+# absolute source or a binary outside this set stays rejected even though the
+# ledger itself is ordinary public source.
+BUS_WINDOW_FIXTURES = {
+    "tests/devices/roms/io_window.bin": "tests/devices/roms/io_window.s",
+    "tests/devices/roms/z80_ram_word.bin": "tests/devices/roms/z80_ram_word.s",
+    "tests/devices/roms/init_combined.bin": "tests/devices/roms/init_combined.s",
+}
+
+
+def _verified_bus_window_fixture(root, name, path):
+    """Allow exactly the three authored bus-window fixtures bound by the ledger.
+
+    The fixtures/manifest.json denominator stays frozen at 42, so these authored
+    `.bin` fixtures bind through ``evidence/bus_sources.json`` and the directory
+    notice instead. The name must be one of the three declared pairs and its
+    ledger source must be that pair's repository-relative ``.s``; the binary,
+    source and notice digests are all re-checked. Any other binary, an absolute
+    source or a fourth ledger entry stays rejected.
+    """
+    try:
+        expected_source = BUS_WINDOW_FIXTURES.get(name)
+        if expected_source is None or path.is_symlink():
+            return False
+        ledger = json.loads((root / "evidence/bus_sources.json").read_text())
+        entries = ledger.get("authored_fixtures")
+        if not isinstance(entries, list):
+            return False
+        entry = next((item for item in entries
+                      if isinstance(item, dict) and item.get("fixture") == name), None)
+        if entry is None or entry.get("source") != expected_source:
+            return False
+        source = root / expected_source
+        notice = (root / BUS_WINDOW_NOTICE).read_text()
+        return (source.is_file()
+                and entry.get("sha256") == _sha256(path)
+                and entry.get("source_sha256") == _sha256(source)
+                and "authored solely for the bus-window controls" in notice
+                and "No emulator output" in notice
+                and "repository MIT license" in notice
+                and pathlib.PurePosixPath(expected_source).name in notice)
+    except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
+        return False
+
+
 def _verified_public_candidate(root, name, path):
     """Allow only the exact versioned admitted ROM bound to current identities."""
     if path.is_symlink():
         return _verified_original_rom(root, name, path)
     if _verified_authored_fixture(root, name, path):
+        return True
+    if _verified_bus_window_fixture(root, name, path):
         return True
     if _verified_container_twin(root, name, path):
         return True
