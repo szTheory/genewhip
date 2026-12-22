@@ -27,7 +27,7 @@ MODULE = ROOT / "scripts/release/v02_qualification.py"
 EXPECTED_WORKFLOW_JOBS = frozenset({
     "safety", "safety-linux", "changes", "macos-pr", "base-judge",
     "gameplay", "libretro", "product-smoke", "phase7-fast", "desktop",
-    "package", "v07-package", "release-source", "attestation",
+    "package", "v08-package", "release-source", "attestation",
     "performance", "v02-runtime", "v02-benchmark-control",
     "v02-benchmark-recursion94", "v02-benchmark-tank-battle",
     "v02-package", "v02-release-qualification", "required-aggregate",
@@ -2774,10 +2774,10 @@ print(json.dumps({'parent_limit':resource.getrlimit(resource.RLIMIT_FSIZE),'stat
                        "libretro", "required-aggregate"}
         pr_doc_only = pr_selected - {"macos-pr"}
         push_selected = {"safety", "product-smoke", "performance", "libretro",
-                         "v07-package", "release-source", "attestation",
+                         "v08-package", "release-source", "attestation",
                          "required-aggregate"}
         dispatch_none = set(jobs) - {"safety-linux", "changes", "macos-pr",
-                                     "base-judge", "libretro", "v07-package",
+                                     "base-judge", "libretro", "v08-package",
                                      "release-source", "schedule-changed",
                                      "extended"}
         schedule_selected = {"schedule-changed", "extended"}
@@ -2799,7 +2799,10 @@ print(json.dumps({'parent_limit':resource.getrlimit(resource.RLIMIT_FSIZE),'stat
             selected = set()
             for name, lines in jobs.items():
                 expression = next(line.strip()[4:] for line in lines if line.startswith("    if: "))
-                expression = expression.replace("always()", "True").replace("&&", "and").replace("||", "or")
+                if expression.startswith("${{") and expression.endswith("}}"):
+                    expression = expression[3:-2].strip()
+                expression = (expression.replace("!cancelled()", "True")
+                              .replace("always()", "True").replace("&&", "and").replace("||", "or"))
                 expression = re.sub(r"needs\.([a-z0-9-]+)\.outputs\.([A-Za-z0-9_-]+)",
                                     r"needs_outputs['\1']['\2']", expression)
                 expression = re.sub(r"needs\.([a-z0-9-]+)\.result", r"needs_result['\1']", expression)
@@ -3857,7 +3860,7 @@ with (root/'runner-receipt.json').open('x+', encoding='utf-8') as receipt:
         self.assertIn("name: release-input-${{ github.run_id }}-${{ github.run_attempt }}", v02_package)
         self.assertIn("path: build/v02/package-transfer/payload/artifacts/release-assets/*", v02_package)
         attestation = workflow.split("  attestation:\n", 1)[1].split("  performance:\n", 1)[0]
-        self.assertIn("needs: [package, v07-package, v02-package, v02-release-qualification, libretro]", attestation)
+        self.assertIn("needs: [package, v08-package, v02-package, v02-release-qualification, libretro]", attestation)
         self.assertIn("name: release-input-${{ github.run_id }}-${{ github.run_attempt }}", attestation)
         self.assertIn("name: release-identity-${{ github.run_id }}-${{ github.run_attempt }}", attestation)
         self.assertIn("verify_attestation_inputs.py verify", attestation)

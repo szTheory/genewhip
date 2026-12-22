@@ -1004,14 +1004,26 @@
           "container": "smd",
           "decoded_bytes": 16384,
           "decoded_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+          "format": "smd",
           "path": "fixtures/battery-save-v1/save.smd",
+          "raw": {
+            "bytes": 16384,
+            "path": "fixtures/battery-save-v1/save.bin",
+            "sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f"
+          },
           "sha256": "df921bc0a7e6b7e0eff609904fae8c9894d6e2275630b9f99f62d6a3fee18079"
         },
         {
           "container": "mdx",
           "decoded_bytes": 16384,
           "decoded_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+          "format": "mdx",
           "path": "fixtures/battery-save-v1/save.mdx",
+          "raw": {
+            "bytes": 16384,
+            "path": "fixtures/battery-save-v1/save.bin",
+            "sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f"
+          },
           "sha256": "3916257c5fe089abbce94e57b1c395f409b814b6d508261db1ff5752c8a3c215"
         }
       ],

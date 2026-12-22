@@ -429,7 +429,7 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
     if (info == NULL)
         return;
     info->library_name = "Genewhip";
-    info->library_version = "0.7.0";
+    info->library_version = "0.8.0";
     info->valid_extensions = "bin|gen|md|smd|mdx";
     /* need_fullpath = false and block_extract = false delegate archive
      * extraction to the frontend: RetroArch extracts a member and passes the

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Genewhip VERSION 0.7.0 LANGUAGES C)
+project(Genewhip VERSION 0.8.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -661,9 +661,21 @@ if(BUILD_TESTING)
     --root ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(release_staging_hygiene_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
-  add_test(NAME v07_package_contract COMMAND ${Python3_EXECUTABLE} -I
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_package_contract.py)
-  set_tests_properties(v07_package_contract PROPERTIES TIMEOUT 60
+  add_test(NAME v08_package_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_package_contract.py)
+  set_tests_properties(v08_package_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v08_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_inventory_contract.py)
+  set_tests_properties(v08_inventory_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v08_delivery_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_delivery_contract.py)
+  set_tests_properties(v08_delivery_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v08_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_adoption_contract.py)
+  set_tests_properties(v08_adoption_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v07_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_inventory_contract.py)
@@ -780,13 +792,25 @@ if(BUILD_TESTING)
     set_tests_properties(phase35_regression_evidence_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
+  # The v0.8.0 milestone-exit regression record is written at the plan boundary,
+  # so guard it on presence like the phase35 record. It reconciles the recorded
+  # denominator and bounds against the measured full-lane report when present.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-regression.json)
+    add_test(NAME phase42_regression_evidence_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase42_release_evidence_contract.py
+      --check-regression --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-regression.json)
+    set_tests_properties(phase42_regression_evidence_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
   # The refreshed baseline identity is the only proof that the rebaseline record
   # binds the current measured-input set, so register the mode guarded on the
   # record's presence. A skipped host-busy record is accepted by the contract.
   # The newest record wins: a later phase that changes a measured input writes
   # its own record rather than rewriting an earlier phase's history.
   set(GENEWHIP_REBASELINE_RECORD "")
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-rtf-rebaseline.json)
+    set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-rtf-rebaseline.json)
+  elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
     set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase36-rtf-rebaseline.json)
   elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
     set(GENEWHIP_REBASELINE_RECORD ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase35-rtf-rebaseline.json)
@@ -805,6 +829,14 @@ if(BUILD_TESTING)
   add_test(NAME phase35_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase35_release_docs_contract.py)
   set_tests_properties(phase35_release_docs_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 42 image and v0.8.0 documentation contract asserts the image page,
+  # the four adopter pages and the pre-publication delivery section. It stays
+  # unconditional; its published-release and adoption checks are guarded inside
+  # the contract on evidence/phase42-release.json and phase42-adoption.json.
+  add_test(NAME phase42_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase42_release_docs_contract.py)
+  set_tests_properties(phase42_release_docs_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Phase 27 calibration provenance, the evidence-authority policy clauses and
   # the zero-VDP-behaviour guard are unconditional so both the hooks-enabled

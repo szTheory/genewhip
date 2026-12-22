@@ -22,15 +22,27 @@ does. The record schema is ``genewhip-image-adoption-v1`` with
 ``byte_source: release-shaped-local``. It carries repository-relative member
 names, sizes and digests only - no absolute path, ROM byte or save byte.
 
-``--self-test`` runs the positive lane and then three named controls, each in
-its own process: a decoded-body byte flipped at container offset ``0x300`` must
-report ``twin-identity-mismatch:rom_digest``, a corrupted sidecar must report
-``archive-digest-mismatch`` and a ``../escape`` member must report
-``archive-member-unsafe``. A control exits 0 only when its named refusal fires.
+``--downloaded`` (Phase 42) consumes the verified delivery record produced by
+``scripts/release/qualify_delivery.py`` plus the directory that holds the
+published bytes. It validates the ``genewhip-v08-delivery-v1`` record, selects
+the platform archive, re-checks its SHA-256 against ``asset_digests``, safely
+extracts it and runs the same twin checkpoint. macOS uses the downloaded Desktop
+archive's ``bin/gw_headless`` and its packaged ``save.bin``/``save.smd``/
+``save.mdx`` twins; Linux uses the downloaded module and the exact-source
+``gw_headless``/``libretro_host`` plus the committed authored twins. The record
+carries ``byte_source: downloaded-release`` and a ``fixture_source`` of
+``downloaded-archive`` (macOS) or ``committed-authored`` (Linux).
 
-The reserved ``--downloaded --release-tag v0.8.0`` path fails closed with
-``downloaded-release-not-configured``; Phase 42 wires it to the published
-assets.
+``--self-test`` runs the positive release-shaped lane and then three named
+controls, each in its own process: a decoded-body byte flipped at container
+offset ``0x300`` must report ``twin-identity-mismatch:rom_digest``, a corrupted
+sidecar must report ``archive-digest-mismatch`` and a ``../escape`` member must
+report ``archive-member-unsafe``. A control exits 0 only when its named refusal
+fires. The self-test then stages a copy of the built archive under the macOS
+release name, writes a synthetic shape-valid v08 delivery record and runs the
+downloaded lane once, comparing its decoded identity, checkpoint and save word
+with the release-shaped lane; three more controls flip ``downloaded_bytes``, the
+release tag and the archive digest and must reject before extraction.
 
 Standard library only, so ``python3 -I`` can run it without the repository on
 ``sys.path``.
@@ -62,12 +74,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCHEMA = "genewhip-image-adoption-v1"
 IMAGE_LINE_SCHEMA = "genewhip-image-v1"
 SELF_TEST_SCHEMA = SCHEMA
+DELIVERY_SCHEMA = "genewhip-v08-delivery-v1"
 
 FIELDS = 8
 SAVE_PROFILE = "sram-8k"
 SRAM_HEADER_FLAG = 1
 CONTAINER_OFFSET_FLIP = 0x300
-VERSION = "0.7.0"
+VERSION = "0.8.0"
+RELEASE_TAG = "v0.8.0"
 
 RAW_NAME = "save.bin"
 SMD_NAME = "save.smd"
@@ -78,6 +92,7 @@ DESKTOP_MEMBER = "bin/genewhip-desktop"
 INFO_MEMBER = "genewhip_libretro.info"
 MODULE_MEMBER = "genewhip_libretro.so"
 PACKAGE_ARCHIVE = f"genewhip-{VERSION}-linux-x86_64-libretro.tar.gz"
+DESKTOP_ARCHIVE = f"genewhip-{VERSION}-playable-preview-macos-arm64.tar.gz"
 
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
@@ -99,6 +114,9 @@ CONTROLS = (
 )
 
 BYTE_SOURCE_RELEASE_SHAPED = "release-shaped-local"
+BYTE_SOURCE_DOWNLOADED_RELEASE = "downloaded-release"
+FIXTURE_SOURCE_DOWNLOADED_ARCHIVE = "downloaded-archive"
+FIXTURE_SOURCE_COMMITTED_AUTHORED = "committed-authored"
 
 IMAGE_FIELDS = ("format", "input_size", "input_digest", "rom_size",
                 "rom_digest", "header_flags")
@@ -123,6 +141,13 @@ def sha256_file(path: pathlib.Path) -> str:
         for block in iter(lambda: handle.read(65536), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def read_json(path: pathlib.Path):
+    try:
+        return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise AdoptionError("release-record-unreadable") from None
 
 
 def json_lines(text: str):
@@ -356,6 +381,21 @@ def safe_extract(archive: pathlib.Path, destination: pathlib.Path):
     return written
 
 
+def archive_root_for(extracted: pathlib.Path, platform: str) -> pathlib.Path:
+    """Find the directory that holds the packaged runners.
+
+    The published archives wrap their members in a single top-level prefix
+    directory; the release-shaped self-test archive does not. Accept either.
+    """
+    marker = HEADLESS_MEMBER if platform == "macos" else MODULE_MEMBER
+    candidates = [extracted]
+    candidates.extend(sorted(path for path in extracted.iterdir() if path.is_dir()))
+    for candidate in candidates:
+        if (candidate / marker).is_file():
+            return candidate
+    raise AdoptionError("archive-layout-unexpected")
+
+
 # --------------------------------------------------------------------------
 # Twin checkpoint and optional routes
 # --------------------------------------------------------------------------
@@ -442,12 +482,148 @@ def checkpoint_record(raw_run: dict, smd_run: dict, containers: dict) -> dict:
     }
 
 
+def run_twin_checkpoint(args, scratch: pathlib.Path, root: pathlib.Path, *,
+                        headless: pathlib.Path | None = None,
+                        fixtures_root: pathlib.Path | None = None,
+                        desktop_path: pathlib.Path | None = None,
+                        control: str | None = None) -> dict:
+    """Run the .bin/.smd/.mdx twin checkpoint over an extracted archive root."""
+    root = pathlib.Path(root)
+    headless = pathlib.Path(headless) if headless is not None else root / HEADLESS_MEMBER
+    fixtures = (pathlib.Path(fixtures_root) if fixtures_root is not None
+                else root / FIXTURE_MEMBER_DIR)
+    raw_rom = fixtures / RAW_NAME
+    smd_rom = fixtures / SMD_NAME
+    mdx_rom = fixtures / MDX_NAME
+    for label, path in (("raw", raw_rom), ("smd", smd_rom), ("mdx", mdx_rom),
+                        ("headless", headless)):
+        require(path.is_file(), f"extracted-member-missing:{label}")
+    require(os.access(headless, os.X_OK), "extracted-headless-not-executable")
+
+    if control == "twin-identity-mismatch:rom_digest":
+        data = bytearray(smd_rom.read_bytes())
+        require(len(data) > CONTAINER_OFFSET_FLIP, "control-container-too-small")
+        data[CONTAINER_OFFSET_FLIP] ^= 0xFF
+        smd_rom.write_bytes(bytes(data))
+
+    runs = scratch / "runs"
+    runs.mkdir()
+    container_a = runs / "raw-fresh.gwsave"
+    container_b = runs / "smd-fresh.gwsave"
+    container_c = runs / "smd-continued.gwsave"
+    raw_run = run_headless(headless, raw_rom, container_a)
+    smd_run = run_headless(headless, smd_rom, container_b)
+
+    # The named twin identity check runs before any field or exit check so a
+    # flipped decoded body reports its own token even if the run then stops.
+    compare_twins(raw_run, smd_run)
+    require(raw_run["exit"] == 0 and smd_run["exit"] == 0,
+            "headless-exit-nonzero")
+    require(len(raw_run["fields"]) == FIELDS, "checkpoint-field-count")
+    require(len(smd_run["fields"]) == FIELDS, "checkpoint-field-count")
+    require((raw_run["image"]["header_flags"] & SRAM_HEADER_FLAG) == SRAM_HEADER_FLAG,
+            "checkpoint-sram-profile-missing")
+
+    shutil.copyfile(container_a, container_c)
+    continued = run_headless(headless, smd_rom, container_c)
+    require(continued["exit"] == 0, "continuation-exit-nonzero")
+    require("SAVE: reject identity" not in continued["stderr"],
+            "continuation-identity-rejected")
+
+    raw_word = sram_word(container_a)
+    smd_word = sram_word(container_b)
+    continued_word = sram_word(container_c)
+    require(raw_word == 1 and smd_word == 1, "save-word-fresh")
+    require(continued_word == 2, "save-word-transition")
+
+    routes = {"headless": "pass"}
+    if args.host is not None and args.library is not None:
+        host = pathlib.Path(args.host)
+        library = pathlib.Path(args.library)
+        require(host.is_file(), "missing-host-binary")
+        require(library.is_file(), "missing-library")
+        raw_host = run_host(host, library, raw_rom)
+        smd_host = run_host(host, library, smd_rom)
+        compare_route("libretro", raw_host, smd_host,
+                      raw_run["image"]["rom_digest"])
+        routes["libretro"] = "pass"
+    else:
+        routes["libretro"] = "skipped"
+    if desktop_path is not None:
+        desktop = pathlib.Path(desktop_path)
+        require(desktop.is_file(), "missing-desktop-binary")
+        raw_desktop = run_desktop(desktop, raw_rom, runs / "desktop-raw.gwsave")
+        smd_desktop = run_desktop(desktop, smd_rom, runs / "desktop-smd.gwsave")
+        compare_route("desktop", raw_desktop, smd_desktop,
+                      raw_run["image"]["rom_digest"])
+        routes["desktop"] = "pass"
+    else:
+        routes["desktop"] = "skipped"
+
+    return {
+        "twins": {
+            "raw": twin_record(raw_rom, raw_run["image"]),
+            "smd": twin_record(smd_rom, smd_run["image"]),
+            "mdx": {"member": f"{FIXTURE_MEMBER_DIR}/{MDX_NAME}",
+                    "container_sha256": sha256_file(mdx_rom)},
+        },
+        "checkpoint": checkpoint_record(raw_run, smd_run, {
+            "raw_word": raw_word, "smd_word": smd_word,
+            "continued_word": continued_word,
+        }),
+        "save": {
+            "continuation_seed": "raw-fresh-container",
+            "rejection": None,
+        },
+        "routes": routes,
+    }
+
+
+def twin_record(path: pathlib.Path, image: dict) -> dict:
+    return {
+        "member": f"{FIXTURE_MEMBER_DIR}/{path.name}",
+        "container_sha256": sha256_file(path),
+        "input_size": image.get("input_size"),
+        "input_digest": image.get("input_digest"),
+        "rom_size": image.get("rom_size"),
+        "rom_digest": image.get("rom_digest"),
+        "header_flags": image.get("header_flags"),
+    }
+
+
+def parse_sidecar(path: pathlib.Path) -> str:
+    text = path.read_text(encoding="utf-8").strip()
+    match = SIDECAR_LINE.match(text)
+    require(match is not None, "archive-digest-mismatch")
+    return match.group(1)
+
+
+def assert_privacy(record) -> None:
+    text = json.dumps(record, sort_keys=True)
+    for token in PRIVATE_PATTERNS:
+        require(token not in text, f"record-leaks-private-token:{token!r}")
+
+
+def write_record(path: pathlib.Path, record) -> None:
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8")
+
+
+def host_record() -> dict:
+    return {"system": host_platform.system(),
+            "release": host_platform.release(),
+            "machine": host_platform.machine()}
+
+
 # --------------------------------------------------------------------------
-# The lane
+# The release-shaped lane
 # --------------------------------------------------------------------------
 
 
-def run_lane(args, *, byte_source: str, control: str | None):
+def run_lane(args, *, byte_source: str, control: str | None,
+             keep_archive: pathlib.Path | None = None):
     platform = resolve_platform(args)
     source_sha = args.source_sha or git_head()
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="genewhip-image-adoption-"))
@@ -488,78 +664,13 @@ def run_lane(args, *, byte_source: str, control: str | None):
         require(fetched.stat().st_size == len(archive_bytes),
                 "archive-digest-mismatch")
 
+        if keep_archive is not None:
+            pathlib.Path(keep_archive).write_bytes(archive_bytes)
+
         extracted = scratch / "extracted"
         safe_extract(fetched, extracted)
 
-        raw_rom = extracted / FIXTURE_MEMBER_DIR / RAW_NAME
-        smd_rom = extracted / FIXTURE_MEMBER_DIR / SMD_NAME
-        mdx_rom = extracted / FIXTURE_MEMBER_DIR / MDX_NAME
-        headless = extracted / HEADLESS_MEMBER
-        for label, path in (("raw", raw_rom), ("smd", smd_rom), ("mdx", mdx_rom),
-                            ("headless", headless)):
-            require(path.is_file(), f"extracted-member-missing:{label}")
-        require(os.access(headless, os.X_OK), "extracted-headless-not-executable")
-
-        if control == "twin-identity-mismatch:rom_digest":
-            data = bytearray(smd_rom.read_bytes())
-            require(len(data) > CONTAINER_OFFSET_FLIP, "control-container-too-small")
-            data[CONTAINER_OFFSET_FLIP] ^= 0xFF
-            smd_rom.write_bytes(bytes(data))
-
-        runs = scratch / "runs"
-        runs.mkdir()
-        container_a = runs / "raw-fresh.gwsave"
-        container_b = runs / "smd-fresh.gwsave"
-        container_c = runs / "smd-continued.gwsave"
-        raw_run = run_headless(headless, raw_rom, container_a)
-        smd_run = run_headless(headless, smd_rom, container_b)
-
-        # The named twin identity check runs before any field or exit check so a
-        # flipped decoded body reports its own token even if the run then stops.
-        compare_twins(raw_run, smd_run)
-        require(raw_run["exit"] == 0 and smd_run["exit"] == 0,
-                "headless-exit-nonzero")
-        require(len(raw_run["fields"]) == FIELDS, "checkpoint-field-count")
-        require(len(smd_run["fields"]) == FIELDS, "checkpoint-field-count")
-        require((raw_run["image"]["header_flags"] & SRAM_HEADER_FLAG) == SRAM_HEADER_FLAG,
-                "checkpoint-sram-profile-missing")
-
-        shutil.copyfile(container_a, container_c)
-        continued = run_headless(headless, smd_rom, container_c)
-        require(continued["exit"] == 0, "continuation-exit-nonzero")
-        require("SAVE: reject identity" not in continued["stderr"],
-                "continuation-identity-rejected")
-
-        raw_word = sram_word(container_a)
-        smd_word = sram_word(container_b)
-        continued_word = sram_word(container_c)
-        require(raw_word == 1 and smd_word == 1, "save-word-fresh")
-        require(continued_word == 2, "save-word-transition")
-
-        routes = {"headless": "pass"}
-        if args.host is not None and args.library is not None:
-            host = pathlib.Path(args.host)
-            library = pathlib.Path(args.library)
-            require(host.is_file(), "missing-host-binary")
-            require(library.is_file(), "missing-library")
-            raw_host = run_host(host, library, raw_rom)
-            smd_host = run_host(host, library, smd_rom)
-            compare_route("libretro", raw_host, smd_host,
-                          raw_run["image"]["rom_digest"])
-            routes["libretro"] = "pass"
-        else:
-            routes["libretro"] = "skipped"
-        if args.desktop is not None:
-            desktop = pathlib.Path(args.desktop)
-            require(desktop.is_file(), "missing-desktop-binary")
-            raw_desktop = run_desktop(desktop, raw_rom, runs / "desktop-raw.gwsave")
-            smd_desktop = run_desktop(desktop, smd_rom, runs / "desktop-smd.gwsave")
-            compare_route("desktop", raw_desktop, smd_desktop,
-                          raw_run["image"]["rom_digest"])
-            routes["desktop"] = "pass"
-        else:
-            routes["desktop"] = "skipped"
-
+        result = run_twin_checkpoint(args, scratch, extracted, control=control)
         member_rows = [{"name": name, "size": len(data), "sha256": sha256_bytes(data)}
                        for name, (data, _mode) in sorted(members.items())]
         record = {
@@ -567,30 +678,17 @@ def run_lane(args, *, byte_source: str, control: str | None):
             "platform": platform,
             "byte_source": byte_source,
             "source_sha": source_sha,
-            "host": {"system": host_platform.system(),
-                     "release": host_platform.release(),
-                     "machine": host_platform.machine()},
+            "host": host_record(),
             "archive": {
                 "name": archive_name,
                 "sha256": digest,
                 "sidecar_sha256": sha256_file(fetched_sidecar),
                 "members": member_rows,
             },
-            "twins": {
-                "raw": twin_record(raw_rom, raw_run["image"]),
-                "smd": twin_record(smd_rom, smd_run["image"]),
-                "mdx": {"member": f"{FIXTURE_MEMBER_DIR}/{MDX_NAME}",
-                        "container_sha256": sha256_file(mdx_rom)},
-            },
-            "checkpoint": checkpoint_record(raw_run, smd_run, {
-                "raw_word": raw_word, "smd_word": smd_word,
-                "continued_word": continued_word,
-            }),
-            "save": {
-                "continuation_seed": "raw-fresh-container",
-                "rejection": None,
-            },
-            "routes": routes,
+            "twins": result["twins"],
+            "checkpoint": result["checkpoint"],
+            "save": result["save"],
+            "routes": result["routes"],
             "outcome": "pass",
         }
         assert_privacy(record)
@@ -601,36 +699,128 @@ def run_lane(args, *, byte_source: str, control: str | None):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def twin_record(path: pathlib.Path, image: dict) -> dict:
-    return {
-        "member": f"{FIXTURE_MEMBER_DIR}/{path.name}",
-        "container_sha256": sha256_file(path),
-        "input_size": image.get("input_size"),
-        "input_digest": image.get("input_digest"),
-        "rom_size": image.get("rom_size"),
-        "rom_digest": image.get("rom_digest"),
-        "header_flags": image.get("header_flags"),
-    }
+# --------------------------------------------------------------------------
+# The downloaded-byte lane
+# --------------------------------------------------------------------------
 
 
-def parse_sidecar(path: pathlib.Path) -> str:
-    text = path.read_text(encoding="utf-8").strip()
-    match = SIDECAR_LINE.match(text)
-    require(match is not None, "archive-digest-mismatch")
-    return match.group(1)
+def validate_delivery_record(record) -> None:
+    """Validate the verified v0.8 delivery record before any extraction."""
+    require(isinstance(record, dict), "release-record-schema-invalid")
+    require(record.get("schema") == DELIVERY_SCHEMA, "release-record-schema-invalid")
+    require(record.get("outcome") == "qualified",
+            "release-record-outcome-not-qualified")
+    require(record.get("version") == VERSION, "release-record-version-invalid")
+    require(record.get("release_tag") == RELEASE_TAG,
+            "release-record-release-tag-invalid")
+    require(record.get("downloaded_bytes") == "verified",
+            "release-record-downloaded-bytes-not-verified")
+    require(record.get("release_signature_status") == "unsigned_and_unnotarized",
+            "release-record-signature-status-invalid")
+    release = record.get("release")
+    require(isinstance(release, dict) and release.get("tag") == RELEASE_TAG,
+            "release-record-release-tag-invalid")
+    require(isinstance(record.get("source_sha"), str)
+            and re.fullmatch(r"[0-9a-f]{40}", record["source_sha"]) is not None,
+            "release-record-source-invalid")
+    digests = record.get("asset_digests")
+    require(isinstance(digests, dict), "release-record-asset-roster-invalid")
+    require(all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+                for value in digests.values()),
+            "release-record-asset-digest-invalid")
 
 
-def assert_privacy(record) -> None:
-    text = json.dumps(record, sort_keys=True)
-    for token in PRIVATE_PATTERNS:
-        require(token not in text, f"record-leaks-private-token:{token!r}")
+def run_downloaded_lane(args) -> dict:
+    """Run the twin checkpoint over the published, digest-verified bytes."""
+    platform = resolve_platform(args)
+    record = read_json(args.release_evidence)
+    validate_delivery_record(record)
+    if args.release_tag is not None:
+        require(args.release_tag == record["release_tag"], "release-tag-mismatch")
 
+    archive_name = DESKTOP_ARCHIVE if platform == "macos" else PACKAGE_ARCHIVE
+    digests = record["asset_digests"]
+    required = {archive_name, archive_name + ".sha256",
+                archive_name + ".qualification.json", "inventory.json",
+                "SHA256SUMS"}
+    missing = sorted(required - set(digests))
+    if missing:
+        raise AdoptionError(f"release-record-missing-asset:{missing[0]}")
 
-def write_record(path: pathlib.Path, record) -> None:
-    path = pathlib.Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n",
-                    encoding="utf-8")
+    archive = pathlib.Path(args.download_dir) / archive_name
+    require(archive.is_file() and not archive.is_symlink(),
+            f"downloaded-asset-missing:{archive_name}")
+    require(archive.stat().st_size <= MAX_ARCHIVE_BYTES, "archive-size-limit")
+    digest = sha256_file(archive)
+    require(digest == digests[archive_name], "archive-digest-mismatch")
+
+    if platform == "linux":
+        require(args.headless is not None, "missing-headless-binary")
+        require(args.host is not None, "missing-host-binary")
+        require(args.library is not None, "missing-library")
+        require(args.fixtures_dir is not None and args.fixtures_dir.is_dir(),
+                "missing-fixtures-dir")
+        fixture_source = FIXTURE_SOURCE_COMMITTED_AUTHORED
+    else:
+        fixture_source = FIXTURE_SOURCE_DOWNLOADED_ARCHIVE
+
+    scratch = pathlib.Path(tempfile.mkdtemp(
+        prefix="genewhip-image-adoption-downloaded-"))
+    try:
+        extracted = scratch / "extracted"
+        written = safe_extract(archive, extracted)
+        root = archive_root_for(extracted, platform)
+        member_rows = []
+        for name in sorted(written):
+            path = extracted / name
+            if not path.is_file():
+                continue
+            member_rows.append({
+                "name": path.relative_to(root).as_posix(),
+                "size": path.stat().st_size,
+                "sha256": sha256_file(path),
+            })
+
+        if platform == "linux":
+            module = root / MODULE_MEMBER
+            require(module.is_file(), "downloaded-module-missing")
+            require(sha256_file(module) == sha256_file(args.library),
+                    "module-digest-mismatch")
+            result = run_twin_checkpoint(args, scratch, root,
+                                         headless=args.headless,
+                                         fixtures_root=args.fixtures_dir)
+        else:
+            desktop_path = (root / DESKTOP_MEMBER
+                            if args.desktop is not None else None)
+            if desktop_path is not None:
+                require(desktop_path.is_file(), "extracted-member-missing:desktop")
+            result = run_twin_checkpoint(args, scratch, root,
+                                         desktop_path=desktop_path)
+
+        downloaded = {
+            "schema": SCHEMA,
+            "platform": platform,
+            "byte_source": BYTE_SOURCE_DOWNLOADED_RELEASE,
+            "fixture_source": fixture_source,
+            "release_tag": record["release_tag"],
+            "source_sha": record["source_sha"],
+            "asset_digest": digest,
+            "host": host_record(),
+            "archive": {
+                "name": archive_name,
+                "sha256": digest,
+                "members": member_rows,
+            },
+            "twins": result["twins"],
+            "checkpoint": result["checkpoint"],
+            "save": result["save"],
+            "routes": result["routes"],
+            "outcome": "pass",
+        }
+        assert_privacy(downloaded)
+        return downloaded
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------
@@ -669,27 +859,143 @@ def run_control(args, name: str) -> int:
     return 1
 
 
-def self_test(args) -> dict:
-    positive = run_lane(args, byte_source=BYTE_SOURCE_RELEASE_SHAPED, control=None)
-    controls = []
-    for name in CONTROLS:
-        result = subprocess.run(control_command(args, name), capture_output=True,
-                                text=True, timeout=PACKAGE_TIMEOUT_SECONDS)
-        output = result.stdout + result.stderr
-        fired = result.returncode == 0 and name in output
-        controls.append({"name": name, "exit": result.returncode, "fired": fired})
-        if not fired:
-            raise AdoptionError(f"self-test-control-did-not-fire:{name}")
-    record = {
-        "schema": SELF_TEST_SCHEMA,
-        "mode": "self-test",
-        "platform": resolve_platform(args),
-        "positive": positive,
-        "controls": controls,
-        "outcome": "pass",
+def synthetic_delivery(archive_digest: str, source_sha: str) -> dict:
+    """A shape-valid v08 delivery record for the self-test download directory."""
+    return {
+        "schema": DELIVERY_SCHEMA,
+        "outcome": "qualified",
+        "repository": "szTheory/genewhip",
+        "version": VERSION,
+        "release_tag": RELEASE_TAG,
+        "source_sha": source_sha,
+        "downloaded_bytes": "verified",
+        "release_signature_status": "unsigned_and_unnotarized",
+        "release": {"tag": RELEASE_TAG, "version": VERSION,
+                    "source_sha": source_sha},
+        "asset_digests": {
+            DESKTOP_ARCHIVE: archive_digest,
+            DESKTOP_ARCHIVE + ".sha256": "0" * 64,
+            DESKTOP_ARCHIVE + ".qualification.json": "0" * 64,
+            "inventory.json": "0" * 64,
+            "SHA256SUMS": "0" * 64,
+        },
     }
-    assert_privacy(record)
-    return record
+
+
+def downloaded_controls():
+    def flip_downloaded_bytes(record):
+        record["downloaded_bytes"] = "not_verified"
+
+    def flip_release_tag(record):
+        record["release_tag"] = "v0.7.0"
+        record["release"]["tag"] = "v0.7.0"
+
+    def flip_archive_digest(record):
+        record["asset_digests"][DESKTOP_ARCHIVE] = "0" * 64
+
+    return (
+        ("downloaded-bytes-not-verified", flip_downloaded_bytes,
+         "release-record-downloaded-bytes-not-verified"),
+        ("release-tag-mismatch", flip_release_tag,
+         "release-record-release-tag-invalid"),
+        ("archive-digest-mismatch", flip_archive_digest,
+         "archive-digest-mismatch"),
+    )
+
+
+def compare_downloaded_identity(positive: dict, downloaded: dict) -> None:
+    for twin in ("raw", "smd"):
+        for field in ("rom_size", "rom_digest", "header_flags"):
+            require(positive["twins"][twin].get(field)
+                    == downloaded["twins"][twin].get(field),
+                    f"self-test-downloaded-identity-mismatch:{twin}:{field}")
+        require(positive["twins"][twin].get("container_sha256")
+                == downloaded["twins"][twin].get("container_sha256"),
+                f"self-test-downloaded-container-mismatch:{twin}")
+    require(positive["checkpoint"]["field_hashes"]
+            == downloaded["checkpoint"]["field_hashes"],
+            "self-test-downloaded-checkpoint-mismatch:field_hashes")
+    require(positive["checkpoint"]["final_ram_fnv1a64"]
+            == downloaded["checkpoint"]["final_ram_fnv1a64"],
+            "self-test-downloaded-checkpoint-mismatch:ram_fnv1a64")
+    require(positive["checkpoint"]["save_words"]
+            == downloaded["checkpoint"]["save_words"],
+            "self-test-downloaded-save-word-mismatch")
+
+
+def run_downloaded_self_test(args, positive: dict, download_dir: pathlib.Path,
+                             staged: pathlib.Path) -> dict:
+    archive_digest = sha256_file(staged)
+    evidence = download_dir / "delivery.json"
+    write_record(evidence, synthetic_delivery(archive_digest,
+                                              positive["source_sha"]))
+    downloaded_args = argparse.Namespace(**vars(args))
+    downloaded_args.platform = "macos"
+    downloaded_args.release_evidence = evidence
+    downloaded_args.download_dir = download_dir
+    downloaded_args.release_tag = None
+    downloaded_args.desktop = None
+    downloaded_args.host = None
+    downloaded_args.library = None
+
+    downloaded = run_downloaded_lane(downloaded_args)
+    require(downloaded["byte_source"] == BYTE_SOURCE_DOWNLOADED_RELEASE,
+            "self-test-downloaded-byte-source")
+    require(downloaded["fixture_source"] == FIXTURE_SOURCE_DOWNLOADED_ARCHIVE,
+            "self-test-downloaded-fixture-source")
+    compare_downloaded_identity(positive, downloaded)
+
+    controls = []
+    for name, mutate, token in downloaded_controls():
+        mutated = synthetic_delivery(archive_digest, positive["source_sha"])
+        mutate(mutated)
+        mutated_evidence = download_dir / f"delivery-{name}.json"
+        write_record(mutated_evidence, mutated)
+        control_args = argparse.Namespace(**vars(downloaded_args))
+        control_args.release_evidence = mutated_evidence
+        try:
+            run_downloaded_lane(control_args)
+        except AdoptionError as error:
+            fired = token in str(error)
+        else:
+            fired = False
+        controls.append({"name": name, "fired": fired})
+        require(fired, f"self-test-downloaded-control-did-not-fire:{name}")
+
+    return {"record": downloaded, "controls": controls}
+
+
+def self_test(args) -> dict:
+    download_dir = pathlib.Path(tempfile.mkdtemp(
+        prefix="genewhip-image-adoption-downloaded-selftest-"))
+    try:
+        staged = download_dir / DESKTOP_ARCHIVE
+        positive = run_lane(args, byte_source=BYTE_SOURCE_RELEASE_SHAPED,
+                            control=None, keep_archive=staged)
+        controls = []
+        for name in CONTROLS:
+            result = subprocess.run(control_command(args, name), capture_output=True,
+                                    text=True, timeout=PACKAGE_TIMEOUT_SECONDS)
+            output = result.stdout + result.stderr
+            fired = result.returncode == 0 and name in output
+            controls.append({"name": name, "exit": result.returncode, "fired": fired})
+            if not fired:
+                raise AdoptionError(f"self-test-control-did-not-fire:{name}")
+        downloaded = run_downloaded_self_test(args, positive, download_dir, staged)
+        record = {
+            "schema": SELF_TEST_SCHEMA,
+            "mode": "self-test",
+            "platform": resolve_platform(args),
+            "positive": positive,
+            "controls": controls,
+            "downloaded": downloaded["record"],
+            "downloaded_controls": downloaded["controls"],
+            "outcome": "pass",
+        }
+        assert_privacy(record)
+        return record
+    finally:
+        shutil.rmtree(download_dir, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------
@@ -712,6 +1018,8 @@ def build_parser():
     parser.add_argument("--control", choices=CONTROLS)
     parser.add_argument("--downloaded", action="store_true")
     parser.add_argument("--release-tag")
+    parser.add_argument("--release-evidence", type=pathlib.Path)
+    parser.add_argument("--download-dir", type=pathlib.Path)
     return parser
 
 
@@ -720,6 +1028,14 @@ def validate_arguments(parser, args) -> None:
         parser.error("--host requires --library")
     if args.library is not None and args.host is None:
         parser.error("--library requires --host")
+    if args.downloaded:
+        if args.self_test or args.control is not None:
+            parser.error("--downloaded cannot be combined with --self-test or --control")
+        if args.release_evidence is None:
+            parser.error("--downloaded requires --release-evidence")
+        if args.download_dir is None:
+            parser.error("--downloaded requires --download-dir")
+        return
     if args.self_test or args.control is not None:
         if args.headless is None:
             parser.error("--headless is required")
@@ -747,20 +1063,20 @@ def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        if args.downloaded:
-            print("REJECT: downloaded-release-not-configured", file=sys.stderr)
-            return 1
         validate_arguments(parser, args)
         if args.control is not None:
             return run_control(args, args.control)
         if args.self_test:
             record = self_test(args)
+        elif args.downloaded:
+            record = run_downloaded_lane(args)
         else:
             record = run_lane(args, byte_source=BYTE_SOURCE_RELEASE_SHAPED, control=None)
         if args.out is not None:
             write_record(args.out, record)
         if args.self_test:
-            print(f"PASS: self-test (positive + {len(record['controls'])} controls)")
+            print(f"PASS: self-test (positive + {len(record['controls'])} controls + "
+                  f"{len(record['downloaded_controls'])} downloaded controls)")
         else:
             print(f"PASS: {record['byte_source']} adoption lane")
         return 0

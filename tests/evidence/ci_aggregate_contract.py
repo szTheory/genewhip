@@ -16,7 +16,7 @@ WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
 ATTESTATION_INPUTS = ROOT / "scripts/ci/verify_attestation_inputs.py"
 PULL_REQUEST_LANES = ("safety-linux", "libretro", "changes", "base-judge")
-MACOS_LANES = ("safety", "performance", "product-smoke", "v07-package",
+MACOS_LANES = ("safety", "performance", "product-smoke", "v08-package",
                "release-source")
 PUSH_MAIN_LANES = MACOS_LANES + ("libretro",)
 LEGACY_LANES = ("gameplay", "desktop", "package", "phase7-fast")
@@ -33,7 +33,7 @@ MACOS_PR_TESTS = (
     "performance_gate_contract",
     "corpus_checkpoint_record",
 )
-V07_LANE = "v07-package"
+V08_LANE = "v08-package"
 RELEASE_SOURCE_LANE = "release-source"
 V02_LANE = "v02-release-qualification"
 SOURCE_SHA = "1" * 40
@@ -86,7 +86,7 @@ def dispatch_needs(attestation_result="success"):
              for name in MACOS_LANES + LEGACY_LANES}
     needs[SAFETY_LINUX_LANE] = {"result": "skipped", "outputs": {}}
     needs[LIBRETRO_LANE] = {"result": "skipped", "outputs": {}}
-    needs[V07_LANE] = {"result": "skipped", "outputs": {}}
+    needs[V08_LANE] = {"result": "skipped", "outputs": {}}
     needs[RELEASE_SOURCE_LANE] = {"result": "skipped", "outputs": {}}
     for name in (CHANGES_LANE, BASE_JUDGE_LANE, MACOS_PR_LANE):
         needs[name] = {"result": "skipped", "outputs": {}}
@@ -292,10 +292,10 @@ class AggregateContract(unittest.TestCase):
         dispatched = dispatch_needs("success")
         self.assertEqual(module.validate_lanes(dispatched, "workflow_dispatch", SOURCE_SHA,
             SOURCE_SHA, BASE_SHA, "refs/heads/main", "123", "2"), [])
-        active_v07 = json.loads(json.dumps(dispatched))
-        active_v07[V07_LANE]["result"] = "success"
-        self.assertIn("v07-lane-must-skip-unselected-event", module.validate_lanes(
-            active_v07, "workflow_dispatch", SOURCE_SHA, SOURCE_SHA, BASE_SHA,
+        active_v08 = json.loads(json.dumps(dispatched))
+        active_v08[V08_LANE]["result"] = "success"
+        self.assertIn("v08-lane-must-skip-unselected-event", module.validate_lanes(
+            active_v08, "workflow_dispatch", SOURCE_SHA, SOURCE_SHA, BASE_SHA,
             "refs/heads/main", "123", "2"))
         active_release_source = json.loads(json.dumps(dispatched))
         active_release_source[RELEASE_SOURCE_LANE]["result"] = "success"
@@ -315,15 +315,15 @@ class AggregateContract(unittest.TestCase):
         text = WORKFLOW.read_text()
         for lane in LANES:
             self.assertRegex(text, rf"(?m)^  {lane}:\s*$", f"required-lane-job-missing:{lane}")
-        self.assertRegex(text, r"(?m)^  v07-package:\s*$", "v07-package-job-missing")
+        self.assertRegex(text, r"(?m)^  v08-package:\s*$", "v08-package-job-missing")
         self.assertRegex(text, r"(?m)^  release-source:\s*$", "release-source-job-missing")
-        self.assertIn("python3 -I tests/evidence/v07_package_contract.py", text,
-                      "v07-package-contract-not-run")
+        self.assertIn("python3 -I tests/evidence/v08_package_contract.py", text,
+                      "package-contract-not-run")
         self.assertIn("python3 -I tests/evidence/v07_inventory_contract.py", text,
-                      "v07-inventory-contract-not-run")
+                      "inventory-contract-not-run")
         self.assertRegex(text, r"(?ms)^  required-aggregate:\n(?:(?!^  [a-z0-9_-]+:\n).)*?if: always\(\)",
                          "aggregate-must-run-after-failures")
-        self.assertIn("needs: [safety, safety-linux, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v07-package, release-source, attestation, libretro, changes, macos-pr, base-judge]", text,
+        self.assertIn("needs: [safety, safety-linux, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v08-package, release-source, attestation, libretro, changes, macos-pr, base-judge]", text,
                       "aggregate-required-roster-mismatch")
         macos_pr = re.search(r"(?ms)^  macos-pr:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
         self.assertIsNotNone(macos_pr, "macos-pr-job-missing")
@@ -336,7 +336,7 @@ class AggregateContract(unittest.TestCase):
             body = re.search(rf"(?ms)^  {lane}:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
             self.assertIsNotNone(body, f"macos-lane-missing:{lane}")
             first = body["body"].strip().splitlines()[0]
-            if lane in (V07_LANE, RELEASE_SOURCE_LANE):
+            if lane in (V08_LANE, RELEASE_SOURCE_LANE):
                 self.assertIn("github.event_name == 'push' && "
                               "github.ref == 'refs/heads/main'", first,
                               f"macos-lane-not-push-main-only:{lane}")
@@ -463,7 +463,7 @@ class AggregateContract(unittest.TestCase):
                       "attestation-not-main-push-bound")
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", attest_body,
                       "attestation-not-main-dispatch-bound")
-        self.assertIn("needs: [package, v07-package, v02-package, v02-release-qualification, libretro]", attest_body,
+        self.assertIn("needs: [package, v08-package, v02-package, v02-release-qualification, libretro]", attest_body,
                       "attestation-does-not-depend-on-qualified-package-producers")
         self.assertIn("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093", attest_body,
                       "attestation-does-not-download-producer-artifact")
@@ -471,7 +471,7 @@ class AggregateContract(unittest.TestCase):
                       "attestation-input-identity-not-verified")
         self.assertIn("actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6", attest_body,
                       "attestation-action-missing-from-trusted-job")
-        self.assertIn("needs: [safety, safety-linux, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v07-package, release-source, attestation, libretro, changes, macos-pr, base-judge]", aggregate_body,
+        self.assertIn("needs: [safety, safety-linux, gameplay, desktop, package, performance, product-smoke, phase7-fast, v02-release-qualification, v08-package, release-source, attestation, libretro, changes, macos-pr, base-judge]", aggregate_body,
                       "required-aggregate-does-not-wait-for-attestation")
         self.assertIn("libretro", aggregate_body,
                       "required-aggregate-does-not-wait-for-libretro")

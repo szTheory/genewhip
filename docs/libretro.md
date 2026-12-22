@@ -296,9 +296,12 @@ adoption lane on a release-shaped local archive: the archive is built with the
 release tooling from the tested binaries and the committed twins, served from a
 loopback endpoint, digest-verified and safely extracted, and the downloaded
 `.smd` must reach the same decoded identity, field-hash checkpoint and save word
-as its `.bin` twin. That archive is release-shaped, not a public release; the
-`.info` version stays `0.7.0`, and the public v0.8.0 downloaded-release leg is
-Phase 42 evidence.
+as its `.bin` twin. That archive is release-shaped, not a public release. The
+v0.8.0 `.info` version is `0.8.0`, and the Phase 42 downloaded-release lane is
+the public v0.8.0 leg: it verifies the published archive and requires the
+downloaded `.smd` to reach the same decoded identity, field-hash checkpoint and
+save word as its `.bin` twin. Until its record exists it states the lane and its
+acceptance condition without a pass claim.
 
 These statements describe the implemented adapter contract. They do not claim
 whole-game compatibility, broad hardware correctness, physical video/audio

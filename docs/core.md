@@ -657,6 +657,17 @@ is treated as RAW, because detection requires the copier marker rather than a
 decoded-header probe. Byte-swapped normalization and whole-file interleave are
 not part of this contract.
 
+The adopter-facing image contract — the format hint and positive-evidence-only
+classification, the SMD header matrix and decode, the MDX transform and its
+authority limit, decoded identity versus container provenance, the public API,
+the typed reasons and stages, and every remaining limitation — is documented in
+[image.md](image.md). Phase 42 adds the downloaded-release image lane: it
+repeats the Phase 40 release-shaped check against the published v0.8.0 assets,
+and until that record exists it states the lane and its acceptance condition
+without a pass claim. The MDX transform remains `emulator-derived` and
+declared-approximate, proven only to run as declared and never against a real
+MDX file.
+
 ## API 8 observation additions
 
 API 8 grows `gw_vdp_observation` to exactly 480 bytes by appending ten

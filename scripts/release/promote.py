@@ -59,18 +59,22 @@ V04_SPEC = RELEASE_SPECS["0.4.0"]
 V05_SPEC = RELEASE_SPECS["0.5.0"]
 V06_SPEC = RELEASE_SPECS["0.6.0"]
 V07_SPEC = RELEASE_SPECS["0.7.0"]
+V08_SPEC = RELEASE_SPECS["0.8.0"]
 V04_RELEASE_VERSION = V04_SPEC.version
 V05_RELEASE_VERSION = V05_SPEC.version
 V06_RELEASE_VERSION = V06_SPEC.version
 V07_RELEASE_VERSION = V07_SPEC.version
+V08_RELEASE_VERSION = V08_SPEC.version
 V04_INVENTORY_SCHEMA = V04_SPEC.inventory_schema
 V05_INVENTORY_SCHEMA = V05_SPEC.inventory_schema
 V06_INVENTORY_SCHEMA = V06_SPEC.inventory_schema
 V07_INVENTORY_SCHEMA = V07_SPEC.inventory_schema
+V08_INVENTORY_SCHEMA = V08_SPEC.inventory_schema
 V04_ARCHIVES = dict(V04_SPEC.archives)
 V05_ARCHIVES = dict(V05_SPEC.archives)
 V06_ARCHIVES = dict(V06_SPEC.archives)
 V07_ARCHIVES = dict(V07_SPEC.archives)
+V08_ARCHIVES = dict(V08_SPEC.archives)
 # The published v0.3.0-v0.7.0 cores advertise only the raw containers. The
 # accepted `.smd`/`.mdx` extensions ship in the newer package, so the published
 # `bin|gen` expectation stays exact for every historical version and the newer
@@ -90,11 +94,15 @@ def expected_libretro_extensions(version: str) -> str:
 V05_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V06_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V07_PACKAGE_KINDS = V04_PACKAGE_KINDS
+V08_PACKAGE_KINDS = V04_PACKAGE_KINDS
 V05_RELEASE_BODY = V05_SPEC.release_body
 V06_RELEASE_BODY = V06_SPEC.release_body
 V07_RELEASE_BODY = V07_SPEC.release_body
+V08_RELEASE_BODY = V08_SPEC.release_body
 V07_UNKNOWNS = _spec.V07_UNKNOWNS
 V07_UNPROVEN_CLAIMS = _spec.V07_UNPROVEN_CLAIMS
+V08_UNKNOWNS = _spec.V08_UNKNOWNS
+V08_UNPROVEN_CLAIMS = _spec.V08_UNPROVEN_CLAIMS
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -275,6 +283,10 @@ def validate_qualified_inventory(directory: pathlib.Path, inventory: dict[str, A
         return validate_v03_libretro_inventory(directory, inventory, source_sha)
     spec = RELEASE_SPECS.get(str(inventory.get("version")))
     if spec is not None:
+        # A release with a dedicated entry point resolves through it so the
+        # publish path and the attestation path share one validator.
+        if spec.version == V08_RELEASE_VERSION:
+            return validate_v08_inventory(directory, inventory, source_sha)
         return validate_combined_inventory(directory, inventory, source_sha, spec)
     if inventory.get("source_revision") != source_sha or inventory.get("version") != "0.1.0":
         return ["inventory-source-mismatch"]
@@ -362,6 +374,8 @@ def validate_v03_libretro_inventory(directory: pathlib.Path, inventory: dict[str
         expected_module_version = V06_RELEASE_VERSION
     elif version == V07_RELEASE_VERSION:
         expected_module_version = V07_RELEASE_VERSION
+    elif version == V08_RELEASE_VERSION:
+        expected_module_version = V08_RELEASE_VERSION
     else:
         return ["inventory-source-mismatch"]
     if (inventory.get("schema") != "genewhip.release-inventory.v3"
@@ -612,6 +626,12 @@ def validate_v07_inventory(directory: pathlib.Path, inventory: dict[str, Any],
                            source_sha: str) -> list[str]:
     """v0.7.0 entry point over the generic combined-inventory implementation."""
     return validate_combined_inventory(directory, inventory, source_sha, V07_SPEC)
+
+
+def validate_v08_inventory(directory: pathlib.Path, inventory: dict[str, Any],
+                           source_sha: str) -> list[str]:
+    """v0.8.0 entry point over the generic combined-inventory implementation."""
+    return validate_combined_inventory(directory, inventory, source_sha, V08_SPEC)
 
 
 def validate_recovery_version(version: str, authorized_recovery_release_id: int) -> list[str]:
@@ -1386,6 +1406,20 @@ class GitHub:
             # required-ci is enforced above with the same blocker; every other job
             # name in the spec derives its own stable blocker.
             for name in sorted(V07_SPEC.required_jobs):
+                if name == "required-ci":
+                    continue
+                blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
+                           "trusted-attestation-job-not-success" if name == "attestation" else
+                           f"{name}-job-not-success")
+                observed = [row for row in rows or []
+                            if isinstance(row, dict) and row.get("name") == name]
+                if (len(observed) != 1 or observed[0].get("status") != "completed"
+                        or observed[0].get("conclusion") != "success"):
+                    raise PromotionError(blocker)
+        if release_version == V08_RELEASE_VERSION:
+            # required-ci is enforced above with the same blocker; every other job
+            # name in the spec derives its own stable blocker.
+            for name in sorted(V08_SPEC.required_jobs):
                 if name == "required-ci":
                     continue
                 blocker = ("libretro-qualification-job-not-success" if name == "libretro" else

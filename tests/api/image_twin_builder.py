@@ -125,19 +125,31 @@ def build(fixtures_dir, manifest_path):
         "containers": [
             {
                 "container": "smd",
+                "format": "smd",
                 "path": "save.smd",
                 "bytes": len(smd),
                 "sha256": sha256(smd),
                 "decoded_sha256": decoded_sha256,
                 "decoded_bytes": len(raw),
+                "raw": {
+                    "path": "save.bin",
+                    "bytes": len(raw),
+                    "sha256": sha256(raw),
+                },
             },
             {
                 "container": "mdx",
+                "format": "mdx",
                 "path": "save.mdx",
                 "bytes": len(mdx),
                 "sha256": sha256(mdx),
                 "decoded_sha256": decoded_sha256,
                 "decoded_bytes": len(raw),
+                "raw": {
+                    "path": "save.bin",
+                    "bytes": len(raw),
+                    "sha256": sha256(raw),
+                },
             },
         ],
         "decoded": {"bytes": len(raw), "sha256": decoded_sha256},
@@ -152,10 +164,16 @@ def manifest_twins(image_twin):
     for entry in image_twin["containers"]:
         twins.append({
             "container": entry["container"],
+            "format": entry["format"],
             "path": "fixtures/battery-save-v1/" + entry["path"],
             "sha256": entry["sha256"],
             "decoded_sha256": entry["decoded_sha256"],
             "decoded_bytes": entry["decoded_bytes"],
+            "raw": {
+                "path": "fixtures/battery-save-v1/" + entry["raw"]["path"],
+                "bytes": entry["raw"]["bytes"],
+                "sha256": entry["raw"]["sha256"],
+            },
         })
     return twins
 

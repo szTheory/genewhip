@@ -415,6 +415,42 @@ This archive is release-shaped, not a public release. The `.info` version stays
 `0.7.0` and `libretro-adoption.yml` gains no `v0.8.0` choice in Phase 40. The
 public v0.8.0 downloaded-release leg is Phase 42 evidence (REL-03/REL-05).
 
+## v0.8.0 prerelease documentation
+
+The v0.8.0 prerelease is documented before publication as a limited preview. It
+ships the same three package kinds and eleven assets as v0.7.0: the macOS arm64
+SDL-free SDK/diagnostic archive, the macOS arm64 SDL3 Desktop archive and the
+Linux x86_64 Libretro core archive, each with a checksum sidecar and a
+qualification receipt, bound by `inventory.json` and `SHA256SUMS`. The Desktop
+archive now ships the admitted `save.smd` and `save.mdx` container twins and the
+adopter-facing `image.md` page, so the downloaded-release image lane can use the
+published bytes.
+
+The release is unsigned and unnotarized. Whole-game compatibility, physical
+display and audio quality, latency, and unmeasured platforms remain unproven.
+No cycle-accuracy or whole-game-compatibility claim is made, and the release
+carries no commercial title, capture or save data.
+
+The image contract is recorded with its authority classes. The MDX transform is
+`emulator-derived` and declared-approximate and is not proven against a real MDX
+file. The serial and Z80 word lanes are `measured-secondary` and
+declared-approximate. Two European post-fix observations record that no
+classified black frame remained: they are `no-black-frame-hypothesis`
+observations, never compatibility passes, and this page names no commercial
+title.
+
+The deferred work stays deferred. PAL/SECAM automatic region selection is
+deferred to v0.9, and RetroArch save/load states, rewind and run-ahead are
+deferred to v0.9. The seven v0.7 VDP depth unknowns remain unknown: Interlace
+mode 1, the window left-boundary disfigurement bug, the VRAM-copy/sprite-cache
+corruption asymmetry, the line-224 HINT/VINT race fallback, a per-tick H table,
+CRAM mid-line effects and 128 KiB VRAM. The Phase 12 desktop stock-RetroArch
+lanes remain owner-deferred human items and are unknown.
+
+The public v0.8.0 downloaded-release adoption leg is recorded only after the
+release record exists; until then the lane and its acceptance condition are
+stated without a pass claim.
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation

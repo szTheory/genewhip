@@ -706,14 +706,14 @@ def main():
     legacy_source_sha = None
     if "--release-version" in sys.argv[1:]:
         parser = argparse.ArgumentParser(description="Build explicitly versioned Genewhip desktop archives")
-        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.7.0"))
+        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.8.0"))
         parser.add_argument("--source-sha", required=True)
         parser.add_argument("--public-evidence", type=pathlib.Path)
         parser.add_argument("--output-dir", required=True, type=pathlib.Path)
         parser.add_argument("--development-only", action="store_true")
         args = parser.parse_args()
-        if args.release_version == "0.7.0":
-            _build_release_desktop(args, _load_package_sdk().V07_SPEC)
+        if args.release_version == "0.8.0":
+            _build_release_desktop(args, _load_package_sdk().V08_SPEC)
             return
         if args.release_version == "0.2.0":
             if args.public_evidence is None:

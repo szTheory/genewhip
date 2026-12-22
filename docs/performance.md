@@ -185,6 +185,21 @@ skipped at load averages 14.39 and 10.84 on 18 cores against the 9.00 budget,
 and the third measured at load 6.72. The medians are a fresh local measurement
 and are not a like-for-like speed claim against the earlier host instance.
 
+## v0.8.0 baseline refresh
+
+The v0.8.0 milestone exit re-checks the Phase 27 three-title playable baseline
+against the final source. The baseline remains stale (reason: host-busy): the
+committed identity `a253eda6c5b6` does not match the current measured-input set
+`5fd99d5ccdb3`, and two bounded refresh attempts were refused before measuring.
+Attempt 1 read a 1-minute load average of 34.85 and attempt 2 read 19.55 on 18
+cores against the 9.00 measurement budget. No new medians exist, so the v0.7.0
+report and baseline stay unchanged and `performance_gate.py --validate-only`
+keeps reporting the `baseline-stale` finding; the deterministic
+`--check-report` corpus gate stays green. `evidence/phase42-rtf-rebaseline.json`
+records the skipped outcome, the attempted load values and the unchanged
+identity, and the re-measurement belongs to a future quiet-window refresh on a
+quiet macOS arm64 host.
+
 ## Measured development batch
 
 The completed batch ran 60 timed children: five fresh processes in each combination of diagnostics disabled/enabled and sampled/aggregate observation for each workload. It also ran one untimed correctness reference per workload. All 63 process starts were serial, exited successfully, and had confirmed process-group cleanup. No timed-out, cancelled, or failed child counted toward the roster.

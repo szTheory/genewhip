@@ -265,7 +265,11 @@ names its typed stage and reason, for example `REJECT: cartridge/invalid-reset-v
 Only the final path component is printed, with every byte outside
 printable ASCII replaced by `?`. The file is checked on the opened descriptor and read within the
 size cap. `--print-image-info` emits one `genewhip-image-v1` line after a successful
-load. A fatal SDL startup failure prints `ERROR:` and shows a modal message box. A guest
+load; a rejected image reports the same typed stage and reason as the core. The
+Phase 42 downloaded-release image lane runs the shipped `gw_headless` against
+the published v0.8.0 Desktop archive and requires the downloaded `.smd` twin to
+reach the same decoded identity, typed-reason behavior and save word as its
+`.bin` twin. A fatal SDL startup failure prints `ERROR:` and shows a modal message box. A guest
 instruction or address the core does not support stops the machine; the title and stderr name the
 opcode and address and the last field stays on screen.
 

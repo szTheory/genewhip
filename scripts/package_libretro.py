@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from scripts import package_archive
 from scripts.release import promote
 
-VERSIONS = ("0.7.0",)
+VERSIONS = ("0.8.0",)
 MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_EXPANDED = 64 * 1024 * 1024
 MODULE_NAME = "genewhip_libretro.so"
@@ -266,8 +266,8 @@ def _self_test(library: pathlib.Path | None = None) -> None:
             # Supplied failures must be rejected as-is; they must never fall
             # through to a second, unrelated local build.
             module = supplied_library
-        build(module, out, source, "0.7.0", "1", "1")
-        inventory = validate_bundle(out, source_sha=source, version="0.7.0", run_id="1", run_attempt="1")
+        build(module, out, source, "0.8.0", "1", "1")
+        inventory = validate_bundle(out, source_sha=source, version="0.8.0", run_id="1", run_attempt="1")
         _recorded_publisher_closure(out, inventory, source)
     module_source = "supplied tested module" if supplied_library is not None else "temporary Release module"
     print(f"libretro-tracer: PASS ({module_source}; real Linux x86_64 module; production validators; "
@@ -329,7 +329,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--library", type=pathlib.Path)
     parser.add_argument("--source-sha")
-    parser.add_argument("--version", choices=VERSIONS, default="0.7.0")
+    parser.add_argument("--version", choices=VERSIONS, default="0.8.0")
     parser.add_argument("--output-dir", type=pathlib.Path)
     parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
     parser.add_argument("--run-attempt", default=os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
