@@ -254,7 +254,7 @@ jobs:
           if [ "$jobs" -gt 4 ]; then jobs=4; fi
           ctest --test-dir build/ci/macos-pr -j "$jobs" --no-tests=error \
             -R '^(benchmark_contract|corpus_rtf_contract|performance_gate|performance_gate_contract|corpus_checkpoint_record)$' \
-            --output-junit build/ci/macos-pr/ctest-junit.xml
+            --output-junit ctest-junit.xml
           python3 scripts/ci/check_ctest_skips.py build/ci/macos-pr/ctest-junit.xml
       - name: Prepare the SDL desktop image-path dependencies
         if: needs.changes.outputs.image == 'true'
