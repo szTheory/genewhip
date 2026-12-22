@@ -1,0 +1,32 @@
+{
+  "schema": "genewhip-v08-release-source-v1",
+  "repository": "szTheory/genewhip",
+  "release_tag": "v0.8.0",
+  "version": "0.8.0",
+  "source_sha": "724abb830845545a88fffcfe46d7977b52e21408",
+  "tree_sha": "fff659e6a0bf0c915a8099ba2d62b26532d4375f",
+  "parent_count": 2,
+  "parents": [
+    "cd1487b157b3c2dec45be70d5691c0d8e7263b3f",
+    "d2c6fccea58eacb1b8923eb5539a87fbaa6f8062"
+  ],
+  "tag_sha": "724abb830845545a88fffcfe46d7977b52e21408",
+  "tag_object_type": "commit",
+  "release_signature_status": "unsigned_and_unnotarized",
+  "qualification_run_id": "50985443634",
+  "qualification_run_attempt": 1,
+  "qualification_workflow": ".github/workflows/ci.yml",
+  "publisher_run_id": "50988564605",
+  "publisher_run_attempt": 1,
+  "publisher_workflow": ".github/workflows/release.yml",
+  "publisher_correlation_id": "v080-publish-20261222T061556Z",
+  "publisher_first_dispatch": {
+    "run_id": "50988206766",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "blocker": "draft-state-unavailable",
+    "assets_published": 0
+  },
+  "release_url": "https://github.com/szTheory/genewhip/releases/tag/v0.8.0",
+  "privacy": "repository-relative identities and run ids only"
+}
