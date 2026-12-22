@@ -41,6 +41,76 @@
       "tip": "4cb5e0cc9ec069c88cc15f73b5cfa246c2f4fb2a"
     }
   ],
+  "local_landing_tip": "b6b8da6af1186e85161886273ce61934f7e1c731",
+  "landing_route": {
+    "method": "pull-request",
+    "pull_requests": [
+      {
+        "number": 125,
+        "branch": "release/v0.8.0-landing",
+        "merge_sha": "08ed49fbe1ab25841b75ba7d03b6c531f7df8fe1",
+        "purpose": "land the seven gated phase merges on main"
+      },
+      {
+        "number": 126,
+        "branch": "fix/v080-push-lane-conditions",
+        "merge_sha": "cd1487b157b3c2dec45be70d5691c0d8e7263b3f",
+        "purpose": "run the v08 package and attestation lanes on trusted main pushes"
+      },
+      {
+        "number": 127,
+        "branch": "fix/v080-package-cancelled-guard",
+        "merge_sha": "724abb830845545a88fffcfe46d7977b52e21408",
+        "purpose": "keep the v08 package lane from inheriting the skipped changes ancestor"
+      }
+    ],
+    "merge_commit_setting": "allow_merge_commit was temporarily enabled for each merge and restored to false immediately after",
+    "note": "PR #125 merged the release branch, whose history carries the seven two-parent phase merges, into main at the pre-merge main SHA. The seven phase merges are therefore two-parent ancestors of the release source."
+  },
+  "release_source": "724abb830845545a88fffcfe46d7977b52e21408",
+  "release_source_parents": [
+    "cd1487b157b3c2dec45be70d5691c0d8e7263b3f",
+    "d2c6fccea58eacb1b8923eb5539a87fbaa6f8062"
+  ],
+  "qualification": {
+    "workflow": "ci.yml",
+    "event": "push",
+    "run_id": 50985443634,
+    "run_attempt": 1,
+    "head_sha": "724abb830845545a88fffcfe46d7977b52e21408",
+    "conclusion": "success",
+    "required_jobs": [
+      "required-ci",
+      "v08-package",
+      "release-source",
+      "libretro",
+      "attestation"
+    ],
+    "required_jobs_conclusion": "success"
+  },
+  "release": {
+    "tag": "v0.8.0",
+    "url": "https://github.com/szTheory/genewhip/releases/tag/v0.8.0",
+    "prerelease": true,
+    "draft": false,
+    "assets_count": 11,
+    "unsigned": true,
+    "unnotarized": true,
+    "dispatches": [
+      {
+        "run_id": 50988206766,
+        "run_attempt": 1,
+        "conclusion": "failure",
+        "reason": "draft-state-unavailable after the draft was created; no assets were published"
+      },
+      {
+        "run_id": 50988564605,
+        "run_attempt": 1,
+        "conclusion": "success",
+        "reason": "re-dispatch with a fresh correlation id published the release"
+      }
+    ]
+  },
   "gate": {
     "command": "GENEWHIP_PROCESS_CONTEXT=host-cleanup-v1 bash scripts/ci/required-gate.sh",
     "process_context": "host-cleanup-v1",
@@ -50,5 +120,5 @@
       "production"
     ]
   },
-  "notes": "Each phase lands as a two-parent --no-ff merge commit only after the full required gate is green on the merged tree. This record is committed on main before the final phase 42 merge, so the pushed release source is that final two-parent merge commit and differs from the phase 42 branch tip only by this file."
+  "notes": "Each phase landed as a two-parent --no-ff merge commit only after the full required gate was green on the merged tree. The seven phase merges landed on local main ending at local_landing_tip and reached public main through PR #125; two follow-up CI condition fixes (#126 and #127) were required before the trusted-main push lane qualified the release source. The release source is the final two-parent merge commit 724abb83, and tag v0.8.0 binds it. The release is unsigned and unnotarized."
 }
