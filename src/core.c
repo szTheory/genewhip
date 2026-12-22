@@ -776,8 +776,7 @@ gw_status gw_get_image_info(const gw_machine *m, gw_image_info *info)
         info->format = m->image_format;
         info->input_size = m->image_input_size;
         info->input_digest = m->image_input_digest;
-        info->header_flags = m->image_format == GW_IMAGE_FORMAT_RAW
-            ? gw_image_header_flags(m->rom, m->rom_size) : 0;
+        info->header_flags = gw_image_header_flags(m->rom, m->rom_size);
     }
     info->rom_size = (uint32_t)m->rom_size;
     info->rom_digest = m->rom_digest;

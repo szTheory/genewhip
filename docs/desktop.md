@@ -23,7 +23,7 @@ The Phase 12 playable corpus names one visible checkpoint per title for this run
 
 For a downloaded unsigned and unnotarized app, first verify its provenance and archive subject digest. If macOS blocks a trusted app, open it once, then use **System Settings → Privacy & Security → Open Anyway** and confirm for that app. Apple documents this app-specific exception; do not disable Gatekeeper globally. Native host execution is qualified on macOS 26.6.2 arm64 only; the deployment target does not establish support for older macOS versions.
 
-The desktop runner reports missing files as `REJECT: missing`, malformed or truncated cartridge bytes as `REJECT: invalid-rom`, and unsupported input-log headers as `REJECT: input-log ...`. An invalid dropped cartridge prints a sanitized reason and leaves the current session running. A successful drop prints `LOADED:` and replaces the cartridge. If SDL audio cannot initialize, the runner prints `audio: disabled (<reason>)`, continues video-only, and reports `audio=off`; this is not evidence for an audio-qualified route. Use the exact messages and retained-session behavior described here when diagnosing startup; core rejection and host device failures are separate outcomes.
+The desktop runner reports missing files as `REJECT: missing`, malformed or truncated cartridge bytes with the core's typed `REJECT: <stage>/<reason>`, and unsupported input-log headers as `REJECT: input-log ...`. An invalid dropped cartridge prints a sanitized reason and leaves the current session running. A successful drop prints `LOADED:` and replaces the cartridge. If SDL audio cannot initialize, the runner prints `audio: disabled (<reason>)`, continues video-only, and reports `audio=off`; this is not evidence for an audio-qualified route. Use the exact messages and retained-session behavior described here when diagnosing startup; core rejection and host device failures are separate outcomes.
 
 For the local development archive, set `CHECKOUT`, `ARTIFACT_DIR`, `DESKTOP_ARCHIVE`, `PACKAGE_DIR`, `ROM`, `MISSING_ROM`, `TRUNCATED_ROM`, `UNSUPPORTED_LOG`, `DROP_SCRIPT`, and `ERROR_LOG` to the trusted checkout, exact extracted package and test fixtures. The runner performs these input checks before starting SDL for command-line load errors:
 
@@ -39,13 +39,13 @@ grep -q '^REJECT: input-log ' "$ERROR_LOG"
 if "$PACKAGE_DIR/bin/genewhip-desktop" --fields 1 "$TRUNCATED_ROM" >"$ERROR_LOG" 2>&1; then
   exit 1
 fi
-grep -q '^REJECT: invalid-rom ' "$ERROR_LOG"
+grep -q '^REJECT: cartridge/' "$ERROR_LOG"
 "$PACKAGE_DIR/bin/genewhip-desktop" --fields 30 --host-script "$DROP_SCRIPT" "$ROM" >"$ERROR_LOG" 2>&1
-grep -q '^REJECT: invalid-rom ' "$ERROR_LOG"
+grep -q '^REJECT: cartridge/' "$ERROR_LOG"
 grep -q '^fields=30 ' "$ERROR_LOG"
 ```
 
-The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.4.0 and API 9; do not change an API version just because the package version changed.
+The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.4.0 and API 10; do not change an API version just because the package version changed.
 
 ## Build
 
@@ -257,11 +257,15 @@ skipped. Host timing never changes machine results.
 ## Errors
 
 A file that cannot be a cartridge is refused before any window opens: stderr gets
-`REJECT: <reason> <name>` and the exit status is 1. Reasons: `missing`, `not-regular-file`,
-`too-large` (over 4 MiB), `odd-size`, `read-error`, `invalid-rom` (rejected by the core, for example an
-odd reset PC), and `host-script`. Only the final path component is printed, with every byte outside
+`REJECT: <reason> <name>` for a host I/O failure or `REJECT: <stage>/<reason> <name>`
+for a core rejection, and the exit status is 1. Host reasons: `missing`,
+`not-regular-file`, `too-large` (over `GW_MAX_IMAGE_SIZE`, the 4 MiB raw bound plus
+the 512-byte container overhead), `read-error`, and `host-script`. A core rejection
+names its typed stage and reason, for example `REJECT: cartridge/invalid-reset-vector`.
+Only the final path component is printed, with every byte outside
 printable ASCII replaced by `?`. The file is checked on the opened descriptor and read within the
-size cap. A fatal SDL startup failure prints `ERROR:` and shows a modal message box. A guest
+size cap. `--print-image-info` emits one `genewhip-image-v1` line after a successful
+load. A fatal SDL startup failure prints `ERROR:` and shows a modal message box. A guest
 instruction or address the core does not support stops the machine; the title and stderr name the
 opcode and address and the last field stays on screen.
 

@@ -32,7 +32,7 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(9)
+#define GW_API_VERSION UINT32_C(10)
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
@@ -283,7 +283,8 @@ typedef struct gw_load_result {
  * reports the decoded-bytes digest, after a RAW load reports the machine ROM
  * digest (equal to input_digest), and after a rejected load leaves the struct
  * unchanged. header_flags
- * carries GW_IMAGE_HEADER_* advisory facts for RAW only. reserved must be zero. */
+ * carries GW_IMAGE_HEADER_* advisory facts for RAW and for a loaded SMD or MDX,
+ * read through the format's decoded view. reserved must be zero. */
 typedef struct gw_image_info {
     uint32_t struct_size;
     uint32_t version;
@@ -292,7 +293,7 @@ typedef struct gw_image_info {
     uint64_t input_size;    /* Exact caller-provided length. */
     uint64_t input_digest;  /* FNV-1a 64 over the exact input bytes. */
     uint32_t rom_size;      /* Decoded image length. */
-    uint32_t header_flags;  /* GW_IMAGE_HEADER_* advisory facts; RAW only. */
+    uint32_t header_flags;  /* GW_IMAGE_HEADER_* advisory facts; RAW and decoded SMD/MDX. */
     uint64_t rom_digest;    /* FNV-1a 64 over decoded bytes; RAW, loaded SMD and loaded MDX. */
     uint32_t reserved[2];   /* Must be zero. */
 } gw_image_info;
@@ -578,8 +579,8 @@ gw_status gw_load_rom_image_ex(gw_machine *machine, const void *bytes, size_t si
  * 0x104 selects MDX, and everything else is RAW. A raw image that merely has the container shape stays RAW. Two kinds of
  * evidence, or a hint that disagrees with the content, reports AMBIGUOUS rather
  * than a guess. On a filled outcome *info reports format, input size, decoded
- * size, input digest, decoded digest (RAW and MDX) and advisory header flags (RAW
- * only). GW_OK identifies format and size arithmetic only: it applies no cartridge
+ * size, input digest, decoded digest (RAW and MDX) and advisory header flags
+ * (RAW, and SMD/MDX through the decoded view). GW_OK identifies format and size arithmetic only: it applies no cartridge
  * gate and does not promise the image will load. AMBIGUOUS, TRUNCATED, UNSUPPORTED
  * and DECODED_SIZE_UNSUPPORTED outcomes fill *info and return GW_ERROR_ROM; an
  * input above GW_MAX_IMAGE_SIZE fills format NONE with zero digests and returns
@@ -591,8 +592,9 @@ gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint
  * successful SMD or MDX load, format is SMD or MDX, input size/digest describe
  * the container bytes and decoded ROM size/digest describe the decoded image; a
  * RAW load reports format RAW with input and decoded sizes equal to the loaded
- * ROM length and input and decoded digests equal to the machine ROM digest, and
- * header_flags reports the advisory header facts. On failure *info is unchanged. */
+ * ROM length and input and decoded digests equal to the machine ROM digest.
+ * header_flags reports the advisory header facts read through the decoded view
+ * for every loaded format. On failure *info is unchanged. */
 gw_status gw_get_image_info(const gw_machine *machine, gw_image_info *info);
 /* Classify a configuration without allocating or mutating anything. Applies
  * exactly the gw_create validation order and status values: VERSION,

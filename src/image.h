@@ -45,6 +45,11 @@ gw_status gw_image_classify(const void *bytes, size_t size, uint32_t format_hint
     gw_image_classification *out);
 /* Advisory GW_IMAGE_HEADER_* facts, bounds-checked per field. */
 uint32_t gw_image_header_flags(const void *bytes, size_t size);
+/* Advisory GW_IMAGE_HEADER_* facts for an SMD or MDX container read through the
+ * format's decoded view. The classifier calls this only for those two formats;
+ * RAW reads the bytes directly through gw_image_header_flags. Returns 0 when the
+ * decoded length cannot cover the 0x01bc-byte header span. */
+uint32_t gw_image_header_flags_view(const uint8_t *input, size_t size, uint32_t format);
 
 /* Pure 512-byte SMD header-matrix validator. Every fixed-offset read is guarded
  * by an explicit size check; the caller's container bytes are never mutated. */

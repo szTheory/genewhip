@@ -205,12 +205,12 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           git diff --name-only "$BASE" HEAD > changed.txt
-          if grep -Eq '^(src/|include/|tools/|tests/|fixtures/|evidence/|scripts/|cmake/|CMakeLists\.txt$|\.github/|docs/(image\.md|core\.md|desktop\.md|libretro\.md|compatibility\.md|performance\.md|delivery\.md|ci-baseline\.md|policy/))' changed.txt; then
+          if grep -Eq '^(src/|include/|tools/|tests/|fixtures/|evidence/|scripts/|cmake/|CMakeLists\.txt$|\.github/|packaging/|docs/(image\.md|core\.md|desktop\.md|libretro\.md|compatibility\.md|performance\.md|delivery\.md|ci-baseline\.md|policy/))' changed.txt; then
             echo 'macos=true' >> "$GITHUB_OUTPUT"
           else
             echo 'macos=false' >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq '^(docs/image\.md|docs/policy/|fixtures/|evidence/rejection-taxonomy\.json|include/genewhip/genewhip\.h)' changed.txt; then
+          if grep -Eq '^(docs/image\.md|docs/policy/|fixtures/|evidence/rejection-taxonomy\.json|include/genewhip/genewhip\.h|src/image\.c|src/core\.c|src/libretro/|tools/session/|tools/desktop/|tools/headless/|tests/api/|tests/libretro/|tests/desktop/|tests/evidence/|packaging/libretro/|scripts/package_libretro\.py)' changed.txt; then
             echo 'image=true' >> "$GITHUB_OUTPUT"
           else
             echo 'image=false' >> "$GITHUB_OUTPUT"
@@ -219,7 +219,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.macos == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       source_sha: ${{ github.sha }}
       head_sha: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
@@ -256,6 +256,32 @@ jobs:
             -R '^(benchmark_contract|corpus_rtf_contract|performance_gate|performance_gate_contract|corpus_checkpoint_record)$' \
             --output-junit build/ci/macos-pr/ctest-junit.xml
           python3 scripts/ci/check_ctest_skips.py build/ci/macos-pr/ctest-junit.xml
+      - name: Prepare the SDL desktop image-path dependencies
+        if: needs.changes.outputs.image == 'true'
+        run: >-
+          python3 -I -c 'import sys;sys.path.insert(0,".");from scripts.release.v02_qualification import ci_desktop_setup_step;ci_desktop_setup_step("dependencies")'
+      - name: Configure the SDL desktop image-path tree
+        if: needs.changes.outputs.image == 'true'
+        run: >-
+          python3 -I -c 'import sys;sys.path.insert(0,".");from scripts.release.v02_qualification import ci_desktop_setup_step;ci_desktop_setup_step("configure")'
+      - name: Build the image-path desktop and readers
+        if: needs.changes.outputs.image == 'true'
+        run: cmake --build build/desktop --target genewhip_desktop gw_headless gw_reader_probe --parallel 2
+      - name: Run image route parity and release-shaped adoption
+        if: needs.changes.outputs.image == 'true'
+        run: |
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python3 -I tests/evidence/image_route_parity.py --desktop build/desktop/tools/desktop/genewhip-desktop --headless build/desktop/tools/session/gw_headless --reader-probe build/desktop/tools/session/gw_reader_probe --fixtures-dir fixtures/battery-save-v1 --out build/desktop/image-route-parity.json
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python3 -I tests/evidence/image_adoption.py --release-shaped-archive build/desktop --headless build/desktop/tools/session/gw_headless --desktop build/desktop/tools/desktop/genewhip-desktop --fixtures-dir fixtures/battery-save-v1 --platform macos --out build/desktop/image-adoption-macos.json
+      - name: Upload the image-path macOS records
+        if: needs.changes.outputs.image == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-path-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/desktop/image-route-parity.json
+            build/desktop/image-adoption-macos.json
+          if-no-files-found: error
+          retention-days: 30
   base-judge:
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
@@ -335,7 +361,8 @@ jobs:
       - name: Check report and named gameplay mutations
         run: python3 tests/evidence/phase4_report_contract.py
   libretro:
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -361,8 +388,8 @@ jobs:
           -DGENEWHIP_BUILD_LIBRETRO=ON
           -DGENEWHIP_BUILD_DESKTOP=OFF
           -DCMAKE_BUILD_TYPE=Release
-      - name: Build release shared core and loader host
-        run: cmake --build build/libretro --target genewhip_libretro libretro_host --parallel 2
+      - name: Build release shared core, loader host and image readers
+        run: cmake --build build/libretro --target genewhip_libretro libretro_host gw_headless gw_reader_probe --parallel 2
       - name: Run aggregate and actual module contracts
         run: |
           python3 -I tests/evidence/ci_aggregate_contract.py
@@ -372,6 +399,25 @@ jobs:
           python3 -I tests/evidence/promotion_contract.py
           python3 -I tests/package/steam_deck_docs.py
           python3 -I tests/evidence/deck_route_contract.py
+      - name: Run the release-shaped image adoption lane
+        if: github.event_name == 'push' || needs.changes.outputs.image == 'true'
+        run: >-
+          python3 -I tests/evidence/image_adoption.py
+          --release-shaped-archive build/libretro
+          --headless build/libretro/tools/session/gw_headless
+          --host build/libretro/libretro_host
+          --library build/libretro/genewhip_libretro.so
+          --fixtures-dir fixtures/battery-save-v1
+          --platform linux
+          --out build/libretro/image-adoption-linux.json
+      - name: Upload the Linux image adoption record
+        if: github.event_name == 'push' || needs.changes.outputs.image == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-adoption-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/libretro/image-adoption-linux.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Run release actual-module and evidence tests
         run: >-
           ctest --test-dir build/libretro

@@ -212,11 +212,15 @@ writes the same line to stderr:
 genewhip load-rejected stage=<stage> reason=<reason> size=<n> ssp=<hex8> pc=<hex8>
 ```
 
-`stage` is a core stage (`none`, `config` or `cartridge`) or the host-only
-literal `host`; `reason` is one of the typed
+`stage` is a core stage (`none`, `config`, `cartridge` or `image`) or the
+host-only literal `host`; `reason` is one of the typed
 `GW_LOAD_REASON_*` names such as `input-too-small`, `input-too-large`,
-`odd-size`, `invalid-reset-vector`, `invalid-stack-vector` or
-`mapper-size-unsupported`. `size` is the observed input length in decimal and
+`odd-size`, `invalid-reset-vector`, `invalid-stack-vector`,
+`mapper-size-unsupported`, or an `image-*` reason (`image-truncated`,
+`image-ambiguous`, `image-encoding-unsupported`,
+`image-decoded-size-unsupported`, `image-split-unsupported`,
+`image-save-ram-unsupported`, `image-type-unsupported`,
+`image-header-inconsistent`). `size` is the observed input length in decimal and
 `ssp`/`pc` are eight lowercase hex digits. A null game or null content pointer
 is reported as `stage=none reason=no-content`; that is a host-only literal for
 the absent-content branch, not a core reason and not a taxonomy entry. A
@@ -235,6 +239,18 @@ the only validation source. A frontend that refuses
 `RETRO_ENVIRONMENT_GET_LOG_INTERFACE`, or provides no environment callback,
 still receives the identical line on stderr, and its log callback is not called.
 
+A successful load emits one bounded `genewhip-image-v1` line through
+`RETRO_LOG_INFO` instead:
+
+```
+{"schema":"genewhip-image-v1","route":"libretro","status":0,"stage":"cartridge","reason":"none","format":<u32>,"input_size":<u64>,"input_digest":"<hex16>","rom_size":<u32>,"rom_digest":"<hex16>","header_flags":<u32>}
+```
+
+`format` is the core `GW_IMAGE_FORMAT_*` value, `input_size` and
+`input_digest` describe the exact bytes the frontend passed, and `rom_size` and
+`rom_digest` describe the decoded image and its machine identity. The line
+carries no path, ROM byte or free-form input, and truncated output is dropped.
+
 ## Reported capabilities and limits
 
 The current profile is VA3 NTSC-U only. `retro_get_region` reports
@@ -242,21 +258,29 @@ The current profile is VA3 NTSC-U only. `retro_get_region` reports
 without the Europe notice. After a successful load whose typed result carries
 `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`, it reports `RETRO_REGION_PAL` as a
 frontend hint that a Europe declaration was admitted; PAL timing remains
-unmodeled and no PAL profile is added. Save
-memory is exposed only through `RETRO_MEMORY_SAVE_RAM`, and only when the loaded
-content declares the exact `RA/E0/20/0x00200000/0x00201fff` header that selects
+unmodeled and no PAL profile is added. `valid_extensions` is
+`bin|gen|md|smd|mdx`: the adapter loads through the core image path with
+`GW_IMAGE_FORMAT_AUTO`, and `need_fullpath = false` plus
+`block_extract = false` delegate archive extraction to the frontend, so the core
+and the desktop runner gain no archive dependency. The adapter pre-classifies
+the bytes once with `gw_classify_image` and reads the decoded block-0 header
+facts in `gw_image_info.header_flags`; it never reads a raw container offset as
+a cartridge header. Save
+memory is exposed only through `RETRO_MEMORY_SAVE_RAM`, and only when those
+decoded facts carry `GW_IMAGE_HEADER_SRAM_PROFILE`, which selects
 `GW_SAVE_PROFILE_SRAM_8K_16BIT`. In that case `retro_get_memory_data` returns one
 stable, never-reallocated 8 KiB adapter mirror and `retro_get_memory_size` returns
-8192; every other memory ID remains `NULL`/0, and content without that header
+8192; every other memory ID remains `NULL`/0, and content without that flag
 keeps the existing no-SRAM behavior. The mirror is pushed into the core with
 `gw_set_save_data` before each run and pulled back with `gw_get_save_data` after
 every successful run, including a run that stops on an unsupported CPU
 operation before completing a field. There is no second pull on unload, so a
 frontend write made into the mirror after its final run is not overwritten
 before unload; the frontend observes the same buffer it owns. The adapter selects the one documented mapper profile,
-`GW_MAPPER_PROFILE_SEGA_512K_8BANK`, only from an exact eight-byte `SEGA SSF`
-header at `0x0100`; no other header field infers a mapper, an unsupported size
-declared by that header fails the load, and other mappers remain unsupported.
+`GW_MAPPER_PROFILE_SEGA_512K_8BANK`, only from the decoded
+`GW_IMAGE_HEADER_SEGA_MAPPER` fact; no other decoded fact infers a mapper, an
+unsupported size declared by that header fails the load, and other mappers
+remain unsupported.
 The core does not support other memory regions, serialization, special or subsystem
 loads, cheats, filesystem/VFS content, no-game operation, hardware rendering,
 analog/six-button input, other region timing profiles, or unsupported mappers.
@@ -264,6 +288,17 @@ analog/six-button input, other region timing profiles, or unsupported mappers.
 false, so snapshots, rewind and netplay remain explicitly unsupported. The
 corresponding mandatory ABI entry points otherwise return null, zero, or false, or
 remain inert as appropriate.
+
+The accepted content containers are raw `.bin`/`.gen`/`.md` and the SMD and MDX
+container forms `.smd`/`.mdx`; a zipped `.smd` is extracted by the frontend, and
+only the extracted bytes reach the core. Phase 40 proves the downloaded-byte
+adoption lane on a release-shaped local archive: the archive is built with the
+release tooling from the tested binaries and the committed twins, served from a
+loopback endpoint, digest-verified and safely extracted, and the downloaded
+`.smd` must reach the same decoded identity, field-hash checkpoint and save word
+as its `.bin` twin. That archive is release-shaped, not a public release; the
+`.info` version stays `0.7.0`, and the public v0.8.0 downloaded-release leg is
+Phase 42 evidence.
 
 These statements describe the implemented adapter contract. They do not claim
 whole-game compatibility, broad hardware correctness, physical video/audio

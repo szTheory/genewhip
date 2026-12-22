@@ -5,7 +5,7 @@
 ## v0.4.0 package scope
 
 Package version 0.4.0 is a distinct release label, not an API version: this source
-header reports API 9, and input logs keep the independent `genewhip-input-log 1`
+header reports API 10, and input logs keep the independent `genewhip-input-log 1`
 format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
 the installed C API, static core, CMake package files, diagnostic runner/validator,
 consumer example, notices and metadata; it contains no admitted game corpus. The
@@ -36,9 +36,9 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 9, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 10, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
-The C17 API 9 core executes original diagnostic and independent-game guests through
+The C17 API 10 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
 connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, and deterministic
 PCM. See [video](video.md), [input](input.md), and [audio](audio.md) for component
@@ -52,11 +52,11 @@ master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
 registers are deterministic Genewhip policies, not power-on hardware claims.
 No firmware, TMSS bypass, environment configuration or runtime dependency is used.
 
-## Integrator contract (API 9)
+## Integrator contract (API 10)
 
-`GW_API_VERSION` is 9 and is independent of the published 0.1.0 package and local
+`GW_API_VERSION` is 10 and is independent of the published 0.1.0 package and local
 v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
-API 4 and remains historical; this source tree is API 9. Input logs use the separate
+API 4 and remains historical; this source tree is API 10. Input logs use the separate
 format string
 `genewhip-input-log 1`; neither contract changed for package version 0.2.0.
 Configuration/event/result structures must be
@@ -204,8 +204,9 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 9 (API 9 adds the
-image contract; API 8 adds the
+The structure contract is exact-size at source API version 10 (API 10 adds
+decoded image header facts; API 9 adds the image entry point and classifier;
+API 8 adds the
 observation fields; API 7 adds the
 typed load result; API 6 adds the
 cartridge mapper profile; API 5 added the save
@@ -415,7 +416,7 @@ successful load the stage is `CARTRIDGE` and the reason is `GW_LOAD_REASON_NONE`
 `flags` is zero on input; on a successful load it carries
 `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` when the region declaration names
 Europe and zero otherwise, and every rejected load leaves it zero. The API stays
-at version 9 and the result layout is unchanged.
+at version 10 and the result layout is unchanged.
 
 The cartridge-stage reasons are reported in this fixed precedence: size below
 `GW_MIN_ROM_SIZE` is `INPUT_TOO_SMALL`; size above `GW_MAX_ROM_SIZE` is
@@ -512,7 +513,7 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current source header records API 9 (it recorded API 8 when this note was written),
+  current source header records API 10 (it recorded API 8 when this note was written),
   while the already-published v0.2.0 SDK artifact remains API 4 and their package smokes
   reject other values.
 
@@ -561,10 +562,13 @@ file, assertion or sentence, old expectation, new expectation and reason:
   at a field end during STOP (option-d, 02-01); the `time_contract.c` STOP cases use the
   run-to-target helper and are unaffected.
 
-## API 9 image additions
+## API 10 decoded header facts
 
-API 9 adds a separate image entry point and classifier without changing the raw
-path. `gw_load_rom_image_ex` takes the same arguments and no-mutation guarantee as
+API 9 added the separate image entry point and classifier without changing the
+raw path. API 10 changes `gw_image_info.header_flags` to report decoded SMD/MDX
+facts (through the format's decoded view) instead of RAW-only facts; the struct
+layout is unchanged. `gw_load_rom_image_ex` takes the same arguments and
+no-mutation guarantee as
 `gw_load_rom_ex` plus a `format_hint` of `GW_IMAGE_FORMAT_RAW`, `SMD`, `MDX` or
 `AUTO`; any other hint returns `GW_ERROR_ARGUMENT` with the result unchanged. An
 input above `GW_MAX_IMAGE_SIZE` (`GW_MAX_ROM_SIZE` plus a 512-byte copier header)
@@ -638,8 +642,8 @@ classified-but-unloaded SMD reports `rom_digest` zero; `gw_classify_image` repor
 the MDX decoded digest for a decodable MDX classification and zero on every
 rejection.
 `header_flags` carries `GW_IMAGE_HEADER_SRAM_PROFILE` and
-`GW_IMAGE_HEADER_SEGA_MAPPER` as advisory facts for RAW only; they select no
-profile or mapper. `ARGUMENT` and `VERSION` leave the struct bytes unchanged.
+`GW_IMAGE_HEADER_SEGA_MAPPER` as advisory facts for RAW and decoded SMD/MDX, read
+through the format's decoded view; they select no profile or mapper. `ARGUMENT` and `VERSION` leave the struct bytes unchanged.
 
 `gw_load_rom_ex` stays raw-only and byte-identical to its API 8 behavior; a
 direct raw load after an SMD load reports RAW through `gw_get_image_info`. A

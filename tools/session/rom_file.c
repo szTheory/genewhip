@@ -29,7 +29,6 @@ int gw_read_rom_file(const char *path, uint8_t *buffer, size_t capacity, size_t 
         return fail(reason, "too-large");
     }
     length = (size_t)info.st_size;
-    if (length & 1u) { (void)close(fd); return fail(reason, "odd-size"); }
     while (done < length) {
         ssize_t got = read(fd, buffer + done, length - done);
         if (got < 0 && errno == EINTR) continue;

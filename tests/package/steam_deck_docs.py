@@ -34,7 +34,8 @@ def main():
     system = tree.getroot().find("system")
     check(system is not None, "custom system is missing")
     check(system.findtext("name") == "genewhip", "system name must be unique and stable")
-    check(system.findtext("extension") == ".bin .BIN .gen .GEN", "extensions must match the core info")
+    check(system.findtext("extension") == ".bin .BIN .gen .GEN .md .MD .smd .SMD .mdx .MDX",
+          "extensions must match the core info")
     command = system.findtext("command") or ""
     check(command == "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/genewhip_libretro.so %ROM%",
           "command must use supported ES-DE variables and the configured core lookup")

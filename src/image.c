@@ -179,6 +179,21 @@ uint32_t gw_image_header_flags(const void *bytes, size_t size)
     return flags;
 }
 
+uint32_t gw_image_header_flags_view(const uint8_t *input, size_t size, uint32_t format)
+{
+    uint8_t span[0x01bc];
+    size_t decoded = format == GW_IMAGE_FORMAT_SMD
+        ? gw_image_smd_decoded_size(size)
+        : gw_image_mdx_decoded_size(size);
+
+    if (decoded < (size_t)0x01bc) return 0;
+    if (format == GW_IMAGE_FORMAT_SMD)
+        gw_image_smd_read(input, 0, span, sizeof(span));
+    else
+        gw_image_mdx_read(input, 0, span, sizeof(span));
+    return gw_image_header_flags(span, sizeof(span));
+}
+
 /* Pure 512-byte SMD header matrix. This order is the recorded precedence:
  * split before truncation, truncation before the type check, and the type check
  * before the copier/count inconsistency, so a 513-byte type-0x07 or type-0x00
@@ -346,8 +361,20 @@ gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint
     info->input_size = (uint64_t)size;
     info->input_digest = gw_image_digest(bytes, size);
     info->rom_size = (uint32_t)classification.decoded_size;
-    info->header_flags = classification.format == GW_IMAGE_FORMAT_RAW
-        ? gw_image_header_flags(bytes, size) : 0;
+    switch (classification.outcome) {
+    case GW_IMAGE_CLASS_RAW:
+        info->header_flags = gw_image_header_flags(bytes, size);
+        break;
+    case GW_IMAGE_CLASS_SMD:
+        info->header_flags = gw_image_header_flags_view(bytes, size, GW_IMAGE_FORMAT_SMD);
+        break;
+    case GW_IMAGE_CLASS_MDX:
+        info->header_flags = gw_image_header_flags_view(bytes, size, GW_IMAGE_FORMAT_MDX);
+        break;
+    default:
+        info->header_flags = 0;
+        break;
+    }
     if (classification.format == GW_IMAGE_FORMAT_RAW)
         info->rom_digest = info->input_digest;
     else if (classification.format == GW_IMAGE_FORMAT_MDX &&

@@ -101,7 +101,7 @@ def validate_bundle(directory: pathlib.Path, *, source_sha: str, version: str,
     if set(values) != INFO_KEYS:
         raise ValueError("libretro-info-contract-mismatch")
     expected = {"display_name": "Genewhip", "corename": "genewhip_libretro", "version": version,
-                "supported_extensions": "bin|gen", "need_fullpath": "false",
+                "supported_extensions": "bin|gen|md|smd|mdx", "need_fullpath": "false",
                 "block_extract": "false", "supports_no_game": "false"}
     if any(values.get(key) != value for key, value in expected.items()):
         raise ValueError("libretro-info-contract-mismatch")
@@ -183,7 +183,8 @@ def _validate_module_contract(path: pathlib.Path, expected_version: str) -> None
     except (OSError, AttributeError) as error:
         raise ValueError("libretro-module-invalid") from error
     if (info.library_name != b"Genewhip" or info.library_version != expected_version.encode()
-            or info.valid_extensions != b"bin|gen" or info.need_fullpath or info.block_extract):
+            or info.valid_extensions != b"bin|gen|md|smd|mdx"
+            or info.need_fullpath or info.block_extract):
         raise ValueError("libretro-module-info-mismatch")
 
 
@@ -215,7 +216,7 @@ def build(library: pathlib.Path, output_dir: pathlib.Path, source_sha: str, vers
     values = _info_values(info.decode("utf-8"))
     if set(values) != INFO_KEYS or any(values.get(key) != value for key, value in {
             "display_name": "Genewhip", "corename": "genewhip_libretro", "version": version,
-            "supported_extensions": "bin|gen", "need_fullpath": "false",
+            "supported_extensions": "bin|gen|md|smd|mdx", "need_fullpath": "false",
             "block_extract": "false", "supports_no_game": "false"}.items()):
         raise ValueError("libretro-info-contract-mismatch")
     qualification = {"schema": "genewhip-libretro-qualification-v1", "outcome": "pass",
@@ -289,7 +290,12 @@ def _recorded_publisher_closure(directory: pathlib.Path, inventory: dict, source
                                 run_id, attempt)[1]:
         raise ValueError("libretro-tracer-source-run-selection-mismatch")
     digests, blockers = promote.validate_release_inventory(directory, inventory)
-    if blockers or promote.validate_qualified_inventory(directory, inventory, source_sha):
+    # The live tree builds the next release's package before its `.info` version
+    # moves, so the tracer validates it against the live extension list. Every
+    # published release keeps its own exact historical expectation.
+    qualified = promote.validate_v03_libretro_inventory(
+        directory, inventory, source_sha, promote.CURRENT_EXTENSIONS)
+    if blockers or qualified:
         raise ValueError("libretro-tracer-publisher-validation-failed")
     selected = promote.release_plan(release=None, tag_sha=None, source_sha=source_sha, desired=digests)
     if selected["state"] != "create-draft" or selected["upload"] != sorted(digests):

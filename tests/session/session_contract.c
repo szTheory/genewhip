@@ -187,7 +187,8 @@ static void rom_files(void)
 
     snprintf(path, sizeof(path), "%s/odd.bin", dir);
     write_file(path, 1025);
-    CHECK(gw_read_rom_file(path, buffer, sizeof(buffer), &size, &reason) != 0 && !strcmp(reason, "odd-size"), "odd size");
+    CHECK(gw_read_rom_file(path, buffer, sizeof(buffer), &size, &reason) == 0 && size == 1025,
+        "odd size is no longer a host pre-reject");
     CHECK(remove(path) == 0, "remove odd");
     snprintf(path, sizeof(path), "%s/ok.bin", dir);
     CHECK(remove(path) == 0 && rmdir(dir) == 0, "cleanup");

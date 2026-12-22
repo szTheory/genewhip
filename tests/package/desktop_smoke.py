@@ -810,7 +810,7 @@ def main():
         truncated = subprocess.run([str(moved / "bin/genewhip-desktop"), "--fields", "1", str(truncated_rom)],
                                    capture_output=True, text=True,
                                    env=dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy"), timeout=60)
-        if truncated.returncode == 0 or not truncated.stderr.startswith("REJECT: invalid-rom"):
+        if truncated.returncode == 0 or not truncated.stderr.startswith("REJECT: cartridge/"):
             raise ValueError("package-truncated-cartridge-not-rejected")
         script = scratch / "drop-reload.script"
         script.write_text("1 drop raster-toy.bin\n"

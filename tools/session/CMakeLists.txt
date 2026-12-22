@@ -19,6 +19,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
   target_compile_options(gw_headless PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
 
+# SDL-free reader probe: proves the shared reader route without a display.
+add_executable(gw_reader_probe reader_probe.c)
+target_link_libraries(gw_reader_probe PRIVATE gw_session)
+set_target_properties(gw_reader_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+  target_compile_options(gw_reader_probe PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+endif()
+
 if(BUILD_TESTING)
   find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
   add_executable(session_contract ${PROJECT_SOURCE_DIR}/tests/session/session_contract.c)
@@ -30,6 +38,17 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME session_contract COMMAND session_contract)
   set_tests_properties(session_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
+
+  add_executable(reader_bounds_contract ${PROJECT_SOURCE_DIR}/tests/session/reader_bounds_contract.c)
+  target_include_directories(reader_bounds_contract PRIVATE ${PROJECT_SOURCE_DIR}/tests/api)
+  target_link_libraries(reader_bounds_contract PRIVATE gw_session)
+  set_target_properties(reader_bounds_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(reader_bounds_contract PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  endif()
+  add_test(NAME reader_bounds_contract COMMAND reader_bounds_contract
+    ${PROJECT_SOURCE_DIR}/fixtures/battery-save-v1)
+  set_tests_properties(reader_bounds_contract PROPERTIES TIMEOUT 30 LABELS triage-contract)
 
   foreach(contract session_cadence input_log_contract save_file_contract)
     add_executable(${contract} ${PROJECT_SOURCE_DIR}/tests/session/${contract}.c)

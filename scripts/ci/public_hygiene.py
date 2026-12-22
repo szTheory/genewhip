@@ -13,7 +13,7 @@ PATTERNS = {
     "personal-path": re.compile(rb"/(?:Users|home)/[A-Za-z0-9_.-]+/|[A-Za-z]:\\Users\\"),
     "secret": re.compile(rb"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16}|-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----|(?i:api[_-]?key|password|secret|token)\s*[=:]\s*[\"'][A-Za-z0-9/+_=.-]{16,}[\"']"),
 }
-PRIVATE = {".bin", ".rom", ".mdrom", ".gen", ".smd", ".sav", ".srm", ".state",
+PRIVATE = {".bin", ".rom", ".mdrom", ".gen", ".smd", ".mdx", ".sav", ".srm", ".state",
            ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"}
 # Raster suffixes are separately named so archive/file scans reject a renamed
 # pixel capture without also rejecting an admitted `.bin` member by suffix.
@@ -96,6 +96,44 @@ def _verified_authored_fixture(root, name, path):
     except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
         return False
 
+def _verified_container_twin(root, name, path):
+    """Allow only a declared SMD/MDX twin bound to an admitted authored row.
+
+    The twin path must be declared in the admitted row's ``container_twins``
+    array; its own digest and the decoded digest/size must match that row. The
+    suffix is never globally allowlisted: an undeclared ``.smd`` still fails.
+    """
+    try:
+        manifest = json.loads((root / "fixtures/manifest.json").read_text())
+        for row in manifest["fixtures"]:
+            if row.get("kind") not in AUTHORED_FIXTURE_KINDS:
+                continue
+            for twin in row.get("container_twins") or []:
+                if not isinstance(twin, dict) or twin.get("path") != name:
+                    continue
+                source = root / row["source"]
+                notices = row.get("notices", [])
+                evidence_path = root / row["evidence"]
+                notice_text = "".join((root / item).read_text() for item in notices)
+                twin_path = pathlib.Path(twin["path"])
+                suffix = pathlib.Path(name).suffix
+                return (row.get("status") == "admitted" and row.get("outcome") == "pass"
+                        and row.get("project") == "Genewhip" and row.get("license") == "MIT"
+                        and row.get("assets") == [] and bool(notices)
+                        and row.get("source_sha256") == _sha256(source)
+                        and row.get("evidence_sha256") == _sha256(evidence_path)
+                        and "solely authored for Genewhip" in notice_text
+                        and "repository MIT license" in notice_text
+                        and suffix in {".smd", ".mdx"}
+                        and twin_path.parent == pathlib.Path(row["rom"]).parent
+                        and twin.get("container") == suffix[1:]
+                        and twin.get("sha256") == _sha256(path)
+                        and twin.get("decoded_sha256") == row.get("sha256")
+                        and twin.get("decoded_bytes") == row.get("rom_bytes"))
+        return False
+    except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
+        return False
+
 def _verified_manifest_binding(root, name, path):
     """Accept an admitted row by its digest binding when the sanitized export
     omits the phase5 admission chain."""
@@ -121,6 +159,8 @@ def _verified_public_candidate(root, name, path):
     if path.is_symlink():
         return _verified_original_rom(root, name, path)
     if _verified_authored_fixture(root, name, path):
+        return True
+    if _verified_container_twin(root, name, path):
         return True
     if name in {"fixtures/phase5-a/game.bin", "fixtures/phase5-b/game.bin"}:
         try:
@@ -440,6 +480,7 @@ def _run_controls():
         root = pathlib.Path(tmp)
         shutil.copy(ROOT / "LICENSE", root)
         shutil.copytree(ROOT / "tests/vectors", root / "tests/vectors")
+        rejections = 0
         controls = [("path.txt", b"/" + b"Users" + b"/fixture/private", "personal-path"),
                     ("secret.txt", b"ghp_" + b"a" * 36, "secret"),
                     ("private.bin", bytes(32), "private-fixture-or-config"),
@@ -450,14 +491,90 @@ def _run_controls():
         for name, data, reason in controls:
             (root / name).write_bytes(data)
             assert inspect(root, [name]) == [(name, reason)], reason
+            rejections += 1
             (root / name).unlink()
+
+        def sha(data):
+            return hashlib.sha256(data).hexdigest()
+
+        # A declared SMD twin of an admitted authored row is accepted; flipping
+        # one twin byte fails closed, and an undeclared `.smd` fails closed too.
+        fixture_dir = root / "fixtures/battery-save-v1"
+        (fixture_dir / "src").mkdir(parents=True)
+        (fixture_dir / "NOTICES.md").write_text(
+            "Genewhip battery-save fixture. solely authored for Genewhip; repository MIT license.\n")
+        (fixture_dir / "src/save.s").write_text("; authored source\n")
+        raw = bytes(16384)
+        smd = bytes(512) + bytes(16384)
+        mdx = bytes(4) + bytes(16384)
+        (fixture_dir / "save.bin").write_bytes(raw)
+        (fixture_dir / "save.smd").write_bytes(smd)
+        (fixture_dir / "save.mdx").write_bytes(mdx)
+        (root / "evidence").mkdir()
+        (root / "evidence/battery-save-v1.json").write_text("{}\n")
+        admitted_row = {
+            "id": "genewhip-battery-save-v1",
+            "kind": "battery-save",
+            "status": "admitted",
+            "outcome": "pass",
+            "project": "Genewhip",
+            "license": "MIT",
+            "assets": [],
+            "notices": ["fixtures/battery-save-v1/NOTICES.md"],
+            "source": "fixtures/battery-save-v1/src/save.s",
+            "source_sha256": sha((fixture_dir / "src/save.s").read_bytes()),
+            "evidence": "evidence/battery-save-v1.json",
+            "evidence_sha256": sha((root / "evidence/battery-save-v1.json").read_bytes()),
+            "rom": "fixtures/battery-save-v1/save.bin",
+            "rom_bytes": len(raw),
+            "sha256": sha(raw),
+            "container_twins": [{
+                "container": "smd",
+                "path": "fixtures/battery-save-v1/save.smd",
+                "sha256": sha(smd),
+                "decoded_sha256": sha(raw),
+                "decoded_bytes": len(raw),
+            }, {
+                "container": "mdx",
+                "path": "fixtures/battery-save-v1/save.mdx",
+                "sha256": sha(mdx),
+                "decoded_sha256": sha(raw),
+                "decoded_bytes": len(raw),
+            }],
+        }
+        (root / "fixtures/manifest.json").write_text(
+            json.dumps({"fixtures": [admitted_row]}))
+        assert inspect(root, ["fixtures/battery-save-v1/save.smd"]) == []
+        assert inspect(root, ["fixtures/battery-save-v1/save.mdx"]) == []
+        flipped = bytearray(smd)
+        flipped[0] ^= 1
+        (fixture_dir / "save.smd").write_bytes(bytes(flipped))
+        assert inspect(root, ["fixtures/battery-save-v1/save.smd"]) == [
+            ("fixtures/battery-save-v1/save.smd", "private-fixture-or-config")]
+        rejections += 1
+        (root / "unbound.smd").write_bytes(bytes(512) + bytes(16384))
+        assert inspect(root, ["unbound.smd"]) == [
+            ("unbound.smd", "private-fixture-or-config")]
+        rejections += 1
+        # The MDX twin is admitted only by the same declared binding; a flipped
+        # byte and an undeclared `.mdx` both fail closed.
+        flipped_mdx = bytearray(mdx)
+        flipped_mdx[0] ^= 1
+        (fixture_dir / "save.mdx").write_bytes(bytes(flipped_mdx))
+        assert inspect(root, ["fixtures/battery-save-v1/save.mdx"]) == [
+            ("fixtures/battery-save-v1/save.mdx", "private-fixture-or-config")]
+        rejections += 1
+        (root / "unbound.mdx").write_bytes(bytes(4) + bytes(16384))
+        assert inspect(root, ["unbound.mdx"]) == [
+            ("unbound.mdx", "private-fixture-or-config")]
+        rejections += 1
         # Plain text with neither raster magic nor a raster suffix is accepted.
         (root / "clean.txt").write_text("plain public text\n")
         assert inspect(root, ["clean.txt"]) == []
         (root / "tests/vectors/upstream/LICENSE").write_text("removed")
         assert inspect(root, []) == [("tests/vectors/upstream/LICENSE", "upstream-notice-or-source")]
-    print("hygiene controls: 5/5 intended rejections; plain-text accepted; "
-          "original upstream notices preserved")
+    print(f"hygiene controls: {rejections}/{rejections} intended rejections; "
+          "plain-text accepted; original upstream notices preserved")
     return 0
 
 

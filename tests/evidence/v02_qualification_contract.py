@@ -266,7 +266,7 @@ class QualificationCoordinatorContract(unittest.TestCase):
         import shutil
 
         module = load_module(self)
-        expected_stdout = ("hygiene controls: 5/5 intended rejections; plain-text accepted; "
+        expected_stdout = ("hygiene controls: 9/9 intended rejections; plain-text accepted; "
                            "original upstream notices preserved\n"
                            "public hygiene: PASS\n")
         identity = {"source_sha": "a" * 40, "head_sha": "a" * 40, "base_sha": "b" * 40,

@@ -181,6 +181,13 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/api/mdx_fixture_builder.py)
   set_tests_properties(mdx_fixture_builder PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # The independent SMD/MDX twin construction and its manifest binding. This is
+  # an add_test name, not a build target: run it with python3 -I or via ctest.
+  add_test(NAME image_twin_builder COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/api/image_twin_builder.py --check
+    --fixtures ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
+  set_tests_properties(image_twin_builder PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME required_gate_exclude_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/required_gate_exclude_contract.py)
   set_tests_properties(required_gate_exclude_contract PROPERTIES TIMEOUT 30
@@ -314,6 +321,11 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin")
     set_tests_properties(libretro_save_memory PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_save_memory_smd COMMAND libretro_host
+      save-memory-smd
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.smd")
+    set_tests_properties(libretro_save_memory_smd PROPERTIES TIMEOUT 30)
     add_test(NAME libretro_mapper COMMAND libretro_host
       mapper
       "$<TARGET_FILE:genewhip_libretro>"
@@ -331,6 +343,63 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/region-pal.bin")
     set_tests_properties(libretro_region_notice PROPERTIES TIMEOUT 30
       LABELS triage-contract)
+    add_test(NAME libretro_image_route COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_image_route.py
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --out ${CMAKE_CURRENT_BINARY_DIR}/libretro-image-route.json)
+    set_tests_properties(libretro_image_route PROPERTIES TIMEOUT 60)
+    add_test(NAME libretro_zip_smd COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_zip_smd.py
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --out ${CMAKE_CURRENT_BINARY_DIR}/libretro-zip-smd.json)
+    set_tests_properties(libretro_zip_smd PROPERTIES TIMEOUT 60)
+    add_test(NAME libretro_image_route_parity COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/image_route_parity.py
+      --headless $<TARGET_FILE:gw_headless>
+      --reader-probe $<TARGET_FILE:gw_reader_probe>
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --out ${CMAKE_CURRENT_BINARY_DIR}/image-route-parity.json)
+    set_tests_properties(libretro_image_route_parity PROPERTIES TIMEOUT 90
+      ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    add_test(NAME libretro_image_route_control COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_image_route.py
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --negative-control)
+    set_tests_properties(libretro_image_route_control PROPERTIES TIMEOUT 60)
+    add_test(NAME libretro_zip_smd_control COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_zip_smd.py
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --negative-control)
+    set_tests_properties(libretro_zip_smd_control PROPERTIES TIMEOUT 60)
+    add_test(NAME libretro_image_route_parity_control COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/image_route_parity.py
+      --headless $<TARGET_FILE:gw_headless>
+      --reader-probe $<TARGET_FILE:gw_reader_probe>
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --negative-control)
+    set_tests_properties(libretro_image_route_parity_control PROPERTIES TIMEOUT 90
+      ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    add_test(NAME libretro_image_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/image_adoption.py --self-test
+      --headless $<TARGET_FILE:gw_headless>
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --fixtures-dir ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1
+      --out ${CMAKE_CURRENT_BINARY_DIR}/image-adoption-self-test.json)
+    set_tests_properties(libretro_image_adoption_contract PROPERTIES TIMEOUT 120
+      ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     if(BUILD_TESTING AND GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE)
       add_library(libretro_input_probe SHARED tests/libretro/input_probe.c)
       target_include_directories(libretro_input_probe PRIVATE src/libretro/vendor)
@@ -828,6 +897,14 @@ if(BUILD_TESTING)
     add_test(NAME ${contract} COMMAND ${contract})
     set_tests_properties(${contract} PROPERTIES TIMEOUT 15)
   endforeach()
+  # Public-API-only twin contract: the committed raw/SMD twins and the save API,
+  # so it needs no test hooks and registers unconditionally.
+  add_executable(save_twin_contract tests/api/save_twin_contract.c)
+  target_link_libraries(save_twin_contract PRIVATE Genewhip::core)
+  set_target_properties(save_twin_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME save_twin_contract COMMAND save_twin_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
+  set_tests_properties(save_twin_contract PROPERTIES TIMEOUT 30 LABELS triage-contract)
   set_tests_properties(movem_contract PROPERTIES TIMEOUT 30)
   set_tests_properties(cpu_timing_scaffold_contract cpu_helpers_contract PROPERTIES TIMEOUT 30)
   set_tests_properties(cpu_register_families_contract PROPERTIES TIMEOUT 60)

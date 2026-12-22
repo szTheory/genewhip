@@ -278,8 +278,8 @@ static uint8_t *read_content(const char *path, size_t *size_out)
     CHECK(file != NULL, "open diagnostic ROM source");
     CHECK(fseek(file, 0, SEEK_END) == 0, "seek diagnostic ROM source");
     length = ftell(file);
-    CHECK(length >= (long)GW_MIN_ROM_SIZE && length <= (long)GW_MAX_ROM_SIZE,
-        "bounded ROM length");
+    CHECK(length >= (long)GW_MIN_ROM_SIZE && length <= (long)GW_MAX_IMAGE_SIZE,
+        "bounded image length");
     CHECK(fseek(file, 0, SEEK_SET) == 0, "rewind diagnostic ROM source");
     bytes = (uint8_t *)malloc((size_t)length);
     CHECK(bytes != NULL, "allocate caller-owned diagnostic ROM");
@@ -516,7 +516,8 @@ static void check_system_contract(libretro_api *api)
     api->get_system_info(&system);
     CHECK(system.library_name != NULL && strcmp(system.library_name, "Genewhip") == 0,
         "system name");
-    CHECK(system.valid_extensions != NULL && strcmp(system.valid_extensions, "bin|gen") == 0,
+    CHECK(system.valid_extensions != NULL &&
+        strcmp(system.valid_extensions, "bin|gen|md|smd|mdx") == 0,
         "supported extensions");
     CHECK(!system.need_fullpath && !system.block_extract,
         "memory content and no extraction requirement");
@@ -564,7 +565,9 @@ static void check_rejected_loads(libretro_api *api, const uint8_t *rom,
     CHECK(!api->load_game(&game), "reject short even content");
     game.size = rom_size - 1u;
     CHECK(!api->load_game(&game), "reject odd content length");
-    game.size = (size_t)GW_MAX_ROM_SIZE + 2u;
+    /* A claimed length above the image ceiling is rejected by the core's
+     * ceiling check before any byte of it is read or hashed. */
+    game.size = (size_t)GW_MAX_IMAGE_SIZE + 2u;
     CHECK(!api->load_game(&game), "reject out-of-range content before reading it");
     game.data = invalid_vectors;
     game.size = rom_size;
@@ -1658,6 +1661,56 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
     puts("PASS: actual Libretro save RAM size, stable mirror and bidirectional synchronization");
 }
 
+/* One bounded load of the SMD battery-save twin through the real module. The
+ * adapter maps decoded header facts to the save profile before gw_create, so a
+ * regression to a raw container offset would expose no save region here even
+ * though the image line would still report the decoded header flag. */
+static void run_save_memory_smd(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+    uint8_t *mirror;
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the SMD battery-save twin from memory");
+    CHECK(api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == (size_t)GW_SAVE_SIZE_8K,
+        "the SMD twin selects the 8K save profile through decoded header facts");
+    mirror = (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(mirror != NULL, "the SMD twin exposes a non-NULL save buffer");
+    CHECK(save_word(mirror) == 0u, "the SMD twin starts from zero save bytes");
+    begin_run_observation();
+    api->run();
+    CHECK(save_word(mirror) == 1u,
+        "the SMD twin guest writes through the decoded save profile");
+    api->unload_game();
+    api->deinit();
+    free(rom);
+    puts("PASS: actual Libretro adapter selects the decoded SMD save profile");
+}
+
+/* One bounded load through the real module, reporting the adapter's own typed
+ * line for the supplied bytes. A successful load prints the genewhip-image-v1
+ * line; a failed load prints the genewhip load-rejected line. The evidence
+ * harness compares those lines across a container and its raw twin. */
+static void run_image_parity(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    (void)api->load_game(&game);
+    printf("%s\n", last_log);
+    api->unload_game();
+    api->deinit();
+    free(rom);
+}
+
 static void run_mapper(libretro_api *api, const char *rom_path)
 {
     size_t rom_size = 0u;
@@ -1911,10 +1964,12 @@ static void run_log_rejection(libretro_api *api, const char *rom_path)
     expect_rejection(api, &game, "cartridge", "input-too-small",
         (uint64_t)GW_MIN_ROM_SIZE - 2u, "reject short even content");
 
-    /* Report an oversized length without allocating or reading it. */
-    game = memory_game(rom, (size_t)GW_MAX_ROM_SIZE + 2u);
+    /* Report an oversized length without allocating or reading it. The image
+     * route classifies before the raw gate, so the claimed length must exceed
+     * GW_MAX_IMAGE_SIZE to be refused before any read. */
+    game = memory_game(rom, (size_t)GW_MAX_IMAGE_SIZE + 2u);
     expect_rejection(api, &game, "cartridge", "input-too-large",
-        (uint64_t)GW_MAX_ROM_SIZE + 2u,
+        (uint64_t)GW_MAX_IMAGE_SIZE + 2u,
         "reject out-of-range content before reading it");
 
     /* Odd length after the size gates. */
@@ -2134,14 +2189,18 @@ int main(int argc, char **argv)
         run_input_probe(&api, argv[3]);
     else if (strcmp(argv[1], "save-memory") == 0)
         run_save_memory(&api, argv[3]);
+    else if (strcmp(argv[1], "save-memory-smd") == 0)
+        run_save_memory_smd(&api, argv[3]);
     else if (strcmp(argv[1], "mapper") == 0)
         run_mapper(&api, argv[3]);
     else if (strcmp(argv[1], "log-rejection") == 0)
         run_log_rejection(&api, argv[3]);
     else if (strcmp(argv[1], "region-notice") == 0)
         run_region_notice(&api, argv[3]);
+    else if (strcmp(argv[1], "image-parity") == 0)
+        run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, mapper, log-rejection or region-notice");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, mapper, log-rejection, region-notice or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;

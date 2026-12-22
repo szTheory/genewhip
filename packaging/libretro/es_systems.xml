@@ -5,7 +5,7 @@
     <name>genewhip</name>
     <fullname>Genewhip (custom)</fullname>
     <path>%ROMPATH%/genewhip</path>
-    <extension>.bin .BIN .gen .GEN</extension>
+    <extension>.bin .BIN .gen .GEN .md .MD .smd .SMD .mdx .MDX</extension>
     <command label="Genewhip RetroArch">%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/genewhip_libretro.so %ROM%</command>
     <platform>genesis</platform>
     <theme>genesis</theme>
