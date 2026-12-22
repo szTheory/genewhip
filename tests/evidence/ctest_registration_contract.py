@@ -106,12 +106,19 @@ PHASE42_CONTRACTS = (
     "v08_adoption_contract",
 )
 
+PHASE43_CONTRACTS = (
+    # Unconditional state-roster completeness contract; it reads only the
+    # struct headers and the roster header.
+    "state_roster_contract",
+)
+
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE36_CONTRACTS)
                                      | set(IMAGE_CONTRACTS)
                                      | set(BUS_CONTRACTS)
                                      | set(FIXTURE_CONTRACTS)
-                                     | set(PHASE42_CONTRACTS)))
+                                     | set(PHASE42_CONTRACTS)
+                                     | set(PHASE43_CONTRACTS)))
 
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 TRUTHY = frozenset({"1", "ON", "TRUE", "YES"})
@@ -351,8 +358,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 34)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 34)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 35)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 35)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
