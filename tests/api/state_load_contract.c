@@ -551,6 +551,72 @@ static gw_machine *valid_source(void)
     return m;
 }
 
+/* CR-01: a machine that has never rendered a field carries video.back_width == 0
+ * (the renderer latches 256/320 at line 0 of the next field, so 0 is a real
+ * reachable value, not a missing default). Saving that pre-first-field state and
+ * loading it into a fresh machine must succeed; the loader used to require
+ * 256/320 and refused every save taken before the first line. */
+static void save_before_first_field(void)
+{
+    gw_machine *source = make_machine();   /* back_width stays 0 */
+    gw_machine *dest = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+
+    CHECK(buffer != NULL, "pre-field buffer");
+    CHECK(source->video.back_width == 0u,
+          "a cold-init machine has no latched back_width");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "pre-field save");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "a state saved before the first field loads");
+    CHECK(r.status == GW_OK && r.reason == GW_STATE_REASON_NONE,
+          "pre-field load result is OK/NONE");
+    CHECK(dest->video.back_width == 0u,
+          "the unlatched width travels unchanged");
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("save before first field: PASS");
+}
+
+/* CR-01 (companion): a state saved immediately after a load — before any field
+ * has rendered on the destination — must itself be loadable. The destination's
+ * back_width is whatever the buffer carried (0 for a pre-field source), so this
+ * proves the round trip does not depend on a latched width. */
+static void save_after_load_round_trip(void)
+{
+    gw_machine *source = make_machine();   /* back_width 0 */
+    gw_machine *mid = make_machine();
+    gw_machine *dest = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    uint8_t *again = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+
+    CHECK(buffer != NULL && again != NULL, "post-load round-trip buffers");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "round-trip source save");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(mid, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "round-trip first load");
+    CHECK(mid->video.back_width == 0u,
+          "the loaded machine has no latched width until a field renders");
+    CHECK(gw_state_write(mid, again) == (size_t)GW_STATE_SIZE,
+          "save immediately after load");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, again, GW_STATE_SIZE, &r) == GW_OK,
+          "a state saved right after a load loads again");
+    CHECK(r.status == GW_OK && r.reason == GW_STATE_REASON_NONE,
+          "post-load re-save result is OK/NONE");
+    free(buffer);
+    free(again);
+    gw_destroy(dest);
+    gw_destroy(mid);
+    gw_destroy(source);
+    puts("save after load round trip: PASS");
+}
+
 /* Load `buffer` into `dest` and prove the refusal: the exact status and typed
  * reason and an unchanged machine under the composite oracle (canonical
  * serialization, ROM identity, allocation counters and public queries). Never a
@@ -1397,6 +1463,8 @@ int main(int argc, char **argv)
 {
     CHECK(argc == 2, "fixture directory argument");
     happy_path();
+    save_before_first_field();
+    save_after_load_round_trip();
     result_reset_equivalence();
     header_and_body_refusals();
     range_refusals();

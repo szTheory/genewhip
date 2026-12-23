@@ -761,7 +761,11 @@ static gw_status state_validate(const gw_machine *m, const uint8_t *bytes,
         *reason = GW_STATE_REASON_RANGE;
         return GW_ERROR_STATE;
     }
-    if (v->back_width != 256u && v->back_width != 320u) {
+    /* 0 = no field rendered yet: `back_width` is latched per field from register
+     * 12 at line 0, so a state saved before the first line legitimately carries
+     * 0 and the next field re-latches 256/320. The renderer is the only writer,
+     * so 0 is a real reachable value, not a missing default. */
+    if (v->back_width != 0u && v->back_width != 256u && v->back_width != 320u) {
         *reason = GW_STATE_REASON_RANGE;
         return GW_ERROR_STATE;
     }
