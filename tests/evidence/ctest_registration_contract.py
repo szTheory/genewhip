@@ -126,6 +126,9 @@ PHASE45_CONTRACTS = (
     # refusal matrix, ROM/config identity and the twin/battery adoption legs. The
     # hooks-only cursor accessors are compiled in only in the hooks build.
     "state_load_contract",
+    # Unconditional body-aware mutation and fuzz lane: fixed seed, bounded case
+    # count, NDEBUG defined explicitly and run under ASan/UBSan.
+    "state_load_fuzz",
 )
 
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
@@ -376,8 +379,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 38)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 38)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 39)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 39)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

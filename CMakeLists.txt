@@ -981,6 +981,17 @@ if(BUILD_TESTING)
   if(GENEWHIP_TEST_HOOKS)
     target_compile_definitions(state_load_contract PRIVATE GW_TEST_HOOKS)
   endif()
+  # The bounded, body-aware mutation and fuzz lane. NDEBUG is defined explicitly
+  # so the mapper-bank assert in src/bus.c is compiled out and the real range gate
+  # is what protects; run under ASan/UBSan a missing gate is a memory error. It
+  # uses only the public loader and the internal serializer, so it registers
+  # unconditionally.
+  add_executable(state_load_fuzz tests/api/state_load_fuzz.c)
+  target_link_libraries(state_load_fuzz PRIVATE Genewhip::core)
+  set_target_properties(state_load_fuzz PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_compile_definitions(state_load_fuzz PRIVATE NDEBUG)
+  add_test(NAME state_load_fuzz COMMAND state_load_fuzz)
+  set_tests_properties(state_load_fuzz PROPERTIES TIMEOUT 60 LABELS triage-contract)
   # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
   # test hooks, so it registers unconditionally.
   add_executable(bus_window_contract tests/api/bus_window_contract.c)
