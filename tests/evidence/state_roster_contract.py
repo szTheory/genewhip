@@ -365,6 +365,12 @@ def check_invariants(row_map):
     for path, (_class_name, disposition, _kind) in row_map.items():
         check(disposition != "TEST_ONLY",
               "roster-disposition-invariant: %s is TEST_ONLY" % path)
+    # The replay's ACTIVE_ONLY comparator and load policy are hard-coded to
+    # video.back and video.buffers, so a second ACTIVE_ONLY row would silently
+    # index that array with video.back. Pin the documented uniqueness by name.
+    active_only = [path for path, row in row_map.items() if row[1] == "ACTIVE_ONLY"]
+    check(active_only == ["video.buffers"],
+          "roster-disposition-invariant: ACTIVE_ONLY is not exclusive to video.buffers")
 
 
 def check_digest_binding(root, row_map):
@@ -516,6 +522,14 @@ def run_controls():
         print("control ok: roster-disposition-invalid: video.buffers carries ACTIVE_ONLY")
 
         _stage(root)
+        _rewrite(root, ROSTER,
+                 "X(audio.queue, OUTPUT_CONTINUATION, NONE, ARRAY)",
+                 "X(audio.queue, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARRAY)")
+        _require_rejection(root, "roster-disposition-invariant: ACTIVE_ONLY")
+        print("control ok: roster-disposition-invariant: "
+              "ACTIVE_ONLY is not exclusive to video.buffers")
+
+        _stage(root)
         _append(root, DIGEST_SOURCE, "\nm->roster_probe\n")
         _require_rejection(root, "digest-field-unrostered: roster_probe")
         print("control ok: digest-field-unrostered: roster_probe")
@@ -548,7 +562,7 @@ def main(argv=None):
         rows = check_tree(ROOT)
         run_controls()
         print("PASS: state_roster_contract (%d roster rows match %d derived leaves; "
-              "13 copied-tree controls)" % (len(rows), len(rows)))
+              "14 copied-tree controls)" % (len(rows), len(rows)))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
