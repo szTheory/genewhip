@@ -306,7 +306,9 @@ static int run_body_case(const gw_machine *source, const gw_machine *expected,
 {
     gw_machine *copy = malloc(sizeof *copy);
     size_t offsets[64];
+    const size_t max_offsets = sizeof offsets / sizeof offsets[0];
     size_t count = 0;
+    int overflow = 0;
     int ok = 0;
 
     if (copy == NULL) {
@@ -322,11 +324,23 @@ static int run_body_case(const gw_machine *source, const gw_machine *expected,
         return 0;
     }
     for (size_t i = GW_STATE_HEADER_SIZE; i < GW_STATE_SIZE; ++i) {
-        if (base[i] != mutated[i] && count < sizeof offsets / sizeof offsets[0])
+        if (base[i] == mutated[i])
+            continue;
+        if (count < max_offsets)
             offsets[count++] = i;
+        else
+            overflow = 1;
     }
     if (count == 0) {
         fprintf(stderr, "control invalid: %s\n", c->name);
+        free(copy);
+        return 0;
+    }
+    if (overflow) {
+        /* A silent cap would apply only the first max_offsets bytes and could
+         * still pass; make a truncated mutation a loud failure instead. */
+        fprintf(stderr, "control invalid: %s offset overflow (>%zu changed bytes)\n",
+                c->name, max_offsets);
         free(copy);
         return 0;
     }
