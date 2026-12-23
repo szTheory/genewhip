@@ -7,7 +7,12 @@ eight struct headers -- descending each non-array struct-typed member and
 stopping at a scalar, a pointer or an array -- and refuses by name when the two
 sets disagree. The ``GW_TEST_HOOKS`` tail of ``struct gw_machine`` is
 build-conditional test state and is removed before parsing; any other
-conditional inside a parsed struct is refused rather than guessed at.
+conditional inside a parsed struct is refused rather than guessed at. An
+``#else``/``#elif`` branch of the tail itself is refused too: the tail is
+removed wholesale, so such a branch would silently hide a production member.
+Struct definitions are collected regardless of an enclosing guard; that is
+sound here because the only guarded structs are reachable solely from the
+removed tail.
 
 It also enforces the locked class split by name (execution, output-continuation,
 identity, config, excluded-with-disposition) and binds ``src/state_digest.c`` to
@@ -151,7 +156,12 @@ def struct_bodies(root):
 
 
 def strip_test_tail(body):
-    """Remove the single ``GW_TEST_HOOKS`` tail; refuse any other conditional."""
+    """Remove the single ``GW_TEST_HOOKS`` tail; refuse any other conditional.
+
+    An ``#else``/``#elif`` inside the tail is refused rather than dropped with
+    the tail: only the ``GW_TEST_HOOKS`` branch is test state, while an ``#else``
+    branch is production state that the completeness check must still see.
+    """
     match = TEST_TAIL.search(body)
     if match:
         depth = 0
@@ -160,6 +170,9 @@ def strip_test_tail(body):
             kind = directive.group(1)
             if kind in ("ifdef", "ifndef", "if"):
                 depth += 1
+            elif kind in ("else", "elif"):
+                check(False, "struct-conditional-unsupported: #%s inside the "
+                             "GW_TEST_HOOKS tail is not parsed" % kind)
             elif kind == "endif":
                 depth -= 1
                 if depth == 0:
@@ -422,6 +435,7 @@ def _require_rejection(root, token):
 MAPPER_BANK = "uint8_t mapper_bank[GW_MAPPER_SLOTS];"
 AUDIO_CLIPPED = "uint64_t clipped;"
 ROSTER_CPU_PC = "    X(cpu.pc, EXECUTION, NONE, SCALAR) \\\n"
+TAIL_END = "    uint16_t z80_overlay_miss_address;\n#endif"
 
 
 def run_controls():
@@ -452,6 +466,13 @@ def run_controls():
                  MAPPER_BANK + "\n#if 0\n    uint32_t roster_probe;\n#endif")
         _require_rejection(root, "struct-conditional-unsupported")
         print("control ok: struct-conditional-unsupported")
+
+        _stage(root)
+        _rewrite(root, "src/internal.h", TAIL_END,
+                 "    uint16_t z80_overlay_miss_address;\n#else\n"
+                 "    uint32_t roster_probe;\n#endif")
+        _require_rejection(root, "struct-conditional-unsupported")
+        print("control ok: struct-conditional-unsupported (#else in the test tail)")
 
         _stage(root)
         _rewrite(root, ROSTER, ROSTER_CPU_PC, "")
@@ -491,7 +512,7 @@ def main(argv=None):
         rows = check_tree(ROOT)
         run_controls()
         print("PASS: state_roster_contract (%d roster rows match %d derived leaves; "
-              "9 copied-tree controls)" % (len(rows), len(rows)))
+              "10 copied-tree controls)" % (len(rows), len(rows)))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
