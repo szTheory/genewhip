@@ -211,6 +211,7 @@ static void assert_content_refused(gw_machine *dest, const uint8_t *buffer,
 {
     uint8_t *before = malloc(GW_STATE_SIZE);
     uint8_t *after = malloc(GW_STATE_SIZE);
+    gw_config config0 = dest->config;
     gw_state_load_result r;
     gw_status status;
 #ifdef GW_TEST_HOOKS
@@ -249,6 +250,8 @@ static void assert_content_refused(gw_machine *dest, const uint8_t *buffer,
           "refusal oracle after");
     CHECK(memcmp(before, after, GW_STATE_SIZE) == 0,
           "a refusal leaves the canonical serialization byte-identical");
+    CHECK(memcmp(&dest->config, &config0, sizeof config0) == 0,
+          "a refusal never writes the config");
 
     free(before);
     free(after);
@@ -528,17 +531,34 @@ static void video_back_differential(void)
     puts("video.back differential: PASS");
 }
 
-static gw_machine *make_mapper_machine(void)
+static gw_machine *make_1mib_machine(uint32_t mapper_profile)
 {
     gw_config c = load_config();
     uint8_t *rom = malloc((size_t)0x100000);
     gw_machine *m = NULL;
-    CHECK(rom != NULL, "mapper rom buffer");
+    CHECK(rom != NULL, "1 MiB rom buffer");
     rom_init(rom, (size_t)0x100000);
-    c.mapper_profile = GW_MAPPER_PROFILE_SEGA_512K_8BANK;
-    CHECK(gw_create(&c, &m) == GW_OK, "mapper create");
-    CHECK(gw_load_rom(m, rom, (size_t)0x100000) == GW_OK, "mapper rom");
+    c.mapper_profile = mapper_profile;
+    CHECK(gw_create(&c, &m) == GW_OK, "1 MiB create");
+    CHECK(gw_load_rom(m, rom, (size_t)0x100000) == GW_OK, "1 MiB rom");
     free(rom);
+    m->video.back_width = 320u;
+    return m;
+}
+
+static gw_machine *make_mapper_machine(void)
+{
+    return make_1mib_machine(GW_MAPPER_PROFILE_SEGA_512K_8BANK);
+}
+
+/* A machine built from an explicit config over the deterministic minimal ROM. */
+static gw_machine *make_with_config(gw_config c)
+{
+    uint8_t rom[2048];
+    gw_machine *m = NULL;
+    rom_init(rom, sizeof(rom));
+    CHECK(gw_create(&c, &m) == GW_OK, "config machine create");
+    CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "config machine rom");
     m->video.back_width = 320u;
     return m;
 }
@@ -647,10 +667,274 @@ static void cursor_legs(void)
 #endif
 }
 
+static void read_exact(const char *path, uint8_t *buffer, size_t size)
+{
+    FILE *file = fopen(path, "rb");
+    CHECK(file != NULL, "open fixture");
+    CHECK(fread(buffer, 1, size, file) == size, "read fixture bytes");
+    CHECK(fgetc(file) == EOF, "fixture has no trailing byte");
+    CHECK(fclose(file) == 0, "close fixture");
+}
+
+/* LOAD-02: the decoded ROM digest is the identity. A raw/SMD twin pair decodes
+ * to the same size and digest, so a state saved from one loads into the other;
+ * a different decoded ROM is refused in both directions with ROM_IDENTITY, and
+ * the ROM pointer, size and digest are unchanged. */
+static void twin_identity(const char *dir)
+{
+    char raw_path[1024];
+    char smd_path[1024];
+    uint8_t raw[16384];
+    uint8_t smd[16896];
+    gw_machine *raw_m;
+    gw_machine *smd_m;
+    gw_machine *minimal;
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    uint8_t *before = malloc(GW_STATE_SIZE);
+    uint8_t *after = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+    uint8_t *rom0;
+    size_t size0;
+    uint64_t digest0;
+
+    CHECK(buffer != NULL && before != NULL && after != NULL, "twin buffers");
+    CHECK(snprintf(raw_path, sizeof raw_path, "%s/save.bin", dir) > 0,
+          "compose raw twin path");
+    CHECK(snprintf(smd_path, sizeof smd_path, "%s/save.smd", dir) > 0,
+          "compose SMD twin path");
+    read_exact(raw_path, raw, sizeof raw);
+    read_exact(smd_path, smd, sizeof smd);
+
+    {
+        gw_config c = load_config();
+        gw_load_result lr;
+        CHECK(gw_create(&c, &raw_m) == GW_OK, "raw twin create");
+        CHECK(gw_create(&c, &smd_m) == GW_OK, "SMD twin create");
+        CHECK(gw_load_rom(raw_m, raw, sizeof raw) == GW_OK, "raw twin loads");
+        memset(&lr, 0, sizeof lr);
+        lr.struct_size = sizeof(lr);
+        lr.version = GW_API_VERSION;
+        CHECK(gw_load_rom_image_ex(smd_m, smd, sizeof smd,
+              GW_IMAGE_FORMAT_AUTO, &lr) == GW_OK, "SMD twin loads");
+        raw_m->video.back_width = 320u;
+        smd_m->video.back_width = 320u;
+    }
+    CHECK(raw_m->rom_size == smd_m->rom_size,
+          "the twins decode to the same ROM size");
+    CHECK(raw_m->rom_digest == smd_m->rom_digest,
+          "the twins decode to the same ROM digest");
+
+    /* Positive: a state saved from the raw twin loads into the SMD twin. */
+    CHECK(gw_state_write(raw_m, buffer) == (size_t)GW_STATE_SIZE,
+          "raw twin save");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(smd_m, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "the same decoded digest loads across the twins");
+
+    /* Negative, both directions: a different decoded ROM is refused. */
+    minimal = valid_source();
+    CHECK(gw_state_write(minimal, buffer) == (size_t)GW_STATE_SIZE,
+          "minimal save");
+
+    rom0 = smd_m->rom;
+    size0 = smd_m->rom_size;
+    digest0 = smd_m->rom_digest;
+    CHECK(gw_state_write(smd_m, before) == (size_t)GW_STATE_SIZE,
+          "SMD twin before");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(smd_m, buffer, GW_STATE_SIZE, &r) ==
+          GW_ERROR_STATE, "a wrong digest is refused into the twin");
+    CHECK(r.reason == GW_STATE_REASON_ROM_IDENTITY, "wrong digest reason");
+    CHECK(smd_m->rom == rom0 && smd_m->rom_size == size0 &&
+          smd_m->rom_digest == digest0,
+          "a ROM identity refusal leaves the ROM pointer, size and digest");
+    CHECK(gw_state_write(smd_m, after) == (size_t)GW_STATE_SIZE,
+          "SMD twin after");
+    CHECK(memcmp(before, after, GW_STATE_SIZE) == 0,
+          "a ROM identity refusal leaves the twin byte-identical");
+
+    /* The other direction: save from the twin, load into the minimal machine. */
+    CHECK(gw_state_write(smd_m, buffer) == (size_t)GW_STATE_SIZE,
+          "twin save for the reverse direction");
+    rom0 = minimal->rom;
+    size0 = minimal->rom_size;
+    digest0 = minimal->rom_digest;
+    init_load_result(&r);
+    CHECK(gw_set_state_data(minimal, buffer, GW_STATE_SIZE, &r) ==
+          GW_ERROR_STATE, "a wrong digest is refused into the minimal machine");
+    CHECK(r.reason == GW_STATE_REASON_ROM_IDENTITY,
+          "reverse wrong digest reason");
+    CHECK(minimal->rom == rom0 && minimal->rom_size == size0 &&
+          minimal->rom_digest == digest0,
+          "the reverse refusal leaves the ROM pointer, size and digest");
+
+    free(buffer);
+    free(before);
+    free(after);
+    gw_destroy(minimal);
+    gw_destroy(smd_m);
+    gw_destroy(raw_m);
+    puts("twin identity: PASS");
+}
+
+/* LOAD-07: each of the six canonical config rows is compared at its exact value
+ * and refused before apply. profile and reset_policy each have exactly one valid
+ * value, so their destinations are built by a direct test-only config write; the
+ * other five go through gw_config. */
+static void config_identity(void)
+{
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+    gw_config c;
+
+    CHECK(buffer != NULL, "config buffer");
+
+    /* profile: direct destination mutation. */
+    {
+        gw_machine *src = valid_source();
+        gw_machine *dst = valid_source();
+        dst->config.profile ^= 1u; /* test-only: gw_create accepts one profile */
+        CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+              "profile save");
+        assert_content_refused(dst, buffer, GW_STATE_SIZE,
+                               GW_STATE_REASON_CONFIG_IDENTITY, "profile");
+        CHECK(dst->config.profile == (GW_PROFILE_VA3_NTSC_U ^ 1u),
+              "profile refusal leaves the config");
+        gw_destroy(dst);
+        gw_destroy(src);
+    }
+    /* reset_policy: direct destination mutation. */
+    {
+        gw_machine *src = valid_source();
+        gw_machine *dst = valid_source();
+        dst->config.reset_policy ^= 1u;
+        CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+              "reset_policy save");
+        assert_content_refused(dst, buffer, GW_STATE_SIZE,
+                               GW_STATE_REASON_CONFIG_IDENTITY, "reset_policy");
+        gw_destroy(dst);
+        gw_destroy(src);
+    }
+    /* port_device[0] through gw_config. */
+    {
+        gw_machine *src = valid_source();
+        c = load_config();
+        c.port_device[0] = GW_DEVICE_NONE;
+        gw_machine *dst = make_with_config(c);
+        CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+              "port_device[0] save");
+        assert_content_refused(dst, buffer, GW_STATE_SIZE,
+                               GW_STATE_REASON_CONFIG_IDENTITY,
+                               "port_device[0]");
+        gw_destroy(dst);
+        gw_destroy(src);
+    }
+    /* port_device[1] through gw_config. */
+    {
+        gw_machine *src = valid_source();
+        c = load_config();
+        c.port_device[1] = GW_DEVICE_NONE;
+        gw_machine *dst = make_with_config(c);
+        CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+              "port_device[1] save");
+        assert_content_refused(dst, buffer, GW_STATE_SIZE,
+                               GW_STATE_REASON_CONFIG_IDENTITY,
+                               "port_device[1]");
+        gw_destroy(dst);
+        gw_destroy(src);
+    }
+    /* audio_rate_hz through gw_config. */
+    {
+        gw_machine *src = valid_source();
+        c = load_config();
+        c.audio_rate_hz = 44100u;
+        gw_machine *dst = make_with_config(c);
+        CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+              "audio_rate_hz save");
+        assert_content_refused(dst, buffer, GW_STATE_SIZE,
+                               GW_STATE_REASON_CONFIG_IDENTITY,
+                               "audio_rate_hz");
+        gw_destroy(dst);
+        gw_destroy(src);
+    }
+    /* save_profile through gw_config. */
+    {
+        gw_machine *src = valid_source();
+        c = load_config();
+        c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+        gw_machine *dst = make_with_config(c);
+        CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+              "save_profile save");
+        assert_content_refused(dst, buffer, GW_STATE_SIZE,
+                               GW_STATE_REASON_CONFIG_IDENTITY,
+                               "save_profile");
+        gw_destroy(dst);
+        gw_destroy(src);
+    }
+    /* mapper_profile through gw_config, on a matching 1 MiB ROM so ROM identity
+     * passes and the config gate is the one that fires. */
+    {
+        gw_machine *src = make_1mib_machine(GW_MAPPER_PROFILE_SEGA_512K_8BANK);
+        gw_machine *dst = make_1mib_machine(GW_MAPPER_PROFILE_NONE);
+        CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+              "mapper_profile save");
+        assert_content_refused(dst, buffer, GW_STATE_SIZE,
+                               GW_STATE_REASON_CONFIG_IDENTITY,
+                               "mapper_profile");
+        CHECK(dst->config.mapper_profile == GW_MAPPER_PROFILE_NONE,
+              "mapper_profile refusal leaves the config");
+        gw_destroy(dst);
+        gw_destroy(src);
+    }
+
+    free(buffer);
+    puts("config identity: PASS");
+}
+
+/* LOAD-07 SRAM adoption (the newer-save rollback): a save-profile source with
+ * distinct non-zero SRAM loads over a destination holding a different non-zero
+ * pattern, so adoption is distinguishable from a no-op. save_profile is config
+ * and stays the destination's. */
+static void sram_adoption(void)
+{
+    static const size_t positions[] = { 0u, 100u, 4096u, GW_SAVE_SIZE_8K - 1u };
+    gw_config c = load_config();
+    gw_machine *src;
+    gw_machine *dst;
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+    size_t i;
+
+    CHECK(buffer != NULL, "sram buffer");
+    c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+    src = make_with_config(c);
+    dst = make_with_config(c);
+    for (i = 0; i < sizeof(positions) / sizeof(positions[0]); ++i) {
+        src->save[positions[i]] = 0x5Au;
+        dst->save[positions[i]] = 0xA5u;
+    }
+    CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE, "sram save");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dst, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "a save-profile state loads");
+    for (i = 0; i < sizeof(positions) / sizeof(positions[0]); ++i) {
+        CHECK(dst->save[positions[i]] == src->save[positions[i]],
+              "the destination adopts the source SRAM");
+        CHECK(dst->save[positions[i]] != 0xA5u,
+              "the destination's pre-load pattern is overwritten");
+    }
+    CHECK(dst->save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT,
+          "save_profile is config and is not restored");
+
+    free(buffer);
+    gw_destroy(dst);
+    gw_destroy(src);
+    puts("sram adoption: PASS");
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2, "fixture directory argument");
-    (void)argv;
     happy_path();
     header_and_body_refusals();
     range_refusals();
@@ -659,6 +943,9 @@ int main(int argc, char **argv)
     mapper_bank_range();
     flag_domain();
     cursor_legs();
+    twin_identity(argv[1]);
+    config_identity();
+    sram_adoption();
     puts("state_load_contract: PASS");
     return 0;
 }
