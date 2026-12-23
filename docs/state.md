@@ -67,6 +67,38 @@ refusal key; the format identity is `format_version` plus
 place the API version is recorded, and a load accepts a state whose API version
 differs because the format identity, not the API version, decides compatibility.
 
+## Bump procedure
+
+`behaviour_revision` is bumped whenever the **trajectory** changes: the frames,
+the PCM, the stop results, or the body bytes excluding the header. A change to
+any of those must move `GW_STATE_BEHAVIOUR_REVISION` in `src/state.h`, both
+digests in `tests/evidence/state_golden.txt` (`state_sha256` and
+`trajectory_sha256`) and this document together, in one commit, because bumping
+the revision invalidates every existing state.
+
+The golden pin `tests/evidence/state_golden.txt` records the raster-toy save at
+its computed mid-field tick: the fixture digest, the tick, the field count, the
+format identity and two SHA-256 digests. `state_sha256` covers the emitted state
+bytes. `trajectory_sha256` covers the canonical per-field continuation
+transcript (start and end tick, dimensions, pitch, pixel FNV-1a64, produced
+frames, first index and PCM FNV-1a64). The two are separate on purpose: a
+rendering or PCM change that leaves the saved state bytes identical still moves
+the trajectory digest, so an un-bumped behaviour change fails the golden
+contract rather than being silently accepted.
+
+To re-pin deliberately after a bumped behaviour change:
+
+    python3 -I tests/evidence/state_golden_contract.py --update
+
+To verify the committed pin:
+
+    python3 -I tests/evidence/state_golden_contract.py --check
+
+`tests/evidence/state_size.txt` moves only if the body size changes, and a
+body-size change additionally requires a new `format_version` and is a separate,
+larger change. `tests/evidence/vdp_free_a_manifest.json` does not move: it is
+vector data, not a state pin.
+
 ## Body rule
 
 The body is fixed-order and fixed-size. Its order is roster order and its size

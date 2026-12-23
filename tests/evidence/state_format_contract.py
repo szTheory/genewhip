@@ -64,6 +64,12 @@ REQUIRED_TOKENS = (
     "gw_set_state_data",
     "audio_first_index",
     "API 12",
+    # Phase 46 PROOF-05: the behaviour-revision bump procedure names the golden
+    # pin and the trajectory digest it must move with, so a docs edit that drops
+    # the procedure or the pin reference fails this contract.
+    "Bump procedure",
+    "state_golden.txt",
+    "trajectory",
 )
 
 # The locked gw_state_result field order. Changing it changes the published
@@ -398,6 +404,11 @@ def run_controls():
         _rewrite(root, STATE_DOC, "Mid-field save points", "Mid-field notes")
         _require_rejection(root, "docs-token-missing: Mid-field save points")
         print("control ok: docs-token-missing: Mid-field save points")
+
+        _stage(root)
+        _rewrite(root, STATE_DOC, "## Bump procedure", "## Bump notes")
+        _require_rejection(root, "docs-token-missing: Bump procedure")
+        print("control ok: docs-token-missing: Bump procedure")
 
         _stage(root)
         _append(root, STATE_SOURCE, "\nvoid *probe = malloc(4);\n")
