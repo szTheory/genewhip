@@ -173,51 +173,57 @@ static void log_typed_rejection(const gw_load_result *result)
         result->observed_stack_vector, result->observed_reset_vector);
 }
 
+/* One roster drives both the presentation switch and the compile-time line-size
+ * bound, so adding a longer name cannot silently bypass the assertion. */
+#define GW_STATE_REASON_ROSTER(X) \
+    X(GW_STATE_REASON_NONE, "none") \
+    X(GW_STATE_REASON_NOT_LOADED, "not-loaded") \
+    X(GW_STATE_REASON_CAPACITY, "capacity") \
+    X(GW_STATE_REASON_INPUT_TOO_SMALL, "input-too-small") \
+    X(GW_STATE_REASON_MAGIC, "magic") \
+    X(GW_STATE_REASON_HEADER_SIZE, "header-size") \
+    X(GW_STATE_REASON_FORMAT_VERSION, "format-version") \
+    X(GW_STATE_REASON_TOTAL_SIZE, "total-size") \
+    X(GW_STATE_REASON_CHECKSUM, "checksum") \
+    X(GW_STATE_REASON_BEHAVIOUR_REVISION, "behaviour-revision") \
+    X(GW_STATE_REASON_ROM_IDENTITY, "rom-identity") \
+    X(GW_STATE_REASON_CONFIG_IDENTITY, "config-identity") \
+    X(GW_STATE_REASON_FLAGS, "flags") \
+    X(GW_STATE_REASON_RESERVED, "reserved") \
+    X(GW_STATE_REASON_RANGE, "range")
+
 /* Presentation-only names for the typed state-load outcome. Mirrors
  * load_reason_name over the closed GW_STATE_REASON_* set; the adapter never
  * re-validates state bytes, so these strings only name a core result. */
 static const char *state_reason_name(uint32_t reason)
 {
     switch (reason) {
-    case GW_STATE_REASON_NONE: return "none";
-    case GW_STATE_REASON_NOT_LOADED: return "not-loaded";
-    case GW_STATE_REASON_CAPACITY: return "capacity";
-    case GW_STATE_REASON_INPUT_TOO_SMALL: return "input-too-small";
-    case GW_STATE_REASON_MAGIC: return "magic";
-    case GW_STATE_REASON_HEADER_SIZE: return "header-size";
-    case GW_STATE_REASON_FORMAT_VERSION: return "format-version";
-    case GW_STATE_REASON_TOTAL_SIZE: return "total-size";
-    case GW_STATE_REASON_CHECKSUM: return "checksum";
-    case GW_STATE_REASON_BEHAVIOUR_REVISION: return "behaviour-revision";
-    case GW_STATE_REASON_ROM_IDENTITY: return "rom-identity";
-    case GW_STATE_REASON_CONFIG_IDENTITY: return "config-identity";
-    case GW_STATE_REASON_FLAGS: return "flags";
-    case GW_STATE_REASON_RESERVED: return "reserved";
-    case GW_STATE_REASON_RANGE: return "range";
+#define GW_STATE_REASON_CASE(enum_value, name) case enum_value: return name;
+    GW_STATE_REASON_ROSTER(GW_STATE_REASON_CASE)
+#undef GW_STATE_REASON_CASE
     default: return "unknown";
     }
 }
 
 /* The state-refusal line is closed-field: a fixed prefix, one typed name and two
- * decimal integers. "behaviour-revision" is the longest name in the closed set
- * and each %llu field is at most 20 digits, so the static assertion below proves
- * the worst case fits and the truncation drop branch is unreachable by
- * construction. A future longer name trips the assert instead of silently
- * enabling a partial line. */
+ * decimal integers. Each %llu field is at most 20 digits. The roster above
+ * generates one assertion per name, so a future longer name trips the
+ * compile-time bound instead of silently making the runtime truncation drop
+ * load-bearing. */
 #define STATE_REJECTION_LINE_SIZE 160
 #define STATE_REJECTION_PREFIX "genewhip state-rejected reason="
-#define STATE_REJECTION_LONGEST_REASON "behaviour-revision"
 #define STATE_REJECTION_DECIMAL_DIGITS 20
+#define STATE_REJECTION_MAX_REASON_LEN (STATE_REJECTION_LINE_SIZE - 1u \
+        - (sizeof(STATE_REJECTION_PREFIX) - 1u) \
+        - (sizeof(" size=") - 1u) - STATE_REJECTION_DECIMAL_DIGITS \
+        - (sizeof(" expected=") - 1u) - STATE_REJECTION_DECIMAL_DIGITS \
+        - 1u /* newline */)
 
-_Static_assert(sizeof(STATE_REJECTION_PREFIX) - 1u
-        + sizeof(STATE_REJECTION_LONGEST_REASON) - 1u
-        + sizeof(" size=") - 1u
-        + STATE_REJECTION_DECIMAL_DIGITS
-        + sizeof(" expected=") - 1u
-        + STATE_REJECTION_DECIMAL_DIGITS
-        + 1u /* newline */
-        <= STATE_REJECTION_LINE_SIZE - 1u,
-    "state rejection line fits the bounded buffer without truncation");
+#define STATE_REASON_FITS(enum_value, name) \
+    _Static_assert(sizeof(name) - 1u <= STATE_REJECTION_MAX_REASON_LEN, \
+        "state reason name fits the bounded rejection line");
+GW_STATE_REASON_ROSTER(STATE_REASON_FITS)
+#undef STATE_REASON_FITS
 
 /* One bounded, closed-field line per failed restore. It carries only typed names
  * and numbers, never state bytes, titles or paths. Truncated output is dropped
