@@ -164,7 +164,12 @@ def strip_test_tail(body):
     An ``#else``/``#elif`` inside the tail is refused rather than dropped with
     the tail: only the ``GW_TEST_HOOKS`` branch is test state, while an ``#else``
     branch is production state that the completeness check must still see.
+
+    Backslash-newline continuations are spliced out first (C translation phase 2)
+    so a directive written as ``#\\`` newline ``else`` is scanned as ``#else`` and
+    cannot slip past the refusal below.
     """
+    body = re.sub(r"\\\r?\n", "", body)
     match = TEST_TAIL.search(body)
     if match:
         depth = 0
@@ -484,6 +489,14 @@ def run_controls():
         print("control ok: struct-conditional-unsupported (#else in the test tail)")
 
         _stage(root)
+        _rewrite(root, "src/internal.h", TAIL_END,
+                 "    uint16_t z80_overlay_miss_address;\n#\\\nelse\n"
+                 "    uint32_t roster_probe;\n#endif")
+        _require_rejection(root, "struct-conditional-unsupported")
+        print("control ok: struct-conditional-unsupported "
+              "(line-continued #else in the test tail)")
+
+        _stage(root)
         _rewrite(root, ROSTER, ROSTER_CPU_PC, "")
         _require_rejection(root, "roster-field-unclassified: cpu.pc")
         print("control ok: roster-field-unclassified: cpu.pc")
@@ -535,7 +548,7 @@ def main(argv=None):
         rows = check_tree(ROOT)
         run_controls()
         print("PASS: state_roster_contract (%d roster rows match %d derived leaves; "
-              "12 copied-tree controls)" % (len(rows), len(rows)))
+              "13 copied-tree controls)" % (len(rows), len(rows)))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
