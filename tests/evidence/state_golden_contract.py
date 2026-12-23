@@ -72,12 +72,10 @@ PIN_KEYS = (
     "trajectory_sha256",
 )
 
-# State header offsets, mirroring src/state.h. The reader here is deliberately
-# independent of the writer: it decodes little-endian by hand.
-OFF_FORMAT_VERSION = 4
-OFF_TOTAL_SIZE = 8
-OFF_BEHAVIOUR_REVISION = 12
-OFF_EMULATED_TICK = 48
+# State header offsets are read from the named GW_STATE_OFF_* constants in
+# src/state.h by state_offsets(), not duplicated as literals. The reader decodes
+# little-endian by hand so it stays independent of the writer's code path, while
+# the offsets themselves track the header layout.
 
 
 class ContractError(Exception):
@@ -196,6 +194,28 @@ def compiled_identity():
     return int(version.group(1)), int(sizes[0]), int(revision.group(1))
 
 
+def state_offsets():
+    """The header offsets, read from the named GW_STATE_OFF_* constants.
+
+    Parsing src/state.h instead of duplicating literals makes the offsets
+    self-checking: a moved layout either parses to its new value or fails as
+    ``offset-missing``, never silently reads the wrong bytes.
+    """
+    header = read(ROOT, STATE_HEADER)
+    names = {
+        "format_version": "GW_STATE_OFF_FORMAT_VERSION",
+        "total_size": "GW_STATE_OFF_TOTAL_SIZE",
+        "behaviour_revision": "GW_STATE_OFF_BEHAVIOUR_REVISION",
+        "emulated_tick": "GW_STATE_OFF_EMULATED_TICK",
+    }
+    offsets = {}
+    for key, define in names.items():
+        match = re.search(r"#define\s+%s\s+(\d+)u" % define, header)
+        check(match is not None, "offset-missing: %s is not defined" % define)
+        offsets[key] = int(match.group(1))
+    return offsets
+
+
 def observe(fixture, data, fields):
     """Compute every pinned value from the emitted state and the constants."""
     check(len(data) >= 64, "the emitted state is at least 64 bytes")
@@ -204,10 +224,11 @@ def observe(fixture, data, fields):
           "transcript-field-count: %d field lines, expected %d"
           % (len(fields), FIELDS))
 
-    header_version = read_u16(data, OFF_FORMAT_VERSION)
-    header_size = read_u32(data, OFF_TOTAL_SIZE)
-    header_revision = read_u32(data, OFF_BEHAVIOUR_REVISION)
-    header_tick = read_u64(data, OFF_EMULATED_TICK)
+    offsets = state_offsets()
+    header_version = read_u16(data, offsets["format_version"])
+    header_total_size = read_u32(data, offsets["total_size"])
+    header_revision = read_u32(data, offsets["behaviour_revision"])
+    header_tick = read_u64(data, offsets["emulated_tick"])
 
     constant_version, pinned_size, constant_revision = compiled_identity()
     check(header_version == constant_version,
@@ -217,9 +238,9 @@ def observe(fixture, data, fields):
           "identity-drift: header behaviour_revision %d != "
           "GW_STATE_BEHAVIOUR_REVISION %d"
           % (header_revision, constant_revision))
-    check(header_size == pinned_size,
+    check(header_total_size == pinned_size,
           "identity-drift: header total_size %d != state_size.txt %d"
-          % (header_size, pinned_size))
+          % (header_total_size, pinned_size))
     check(len(data) == pinned_size,
           "identity-drift: emitted %d bytes != state_size.txt %d"
           % (len(data), pinned_size))
@@ -238,7 +259,7 @@ def observe(fixture, data, fields):
         "tick": header_tick,
         "fields": len(fields),
         "format_version": header_version,
-        "total_size": header_size,
+        "total_size": header_total_size,
         "behaviour_revision": header_revision,
         "state_sha256": hashlib.sha256(data).hexdigest(),
         "trajectory_sha256": digest_trajectory(fields),
