@@ -39,8 +39,10 @@ PIN = "tests/evidence/state_size.txt"
 
 # Every token the published format must carry. Each names a rule a reader
 # relies on: the magic, the header size, the checksum, the honesty limits, the
-# derived field, the observation gap, the SRAM rollback, the header fields and
-# the size.
+# derived field, the observation gap, the SRAM rollback, the header fields, the
+# size, and the implemented reader and save-point rules (the 16-step order, the
+# mid-field back-buffer-only rule, the post-load video/audio semantics and the
+# API 12 load surface).
 REQUIRED_TOKENS = (
     "GWST",
     "64-byte",
@@ -55,6 +57,13 @@ REQUIRED_TOKENS = (
     "reserved",
     "total_size",
     "state_size",
+    "Reader rules",
+    "Mid-field save points",
+    "Post-load video and audio semantics",
+    "GW_ERROR_STATE",
+    "gw_set_state_data",
+    "audio_first_index",
+    "API 12",
 )
 
 # The locked gw_state_result field order. Changing it changes the published
@@ -384,6 +393,11 @@ def run_controls():
         _rewrite(root, STATE_DOC, "next_line_tick", "next-line-tick")
         _require_rejection(root, "docs-token-missing: next_line_tick")
         print("control ok: docs-token-missing: next_line_tick")
+
+        _stage(root)
+        _rewrite(root, STATE_DOC, "Mid-field save points", "Mid-field notes")
+        _require_rejection(root, "docs-token-missing: Mid-field save points")
+        print("control ok: docs-token-missing: Mid-field save points")
 
         _stage(root)
         _append(root, STATE_SOURCE, "\nvoid *probe = malloc(4);\n")

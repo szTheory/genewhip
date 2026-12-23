@@ -1,7 +1,7 @@
 # State format (API 12)
 
 This document is the published, frozen on-disk format for a Genewhip machine
-state. Phase 44 writes it; the load path that consumes it is Phase 45. The byte
+state. Phase 44 writes the bytes and Phase 45 reads them. The byte
 layout is a **fixed byte layout** derived from the state roster
 (`src/state_roster.h`), never an image of a native C structure. Native structure
 layout, padding and host byte order are never a file format.
@@ -62,7 +62,10 @@ header field, the body-only definition is the only one that can fire
 independently.
 
 `api_version` is recorded in the header and is informational. It is not a
-refusal key; the format identity is `format_version` plus `behaviour_revision`.
+refusal key; the format identity is `format_version` plus
+`behaviour_revision`. The load result does not repeat it: the header is the only
+place the API version is recorded, and a load accepts a state whose API version
+differs because the format identity, not the API version, decides compatibility.
 
 ## Body rule
 
@@ -108,19 +111,76 @@ using those eight bytes for anything requires a new `format_version`.
 
 ## Reader rules
 
-A reader refuses any unknown `format_version`, including a lower one. There is no
-skip-unknown-trailing-bytes rule and no "size greater than `state_size`"
-acceptance in the core; the libretro adapter does any tail-slicing at its own
-boundary. `total_size` is validated as an equality against the constant before
-any field is read. The CRC-32 gate precedes the `behaviour_revision` gate: a
-corrupted revision byte would otherwise be misdiagnosed as a version mismatch,
-while a genuine cross-behaviour state has a valid checksum.
-`emulated_field_sequence` is informational: `video.front_sequence` is excluded
-from the body and reset on load, so a reader does not restore the header value
-into it. The header copy exists so a host inspector can describe a save and
-cross-check it against a replay or a digest; it is never authoritative state.
-These reader gates
-are Phase 45; Phase 44 writes the bytes and reads none.
+A load is two passes: `state_validate` runs every gate in the order below and
+writes only its own out-params, then `state_apply` is the first machine write and
+cannot fail, because every value was range-checked first. The order is:
+
+1. NULL machine, bytes or result is `GW_ERROR_ARGUMENT`; a result whose
+   `struct_size` or `version` is wrong is `GW_ERROR_VERSION`, before any content
+   gate and leaving the result unchanged.
+2. `GW_ERROR_NOT_LOADED` if no ROM has been loaded.
+3. A buffer shorter than 64 bytes is refused before any header field is read.
+4. `magic` must be `GWST`.
+5. `header_size` must be 64.
+6. `format_version` must be exactly 1 — before `total_size` is trusted, so a
+   future-format state of a different length reports version, not corruption.
+7. `total_size` must equal the serialized size as an **equality**, which is what
+   makes every later offset provably in bounds.
+8. The CRC-32 over `[0, 32)` and `[36, size)` must match; the caller's buffer is
+   never patched.
+9. `behaviour_revision` must equal the compiled revision.
+10. `rom_size` and `rom_digest` must equal the loaded ROM's, in both directions.
+11. The six canonical config fields are compared and must equal the instance;
+    they are never restored.
+12. `flags` must be zero and `reserved` must be zero.
+13. Every bounded value is range-checked: the tick bound and the `next_line`
+    bound first (so the cross-field equality is reachable and the `next_line_tick`
+    multiply cannot overflow), then the cross-field equality
+    `audio.finalised_frames == gw_audio_frames_at(tick, config.audio_rate_hz)`,
+    then `video.back`, `back_width` (256 or 320), the FIFO count, the event count,
+    the sprite-evaluation count, `cpu.stop_reason` in its five known values,
+    `dma.mode`, the audio queue head and count, every `mapper_bank` page bound, and
+    finally the boolean-flag domains.
+14. Only then does the apply run; it cannot fail.
+15. A refusal returns `GW_ERROR_STATE` with the typed `GW_STATE_REASON_*` value in
+    the result, and the machine is byte-identical — no observation, diagnostic or
+    other field changed.
+
+The CRC-32 gate precedes the `behaviour_revision` gate: a corrupted revision byte
+would otherwise be misdiagnosed as a version mismatch, while a genuine
+cross-behaviour state has a valid checksum. `format_version` stays before the
+CRC, so a future-format state of a different length reports version, not
+corruption. The residual is a corrupted `format_version` byte reported as a
+version refusal, which is safe because the load is refused either way.
+
+There is no skip-unknown-trailing-bytes rule and no "size greater than
+`state_size`" acceptance in the core; the libretro adapter does any tail-slicing
+at its own boundary. `emulated_field_sequence` is informational:
+`video.front_sequence` is excluded from the body and reset on load, so a reader
+does not restore the header value into it. The header copy exists so a host
+inspector can describe a save and cross-check it against a replay or a digest; it
+is never authoritative state.
+
+## Mid-field save points
+
+A save taken mid-field is supported. Only `buffers[video.back]` is serialized,
+so on load the destination re-renders the inactive buffer. `has_field`,
+`front_width` and `front_sequence` are reset coherently with the observation
+snapshot, and `next_line_tick` is derived as `next_line * GW_LINE_TICKS` after the
+reset pass. The first published field after a restore may therefore report
+incomplete per-field counters, because `observation.partial` is excluded from the
+body: the machine reports what it can prove, not a stale "complete" claim.
+
+## Post-load video and audio semantics
+
+On a successful load the observation snapshot resets, so `gw_get_video_field`
+reports `GW_ERROR_EMPTY` until the destination publishes its first field.
+Diagnostics counters and records clear. The audio-trace content clears while its
+host-configured capacity is preserved, because capacity is host configuration,
+not state. The audio queue, its head and count, and `audio.first_index` are
+restored. The result reports the restored tick, the save-time field sequence and
+the restored audio first index, so a host can re-baseline without parsing the
+format. The battery SRAM is adopted from the state with the documented rollback.
 
 ## Integrity, portability and limits
 
@@ -132,19 +192,23 @@ Little-endian on-disk order is implemented by convention and proven only by the
 four-byte golden-pixel test on a little-endian host, so cross-endian loading
 remains unproven. A big-endian host has not been exercised.
 
-The observation record's `observation.partial` flag is excluded from the body. A
-load that restores the machine mid-field therefore reports incomplete per-field
-counters on the first published field after the restore, rather than a stale
-"complete" claim.
-
 Battery-backed SRAM travels in the body. Loading an older state performs the
 documented rollback: it rolls a newer in-game save back as intended behaviour.
-That rollback path is tested in Phases 45, 46 and 47, not here.
+The load-path rollback is tested in Phase 45; cross-process replay and the
+adapter belong to later phases.
 
 ## API 12 surface
 
 `gw_get_state_size` reports the fixed byte capacity. `gw_get_state_data` copies
 exactly that many bytes into a caller buffer and fills a 64-byte
 `gw_state_result` with the format identity and the header's tick, field sequence
-and ROM digest. Both calls are const over the machine, bounded and
-allocation-free. `gw_set_state_data`, the load path, is Phase 45.
+and ROM digest. `gw_set_state_data` validates then loads a state and fills a
+72-byte `gw_state_load_result` carrying the restored tick, the save-time field
+sequence, the ROM digest and the restored `audio_first_index`, with the typed
+reason and `GW_ERROR_STATE` on a content refusal.
+
+The constness is exact. `gw_get_state_size` and `gw_get_state_data` are const
+over the machine, bounded and allocation-free. `gw_set_state_data` is const over
+the caller's bytes and allocation-free, and writes the machine only after every
+gate and the checksum pass, so a refusal leaves it byte-identical; it is not
+const over the machine, because it writes the machine on success.
