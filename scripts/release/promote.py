@@ -422,14 +422,16 @@ def validate_v03_libretro_inventory(directory: pathlib.Path, inventory: dict[str
                         return ["inventory-package-info-invalid"]
                     values[key] = value.strip().strip('"')
             if (set(values) != {"display_name", "corename", "version", "supported_extensions",
-                                "need_fullpath", "block_extract", "supports_no_game"}
+                                "need_fullpath", "block_extract", "supports_no_game",
+                                "savestate", "savestate_features"}
                     or any(values.get(key) != value for key, value in {
                         "display_name": "Genewhip", "corename": "genewhip_libretro",
                         "version": expected_module_version,
                         "supported_extensions": (extensions if extensions is not None
                                                  else expected_libretro_extensions(version)),
                         "need_fullpath": "false", "block_extract": "false",
-                        "supports_no_game": "false"}.items())):
+                        "supports_no_game": "false", "savestate": "true",
+                        "savestate_features": "basic"}.items())):
                 return ["inventory-package-info-invalid"]
     except (OSError, ValueError, json.JSONDecodeError, tarfile.TarError):
         return ["inventory-package-archive-invalid"]

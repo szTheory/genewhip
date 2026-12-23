@@ -28,7 +28,7 @@ MAX_EXPANDED = 64 * 1024 * 1024
 MODULE_NAME = "genewhip_libretro.so"
 MEMBERS = ("LICENSE", "LIBRETRO-HEADER-LICENSE.txt", "genewhip_libretro.info", MODULE_NAME)
 INFO_KEYS = {"display_name", "corename", "version", "supported_extensions", "need_fullpath",
-             "block_extract", "supports_no_game"}
+             "block_extract", "supports_no_game", "savestate", "savestate_features"}
 INFO = ROOT / "packaging/libretro/genewhip_libretro.info"
 
 
@@ -102,7 +102,8 @@ def validate_bundle(directory: pathlib.Path, *, source_sha: str, version: str,
         raise ValueError("libretro-info-contract-mismatch")
     expected = {"display_name": "Genewhip", "corename": "genewhip_libretro", "version": version,
                 "supported_extensions": "bin|gen|md|smd|mdx", "need_fullpath": "false",
-                "block_extract": "false", "supports_no_game": "false"}
+                "block_extract": "false", "supports_no_game": "false",
+                "savestate": "true", "savestate_features": "basic"}
     if any(values.get(key) != value for key, value in expected.items()):
         raise ValueError("libretro-info-contract-mismatch")
     if files["LICENSE"] != (ROOT / "LICENSE").read_bytes():
@@ -217,7 +218,8 @@ def build(library: pathlib.Path, output_dir: pathlib.Path, source_sha: str, vers
     if set(values) != INFO_KEYS or any(values.get(key) != value for key, value in {
             "display_name": "Genewhip", "corename": "genewhip_libretro", "version": version,
             "supported_extensions": "bin|gen|md|smd|mdx", "need_fullpath": "false",
-            "block_extract": "false", "supports_no_game": "false"}.items()):
+            "block_extract": "false", "supports_no_game": "false",
+            "savestate": "true", "savestate_features": "basic"}.items()):
         raise ValueError("libretro-info-contract-mismatch")
     qualification = {"schema": "genewhip-libretro-qualification-v1", "outcome": "pass",
                      "source_revision": source_sha, "run_id": str(run_id), "run_attempt": str(run_attempt),
