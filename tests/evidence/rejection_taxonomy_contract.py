@@ -117,6 +117,7 @@ HOST_ONLY_PAIRS = frozenset({
     ("host", "init-failed"),
     ("host", "save-identity-unavailable"),
     ("host", "create-failed"),
+    ("host", "state-size-unavailable"),
 })
 HEADLESS_FIELDS = 1
 

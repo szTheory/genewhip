@@ -229,7 +229,9 @@ and is reported separately as `stage=host reason=save-identity-unavailable`. A
 content load that fails after the bytes were accepted but before the machine is
 ready (for example a cold-init failure) is reported as
 `stage=host reason=init-failed`, and a `gw_create` allocation failure is
-reported as `stage=host reason=create-failed`. These `stage=host` pairs are
+reported as `stage=host reason=create-failed`. A machine whose state size cannot
+be queried after a successful load is reported as
+`stage=host reason=state-size-unavailable`. These `stage=host` pairs are
 host-only presentation outcomes: they are not core rejection reasons and are
 not entries in the published rejection taxonomy.
 
