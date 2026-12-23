@@ -412,6 +412,196 @@ static void two_saves_and_no_holes(void)
     puts("two saves and no holes: PASS");
 }
 
+/* Offset-independent differential helpers: the body is [GW_STATE_HEADER_SIZE,
+ * GW_STATE_SIZE), so the CRC difference in the header is always asserted
+ * separately. */
+static size_t body_diff_count(const uint8_t *a, const uint8_t *b)
+{
+    size_t n = 0;
+    for (size_t i = GW_STATE_HEADER_SIZE; i < GW_STATE_SIZE; ++i)
+        if (a[i] != b[i]) ++n;
+    return n;
+}
+
+static size_t body_first_diff(const uint8_t *a, const uint8_t *b)
+{
+    for (size_t i = GW_STATE_HEADER_SIZE; i < GW_STATE_SIZE; ++i)
+        if (a[i] != b[i]) return i;
+    return GW_STATE_SIZE;
+}
+
+static void save_pair(gw_machine *a, gw_machine *b, uint8_t *ba, uint8_t *bb)
+{
+    CHECK(gw_state_write(a, ba) == (size_t)GW_STATE_SIZE, "differential save a");
+    CHECK(gw_state_write(b, bb) == (size_t)GW_STATE_SIZE, "differential save b");
+}
+
+/* One pixel in two otherwise-identical machines changes exactly four body bytes,
+ * in B,G,R,00 order on this little-endian host. Both sentinels carry a distinct
+ * high byte, so all four bytes of the window differ. The stored CRC differs too,
+ * and it is asserted outside the body diff. */
+static void golden_pixel(void)
+{
+    gw_machine *a = make_machine();
+    gw_machine *b = make_machine();
+    uint8_t *ba = malloc(GW_STATE_SIZE);
+    uint8_t *bb = malloc(GW_STATE_SIZE);
+    static const uint8_t expect_a[4] = { 0x56, 0x34, 0x12, 0x01 };
+    static const uint8_t expect_b[4] = { 0xEF, 0xCD, 0xAB, 0x00 };
+    size_t d;
+    size_t i;
+
+    CHECK(ba != NULL && bb != NULL, "golden pixel buffers");
+    a->video.buffers[a->video.back][0][0] = UINT32_C(0x01123456);
+    b->video.buffers[b->video.back][0][0] = UINT32_C(0x00ABCDEF);
+    save_pair(a, b, ba, bb);
+
+    CHECK(body_diff_count(ba, bb) == 4u,
+          "one pixel changes exactly four body bytes");
+    d = body_first_diff(ba, bb);
+    CHECK(d + 4u <= GW_STATE_SIZE, "the pixel window fits in the body");
+    for (i = 0; i < 4u; ++i)
+        CHECK(ba[d + i] == expect_a[i] && bb[d + i] == expect_b[i],
+              "the pixel is written B,G,R,00 little-endian");
+    CHECK(le32(ba + GW_STATE_OFF_CRC32) != le32(bb + GW_STATE_OFF_CRC32),
+          "the pixel difference changes the stored CRC");
+
+    free(ba);
+    free(bb);
+    gw_destroy(a);
+    gw_destroy(b);
+    puts("golden pixel: PASS");
+}
+
+/* Only buffers[video.back] travels. A change in the inactive buffer must not
+ * reach the bytes; flipping back makes the other buffer active and its pixel
+ * must then travel (positive control). */
+static void active_only(void)
+{
+    gw_machine *a = make_machine();
+    gw_machine *b = make_machine();
+    uint8_t *ba = malloc(GW_STATE_SIZE);
+    uint8_t *bb = malloc(GW_STATE_SIZE);
+    static const uint8_t pixel_le[4] = { 0x56, 0x34, 0x12, 0x01 };
+    size_t d;
+
+    CHECK(ba != NULL && bb != NULL, "active-only buffers");
+
+    a->video.buffers[a->video.back ^ 1u][0][0] = UINT32_C(0x01123456);
+    save_pair(a, b, ba, bb);
+    CHECK(memcmp(ba, bb, GW_STATE_SIZE) == 0,
+          "the inactive pixel buffer does not change the bytes");
+
+    a->video.back = (uint8_t)(a->video.back ^ 1u);
+    save_pair(a, b, ba, bb);
+    CHECK(memcmp(ba, bb, GW_STATE_SIZE) != 0,
+          "flipping back makes the other buffer's pixel travel");
+    d = body_first_diff(ba, bb);
+    CHECK(d + 4u <= GW_STATE_SIZE, "the newly active pixel window fits");
+    CHECK(memcmp(ba + d, pixel_le, 4u) == 0,
+          "the newly active buffer's pixel appears in the body");
+
+    free(ba);
+    free(bb);
+    gw_destroy(a);
+    gw_destroy(b);
+    puts("active only: PASS");
+}
+
+/* video.next_line_tick is derived and excluded; video.next_line is serialized.
+ * The four config-derived live duplicates carry no on-disk form; the canonical
+ * config.profile identity field does. */
+static void derived_and_config_copy_absent(void)
+{
+    gw_machine *a = make_machine();
+    gw_machine *b = make_machine();
+    uint8_t *ba = malloc(GW_STATE_SIZE);
+    uint8_t *bb = malloc(GW_STATE_SIZE);
+    size_t i;
+
+    CHECK(ba != NULL && bb != NULL, "derived buffers");
+
+    a->video.next_line_tick =
+        b->video.next_line_tick ^ UINT64_C(0xFFFFFFFFFFFFFFFF);
+    save_pair(a, b, ba, bb);
+    CHECK(memcmp(ba, bb, GW_STATE_SIZE) == 0,
+          "video.next_line_tick does not change the bytes");
+    a->video.next_line_tick = b->video.next_line_tick;
+
+    a->video.next_line = b->video.next_line ^ UINT64_C(0xFFFFFFFFFFFFFFFF);
+    save_pair(a, b, ba, bb);
+    CHECK(body_diff_count(ba, bb) == 8u,
+          "video.next_line changes exactly eight body bytes");
+    a->video.next_line = b->video.next_line;
+
+    a->audio.rate_hz = b->audio.rate_hz ^ UINT32_C(0x00000001);
+    save_pair(a, b, ba, bb);
+    CHECK(memcmp(ba, bb, GW_STATE_SIZE) == 0,
+          "audio.rate_hz does not change the bytes");
+    a->audio.rate_hz = b->audio.rate_hz;
+
+    a->save_profile = b->save_profile ^ UINT32_C(0x00000001);
+    save_pair(a, b, ba, bb);
+    CHECK(memcmp(ba, bb, GW_STATE_SIZE) == 0,
+          "save_profile does not change the bytes");
+    a->save_profile = b->save_profile;
+
+    a->mapper_profile = b->mapper_profile ^ UINT32_C(0x00000001);
+    save_pair(a, b, ba, bb);
+    CHECK(memcmp(ba, bb, GW_STATE_SIZE) == 0,
+          "mapper_profile does not change the bytes");
+    a->mapper_profile = b->mapper_profile;
+
+    for (i = 0; i < GW_IO_PORTS; ++i)
+        a->io.device[i] = (uint8_t)(b->io.device[i] ^ 0xFFu);
+    save_pair(a, b, ba, bb);
+    CHECK(memcmp(ba, bb, GW_STATE_SIZE) == 0,
+          "io.device does not change the bytes");
+    for (i = 0; i < GW_IO_PORTS; ++i) a->io.device[i] = b->io.device[i];
+
+    a->config.profile = b->config.profile ^ UINT32_C(0xFFFFFFFF);
+    save_pair(a, b, ba, bb);
+    CHECK(body_diff_count(ba, bb) == 4u,
+          "config.profile changes exactly four body bytes");
+
+    free(ba);
+    free(bb);
+    gw_destroy(a);
+    gw_destroy(b);
+    puts("derived and config copy absent: PASS");
+}
+
+/* The SRAM bytes travel in order, with no flush and no reordering. */
+static void sram_travels(void)
+{
+    gw_machine *a = make_machine();
+    gw_machine *b = make_machine();
+    uint8_t *ba = malloc(GW_STATE_SIZE);
+    uint8_t *bb = malloc(GW_STATE_SIZE);
+    static const uint8_t run[8] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88 };
+    size_t i;
+    size_t d;
+
+    CHECK(ba != NULL && bb != NULL, "sram buffers");
+    for (i = 0; i < sizeof run; ++i) {
+        a->save[100u + i] = run[i];
+        b->save[100u + i] = 0;
+    }
+    save_pair(a, b, ba, bb);
+    CHECK(body_diff_count(ba, bb) == sizeof run,
+          "the SRAM run travels as exactly that many bytes");
+    d = body_first_diff(ba, bb);
+    CHECK(d + sizeof run <= GW_STATE_SIZE, "the SRAM run fits in the body");
+    CHECK(memcmp(ba + d, run, sizeof run) == 0,
+          "the SRAM run travels in order");
+
+    free(ba);
+    free(bb);
+    gw_destroy(a);
+    gw_destroy(b);
+    puts("sram travels: PASS");
+}
+
 int main(void)
 {
     header_fields();
@@ -422,6 +612,10 @@ int main(void)
     read_only();
     buffer_guards();
     two_saves_and_no_holes();
+    golden_pixel();
+    active_only();
+    derived_and_config_copy_absent();
+    sram_travels();
     puts("state_contract: PASS");
     return 0;
 }
