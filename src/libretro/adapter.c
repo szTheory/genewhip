@@ -173,6 +173,43 @@ static void log_typed_rejection(const gw_load_result *result)
         result->observed_stack_vector, result->observed_reset_vector);
 }
 
+/* One bounded, closed-field line per successful restore. It carries only the
+ * restored tick, never state bytes, titles or paths. There is no per-frame tick
+ * static: the value is consumed here so the helper reads result->emulated_tick
+ * exactly once per restore. */
+static void log_restore_info(uint64_t tick)
+{
+    char line[96];
+    int written;
+
+    written = snprintf(line, sizeof(line),
+        "genewhip state-restored tick=%llu", (unsigned long long)tick);
+    if (written < 0 || (size_t)written >= sizeof(line))
+        return;
+    if (log_printf != NULL)
+        log_printf(RETRO_LOG_INFO, "%s\n", line);
+}
+
+/* Repair adapter continuity after a successful restore: re-baseline the audio
+ * index from the restored machine, pull the save mirror so a frontend read sees
+ * the restored bytes and the next push is a no-op, clear the frame cache and the
+ * failure flag, and record the restored tick. Called only on the success branch,
+ * so a refused restore leaves every adapter static untouched. Pull-on-restore is
+ * sufficient: a one-shot push-suppression flag would break the legitimate
+ * frontend-write-before-run path, and a failed pull must never leave a stale
+ * mirror. */
+static bool repair_after_restore(const gw_state_load_result *result)
+{
+    next_audio_index = result->audio_first_index;
+    if (!pull_save_mirror())
+        run_failed = true;
+    else
+        run_failed = false;
+    clear_frame_state();
+    log_restore_info(result->emulated_tick);
+    return !run_failed;
+}
+
 /* One bounded, closed-field line per successful load. It carries only typed
  * names and numbers, never ROM bytes, titles, paths or free-form input.
  * Truncated output is dropped rather than emitted partially. */
@@ -589,7 +626,7 @@ RETRO_API bool retro_unserialize(const void *data, size_t size)
     result.version = GW_API_VERSION;
     if (gw_set_state_data(owned_machine, data, cached_state_size, &result) != GW_OK)
         return false;
-    return result.status == GW_OK;
+    return repair_after_restore(&result);
 }
 
 RETRO_API void retro_cheat_reset(void)

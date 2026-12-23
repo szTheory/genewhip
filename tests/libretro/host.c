@@ -1828,6 +1828,71 @@ static void run_state(libretro_api *api, const char *rom_path)
     puts("PASS: Libretro serialize size, zeroed tail and exact-size restore");
 }
 
+/* Restore continuity A/B for the save mirror across a fresh adapter session.
+ * The battery fixture reads its save word once at reset, writes 1 and holds in a
+ * VBlank loop, so a frontend write only reaches the guest across a reload. The
+ * fresh session (unload + load) zeroes the mirror; a same-session restore would
+ * pass without the fix and is deliberately not used. */
+static void run_state_save_ram(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+    uint8_t *mirror;
+    uint8_t *state = NULL;
+    size_t state_size;
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the battery-save fixture for the restore A/B");
+    mirror = (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(mirror != NULL, "the restore A/B fixture exposes a save buffer");
+    CHECK(save_word(mirror) == 0u, "a fresh load starts from zero save bytes");
+
+    begin_run_observation();
+    api->run();
+    CHECK(save_word(mirror) == 1u &&
+        callback_pixel(0u, callback_height - 1u) == UINT32_C(0x00ff0000),
+        "the guest boots from word 0, writes word 1 and draws red");
+
+    state_size = api->serialize_size();
+    CHECK(state_size > 0u, "the loaded fixture advertises a state size");
+    state = (uint8_t *)malloc(state_size);
+    CHECK(state != NULL, "allocate the state buffer for the restore A/B");
+    CHECK(api->serialize(state, state_size), "serialize the word-1 machine");
+
+    /* Force a fresh adapter session: unload then load the same bytes. This is the
+     * quit/relaunch equivalent; it zeroes the mirror. */
+    api->unload_game();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "reload the same bytes into a fresh session");
+    mirror = (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(mirror != NULL && save_word(mirror) == 0u,
+        "the fresh session zeroes the mirror, so the saved word differs (control)");
+
+    CHECK(api->unserialize(state, state_size),
+        "restore the word-1 state across a fresh session");
+    CHECK(save_word(mirror) == 1u,
+        "the mirror is re-pulled on restore, so an immediate read sees word 1");
+    CHECK(mirror == (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM),
+        "the save pointer is unchanged by the restore");
+
+    /* No frontend write: the next push must be a no-op, so the restored word
+     * survives the field. Before the fix the push overwrites the core with the
+     * stale zeroed load value, so the post-run pull reads 0. */
+    begin_run_observation();
+    api->run();
+    CHECK(save_word(mirror) == 1u,
+        "the next run pushes the restored word back as a no-op, leaving word 1");
+
+    api->unload_game();
+    api->deinit();
+    free(state);
+    free(rom);
+    puts("PASS: restore re-pulls the save mirror across a fresh adapter session");
+}
+
 /* One bounded load of the SMD battery-save twin through the real module. The
  * adapter maps decoded header facts to the save profile before gw_create, so a
  * regression to a raw container offset would expose no save region here even
@@ -2360,6 +2425,8 @@ int main(int argc, char **argv)
         run_save_memory_smd(&api, argv[3]);
     else if (strcmp(argv[1], "state") == 0)
         run_state(&api, argv[3]);
+    else if (strcmp(argv[1], "state-save-ram") == 0)
+        run_state_save_ram(&api, argv[3]);
     else if (strcmp(argv[1], "mapper") == 0)
         run_mapper(&api, argv[3]);
     else if (strcmp(argv[1], "log-rejection") == 0)
@@ -2369,7 +2436,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, mapper, log-rejection, region-notice or image-parity");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, mapper, log-rejection, region-notice or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;
