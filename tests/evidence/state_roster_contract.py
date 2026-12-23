@@ -454,10 +454,11 @@ def check_config_write_set(root, row_map):
 
     ``row_map`` preserves roster order, so the filtered tuple is the on-disk
     config write order. A seventh written CONFIG row, a dropped canonical row
-    or a reordering all refuse by name. A literal ``m-><config path>`` in
-    ``src/state.c`` would be a hand-written config write outside the generated
-    expansion and refuses too; the correct writer names no config path
-    literally, so this is a guard rather than a tautology.
+    or a reordering all refuse by name. A literal write of one of the four
+    non-serialized config duplicates (``m->save_profile`` and friends) in
+    ``src/state.c`` also refuses. A literal write of a canonical row is not
+    refused here: it would duplicate bytes and fail the C cursor test, so this
+    scan is one of two defenses, not a complete one.
     """
     written = tuple(path for path, (class_name, _disp, kind) in row_map.items()
                     if class_name == "CONFIG" and kind in BODY_KINDS)
