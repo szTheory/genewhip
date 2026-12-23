@@ -50,6 +50,11 @@
  * gated on GW_TEST_HOOKS. */
 #include "../../src/internal.h"
 
+/* The base PROOF-01 acceptance row compares eight published pictures, as 46-01
+ * specified; the stress rows and the soak need only two continuation fields to
+ * show that an in-flight condition restores, and the soak's breadth comes from
+ * its case denominator rather than its per-case depth. */
+#define REPLAY_FIELDS_BASE 8u
 #define REPLAY_FIELDS 2u
 #define REPLAY_SAVE_FIELD 8u
 #define REPLAY_SAVE_OFFSET 12345u
@@ -287,7 +292,7 @@ static row_result replay_row(const char *path, uint64_t save_tick,
                              const char *condition,
                              int (*predicate)(const gw_machine *),
                              uint64_t retry_spacing, unsigned retries,
-                             unsigned flags)
+                             unsigned flags, unsigned fields)
 {
     row_result result;
     gw_machine *source;
@@ -375,7 +380,7 @@ static row_result replay_row(const char *path, uint64_t save_tick,
               "restored machine reports EMPTY until its first publish");
     }
 
-    for (unsigned i = 0; i < REPLAY_FIELDS; ++i) {
+    for (unsigned i = 0; i < fields; ++i) {
         uint64_t target = actual + (uint64_t)(i + 1u) * GW_FIELD_TICKS;
         run_field(source, target);
         run_field(dest, target);
@@ -384,7 +389,7 @@ static row_result replay_row(const char *path, uint64_t save_tick,
         result.non_uniform += (unsigned)picture_non_uniform(dest);
         result.pcm_frames += compare_pcm(source, dest);
     }
-    CHECK(result.pictures == REPLAY_FIELDS,
+    CHECK(result.pictures == fields,
           "compared exactly the requested published field count");
     CHECK(result.pcm_frames > 0, "compared a non-empty PCM stream");
 
@@ -395,7 +400,7 @@ static row_result replay_row(const char *path, uint64_t save_tick,
          * phases differ. The pixels must differ; if they do not, the control is
          * invalid, never a pass. */
         gw_machine *fresh = load_title(path);
-        for (unsigned i = 0; i < REPLAY_FIELDS; ++i)
+        for (unsigned i = 0; i < fields; ++i)
             run_field(fresh, (uint64_t)(i + 1u) * GW_FIELD_TICKS);
         result.fresh_diverged = pictures_differ(dest, fresh);
         gw_destroy(fresh);
@@ -428,7 +433,7 @@ int main(int argc, char **argv)
 
     /* PROOF-01: the original raster-toy row, now the shared replay_row path. */
     r = replay_row(argv[1], replay_save_tick(), "mid-field",
-                   pred_mid_field, 0u, 1u, ROW_NON_UNIFORM | ROW_FRESH_CONTROL);
+                   pred_mid_field, 0u, 1u, ROW_NON_UNIFORM | ROW_FRESH_CONTROL, REPLAY_FIELDS_BASE);
     CHECK(r.non_uniform > 0, "mid-field picture is non-uniform");
     CHECK(r.fresh_diverged, "control invalid: fresh session did not diverge");
 
@@ -436,20 +441,20 @@ int main(int argc, char **argv)
      * ticks are the measured windows from 46-02, not the plan's estimates. */
     r = replay_row(argv[2],
                    1u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
-                   "mid-field", pred_mid_field, 0u, 1u, ROW_NON_UNIFORM);
+                   "mid-field", pred_mid_field, 0u, 1u, ROW_NON_UNIFORM, REPLAY_FIELDS);
     CHECK(r.non_uniform > 0, "mid-field stress picture is non-uniform");
     replay_row(argv[2],
                4u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
-               "mid-fill DMA", pred_mid_fill, 0u, 1u, 0u);
+               "mid-fill DMA", pred_mid_fill, 0u, 1u, 0u, REPLAY_FIELDS);
     replay_row(argv[2],
                24u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
-               "mid-copy DMA", pred_mid_copy, 0u, 1u, 0u);
+               "mid-copy DMA", pred_mid_copy, 0u, 1u, 0u, REPLAY_FIELDS);
     replay_row(argv[2],
                48u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
-               "mid-FIFO", pred_mid_fifo, GW_LINE_TICKS, 4u, 0u);
+               "mid-FIFO", pred_mid_fifo, GW_LINE_TICKS, 4u, 0u, REPLAY_FIELDS);
     replay_row(argv[2],
                40u * (uint64_t)GW_FIELD_TICKS + 100u * GW_LINE_TICKS + 100u,
-               "mid-HINT", pred_mid_hint, 0u, 1u, 0u);
+               "mid-HINT", pred_mid_hint, 0u, 1u, 0u, REPLAY_FIELDS);
 
     /* PROOF-06: fixed-seed differential soak over the three-title corpus. Each
      * case samples a random field and a random line, then saves 100 ticks into
@@ -463,7 +468,7 @@ int main(int argc, char **argv)
             uint64_t line = (uint64_t)(lcg() % (GW_FIELD_TICKS / GW_LINE_TICKS));
             uint64_t save_tick = field * (uint64_t)GW_FIELD_TICKS +
                                  line * GW_LINE_TICKS + 100u;
-            r = replay_row(path, save_tick, "soak", pred_soak, 0u, 1u, ROW_QUIET);
+            r = replay_row(path, save_tick, "soak", pred_soak, 0u, 1u, ROW_QUIET, REPLAY_FIELDS);
             ++soak_cases;
             soak_pictures += r.pictures;
             soak_pcm += r.pcm_frames;
@@ -485,7 +490,7 @@ int main(int argc, char **argv)
                        60u * (uint64_t)GW_FIELD_TICKS +
                            50u * GW_LINE_TICKS + 100u,
                        "soak fresh control", pred_soak, 0u, 1u,
-                       ROW_QUIET | ROW_FRESH_CONTROL);
+                       ROW_QUIET | ROW_FRESH_CONTROL, REPLAY_FIELDS);
         soak_fresh_diverged += (unsigned)r.fresh_diverged;
     }
     CHECK(soak_fresh_diverged > 0,
