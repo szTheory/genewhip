@@ -86,9 +86,84 @@ static void header_fields(void)
     puts("header fields: PASS");
 }
 
+/* An independent bitwise CRC-32, written here rather than shared with the core,
+ * so the test cannot inherit a bug from the implementation it checks. */
+static uint32_t crc32_bytes(uint32_t crc, const uint8_t *p, size_t n)
+{
+    for (size_t i = 0; i < n; ++i) {
+        crc ^= (uint32_t)p[i];
+        for (unsigned k = 0; k < 8u; ++k)
+            crc = (crc >> 1) ^
+                  (UINT32_C(0xEDB88320) & (uint32_t)-(int32_t)(crc & 1u));
+    }
+    return crc;
+}
+
+static uint32_t compute_crc32(const uint8_t *buffer)
+{
+    uint32_t crc = UINT32_C(0xFFFFFFFF);
+    crc = crc32_bytes(crc, buffer, GW_STATE_OFF_CRC32);
+    crc = crc32_bytes(crc, buffer + GW_STATE_OFF_FLAGS,
+                      (size_t)GW_STATE_SIZE - GW_STATE_OFF_FLAGS);
+    return crc ^ UINT32_C(0xFFFFFFFF);
+}
+
+static void header_and_crc(void)
+{
+    gw_machine *m = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    uint8_t *flipped = malloc(GW_STATE_SIZE);
+    uint32_t stored;
+
+    CHECK(buffer != NULL && flipped != NULL, "crc buffers");
+    CHECK(gw_state_write(m, buffer) == (size_t)GW_STATE_SIZE, "write for crc");
+    stored = le32(buffer + GW_STATE_OFF_CRC32);
+    CHECK(compute_crc32(buffer) == stored,
+          "recomputed CRC over [0,32) and [36,total) matches stored crc32");
+
+    memcpy(flipped, buffer, GW_STATE_SIZE);
+    flipped[GW_STATE_SIZE / 2u] ^= 0xFFu;
+    CHECK(compute_crc32(flipped) != stored, "a one-byte body flip changes the CRC");
+
+    memcpy(flipped, buffer, GW_STATE_SIZE);
+    flipped[GW_STATE_OFF_MAGIC] ^= 0xFFu;
+    CHECK(compute_crc32(flipped) != stored,
+          "a one-byte header magic flip changes the CRC");
+
+    free(buffer);
+    free(flipped);
+    gw_destroy(m);
+    puts("header and CRC: PASS");
+}
+
+/* Print the two stable values plan 44-04 pins: the size and the deterministic
+ * minimal machine's stored CRC-32. Both lanes build the same bytes, so the
+ * pinned CRC is a byte-derived witness of hooks-on/hooks-off equality. */
+static void size_print(void)
+{
+    gw_machine *m = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    uint32_t crc;
+
+    CHECK(buffer != NULL, "size buffer allocation");
+    CHECK(GW_STATE_SIZE == GW_STATE_HEADER_SIZE + GW_STATE_BODY_SIZE,
+          "GW_STATE_SIZE is the header plus the body");
+    CHECK(gw_state_write(m, buffer) == (size_t)GW_STATE_SIZE,
+          "writer cursor equals GW_STATE_SIZE");
+    crc = le32(buffer + GW_STATE_OFF_CRC32);
+    printf("state_size=%lu\n", (unsigned long)GW_STATE_SIZE);
+    printf("state_crc32=%08x\n", (unsigned)crc);
+
+    free(buffer);
+    gw_destroy(m);
+    puts("size print: PASS");
+}
+
 int main(void)
 {
     header_fields();
+    header_and_crc();
+    size_print();
     puts("state_contract: PASS");
     return 0;
 }
