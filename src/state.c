@@ -249,7 +249,10 @@ gw_status gw_get_state_data(const gw_machine *machine, void *buffer,
     }
     if (capacity < (size_t)GW_STATE_SIZE) {
         result->status = GW_ERROR_CAPACITY;
-        result->reason = GW_STATE_REASON_NONE;
+        /* A short buffer is a typed save refusal, not an untyped one: the closed
+         * reason set names it and the result doc reserves NONE for success and
+         * the ARGUMENT/VERSION refusals only. */
+        result->reason = GW_STATE_REASON_CAPACITY;
         return GW_ERROR_CAPACITY;
     }
     (void)gw_state_write(machine, (uint8_t *)buffer);

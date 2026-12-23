@@ -257,6 +257,9 @@ static void result_refusal(void)
     init_state_result(&r);
     CHECK(gw_get_state_data(m, buffer, GW_STATE_SIZE - 1u, &r) == GW_ERROR_CAPACITY,
           "capacity-1 rejected with CAPACITY");
+    CHECK(r.status == GW_ERROR_CAPACITY &&
+          r.reason == GW_STATE_REASON_CAPACITY,
+          "capacity refusal carries the typed CAPACITY reason");
     CHECK(memcmp(buffer, unchanged, GW_STATE_SIZE) == 0,
           "capacity refusal leaves the buffer unchanged");
 
@@ -355,6 +358,9 @@ static void buffer_guards(void)
     init_state_result(&r);
     CHECK(gw_get_state_data(m, sentinel, GW_STATE_SIZE - 1u, &r) ==
           GW_ERROR_CAPACITY, "capacity-1 is refused with CAPACITY");
+    CHECK(r.status == GW_ERROR_CAPACITY &&
+          r.reason == GW_STATE_REASON_CAPACITY,
+          "capacity refusal is typed");
     CHECK(memcmp(sentinel, unchanged, GW_STATE_SIZE) == 0,
           "capacity-1 leaves the buffer unchanged");
 
