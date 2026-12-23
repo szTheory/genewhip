@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""PROOF-05: pin the raster-toy golden state and prove the pin can fail.
+
+The golden state is a generated digest, never committed bytes. This contract
+runs the hooks-free cross-process helper to the computed mid-field save point,
+hashes the emitted state bytes and, separately, the canonical per-field
+continuation transcript that follows the save.
+
+The two digests are separate on purpose. ``state_sha256`` covers the saved
+bytes; ``trajectory_sha256`` covers the continued pictures and PCM. A rendering
+or PCM change that leaves the saved bytes byte-identical still moves the
+trajectory digest, so an un-bumped behaviour change is caught rather than
+silently accepted (see ``docs/state.md``, the bump procedure).
+
+The pin's identity fields are not literals: ``format_version``,
+``total_size`` and ``behaviour_revision`` are decoded from the emitted state
+header and checked against the compiled constants in ``src/state.h`` and the
+``tests/evidence/state_size.txt`` pin. The save tick is read from the header at
+``GW_STATE_OFF_EMULATED_TICK``, not from the helper summary line (whose ``tick``
+is the machine tick after the eight-field continuation).
+
+``--check`` proves every invariant falsifiable: a changed hex character in
+either digest, a changed identity field, a removed key and a real second emit at
+a different tick each fail by name. ``--update`` re-pins deliberately after a
+bumped behaviour change; the lane never uses it. Standard library only; run
+isolated with ``-I``.
+"""
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+MANIFEST = "fixtures/manifest.json"
+STATE_HEADER = "src/state.h"
+STATE_SIZE_PIN = "tests/evidence/state_size.txt"
+
+FIXTURE_ID = "genewhip-raster-toy-v1"
+DEFAULT_FIXTURE = "fixtures/raster-toy/toy.bin"
+DEFAULT_HELPER = "build/ci/native/state_replay_process"
+DEFAULT_PIN = "tests/evidence/state_golden.txt"
+
+# The raster-toy PROOF-01 save point: eight whole fields plus 12,345 ticks into
+# the ninth field (GW_FIELD_TICKS is 896,040). FIELDS matches the helper's fixed
+# continuation depth.
+SAVE_TICK = 8 * 896040 + 12345
+FIELDS = 8
+FIELD_TICKS = 896040
+
+# The pin keys, in file order. Every one is required exactly once; an unknown or
+# duplicated key is refused by name.
+PIN_KEYS = (
+    "fixture",
+    "fixture_sha256",
+    "tick",
+    "fields",
+    "format_version",
+    "total_size",
+    "behaviour_revision",
+    "state_sha256",
+    "trajectory_sha256",
+)
+
+# State header offsets, mirroring src/state.h. The reader here is deliberately
+# independent of the writer: it decodes little-endian by hand.
+OFF_FORMAT_VERSION = 4
+OFF_TOTAL_SIZE = 8
+OFF_BEHAVIOUR_REVISION = 12
+OFF_EMULATED_TICK = 48
+
+
+class ContractError(Exception):
+    pass
+
+
+def check(condition, message):
+    if not condition:
+        raise ContractError(message)
+
+
+def read(root, relative):
+    return (pathlib.Path(root) / relative).read_text(encoding="utf-8")
+
+
+def resolve(relative, base):
+    path = pathlib.Path(relative)
+    return path if path.is_absolute() else (pathlib.Path(base) / path)
+
+
+def read_u16(data, offset):
+    return int.from_bytes(data[offset:offset + 2], "little")
+
+
+def read_u32(data, offset):
+    return int.from_bytes(data[offset:offset + 4], "little")
+
+
+def read_u64(data, offset):
+    return int.from_bytes(data[offset:offset + 8], "little")
+
+
+def parse_pin_text(text):
+    """Parse the key=value pin, refusing a malformed, unknown, duplicate or
+    missing key by name."""
+    values = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(r"([a-z0-9_]+)=(.*)", line)
+        check(match is not None, "pin-format: malformed line %r" % line)
+        key, value = match.group(1), match.group(2)
+        check(key in PIN_KEYS, "pin-format: unknown key %s" % key)
+        check(key not in values, "pin-format: duplicate key %s" % key)
+        values[key] = value
+    for key in PIN_KEYS:
+        check(key in values, "pin-format: missing key %s" % key)
+    return values
+
+
+def run_helper(helper, arguments):
+    """Invoke the helper, assert a zero exit, and split its JSON lines."""
+    result = subprocess.run([str(helper), *arguments], capture_output=True,
+                            text=True, check=False)
+    check(result.returncode == 0, "helper exited zero (%s)" % arguments[0])
+    fields, summary = [], None
+    for line in result.stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        record = json.loads(line)
+        if "summary" in record:
+            summary = record
+        elif "field" in record:
+            fields.append(record)
+    return fields, summary
+
+
+def emit(helper, fixture, tick, state_path):
+    """Run the helper to `tick`, save to `state_path`, return (bytes, fields)."""
+    fields, summary = run_helper(
+        helper, ["--emit", str(fixture), str(tick), str(state_path)])
+    check(state_path.is_file(), "the helper wrote the state file")
+    check(summary is not None and summary.get("mode") == "emit",
+          "the helper printed an emit summary")
+    check(summary.get("status") == 0, "the helper save status is GW_OK")
+    return state_path.read_bytes(), fields
+
+
+def digest_trajectory(fields):
+    """SHA-256 over the canonical per-field continuation transcript."""
+    transcript = "\n".join(
+        json.dumps(field, sort_keys=True, separators=(",", ":"))
+        for field in fields)
+    return hashlib.sha256(transcript.encode()).hexdigest()
+
+
+def manifest_digest():
+    """The admitted digest of the golden fixture, and the fixture's own digest."""
+    manifest = json.loads(read(ROOT, MANIFEST))
+    rows = [row for row in manifest["fixtures"]
+            if row.get("id") == FIXTURE_ID]
+    check(len(rows) == 1,
+          "manifest-row: expected exactly one %s row" % FIXTURE_ID)
+    return rows[0]["sha256"]
+
+
+def compiled_identity():
+    """The compiled constants the pin's identity fields are bound to."""
+    header = read(ROOT, STATE_HEADER)
+    version = re.search(
+        r"#define\s+GW_STATE_FORMAT_VERSION\s+UINT32_C\((\d+)\)", header)
+    check(version is not None,
+          "constant-missing: GW_STATE_FORMAT_VERSION is not defined")
+    revision = re.search(
+        r"#define\s+GW_STATE_BEHAVIOUR_REVISION\s+UINT32_C\((\d+)\)", header)
+    check(revision is not None,
+          "constant-missing: GW_STATE_BEHAVIOUR_REVISION is not defined")
+    sizes = re.findall(r"^size=(\d+)$", read(ROOT, STATE_SIZE_PIN),
+                       re.MULTILINE)
+    check(len(sizes) == 1,
+          "pin-format: expected exactly one size= line in state_size.txt")
+    return int(version.group(1)), int(sizes[0]), int(revision.group(1))
+
+
+def observe(fixture, data, fields):
+    """Compute every pinned value from the emitted state and the constants."""
+    check(len(data) >= 64, "the emitted state is at least 64 bytes")
+    check(data[0:4] == b"GWST", "state-magic: the emitted state is not GWST")
+    check(len(fields) == FIELDS,
+          "transcript-field-count: %d field lines, expected %d"
+          % (len(fields), FIELDS))
+
+    header_version = read_u16(data, OFF_FORMAT_VERSION)
+    header_size = read_u32(data, OFF_TOTAL_SIZE)
+    header_revision = read_u32(data, OFF_BEHAVIOUR_REVISION)
+    header_tick = read_u64(data, OFF_EMULATED_TICK)
+
+    constant_version, pinned_size, constant_revision = compiled_identity()
+    check(header_version == constant_version,
+          "identity-drift: header format_version %d != GW_STATE_FORMAT_VERSION "
+          "%d" % (header_version, constant_version))
+    check(header_revision == constant_revision,
+          "identity-drift: header behaviour_revision %d != "
+          "GW_STATE_BEHAVIOUR_REVISION %d"
+          % (header_revision, constant_revision))
+    check(header_size == pinned_size,
+          "identity-drift: header total_size %d != state_size.txt %d"
+          % (header_size, pinned_size))
+    check(len(data) == pinned_size,
+          "identity-drift: emitted %d bytes != state_size.txt %d"
+          % (len(data), pinned_size))
+
+    fixture_digest = hashlib.sha256(pathlib.Path(fixture).read_bytes()).hexdigest()
+    manifest = manifest_digest()
+    check(fixture_digest == manifest,
+          "fixture-drift: %s sha256 %s != manifest %s"
+          % (fixture, fixture_digest, manifest))
+
+    relative = pathlib.Path(fixture).resolve().relative_to(ROOT).as_posix()
+
+    return {
+        "fixture": relative,
+        "fixture_sha256": manifest,
+        "tick": header_tick,
+        "fields": len(fields),
+        "format_version": header_version,
+        "total_size": header_size,
+        "behaviour_revision": header_revision,
+        "state_sha256": hashlib.sha256(data).hexdigest(),
+        "trajectory_sha256": digest_trajectory(fields),
+    }
+
+
+def check_pin(values, observed):
+    """Every pin value equals the freshly observed value, by name."""
+    for key in PIN_KEYS:
+        expected = observed[key]
+        if isinstance(expected, int):
+            try:
+                actual = int(values[key])
+            except ValueError:
+                raise ContractError(
+                    "pin-value: %s is not an integer: %r" % (key, values[key]))
+            check(actual == expected,
+                  "pin-mismatch: %s is %s, expected %d"
+                  % (key, values[key], expected))
+        else:
+            check(values[key] == expected,
+                  "pin-mismatch: %s is %s, expected %s"
+                  % (key, values[key], expected))
+
+
+def evaluate(text, observed):
+    check_pin(parse_pin_text(text), observed)
+
+
+def render_pin(observed):
+    return "\n".join("%s=%s" % (key, observed[key]) for key in PIN_KEYS) + "\n"
+
+
+def write_pin(path, observed):
+    text = render_pin(observed)
+    pathlib.Path(path).write_text(text, encoding="utf-8")
+    for line in text.splitlines():
+        print(line)
+
+
+def _rewrite(text, old, new):
+    check(old in text, "control setup: %r is absent from the pin" % old)
+    return text.replace(old, new, 1)
+
+
+def _require_rejection(work, text, observed, token, label):
+    """Stage a modified pin copy and require the named refusal."""
+    path = pathlib.Path(work) / ("pin-control-%s.txt" % label)
+    path.write_text(text, encoding="utf-8")
+    try:
+        evaluate(path.read_text(encoding="utf-8"), observed)
+    except ContractError as error:
+        check(str(error).startswith(token),
+              "control %s was rejected for the wrong reason: %s"
+              % (label, error))
+    else:
+        raise ContractError("control %s was not rejected" % label)
+    print("control ok: %s" % label)
+
+
+def run_controls(work, pin_text, observed, helper, fixture):
+    state_hex = observed["state_sha256"]
+    state_changed = state_hex[:-1] + ("0" if state_hex[-1] != "0" else "1")
+    _require_rejection(
+        work,
+        _rewrite(pin_text, "state_sha256=%s" % state_hex,
+                 "state_sha256=%s" % state_changed),
+        observed, "pin-mismatch: state_sha256", "state_sha256")
+
+    trajectory_hex = observed["trajectory_sha256"]
+    trajectory_changed = (trajectory_hex[:-1]
+                          + ("0" if trajectory_hex[-1] != "0" else "1"))
+    _require_rejection(
+        work,
+        _rewrite(pin_text, "trajectory_sha256=%s" % trajectory_hex,
+                 "trajectory_sha256=%s" % trajectory_changed),
+        observed, "pin-mismatch: trajectory_sha256", "trajectory_sha256")
+
+    revision = observed["behaviour_revision"]
+    _require_rejection(
+        work,
+        _rewrite(pin_text, "behaviour_revision=%d" % revision,
+                 "behaviour_revision=%d" % (revision + 1)),
+        observed, "pin-mismatch: behaviour_revision", "behaviour_revision")
+
+    size = observed["total_size"]
+    _require_rejection(
+        work,
+        _rewrite(pin_text, "total_size=%d" % size, "total_size=%d" % (size + 1)),
+        observed, "pin-mismatch: total_size", "total_size")
+
+    removed = "\n".join(
+        line for line in pin_text.splitlines()
+        if not line.startswith("trajectory_sha256=")) + "\n"
+    _require_rejection(work, removed, observed,
+                       "pin-format: missing key trajectory_sha256",
+                       "missing-key")
+
+    # Real-input control: a second emit one field later must move both digests,
+    # proving the pin is sensitive to a changed trajectory, not only to a
+    # corrupted pin file.
+    shifted_data, shifted_fields = emit(
+        helper, fixture, SAVE_TICK + FIELD_TICKS, pathlib.Path(work) / "shifted.bin")
+    shifted = observe(fixture, shifted_data, shifted_fields)
+    check(shifted["state_sha256"] != observed["state_sha256"],
+          "control invalid: a changed tick left state_sha256 identical")
+    check(shifted["trajectory_sha256"] != observed["trajectory_sha256"],
+          "control invalid: a changed tick left trajectory_sha256 identical")
+    print("control ok: changed-tick")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--helper", default=DEFAULT_HELPER,
+                        help="state_replay_process helper (default: %(default)s)")
+    parser.add_argument("--fixture", default=DEFAULT_FIXTURE,
+                        help="golden fixture (default: %(default)s)")
+    parser.add_argument("--pin", default=DEFAULT_PIN,
+                        help="golden pin file (default: %(default)s)")
+    parser.add_argument("--check", action="store_true",
+                        help="check the committed pin plus the controls")
+    parser.add_argument("--update", action="store_true",
+                        help="re-pin deliberately after a bumped behaviour change")
+    args = parser.parse_args(argv)
+
+    helper = resolve(args.helper, ROOT)
+    fixture = resolve(args.fixture, ROOT)
+    pin = resolve(args.pin, ROOT)
+
+    try:
+        with tempfile.TemporaryDirectory(
+                prefix="genewhip-state-golden-") as directory:
+            work = pathlib.Path(directory)
+            data, fields = emit(helper, fixture, SAVE_TICK, work / "state.bin")
+            observed = observe(fixture, data, fields)
+            if args.update:
+                write_pin(pin, observed)
+                print("PASS: state_golden_contract (re-pinned)")
+                return 0
+            pin_text = pin.read_text(encoding="utf-8")
+            evaluate(pin_text, observed)
+            run_controls(work, pin_text, observed, helper, fixture)
+        print("PASS: state_golden_contract (tick %d, %d fields, %d bytes)"
+              % (observed["tick"], observed["fields"],
+                 observed["total_size"]))
+        return 0
+    except ContractError as error:
+        print("FAIL: %s" % error, file=sys.stderr)
+        return 1
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print("FAIL: unexpected: %s" % error, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

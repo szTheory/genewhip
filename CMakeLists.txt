@@ -1027,6 +1027,17 @@ if(BUILD_TESTING)
     --fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
   set_tests_properties(state_replay_process_contract PROPERTIES TIMEOUT 120
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # PROOF-05 golden state pin: the helper is hooks-free, so the hashing contract
+  # registers unconditionally and runs in the hooks-off production lane too. It
+  # hashes the emitted state bytes and the continued trajectory against a
+  # committed digest pin and proves the pin fails for the right reason.
+  add_test(NAME state_golden_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_golden_contract.py
+    --helper $<TARGET_FILE:state_replay_process>
+    --fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin
+    --pin ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_golden.txt --check)
+  set_tests_properties(state_golden_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
   # test hooks, so it registers unconditionally.
   add_executable(bus_window_contract tests/api/bus_window_contract.c)

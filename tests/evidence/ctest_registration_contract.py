@@ -149,6 +149,10 @@ PHASE46_CONTRACTS = (
     # over a temporary directory, so it registers unconditionally and runs in the
     # hooks-off production lane.
     "state_replay_process_contract",
+    # PROOF-05 golden state pin: hashes the emitted state bytes and the continued
+    # trajectory against a committed digest pin using the same hooks-free helper,
+    # so it registers unconditionally and runs in the hooks-off production lane.
+    "state_golden_contract",
 )
 
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
@@ -400,8 +404,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 44)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 44)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 45)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 45)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

@@ -1,0 +1,9 @@
+fixture=fixtures/raster-toy/toy.bin
+fixture_sha256=fded06ae78eb1177f5e65ac43a849092bf1b6458fd39d59d78c6a191889865ab
+tick=7180665
+fields=8
+format_version=1
+total_size=537041
+behaviour_revision=1
+state_sha256=a6d89ee12ac48e5e0d07c5974171421df324b40bcc5f4957d99aaf56ae75dd83
+trajectory_sha256=6a7fd18fa8c7dc512c1483de2e9350f6c6584213fb866de7249ab051acf1c665
