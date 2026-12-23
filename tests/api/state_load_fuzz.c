@@ -168,8 +168,12 @@ static void init_load_result(gw_state_load_result *r)
  * header-derived scalars (rom identity, tick and the save-time field sequence)
  * and the EXCLUDED rows the load resets. The ROM pointer is skipped because it
  * is an identity, not state; the config padding and the hooks-only test tail are
- * never compared. This is the state_load_contract oracle pattern, and it is
- * strictly stronger than comparing the serialized bytes alone. */
+ * never compared. This is the state_load_contract oracle pattern. It is stronger
+ * than comparing the serialized bytes alone (it also covers the EXCLUDED rows a
+ * refusal must not touch and the header-derived scalars), but it is narrower than
+ * the full contract oracle: the ACTIVE_ONLY arm compares only buffers[back] and
+ * the back selector, so the inactive buffer, the ROM pointer and the allocation
+ * counters are not checked here. */
 #define GW_STATE_SERIALIZED_EXECUTION 1
 #define GW_STATE_SERIALIZED_OUTPUT_CONTINUATION 1
 #define GW_STATE_SERIALIZED_IDENTITY 0
