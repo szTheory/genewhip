@@ -57,8 +57,9 @@
  * already identical in every machine. `cpu.stop_reason` is terminal execution
  * state, so it is EXECUTION. `video.next_line_tick` is derived on load as
  * `next_line * GW_LINE_TICKS` and never stored, so it is EXCLUDED, RESET. No
- * row is re-derived from live execution or output state; only pure constants
- * and config-derived values after config validation may be re-derived.
+ * row other than `video.next_line_tick` is re-derived; it is a pure function of
+ * the serialized `video.next_line`, and the rest are pure constants or
+ * config-derived values after config validation.
  *
  * Rows use the class, disposition and kind tokens directly, so a consumer can
  * define them as enumerators, strings or comparisons without this header
