@@ -31,6 +31,11 @@ static bool have_last_frame;
 static uint8_t save_mirror[GW_SAVE_SIZE_8K];
 static gw_save_info save_identity;
 static bool save_available;
+/* The core's serialized-state length, learned from gw_get_state_size after a
+ * successful load and cleared on unload. GW_STATE_SIZE is deliberately not a
+ * public constant, so this cache is the adapter's only source for the size the
+ * Libretro ABI advertises. */
+static size_t cached_state_size;
 /* Host-side typed outcome of the latest load. Phase 14 stores it without adding
  * a second validation copy; a later phase surfaces it through the log. */
 static gw_load_result typed_load_result;
@@ -540,23 +545,51 @@ RETRO_API void retro_run(void)
         run_failed = true;
 }
 
+/* The Libretro ABI asks for the constant length a save state occupies so the
+ * frontend can allocate once. It is 0 before a load and after an unload (the
+ * "unsupported" answer), and the core's constant while a game is loaded. */
 RETRO_API size_t retro_serialize_size(void)
 {
-    return 0;
+    return cached_state_size;
 }
 
+/* Write exactly the core's state bytes and zero the caller's padded tail, so a
+ * save into any buffer at or above the advertised size is byte-identical over
+ * the state span. A short, NULL or pre-load call is refused before the core
+ * writes anything. */
 RETRO_API bool retro_serialize(void *data, size_t size)
 {
-    (void)data;
-    (void)size;
-    return false;
+    gw_state_result result = {0};
+
+    if (data == NULL || cached_state_size == 0u || size < cached_state_size)
+        return false;
+    result.struct_size = sizeof(result);
+    result.version = GW_API_VERSION;
+    if (gw_get_state_data(owned_machine, data, cached_state_size, &result) != GW_OK)
+        return false;
+    /* The tail is [cached, size), never [0, size): zeroing from the start would
+     * wipe the state the core just wrote. */
+    memset((uint8_t *)data + cached_state_size, 0, size - cached_state_size);
+    return true;
 }
 
+/* Load exactly the cached size from the frontend's buffer and ignore the tail.
+ * The core refuses any length other than its own constant, so passing the
+ * frontend's longer `size` would always fail; slicing to `cached_state_size` is
+ * mandatory. A NULL, short or pre-load call is refused before the core reads a
+ * partial header. The core validates every gate before applying anything, so a
+ * refusal leaves the machine byte-identical. */
 RETRO_API bool retro_unserialize(const void *data, size_t size)
 {
-    (void)data;
-    (void)size;
-    return false;
+    gw_state_load_result result = {0};
+
+    if (data == NULL || cached_state_size == 0u || size < cached_state_size)
+        return false;
+    result.struct_size = sizeof(result);
+    result.version = GW_API_VERSION;
+    if (gw_set_state_data(owned_machine, data, cached_state_size, &result) != GW_OK)
+        return false;
+    return result.status == GW_OK;
 }
 
 RETRO_API void retro_cheat_reset(void)
@@ -578,6 +611,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     gw_image_info image = {0};
 
     clear_save_state();
+    /* A load attempt advertises no state until the success tail caches one, so
+     * every failure path leaves serialize_size at 0. */
+    cached_state_size = 0;
     if (game == NULL || game->data == NULL) {
         /* Host-only literal for the absent-content branch: the core never sees
          * a null content pointer, so this is not a typed GW_LOAD_REASON value. */
@@ -664,6 +700,24 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         save_available = true;
     }
 
+    /* Learn the core's serialized length before the machine is adopted. This is
+     * outside the save-profile branch, so no-SRAM content advertises a size too.
+     * A refusal here cannot happen after a successful load; treating one as a
+     * host-side load failure keeps the cache from ever being stale, and doing it
+     * before the transfer avoids destroying the same machine twice. */
+    {
+        uint32_t state_size = 0;
+
+        if (gw_get_state_size(candidate, &state_size) != GW_OK) {
+            log_load_rejection("host", "state-size-unavailable",
+                typed_load_result.observed_size,
+                typed_load_result.observed_stack_vector,
+                typed_load_result.observed_reset_vector);
+            return reject_game_load(candidate);
+        }
+        cached_state_size = (size_t)state_size;
+    }
+
     previous = owned_machine;
     owned_machine = candidate;
     run_failed = false;
@@ -693,6 +747,7 @@ RETRO_API void retro_unload_game(void)
      * could overwrite save bytes a frontend wrote after its final run. */
     gw_destroy(owned_machine);
     owned_machine = NULL;
+    cached_state_size = 0;
     clear_save_state();
     run_failed = false;
     next_audio_index = 0;

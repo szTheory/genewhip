@@ -530,9 +530,9 @@ static void check_system_contract(libretro_api *api)
     CHECK(av.timing.sample_rate == 48000.0, "reported sample rate");
     CHECK(api->get_region() == RETRO_REGION_NTSC,
         "NTSC region before any load");
-    CHECK(api->serialize_size() == 0u, "serialization is unavailable");
+    CHECK(api->serialize_size() == 0u, "no state size before load");
     CHECK(!api->serialize(NULL, 0u) && !api->unserialize(NULL, 0u),
-        "serialization operations reject");
+        "NULL state operations reject before load");
     CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
         api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
         "save RAM is unavailable");
@@ -1555,8 +1555,20 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
         CHECK(api->get_memory_data(id) == NULL && api->get_memory_size(id) == 0u,
             "only RETRO_MEMORY_SAVE_RAM is exposed");
     }
-    CHECK(api->serialize_size() == 0u && !api->serialize(NULL, 0u) &&
-        !api->unserialize(NULL, 0u), "save RAM is not advertised as serialization");
+    {
+        size_t state_size = api->serialize_size();
+        uint8_t *state;
+
+        CHECK(state_size > 0u,
+            "a loaded battery-save game advertises a positive state size");
+        state = (uint8_t *)malloc(state_size);
+        CHECK(state != NULL, "allocate the advertised state buffer");
+        CHECK(api->serialize(state, state_size),
+            "a loaded battery-save game serializes into the advertised size");
+        CHECK(!api->serialize(NULL, state_size),
+            "NULL state serialization is still refused after a load");
+        free(state);
+    }
 
     /* Guest-to-host: the boot-once fixture reads the zeroed save, writes word 1
      * and stays in its VBlank loop, so later fields keep the mirror stable. Read
@@ -1617,7 +1629,7 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
             "exported word 2 continues into the residue state and writes word 3");
     }
 
-    /* No-SRAM content: no save region, no serialization. */
+    /* No-SRAM content: no save region, but a loaded game still has state. */
     api->unload_game();
     CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
         api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
@@ -1631,8 +1643,20 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
         CHECK(api->get_memory_data(id) == NULL && api->get_memory_size(id) == 0u,
             "no-SRAM content exposes no other memory region");
     }
-    CHECK(api->serialize_size() == 0u && !api->serialize(NULL, 0u) &&
-        !api->unserialize(NULL, 0u), "no-SRAM content advertises no serialization");
+    {
+        size_t state_size = api->serialize_size();
+        uint8_t *state;
+
+        CHECK(state_size > 0u, "no-SRAM content advertises a positive state size");
+        state = (uint8_t *)malloc(state_size);
+        CHECK(state != NULL, "allocate the no-SRAM advertised state buffer");
+        CHECK(api->serialize(state, state_size),
+            "no-SRAM content serializes into the advertised size");
+        free(state);
+    }
+    api->unload_game();
+    CHECK(api->serialize_size() == 0u,
+        "unload clears the advertised state size");
 
     /* A failed replacement clears the exposed buffer; a later fresh load starts
      * from zero instead of the previous game's bytes. */
@@ -1659,6 +1683,102 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
     api->deinit();
     free(rom);
     puts("PASS: actual Libretro save RAM size, stable mirror and bidirectional synchronization");
+}
+
+/* Read the frozen little-endian header total_size at offset 8 without pulling in
+ * src/state.h, which this host does not include. */
+static uint32_t read_header_total_size(const uint8_t *state)
+{
+    return (uint32_t)state[8] | ((uint32_t)state[9] << 8) |
+        ((uint32_t)state[10] << 16) | ((uint32_t)state[11] << 24);
+}
+
+/* Drive the serialize ABI exactly as a frontend would: learn the size, save into
+ * the exact buffer and a padded one, and restore from a longer buffer. The
+ * restore proves the adapter sliced to the cached size, because the core refuses
+ * any other length with total-size. No field runs after the restore: the
+ * adapter's audio index is only re-baselined in a later plan, so a post-restore
+ * run is deliberately out of scope here. */
+static void run_state(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+    uint8_t *exact = NULL;
+    uint8_t *padded = NULL;
+    uint8_t *restore = NULL;
+    size_t state_size;
+    size_t i;
+
+    install_callbacks(api);
+    CHECK(api->serialize_size() == 0u, "no state size before init and load");
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the state-stress fixture from memory");
+    state_size = api->serialize_size();
+    CHECK(state_size > 0u, "a loaded game advertises a positive state size");
+
+    for (i = 0u; i < 3u; ++i) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid,
+            "the state fixture completes a field before the save");
+    }
+
+    exact = (uint8_t *)malloc(state_size);
+    padded = (uint8_t *)malloc(state_size + 64u);
+    CHECK(exact != NULL && padded != NULL, "allocate state save buffers");
+    memset(exact, 0, state_size);
+    memset(padded, 0xA5, state_size + 64u);
+    CHECK(api->serialize(exact, state_size),
+        "serialize into an exact-size buffer");
+    CHECK(api->serialize(padded, state_size + 64u),
+        "serialize into a padded buffer");
+    for (i = state_size; i < state_size + 64u; ++i) {
+        CHECK(padded[i] == 0u, "the padded tail is zeroed");
+    }
+    CHECK(memcmp(padded, exact, state_size) == 0,
+        "two differently sized saves agree over the state bytes");
+    CHECK((size_t)read_header_total_size(exact) == state_size,
+        "the advertised size equals the state header total size");
+
+    CHECK(!api->serialize(NULL, state_size), "NULL serialize buffer is refused");
+    {
+        uint8_t *short_buffer = (uint8_t *)malloc(state_size);
+
+        CHECK(short_buffer != NULL, "allocate the short serialize buffer");
+        memset(short_buffer, 0x5A, state_size);
+        CHECK(!api->serialize(short_buffer, state_size - 1u),
+            "a short serialize buffer is refused");
+        CHECK(short_buffer[0] == 0x5Au,
+            "a refused serialize leaves the caller buffer untouched");
+        free(short_buffer);
+    }
+
+    /* Copy the saved bytes into a longer buffer with a non-zero tail, move the
+     * machine on, then restore from the longer buffer. */
+    restore = (uint8_t *)malloc(state_size + 64u);
+    CHECK(restore != NULL, "allocate the longer restore buffer");
+    memcpy(restore, exact, state_size);
+    memset(restore + state_size, 0x5A, 64u);
+    for (i = 0u; i < 2u; ++i) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid,
+            "the state fixture completes a field after the save");
+    }
+    CHECK(api->unserialize(restore, state_size + 64u),
+        "a longer restore buffer is sliced to the advertised size");
+    CHECK(api->serialize_size() == state_size,
+        "the advertised size survives a restore");
+
+    api->unload_game();
+    api->deinit();
+    free(restore);
+    free(padded);
+    free(exact);
+    free(rom);
+    puts("PASS: Libretro serialize size, zeroed tail and exact-size restore");
 }
 
 /* One bounded load of the SMD battery-save twin through the real module. The
@@ -2191,6 +2311,8 @@ int main(int argc, char **argv)
         run_save_memory(&api, argv[3]);
     else if (strcmp(argv[1], "save-memory-smd") == 0)
         run_save_memory_smd(&api, argv[3]);
+    else if (strcmp(argv[1], "state") == 0)
+        run_state(&api, argv[3]);
     else if (strcmp(argv[1], "mapper") == 0)
         run_mapper(&api, argv[3]);
     else if (strcmp(argv[1], "log-rejection") == 0)
@@ -2200,7 +2322,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, mapper, log-rejection, region-notice or image-parity");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, mapper, log-rejection, region-notice or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;
