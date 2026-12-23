@@ -257,23 +257,33 @@ static void log_restore_info(uint64_t tick)
 }
 
 /* Repair adapter continuity after a successful restore: re-baseline the audio
- * index from the restored machine, pull the save mirror so a frontend read sees
- * the restored bytes and the next push is a no-op, clear the frame cache and the
- * failure flag, and record the restored tick. Called only on the success branch,
- * so a refused restore leaves every adapter static untouched. Pull-on-restore is
- * sufficient: a one-shot push-suppression flag would break the legitimate
- * frontend-write-before-run path, and a failed pull must never leave a stale
- * mirror. */
-static bool repair_after_restore(const gw_state_load_result *result)
+ * index from the restored machine, clear the frame cache, record the restored
+ * tick, and pull the save mirror so a frontend read sees the restored bytes and
+ * the next push is a no-op. Called only on the success branch, so a refused
+ * restore leaves every adapter static untouched.
+ *
+ * A failed mirror pull happens after the core has already applied the state, and
+ * that apply cannot be undone. The restore is therefore reported as successful
+ * (true keeps the ABI promise that false means "machine unchanged") but the
+ * adapter cannot continue on a stale mirror: freeze the next run and emit one
+ * bounded host-side rejection line so the outcome is typed and visible rather
+ * than a silent frozen run. Pull-on-restore is sufficient: a one-shot
+ * push-suppression flag would break the legitimate frontend-write-before-run
+ * path. */
+static bool repair_after_restore(const gw_state_load_result *result,
+    uint64_t caller_size)
 {
     next_audio_index = result->audio_first_index;
-    if (!pull_save_mirror())
-        run_failed = true;
-    else
-        run_failed = false;
     clear_frame_state();
     log_restore_info(result->emulated_tick);
-    return !run_failed;
+    if (!pull_save_mirror()) {
+        run_failed = true;
+        log_state_rejection("save-mirror-unavailable", caller_size,
+            (uint64_t)cached_state_size);
+    } else {
+        run_failed = false;
+    }
+    return true;
 }
 
 /* One bounded, closed-field line per successful load. It carries only typed
@@ -681,7 +691,10 @@ RETRO_API bool retro_serialize(void *data, size_t size)
  * frontend's longer `size` would always fail; slicing to `cached_state_size` is
  * mandatory. A NULL, short or pre-load call is refused before the core reads a
  * partial header. The core validates every gate before applying anything, so a
- * refusal leaves the machine byte-identical. */
+ * refusal leaves the machine byte-identical. A state the core accepts is applied
+ * and reported as loaded; a post-apply save-mirror pull failure freezes the next
+ * run and emits a typed line but still returns true, because the machine has
+ * already changed. */
 RETRO_API bool retro_unserialize(const void *data, size_t size)
 {
     gw_state_load_result result = {0};
@@ -705,7 +718,7 @@ RETRO_API bool retro_unserialize(const void *data, size_t size)
             (uint64_t)cached_state_size);
         return false;
     }
-    return repair_after_restore(&result);
+    return repair_after_restore(&result, (uint64_t)size);
 }
 
 RETRO_API void retro_cheat_reset(void)

@@ -290,7 +290,11 @@ The core does support single-slot save and load of the whole machine state:
 `retro_serialize_size` returns the cached state size after a successful load and
 0 before one, `retro_serialize` writes exactly that state and zeroes any tail
 beyond it, and `retro_unserialize` loads exactly the cached size from a longer
-buffer and ignores the tail. Rewind, run-ahead and netplay remain explicitly
+buffer and ignores the tail. A state the core accepts is applied and reported as
+loaded even if the post-restore save-mirror pull then fails; that host-side
+failure emits `genewhip state-rejected reason=save-mirror-unavailable size=<n>
+expected=<n>` and freezes the next run, because the applied state cannot be
+undone. Rewind, run-ahead and netplay remain explicitly
 unsupported — the `.info` declares `savestate_features = "basic"`, which a
 1.10.1-or-later frontend reads as manual save and load only. The corresponding
 mandatory ABI entry points otherwise return null, zero, or false, or remain
