@@ -11,6 +11,13 @@
  * mutated roster row, where expected is the unmutated source with the load policy
  * applied.
  *
+ * Scope (deliberate, locked in 46-CONTEXT): this gate proves every serialized
+ * KIND, both serialized dispositions (NONE and ACTIVE_ONLY), every header gate
+ * and the header-carried tick, plus the fields the replay and soak continuation
+ * comparisons exercise. It does NOT run one mutation per serialized row: per-row
+ * mutation coverage is not claimed. state_replay_roster narrows that gap by
+ * memcmp-ing every serialized row at the raster-toy tick.
+ *
  * A mutation that changes no serialized byte is `control invalid: <case>`, never
  * a pass. Nothing is copied to a tree and nothing is rebuilt: the gate mutates
  * serialized bytes in memory and repairs the CRC, so it can run under ASan/UBSan
