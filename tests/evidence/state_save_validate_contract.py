@@ -54,6 +54,10 @@ EXEMPTIONS = (
      "the cross-process helper must serialize the exact bytes that cross the "
      "process boundary, and --emit-pointer deliberately writes an invalid "
      "rom_digest, so it cannot route every write through state_save_and_validate"),
+    ("tests/api/state_mutation_gate.c",
+     "the gate serializes the base and mutated machines to locate body bytes by "
+     "diff and repairs the CRC, so it deliberately produces bytes that must not "
+     "validate"),
 )
 
 WRITER_PATTERNS = (

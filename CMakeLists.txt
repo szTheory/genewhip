@@ -1133,6 +1133,18 @@ if(BUILD_TESTING)
     add_test(NAME state_replay_roster COMMAND state_replay_roster
       ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
     set_tests_properties(state_replay_roster PROPERTIES TIMEOUT 120 LABELS triage-contract)
+    # PROOF-04 in-memory serialized-byte mutation gate: it reads struct
+    # gw_machine internals and walks the roster to name the diverging row, so it
+    # only has a hooks build. It mutates serialized bytes in memory and repairs
+    # the CRC, so it runs under ASan/UBSan with no tree copy or rebuild.
+    add_executable(state_mutation_gate tests/api/state_mutation_gate.c)
+    target_link_libraries(state_mutation_gate PRIVATE Genewhip::core)
+    set_target_properties(state_mutation_gate PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(state_mutation_gate PRIVATE src)
+    target_compile_definitions(state_mutation_gate PRIVATE GW_TEST_HOOKS)
+    add_test(NAME state_mutation_gate COMMAND state_mutation_gate
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
+    set_tests_properties(state_mutation_gate PROPERTIES TIMEOUT 60 LABELS triage-contract)
   endif()
   # The ordered access trace and its accessors are private test surface, so this
   # contract body reads the hooks-only struct and only has a hooks build.
