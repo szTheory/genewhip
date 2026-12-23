@@ -436,6 +436,41 @@ static void save_pair(gw_machine *a, gw_machine *b, uint8_t *ba, uint8_t *bb)
     CHECK(gw_state_write(b, bb) == (size_t)GW_STATE_SIZE, "differential save b");
 }
 
+/* gw_cold_init clears the whole event queue, not just event_count. The writer
+ * emits every fixed-capacity event slot, so a machine that queued an event and
+ * then cold-initialized must serialize identically to a freshly cold-initialized
+ * machine. Without the queue clear, the dead entry changes the body bytes. */
+static void cold_init_clears_events(void)
+{
+    gw_machine *a = make_machine();
+    gw_machine *b = make_machine();
+    uint8_t *ba = malloc(GW_STATE_SIZE);
+    uint8_t *bb = malloc(GW_STATE_SIZE);
+    gw_event event;
+
+    CHECK(ba != NULL && bb != NULL, "cold-init event buffers");
+    memset(&event, 0, sizeof event);
+    event.struct_size = sizeof event;
+    event.version = GW_API_VERSION;
+    event.type = GW_EVENT_PAD_STATE;
+    event.port = 0;
+    event.mask = GW_BUTTON_A;
+    event.tick = a->tick;
+    CHECK(gw_schedule_event(a, &event) == GW_OK, "schedule an event");
+    CHECK(a->event_count == 1, "the event is queued");
+    CHECK(gw_cold_init(a) == GW_OK, "cold init after a queued event");
+    CHECK(a->event_count == 0, "cold init zeroes the event count");
+    save_pair(a, b, ba, bb);
+    CHECK(memcmp(ba, bb, GW_STATE_SIZE) == 0,
+          "cold init leaves no stale event bytes in the serialized body");
+
+    free(ba);
+    free(bb);
+    gw_destroy(a);
+    gw_destroy(b);
+    puts("cold init clears events: PASS");
+}
+
 /* One pixel in two otherwise-identical machines changes exactly four body bytes,
  * in B,G,R,00 order on this little-endian host. Both sentinels carry a distinct
  * high byte, so all four bytes of the window differ. The stored CRC differs too,
@@ -679,6 +714,7 @@ int main(void)
     result_refusal();
     read_only();
     buffer_guards();
+    cold_init_clears_events();
     two_saves_and_no_holes();
     golden_pixel();
     active_only();

@@ -512,6 +512,10 @@ gw_status gw_cold_init(gw_machine *m)
     }
     memset(m->ram, 0, sizeof(m->ram));
     m->tick = 0;
+    /* Clear the whole queue, not just the count: a consumed or pending entry
+     * leaves stale bytes in the fixed-capacity array, and the serializer emits
+     * every slot, so a stale tail would travel in the body. */
+    memset(m->events, 0, sizeof(m->events));
     m->event_count = 0;
     /* Battery-backed save bytes and the ROM digest survive cold init; only the
      * bus enable latch clears. */
