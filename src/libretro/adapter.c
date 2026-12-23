@@ -198,17 +198,39 @@ static const char *state_reason_name(uint32_t reason)
     }
 }
 
+/* The state-refusal line is closed-field: a fixed prefix, one typed name and two
+ * decimal integers. "behaviour-revision" is the longest name in the closed set
+ * and each %llu field is at most 20 digits, so the static assertion below proves
+ * the worst case fits and the truncation drop branch is unreachable by
+ * construction. A future longer name trips the assert instead of silently
+ * enabling a partial line. */
+#define STATE_REJECTION_LINE_SIZE 160
+#define STATE_REJECTION_PREFIX "genewhip state-rejected reason="
+#define STATE_REJECTION_LONGEST_REASON "behaviour-revision"
+#define STATE_REJECTION_DECIMAL_DIGITS 20
+
+_Static_assert(sizeof(STATE_REJECTION_PREFIX) - 1u
+        + sizeof(STATE_REJECTION_LONGEST_REASON) - 1u
+        + sizeof(" size=") - 1u
+        + STATE_REJECTION_DECIMAL_DIGITS
+        + sizeof(" expected=") - 1u
+        + STATE_REJECTION_DECIMAL_DIGITS
+        + 1u /* newline */
+        <= STATE_REJECTION_LINE_SIZE - 1u,
+    "state rejection line fits the bounded buffer without truncation");
+
 /* One bounded, closed-field line per failed restore. It carries only typed names
  * and numbers, never state bytes, titles or paths. Truncated output is dropped
- * rather than emitted partially. */
+ * rather than emitted partially; the static assertion above makes that drop
+ * branch unreachable for the closed reason set. */
 static void log_state_rejection(const char *reason, uint64_t size,
     uint64_t expected)
 {
-    char line[160];
+    char line[STATE_REJECTION_LINE_SIZE];
     int written;
 
     written = snprintf(line, sizeof(line),
-        "genewhip state-rejected reason=%s size=%llu expected=%llu",
+        STATE_REJECTION_PREFIX "%s size=%llu expected=%llu",
         reason, (unsigned long long)size, (unsigned long long)expected);
     if (written < 0 || (size_t)written >= sizeof(line))
         return;

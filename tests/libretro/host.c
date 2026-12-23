@@ -1720,13 +1720,71 @@ static void expect_state_rejection(libretro_api *api, const void *data,
     check_rejection_line_is_safe(last_log);
 }
 
+/* Mirror check_no_interface_fallback for a failed restore: with the log
+ * interface refused, the stderr fallback must write exactly one line identical
+ * field-for-field to the callback-path line. */
+static void check_state_no_interface_fallback(libretro_api *api,
+    const uint8_t *state, size_t state_size)
+{
+    FILE *captured;
+    int saved_stderr;
+    int capture_fd;
+    char fallback_line[2048];
+    size_t count;
+    size_t newlines = 0u;
+    size_t i;
+    size_t refused_size = state_size - 1u;
+
+    environment_accept_log = false;
+    reset_log_capture();
+    install_callbacks(api);
+    fflush(stderr);
+    saved_stderr = dup(STDERR_FILENO);
+    CHECK(saved_stderr >= 0, "duplicate stderr for state fallback capture");
+    captured = tmpfile();
+    CHECK(captured != NULL, "open bounded state stderr capture file");
+    capture_fd = fileno(captured);
+    CHECK(capture_fd >= 0 && dup2(capture_fd, STDERR_FILENO) >= 0,
+        "redirect stderr for state fallback capture");
+    CHECK(!api->unserialize(state, refused_size),
+        "no-interface failed restore returns false");
+    fflush(stderr);
+    CHECK(dup2(saved_stderr, STDERR_FILENO) >= 0, "restore stderr after state fallback");
+    CHECK(close(saved_stderr) == 0, "close saved state stderr descriptor");
+    CHECK(fseek(captured, 0, SEEK_SET) == 0, "rewind state stderr capture");
+    count = fread(fallback_line, 1u, sizeof(fallback_line) - 1u, captured);
+    fallback_line[count] = '\0';
+    CHECK(fclose(captured) == 0, "close state stderr capture file");
+    CHECK(log_calls == 0u, "no-interface state fallback never calls the log callback");
+    for (i = 0u; fallback_line[i] != '\0'; ++i) {
+        if (fallback_line[i] == '\n')
+            ++newlines;
+    }
+    CHECK(newlines == 1u, "no-interface state fallback writes exactly one line");
+    CHECK(strncmp(fallback_line, "genewhip state-rejected ", 24u) == 0,
+        "no-interface state fallback keeps the structured prefix");
+    CHECK(strstr(fallback_line, "reason=input-too-small") != NULL,
+        "no-interface state fallback keeps the typed reason");
+    check_rejection_line_is_safe(fallback_line);
+
+    /* The same refused restore through the restored callback must produce an
+     * identical line, field for field. */
+    environment_accept_log = true;
+    install_callbacks(api);
+    expect_state_rejection(api, state, refused_size, "input-too-small",
+        "callback path restored after state fallback");
+    CHECK(strcmp(fallback_line, last_log) == 0,
+        "state fallback line matches the callback line in every field");
+}
+
 /* Drive the serialize ABI exactly as a frontend would: learn the size, save into
  * the exact buffer and two differently sized padded ones, restore from a longer
  * buffer, and prove the short/NULL refusals and size stability across runs,
  * reset, restore and unload. The restore proves the adapter sliced to the cached
  * size, because the core refuses any other length with total-size. Every refused
- * restore is checked for one typed, closed-field line with the expected reason.
- * A successful-restore continuation is proved separately by state-audio and
+ * restore is checked for one typed, closed-field line with the expected reason,
+ * and must leave run_failed clear, so a field runs after the refusals. A
+ * successful-restore continuation is proved separately by state-audio and
  * state-save-ram. */
 static void run_state(libretro_api *api, const char *rom_path)
 {
@@ -1859,6 +1917,18 @@ static void run_state(libretro_api *api, const char *rom_path)
             "a corrupted state is refused at the checksum gate");
         free(corrupt);
     }
+
+    /* The stderr fallback writes the same line as the log callback. */
+    check_state_no_interface_fallback(api, before, state_size);
+
+    /* A refusal must not set run_failed: the next run still delivers a field and
+     * PCM. */
+    begin_run_observation();
+    api->run();
+    CHECK(video_calls == 1u && callback_geometry_valid,
+        "a refused restore leaves run_failed clear, so the next run delivers a field");
+    CHECK(audio_observed_frames > 0u,
+        "a refused restore leaves the next run delivering PCM");
 
     /* A valid state saved from a different cartridge is refused at the ROM
      * identity gate (the core checks the checksum before the identity). */
