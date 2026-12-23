@@ -103,6 +103,8 @@ def main(argv):
         check(a_summary["fields"] == FIELDS,
               "process A summary reports eight fields")
         check(a_summary["status"] == 0, "process A save status is GW_OK")
+        check(a_summary["reason"] == reason_none,
+              "process A save reason is NONE")
 
         # Process B: restore only A's bytes and continue.
         b_fields, b_summary, _ = run_helper(

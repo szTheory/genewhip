@@ -271,6 +271,8 @@ static int mode_constants(void)
 static int mode_emit(const char *rom, uint64_t tick, const char *state_out)
 {
     gw_machine *m = load_title(rom);
+    gw_machine *scratch;
+    gw_state_load_result r;
     uint8_t *state = malloc(GW_STATE_SIZE);
     unsigned fields;
 
@@ -279,9 +281,17 @@ static int mode_emit(const char *rom, uint64_t tick, const char *state_out)
     CHECK(state_save_and_validate(m, state) == (size_t)GW_STATE_SIZE,
           "emit save validates against its own bytes");
     write_state_file(state_out, state);
+    /* Report the real load status of the bytes just written, not a literal, so
+     * the driver's status and reason assertions can fail rather than pass
+     * vacuously. */
+    scratch = load_title(rom);
+    init_load_result(&r);
+    CHECK(gw_set_state_data(scratch, state, GW_STATE_SIZE, &r) == GW_OK,
+          "emit state loads back");
+    gw_destroy(scratch);
     free(state);
     fields = emit_field_lines(m, REPLAY_FIELDS);
-    print_summary("emit", m, fields, GW_OK, GW_STATE_REASON_NONE, 0);
+    print_summary("emit", m, fields, (uint32_t)r.status, r.reason, 0);
     gw_destroy(m);
     return 0;
 }
