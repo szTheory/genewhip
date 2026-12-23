@@ -5,8 +5,10 @@
  * compares everything is vacuous. This test therefore applies the roster's load
  * policy to the heap copy first: excluded content is reset or cleared, the
  * host-configured capacities and the copied ROM identity are left alone, and the
- * execution and output-continuation rows are carried forward. A field the roster
- * wrongly excludes produces a divergence when the copy is run beside its source.
+ * execution and output-continuation rows are carried forward. The one ACTIVE_ONLY
+ * row carries only `buffers[video.back]`; the policy leaves the other element
+ * zero and the comparator ignores it. A field the roster wrongly excludes
+ * produces a divergence when the copy is run beside its source.
  *
  * Sampling is bounded and fixed-seed: the LCG seed is 0x43u and the sample fields
  * are 10, 30 and 60, so every tick stays inside the first 90 fields of each title.
@@ -35,15 +37,30 @@
 #define GW_STATE_SERIALIZED_EXCLUDED 0
 
 /* First serialized roster row whose bytes differ, or NULL when they all agree.
- * The returned token is the roster path, so a failure names the field. */
+ * The returned token is the roster path, so a failure names the field.
+ * ACTIVE_ONLY compares only the element selected by video.back: the load policy
+ * never writes the other element, so comparing it would invent a divergence. */
 static const char *first_divergence(const gw_machine *a, const gw_machine *b)
 {
-#define DIVERGE_ROW(path, klass, disp, kind)                                    \
+#define GW_STATE_DIVERGE_FULL(path, klass)                                      \
     do {                                                                        \
         if (GW_STATE_SERIALIZED_##klass &&                                      \
             memcmp(&a->path, &b->path, sizeof a->path) != 0)                    \
             return #path;                                                       \
     } while (0);
+#define GW_STATE_DIVERGE_NONE GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_RESET GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_CLEAR_PRESERVE_CAPACITY GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_PER_RUN_SCRATCH GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_TEST_ONLY GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_ACTIVE_ONLY(path, klass)                               \
+    do {                                                                        \
+        if (GW_STATE_SERIALIZED_##klass &&                                      \
+            memcmp(&a->path[a->video.back], &b->path[a->video.back],            \
+                   sizeof a->path[0]) != 0)                                     \
+            return #path;                                                       \
+    } while (0);
+#define DIVERGE_ROW(path, klass, disp, kind) GW_STATE_DIVERGE_##disp(path, klass)
     GW_STATE_ROSTER(DIVERGE_ROW)
     return NULL;
 }
@@ -52,12 +69,15 @@ static const char *first_divergence(const gw_machine *a, const gw_machine *b)
  * is cleared, and everything else (config, identity, execution and
  * output-continuation state) is carried forward unchanged. Clearing a content
  * array leaves its host-configured capacity scalar untouched by a separate
- * EXCLUDED, NONE row. */
+ * EXCLUDED, NONE row. ACTIVE_ONLY carries the active element and leaves the
+ * destination's other element zero, as a restore from the serialized bytes does. */
 #define GW_STATE_APPLY_NONE(path) ((void)0)
 #define GW_STATE_APPLY_RESET(path) (memset(&dst->path, 0, sizeof dst->path))
 #define GW_STATE_APPLY_CLEAR_PRESERVE_CAPACITY(path) (memset(&dst->path, 0, sizeof dst->path))
 #define GW_STATE_APPLY_PER_RUN_SCRATCH(path) (memset(&dst->path, 0, sizeof dst->path))
 #define GW_STATE_APPLY_TEST_ONLY(path) ((void)0)
+#define GW_STATE_APPLY_ACTIVE_ONLY(path) \
+    (memset(&dst->path[dst->video.back ^ 1u], 0, sizeof dst->path[0]))
 #define APPLY_ROW(path, klass, disp, kind) GW_STATE_APPLY_##disp(path);
 
 static void apply_load_policy(gw_machine *dst)
@@ -242,6 +262,44 @@ static void control_digest(const char *path)
     puts("control ok: digest distinguishes cpu.stop_reason");
 }
 
+/* Control 4: the ACTIVE_ONLY row. The policy zeroes the inactive buffer, so the
+ * comparator must ignore it; zeroing the active buffer must still diverge and
+ * name video.buffers. Both halves are needed: the first proves the comparator
+ * does not silently compare the whole array, the second proves the row is still
+ * compared at all. */
+static void control_video_buffers(const char *path)
+{
+    gw_machine *source = load_title(path);
+    gw_machine *copy;
+    const char *diverged;
+    uint64_t target = 5u * (uint64_t)GW_FIELD_TICKS + 12345u;
+    unsigned attempt;
+    run(source, target);
+    for (attempt = 0; attempt < 4; ++attempt) {
+        if (has_nonzero_byte(source->video.buffers[source->video.back ^ 1u],
+                             sizeof source->video.buffers[0]))
+            break;
+        run(source, source->tick + (uint64_t)GW_FIELD_TICKS);
+    }
+    CHECK(attempt < 4, "control invalid: inactive video buffer is empty");
+    copy = malloc(sizeof(struct gw_machine));
+    CHECK(copy != NULL, "video buffers control copy allocation");
+    memcpy(copy, source, sizeof(struct gw_machine));
+    apply_load_policy(copy);
+    CHECK(!has_nonzero_byte(copy->video.buffers[copy->video.back ^ 1u],
+                            sizeof copy->video.buffers[0]),
+          "active-only policy drops the inactive buffer");
+    diverged = first_divergence(source, copy);
+    CHECK(diverged == NULL, diverged ? diverged : "inactive buffer is not compared");
+    memset(copy->video.buffers[copy->video.back], 0, sizeof copy->video.buffers[0]);
+    diverged = first_divergence(source, copy);
+    CHECK(diverged != NULL && strcmp(diverged, "video.buffers") == 0,
+          diverged ? diverged : "video buffers control did not diverge");
+    free(copy);
+    gw_destroy(source);
+    puts("control ok: video.buffers compares only the active buffer");
+}
+
 int main(int argc, char **argv)
 {
     static const unsigned sample_fields[] = { 10u, 30u, 60u };
@@ -250,6 +308,7 @@ int main(int argc, char **argv)
     control_sat_cache(argv[3]);
     control_stop_reason(argv[1]);
     control_digest(argv[1]);
+    control_video_buffers(argv[3]);
     for (size_t title = 0; title < 3; ++title) {
         for (size_t sample = 0; sample < sizeof(sample_fields) / sizeof(sample_fields[0]);
              ++sample) {
@@ -265,6 +324,9 @@ int main(int argc, char **argv)
             apply_load_policy(copy);
             CHECK(copy->video.has_field == 0 && copy->video.front_sequence == 0 &&
                   copy->video.front_width == 0, "load policy resets field publication");
+            CHECK(!has_nonzero_byte(copy->video.buffers[copy->video.back ^ 1u],
+                                    sizeof copy->video.buffers[0]),
+                  "active-only load drops the inactive buffer");
             expect_empty_video(copy);
             CHECK(source->diagnostic_capacity != 0 && source->audio.trace_capacity != 0,
                   "host-configured capacities are non-zero");
@@ -285,7 +347,7 @@ int main(int argc, char **argv)
             gw_destroy(source);
         }
     }
-    puts("state_roster_replay: PASS (sat_cache and stop_reason controls, digest control, "
-         "three-title corpus)");
+    puts("state_roster_replay: PASS (sat_cache, stop_reason, digest and video-buffers "
+         "controls, three-title corpus)");
     return 0;
 }

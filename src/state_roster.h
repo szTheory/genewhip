@@ -4,8 +4,8 @@
 
 /*
  * The leaf-level state roster for `struct gw_machine`: one row per scalar leaf
- * and one row per array member, each carrying exactly one class, one excluded
- * disposition and one kind. This header is the only field list; the struct
+ * and one row per array member, each carrying exactly one class, one disposition
+ * and one kind. This header is the only field list; the struct
  * headers are the only source. `tests/evidence/state_roster_contract.py`
  * re-derives the leaf set from those headers and refuses by name when the two
  * disagree.
@@ -28,8 +28,14 @@
  * state and the destination is left unchanged"; it also covers `rom`,
  * `config.*`, the two capacity scalars and the image-provenance fields.
  *
- * A few rows are worth stating explicitly. `video.buffers` is one row because
- * only `buffers[video.back]` travels; `video.back` is EXECUTION with NONE
+ * Serialized rows carry NONE (carried forward unchanged) or ACTIVE_ONLY. Only
+ * `video.buffers` uses ACTIVE_ONLY: only the element selected by `video.back`
+ * is serialized and restored, and the other element is neither written nor
+ * read, because a load clears `has_field` so the destination re-renders it.
+ *
+ * A few rows are worth stating explicitly. `video.buffers` is one row with the
+ * ACTIVE_ONLY disposition because only `buffers[video.back]` travels;
+ * `video.back` is EXECUTION with NONE
  * because it is an index the renderer reads and the digest hashes, while the
  * buffers carry the pixels. `io.version` and `ym.waveform` are pure constants
  * already identical in every machine. `cpu.stop_reason` is terminal execution
@@ -53,6 +59,7 @@
 #define GW_STATE_DISP_CLEAR_PRESERVE_CAPACITY 2
 #define GW_STATE_DISP_PER_RUN_SCRATCH 3
 #define GW_STATE_DISP_TEST_ONLY 4
+#define GW_STATE_DISP_ACTIVE_ONLY 5
 
 #define GW_STATE_KIND_SCALAR 1
 #define GW_STATE_KIND_ARRAY 2
@@ -141,7 +148,7 @@
     X(vdp.interlace2, EXECUTION, NONE, SCALAR) \
     X(vdp.advanced_tick, EXECUTION, NONE, SCALAR) \
     X(vdp.fast_forward_fields, EXCLUDED, RESET, SCALAR) \
-    X(video.buffers, OUTPUT_CONTINUATION, NONE, ARRAY) \
+    X(video.buffers, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARRAY) \
     X(video.back, EXECUTION, NONE, SCALAR) \
     X(video.has_field, EXCLUDED, RESET, SCALAR) \
     X(video.back_width, EXECUTION, NONE, SCALAR) \

@@ -871,7 +871,7 @@ from that header.
 | Class | Rows | Serialized? | Load policy |
 |---|---|---|---|
 | execution | 148 | yes | restored byte for byte |
-| output-continuation | 9 | yes | restored byte for byte so delivered pictures and PCM continue |
+| output-continuation | 9 | yes | restored byte for byte so delivered pictures and PCM continue; `video.buffers` is active-only |
 | identity | 3 | no | validated and refused on mismatch |
 | config | 13 | no | validated and refused on mismatch, never restored |
 | excluded | 51 | no | disposition below |
@@ -886,6 +886,11 @@ An excluded row carries one of five dispositions:
 | per-run-scratch | 1 | zeroed; not machine state: `fields_this_run` |
 | test-only | 0 | the `GW_TEST_HOOKS` tail is not rostered |
 
+A serialized row carries `none`, or `active-only` for `video.buffers` alone.
+`active-only` means only the element selected by `video.back` is serialized and
+restored; the other element is neither written nor read, and the destination
+re-renders it after the load clears `has_field`.
+
 The roster reaches every subsystem: the VDP (`reg`, `vram`, `cram`, `vsram`,
 `sat_cache`, `sprite_eval`, `fifo`, DMA, interrupt scheduling, `advanced_tick`),
 the Z80 (register file, prefix/micro-op state, arbitration), the YM2612
@@ -893,8 +898,9 @@ the Z80 (register file, prefix/micro-op state, arbitration), the YM2612
 video buffers (`buffers[video.back]` only), and the PSG, I/O, save, audio and CPU
 state.
 
-Five points are worth stating explicitly. `video.buffers` is one roster row and
-only `buffers[video.back]` travels as output-continuation. `buffers[video.back^1]`
+Five points are worth stating explicitly. `video.buffers` is one roster row with
+the `active-only` disposition: only `buffers[video.back]` travels as
+output-continuation. `buffers[video.back^1]`
 is not serialized because a load clears `has_field`, so the destination
 re-renders it. `io.version` and `ym.waveform` are pure constants excluded with
 the `none` disposition because every machine already holds the identical value.

@@ -75,6 +75,9 @@ HEADERS = (
 )
 CLASSES = ("EXECUTION", "OUTPUT_CONTINUATION", "IDENTITY", "CONFIG", "EXCLUDED")
 DISPOSITIONS = ("NONE", "RESET", "CLEAR_PRESERVE_CAPACITY", "PER_RUN_SCRATCH", "TEST_ONLY")
+# A serialized row is carried forward (NONE) or, for video.buffers alone,
+# ACTIVE_ONLY: only the element selected by video.back is written and read.
+SERIALIZED_DISPOSITIONS = ("NONE", "ACTIVE_ONLY")
 MIN_ROWS = 200
 
 # The locked class split, enforced by name so a roster edit cannot silently
@@ -89,7 +92,7 @@ CLASS_INVARIANTS = (
     ("audio.queue_count", "OUTPUT_CONTINUATION", None),
     ("audio.first_index", "OUTPUT_CONTINUATION", None),
     ("ym.last_output", "OUTPUT_CONTINUATION", None),
-    ("video.buffers", "OUTPUT_CONTINUATION", None),
+    ("video.buffers", "OUTPUT_CONTINUATION", "ACTIVE_ONLY"),
     ("diagnostic_events", "EXCLUDED", "CLEAR_PRESERVE_CAPACITY"),
     ("audio.trace", "EXCLUDED", "CLEAR_PRESERVE_CAPACITY"),
     ("diagnostic_capacity", "EXCLUDED", "NONE"),
@@ -292,9 +295,9 @@ def docs_table(body, header):
 def roster_counts(rows):
     """Per-class counts over every row, per-disposition counts over EXCLUDED rows.
 
-    ``NONE`` is the disposition of every non-excluded row too, so an unfiltered
-    ``NONE`` count would be nearly the whole roster; only an ``EXCLUDED`` row
-    contributes to the disposition totals.
+    ``NONE`` is the disposition of every non-excluded row except the one
+    ``ACTIVE_ONLY`` row, so an unfiltered ``NONE`` count would be nearly the whole
+    roster; only an ``EXCLUDED`` row contributes to the disposition totals.
     """
     class_counts = {name: 0 for name in CLASSES}
     disposition_counts = {name: 0 for name in DISPOSITIONS}
@@ -375,13 +378,19 @@ def check_tree(root):
     rows = roster_rows(root)
 
     seen = set()
-    for path, class_name, disposition, _kind in rows:
+    for path, class_name, disposition, kind in rows:
         check(path not in seen, "roster-row-duplicate: %s" % path)
         seen.add(path)
         check(class_name in CLASSES, "roster-class-invalid: %s" % path)
-        check(disposition in DISPOSITIONS, "roster-disposition-invalid: %s" % path)
-        check(class_name == "EXCLUDED" or disposition == "NONE",
-              "roster-disposition-invalid: %s" % path)
+        if class_name == "EXCLUDED":
+            check(disposition in DISPOSITIONS,
+                  "roster-disposition-invalid: %s" % path)
+        else:
+            check(disposition in SERIALIZED_DISPOSITIONS,
+                  "roster-disposition-invalid: %s" % path)
+            check(disposition != "ACTIVE_ONLY" or
+                  (class_name == "OUTPUT_CONTINUATION" and kind == "ARRAY"),
+                  "roster-disposition-invalid: %s carries ACTIVE_ONLY" % path)
 
     derived_map = dict(derived)
     row_map = {path: (class_name, disposition, kind)
@@ -480,6 +489,20 @@ def run_controls():
         print("control ok: roster-field-unclassified: cpu.pc")
 
         _stage(root)
+        _rewrite(root, ROSTER,
+                 "X(video.buffers, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARRAY)",
+                 "X(video.buffers, OUTPUT_CONTINUATION, NONE, ARRAY)")
+        _require_rejection(root, "roster-disposition-invariant: video.buffers")
+        print("control ok: roster-disposition-invariant: video.buffers")
+
+        _stage(root)
+        _rewrite(root, ROSTER,
+                 "X(video.buffers, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARRAY)",
+                 "X(video.buffers, EXECUTION, ACTIVE_ONLY, ARRAY)")
+        _require_rejection(root, "roster-disposition-invalid: video.buffers")
+        print("control ok: roster-disposition-invalid: video.buffers carries ACTIVE_ONLY")
+
+        _stage(root)
         _append(root, DIGEST_SOURCE, "\nm->roster_probe\n")
         _require_rejection(root, "digest-field-unrostered: roster_probe")
         print("control ok: digest-field-unrostered: roster_probe")
@@ -512,7 +535,7 @@ def main(argv=None):
         rows = check_tree(ROOT)
         run_controls()
         print("PASS: state_roster_contract (%d roster rows match %d derived leaves; "
-              "10 copied-tree controls)" % (len(rows), len(rows)))
+              "12 copied-tree controls)" % (len(rows), len(rows)))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
