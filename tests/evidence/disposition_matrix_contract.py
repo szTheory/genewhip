@@ -39,7 +39,7 @@ SCOPES = [
     "recorded-observation",
     "non-admitted",
 ]
-DENOMINATORS = {"named_cases": 43, "authored_fixture_rows": 42, "total": 85}
+DENOMINATORS = {"named_cases": 43, "authored_fixture_rows": 43, "total": 86}
 
 PRIVATE_REASON = "private-rom-not-available"
 UNSUPPORTED_IDS = {
@@ -156,7 +156,7 @@ def expected_named_ids(root):
     case_ids = [case.get("case_id") for case in rebaseline.get("sanitized_cases", [])]
     fixture_ids = [row.get("id") for row in manifest.get("fixtures", [])]
     check(len(case_ids) == 43, "phase15 summary does not list 43 sanitized cases")
-    check(len(fixture_ids) == 42, "fixtures/manifest.json does not list 42 rows")
+    check(len(fixture_ids) == 43, "fixtures/manifest.json does not list 43 rows")
     return set(case_ids), set(fixture_ids)
 
 
@@ -184,12 +184,12 @@ def require_named_set(matrix, root):
             by_disposition.get(row["disposition"], 0) + 1)
     check(by_class.get("named-case") == 43,
           "named-case rows are {}, expected 43".format(by_class.get("named-case")))
-    check(by_class.get("authored-control") == 42,
-          "authored-control rows are {}, expected 42".format(
+    check(by_class.get("authored-control") == 43,
+          "authored-control rows are {}, expected 43".format(
               by_class.get("authored-control")))
     expected_dispositions = {
         "recorded-root-cause": 43,
-        "fixed": 37,
+        "fixed": 38,
         "typed-unsupported": 3,
         "out-of-scope": 2,
     }
@@ -234,10 +234,10 @@ def require_public_summary(matrix, root):
               "summary denominators omit the {} sub-denominator".format(key))
     check(denominators.get("named_cases") == 43,
           "summary named_cases denominator is not 43")
-    check(denominators.get("authored_fixture_rows") == 42,
-          "summary authored_fixture_rows denominator is not 42")
-    check(denominators.get("total") == 85,
-          "summary total denominator is not 85")
+    check(denominators.get("authored_fixture_rows") == 43,
+          "summary authored_fixture_rows denominator is not 43")
+    check(denominators.get("total") == 86,
+          "summary total denominator is not 86")
     check(denominators == DENOMINATORS,
           "summary denominators are not {}".format(DENOMINATORS))
 
@@ -259,9 +259,9 @@ def require_public_summary(matrix, root):
           "summary counts differ from the matrix: {} != {}".format(
               summary.get("counts"), matrix_counts))
     check(matrix_counts == {
-        "recorded-root-cause": 43, "fixed": 37,
+        "recorded-root-cause": 43, "fixed": 38,
         "typed-unsupported": 3, "out-of-scope": 2,
-    }, "matrix counts are not 43/37/3/2")
+    }, "matrix counts are not 43/38/3/2")
     check(summary.get("counts_by_row_class") == matrix_class_counts,
           "summary counts_by_row_class differ from the matrix")
     check(summary.get("counts_by_scope") == matrix_scope_counts,
@@ -309,7 +309,7 @@ def main(argv=None):
     parser.add_argument("--root", required=True, type=pathlib.Path,
                         help="repository root")
     parser.add_argument("--require-named-set", action="store_true",
-                        help="require the full 85-row named set and locked counts")
+                        help="require the full 86-row named set and locked counts")
     parser.add_argument("--require-public-summary", action="store_true",
                         help="require the matching public aggregate summary")
     arguments = parser.parse_args(argv)
