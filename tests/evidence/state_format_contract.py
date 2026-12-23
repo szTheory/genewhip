@@ -93,6 +93,27 @@ EXPECTED_REASONS = (
     "RANGE",
 )
 
+# The documented header table, bound to ``src/state.h``. Each row is
+# (field, offset macro, on-disk width): the offset must equal the
+# ``GW_STATE_OFF_*`` define and the width must match the writer's field width.
+# The C test reads ``GW_STATE_OFF_*`` from the header, not from this document,
+# so a swapped ``flags``/``reserved`` row would otherwise pass every lane.
+HEADER_TABLE = (
+    ("magic", "GW_STATE_OFF_MAGIC", 4),
+    ("format_version", "GW_STATE_OFF_FORMAT_VERSION", 2),
+    ("header_size", "GW_STATE_OFF_HEADER_SIZE", 2),
+    ("total_size", "GW_STATE_OFF_TOTAL_SIZE", 4),
+    ("behaviour_revision", "GW_STATE_OFF_BEHAVIOUR_REVISION", 4),
+    ("api_version", "GW_STATE_OFF_API_VERSION", 4),
+    ("rom_size", "GW_STATE_OFF_ROM_SIZE", 4),
+    ("rom_digest", "GW_STATE_OFF_ROM_DIGEST", 8),
+    ("crc32", "GW_STATE_OFF_CRC32", 4),
+    ("flags", "GW_STATE_OFF_FLAGS", 4),
+    ("reserved", "GW_STATE_OFF_RESERVED", 8),
+    ("emulated_tick", "GW_STATE_OFF_EMULATED_TICK", 8),
+    ("emulated_field_sequence", "GW_STATE_OFF_FIELD_SEQUENCE", 8),
+)
+
 # The two claims Phase 44 invalidates. The whole of docs/core.md is the intended
 # scope: all three historical "no serializer" sentences must be gone.
 STALE_CORE_CLAIMS = ("no public snapshot", "ships no serializer")
@@ -220,6 +241,38 @@ def check_no_allocation(root):
               "state-allocation: %s call in src/state.c" % name)
 
 
+def check_public_header(root):
+    """The locked rule: the public header carries no ``_Static_assert``."""
+    text = strip_c(read(root, HEADER))
+    check(not re.search(r"\b_Static_assert\b", text),
+          "public-header-assert: _Static_assert in the public header")
+
+
+def check_header_table(root):
+    """Bind the docs/state.md header table to src/state.h and the writer widths."""
+    doc = read(root, STATE_DOC)
+    header = read(root, STATE_HEADER)
+    rows = re.findall(
+        r"^\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*`([a-z0-9_]+)`\s*\|",
+        doc, re.MULTILINE)
+    check(len(rows) == len(HEADER_TABLE),
+          "header-table: %d documented rows, expected %d"
+          % (len(rows), len(HEADER_TABLE)))
+    documented = {name: (int(offset), int(width))
+                  for offset, width, name in rows}
+    for name, macro, width in HEADER_TABLE:
+        check(name in documented, "header-table: %s is not documented" % name)
+        offset, doc_width = documented[name]
+        match = re.search(r"#define\s+%s\s+(\d+)u" % macro, header)
+        check(match is not None, "header-table: %s is not defined" % macro)
+        check(offset == int(match.group(1)),
+              "header-table: %s is at %d in docs/state.md, %s is %s"
+              % (name, offset, macro, match.group(1)))
+        check(doc_width == width,
+              "header-table: %s width is %d in docs/state.md, expected %d"
+              % (name, doc_width, width))
+
+
 def check_docs(root):
     text = read(root, STATE_DOC)
     for token in REQUIRED_TOKENS:
@@ -243,6 +296,8 @@ def check_core_prose(root):
 def check_tree(root):
     check_header(root)
     check_state_header(root)
+    check_public_header(root)
+    check_header_table(root)
     check_no_allocation(root)
     check_docs(root)
     check_byte_count(root)
@@ -318,6 +373,17 @@ def run_controls():
         _require_rejection(root, "stale-core-claim: no public snapshot")
         print("control ok: stale-core-claim: no public snapshot")
 
+        _stage(root)
+        _append(root, HEADER, "\n_Static_assert(1, \"probe\");\n")
+        _require_rejection(root, "public-header-assert")
+        print("control ok: public-header-assert")
+
+        _stage(root)
+        _rewrite(root, STATE_DOC, "| 36 | 4 | `flags` |",
+                 "| 40 | 4 | `flags` |")
+        _require_rejection(root, "header-table")
+        print("control ok: header-table")
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -329,7 +395,7 @@ def main(argv=None):
         check_tree(ROOT)
         run_controls()
         size, _crc = parse_pin(ROOT)
-        print("PASS: state_format_contract (pinned %d bytes; 6 copied-tree "
+        print("PASS: state_format_contract (pinned %d bytes; 8 copied-tree "
               "controls)" % size)
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
