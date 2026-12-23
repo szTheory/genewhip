@@ -517,6 +517,15 @@ gw_status gw_cold_init(gw_machine *m)
      * every slot, so a stale tail would travel in the body. */
     memset(m->events, 0, sizeof(m->events));
     m->event_count = 0;
+    /* Normalise the gw_event scaffolding. GW_STATE_EVENT_FIELDS serializes only
+     * tick/type/port/mask, and gw_test_state_digest hashes only those four below
+     * event_count, so struct_size/version/reserved are not state. Seeding them
+     * here makes a whole-array comparison across a cold init hold without
+     * entering a state byte; the reserved field is already zero from the memset. */
+    for (uint32_t i = 0; i < GW_EVENT_CAPACITY; ++i) {
+        m->events[i].struct_size = (uint32_t)sizeof(gw_event);
+        m->events[i].version = GW_API_VERSION;
+    }
     /* Battery-backed save bytes and the ROM digest survive cold init; only the
      * bus enable latch clears. */
     m->save_enabled = 0;

@@ -14,6 +14,7 @@
 #include "../../src/internal.h"
 #include "../../src/state.h"
 #include "../../src/state_roster.h"
+#include "../../src/state_digest.h"
 #include "contract.h"
 
 static gw_config load_config(void)
@@ -42,6 +43,76 @@ static void init_load_result(gw_state_load_result *r)
     memset(r, 0, sizeof(*r));
     r->struct_size = sizeof(*r);
     r->version = GW_API_VERSION;
+}
+
+/* Which roster classes the loaded machine and the reference policy copy are
+ * compared field by field. Identity (the copied ROM and its digest) and config
+ * travel with the copy but are not part of the serialized differential; excluded
+ * rows never travel. Copied from tests/api/state_roster_replay.c so the loader is
+ * checked against an independent statement of the policy rather than the code it
+ * is meant to match. */
+#define GW_STATE_SERIALIZED_EXECUTION 1
+#define GW_STATE_SERIALIZED_OUTPUT_CONTINUATION 1
+#define GW_STATE_SERIALIZED_IDENTITY 0
+#define GW_STATE_SERIALIZED_CONFIG 0
+#define GW_STATE_SERIALIZED_EXCLUDED 0
+
+/* First serialized roster row whose bytes differ, or NULL when they all agree.
+ * ACTIVE_ONLY compares only the element selected by video.back, and both sides
+ * must agree on that selector first. */
+static const char *first_divergence(const gw_machine *a, const gw_machine *b)
+{
+#define GW_STATE_DIVERGE_FULL(path, klass)                                      \
+    do {                                                                        \
+        if (GW_STATE_SERIALIZED_##klass &&                                      \
+            memcmp(&a->path, &b->path, sizeof a->path) != 0)                    \
+            return #path;                                                       \
+    } while (0);
+#define GW_STATE_DIVERGE_NONE GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_RESET GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_CLEAR_PRESERVE_CAPACITY GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_PER_RUN_SCRATCH GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_TEST_ONLY GW_STATE_DIVERGE_FULL
+#define GW_STATE_DIVERGE_ACTIVE_ONLY(path, klass)                               \
+    do {                                                                        \
+        if (GW_STATE_SERIALIZED_##klass &&                                      \
+            (a->video.back != b->video.back ||                                  \
+             memcmp(&a->path[a->video.back], &b->path[b->video.back],            \
+                   sizeof a->path[0]) != 0))                                     \
+            return #path;                                                       \
+    } while (0);
+#define DIVERGE_ROW(path, klass, disp, kind) GW_STATE_DIVERGE_##disp(path, klass)
+    GW_STATE_ROSTER(DIVERGE_ROW)
+    return NULL;
+}
+
+/* The roster's load policy: excluded content is reset or cleared, per-run
+ * scratch is cleared, and everything else is carried forward. ACTIVE_ONLY zeroes
+ * the destination's other element; next_line_tick is derived last, exactly as
+ * src/state.c's state_apply does. */
+#define GW_STATE_APPLY_NONE(path) ((void)0)
+#define GW_STATE_APPLY_RESET(path) (memset(&dst->path, 0, sizeof dst->path))
+#define GW_STATE_APPLY_CLEAR_PRESERVE_CAPACITY(path) \
+    (memset(&dst->path, 0, sizeof dst->path))
+#define GW_STATE_APPLY_PER_RUN_SCRATCH(path) \
+    (memset(&dst->path, 0, sizeof dst->path))
+#define GW_STATE_APPLY_TEST_ONLY(path) ((void)0)
+#define GW_STATE_APPLY_ACTIVE_ONLY(path) \
+    (memset(&dst->path[dst->video.back ^ 1u], 0, sizeof dst->path[0]))
+#define APPLY_ROW(path, klass, disp, kind) GW_STATE_APPLY_##disp(path);
+
+static void apply_load_policy(gw_machine *dst)
+{
+    GW_STATE_ROSTER(APPLY_ROW)
+    dst->video.next_line_tick = dst->video.next_line * GW_LINE_TICKS;
+}
+
+static int has_nonzero_byte(const void *p, size_t n)
+{
+    const uint8_t *bytes = (const uint8_t *)p;
+    for (size_t i = 0; i < n; ++i)
+        if (bytes[i]) return 1;
+    return 0;
 }
 
 /* A valid state round-trips: run the source past one published field, advance
@@ -137,6 +208,116 @@ static void happy_path(void)
     gw_destroy(dest);
     gw_destroy(source);
     puts("happy path: PASS");
+}
+
+/* LOAD-05/LOAD-06: the result carries the restored tick, save-time field
+ * sequence, restored audio first index and ROM digest; the post-load machine
+ * resets observation coherently; and the loaded machine matches the replay's
+ * apply_load_policy on every serialized row. The reference copy is built by
+ * copying the source and applying the policy, so the comparison is against an
+ * independent statement of the reset order rather than the loader itself. */
+static void result_reset_equivalence(void)
+{
+    gw_machine *source = make_machine();
+    gw_machine *dest = make_machine();
+    gw_machine *copy;
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+    gw_audio_read_result ar;
+    int16_t pcm[2 * 64];
+    const char *diverged;
+
+    CHECK(buffer != NULL, "equivalence buffer");
+    /* Two field periods publish field 1, so the save-time field sequence is
+     * non-zero and the LOAD-05 field-sequence equality cannot pass as 0 == 0. */
+    run(source, (uint64_t)2 * GW_FIELD_TICKS);
+    CHECK(source->video.front_sequence > 0,
+          "equivalence source published a field");
+    memset(&ar, 0, sizeof ar);
+    ar.struct_size = sizeof ar;
+    ar.version = GW_API_VERSION;
+    CHECK(gw_audio_read(source, pcm, 64, &ar) == GW_OK, "equivalence audio read");
+    CHECK(source->audio.first_index > 0,
+          "equivalence source audio first index advanced");
+    /* The capacity scalars are host-configured and preserved by a load, so both
+     * machines must carry a non-zero value for the preservation leg to be real. */
+    CHECK(gw_configure_audio_trace(source, 64) == GW_OK, "source trace capacity");
+    CHECK(gw_configure_audio_trace(dest, 64) == GW_OK, "dest trace capacity");
+    CHECK(source->audio.trace_capacity == 64u, "source trace capacity set");
+    CHECK(source->diagnostic_capacity != 0, "source diagnostic capacity set");
+
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "equivalence save");
+    CHECK(source->audio.first_index > 0,
+          "the audio first index is non-zero immediately before the load");
+
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "equivalence load");
+
+    /* Result leg. */
+    CHECK(r.status == GW_OK, "result status GW_OK");
+    CHECK(r.reason == GW_STATE_REASON_NONE, "result reason NONE");
+    CHECK(r.flags == 0, "result flags zero");
+    CHECK(r.state_size == (uint32_t)GW_STATE_SIZE, "result state_size");
+    CHECK(r.format_version == GW_STATE_FORMAT_VERSION, "result format_version");
+    CHECK(r.behaviour_revision == GW_STATE_BEHAVIOUR_REVISION,
+          "result behaviour_revision");
+    CHECK(r.emulated_tick == source->tick, "result tick is the restored tick");
+    CHECK(r.audio_first_index == source->audio.first_index &&
+          r.audio_first_index > 0, "result audio first index");
+    CHECK(r.rom_digest == source->rom_digest, "result rom digest");
+    CHECK(r.reserved[0] == 0 && r.reserved[1] == 0, "result reserved zero");
+    CHECK(r.emulated_field_sequence == source->video.front_sequence &&
+          r.emulated_field_sequence > 0,
+          "result carries the save-time field sequence");
+    CHECK(dest->video.front_sequence == 0,
+          "the loaded front_sequence is reset, not restored");
+
+    /* Equivalence against the replay reference. */
+    copy = malloc(sizeof(struct gw_machine));
+    CHECK(copy != NULL, "equivalence copy allocation");
+    memcpy(copy, source, sizeof(struct gw_machine));
+    apply_load_policy(copy);
+    diverged = first_divergence(dest, copy);
+    CHECK(diverged == NULL,
+          diverged ? diverged : "loaded machine matches the load policy");
+    free(copy);
+
+    /* Post-load semantics. */
+    CHECK(dest->video.has_field == 0, "has_field reset");
+    CHECK(dest->video.front_width == 0, "front_width reset");
+    CHECK(dest->video.next_line_tick == dest->video.next_line * GW_LINE_TICKS,
+          "next_line_tick is derived from next_line");
+    CHECK(!has_nonzero_byte(dest->video.buffers[dest->video.back ^ 1u],
+                            sizeof dest->video.buffers[0]),
+          "the inactive buffer is cleared");
+    CHECK(dest->audio.trace_capacity == source->audio.trace_capacity,
+          "the audio trace capacity survives");
+    CHECK(dest->diagnostic_capacity == source->diagnostic_capacity,
+          "the diagnostic capacity survives");
+    {
+        gw_video_field f = {0};
+        const uint32_t *pixels = NULL;
+        f.struct_size = sizeof f;
+        f.version = GW_API_VERSION;
+        CHECK(gw_get_video_field(dest, &f, &pixels) == GW_ERROR_EMPTY,
+              "gw_get_video_field reports EMPTY after a load");
+    }
+    {
+        gw_vdp_observation o = {0};
+        o.struct_size = sizeof o;
+        o.version = GW_API_VERSION;
+        CHECK(gw_get_observation(dest, &o) == GW_OK,
+              "gw_get_observation succeeds after a load");
+        CHECK(o.has_field == 0, "observation reports no completed field");
+        CHECK(o.field_sequence == 0, "observation field sequence is reset");
+    }
+
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("result, reset and equivalence: PASS");
 }
 
 /* An independent CRC-32, written here rather than shared with the core, so the
@@ -667,6 +848,83 @@ static void cursor_legs(void)
 #endif
 }
 
+#ifdef GW_TEST_HOOKS
+/* gw_cold_init normalises the gw_event scaffolding even though the serializer
+ * emits only tick/type/port/mask and the digest hashes only those four below
+ * event_count. The proof must be falsifiable: comparing two identically
+ * cold-initialised machines is equal by construction, so machine B's
+ * non-serialized scaffolding is deliberately perturbed and A and B must still
+ * hash and serialize identically. The scheduled-event leg then shows the queue
+ * clear resets the four serialized fields. */
+static void event_scaffolding(void)
+{
+    gw_machine *a = make_machine();
+    gw_machine *b = make_machine();
+    uint8_t *sa = malloc(GW_STATE_SIZE);
+    uint8_t *sb = malloc(GW_STATE_SIZE);
+    uint8_t *base = malloc(GW_STATE_SIZE);
+    uint8_t *after = malloc(GW_STATE_SIZE);
+    gw_event event;
+    size_t i;
+
+    CHECK(sa != NULL && sb != NULL && base != NULL && after != NULL,
+          "event scaffolding buffers");
+
+    for (i = 0; i < GW_EVENT_CAPACITY; ++i) {
+        CHECK(a->events[i].struct_size == (uint32_t)sizeof(gw_event),
+              "cold init sets the event struct_size");
+        CHECK(a->events[i].version == GW_API_VERSION,
+              "cold init sets the event version");
+        CHECK(a->events[i].reserved == 0, "cold init zeroes event reserved");
+        CHECK(a->events[i].tick == 0 && a->events[i].type == 0 &&
+              a->events[i].port == 0 && a->events[i].mask == 0,
+              "cold init leaves the serialized event fields zero");
+    }
+
+    /* Perturb only B's scaffolding, leaving the four serialized fields zero. */
+    for (i = 0; i < GW_EVENT_CAPACITY; ++i) {
+        b->events[i].struct_size = (uint32_t)sizeof(gw_event) - 1u;
+        b->events[i].version = GW_API_VERSION + 1u;
+        b->events[i].reserved = 0xA5A5A5A5u;
+    }
+    CHECK(gw_test_state_digest(a) == gw_test_state_digest(b),
+          "event scaffolding is digest-neutral");
+    CHECK(gw_state_write(a, sa) == (size_t)GW_STATE_SIZE, "scaffolding save a");
+    CHECK(gw_state_write(b, sb) == (size_t)GW_STATE_SIZE, "scaffolding save b");
+    CHECK(memcmp(sa, sb, GW_STATE_SIZE) == 0,
+          "event scaffolding is not serialized");
+
+    /* A scheduled event followed by a cold init serializes identically to the
+     * pre-schedule save, so the queue clear resets the serialized fields. */
+    CHECK(gw_state_write(a, base) == (size_t)GW_STATE_SIZE, "pre-schedule save");
+    memset(&event, 0, sizeof event);
+    event.struct_size = sizeof event;
+    event.version = GW_API_VERSION;
+    event.type = GW_EVENT_PAD_STATE;
+    event.port = 0;
+    event.mask = GW_BUTTON_A;
+    event.tick = a->tick;
+    CHECK(gw_schedule_event(a, &event) == GW_OK, "scaffolding schedule");
+    CHECK(a->event_count == 1, "the event is queued");
+    CHECK(gw_cold_init(a) == GW_OK, "scaffolding recold init");
+    CHECK(a->events[0].struct_size == (uint32_t)sizeof(gw_event) &&
+          a->events[0].version == GW_API_VERSION && a->events[0].reserved == 0,
+          "cold init re-normalises the scaffolding after a schedule");
+    CHECK(gw_state_write(a, after) == (size_t)GW_STATE_SIZE,
+          "post-cold-init save");
+    CHECK(memcmp(base, after, GW_STATE_SIZE) == 0,
+          "cold init resets the serialized event fields");
+
+    free(sa);
+    free(sb);
+    free(base);
+    free(after);
+    gw_destroy(b);
+    gw_destroy(a);
+    puts("event scaffolding: PASS");
+}
+#endif
+
 static void read_exact(const char *path, uint8_t *buffer, size_t size)
 {
     FILE *file = fopen(path, "rb");
@@ -936,6 +1194,7 @@ int main(int argc, char **argv)
 {
     CHECK(argc == 2, "fixture directory argument");
     happy_path();
+    result_reset_equivalence();
     header_and_body_refusals();
     range_refusals();
     tick_gate();
@@ -943,6 +1202,9 @@ int main(int argc, char **argv)
     mapper_bank_range();
     flag_domain();
     cursor_legs();
+#ifdef GW_TEST_HOOKS
+    event_scaffolding();
+#endif
     twin_identity(argv[1]);
     config_identity();
     sram_adoption();
