@@ -1009,7 +1009,11 @@ if(BUILD_TESTING)
   target_link_libraries(state_replay_equivalence PRIVATE Genewhip::core)
   set_target_properties(state_replay_equivalence PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   add_test(NAME state_replay_equivalence COMMAND state_replay_equivalence
-    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-a/game.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-b/game.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/independent-game-v2/game.bin)
   set_tests_properties(state_replay_equivalence PROPERTIES TIMEOUT 120 LABELS triage-contract)
   # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
   # test hooks, so it registers unconditionally.

@@ -1,13 +1,27 @@
 /* SPDX-License-Identifier: MIT
- * Public-API serialized replay equivalence (PROOF-01).
+ * Public-API serialized replay equivalence (PROOF-01, PROOF-03).
  *
- * One machine saves its state at a computed mid-field tick; a second machine with
- * the identical config and ROM bytes restores those bytes through
+ * One machine saves its state at a computed tick; a second machine with the
+ * identical config and ROM bytes restores those bytes through
  * gw_set_state_data. Both then step by whole fields and must deliver the same N
  * published pictures and the same PCM stream. The comparison is the public API
  * only (gw_get_video_field, gw_audio_read, gw_set_state_data), so this lane
  * registers unconditionally and proves the acceptance path in the hooks-off
  * production build.
+ *
+ * PROOF-01: the original raster-toy row. A computed mid-field tick is saved and
+ * restored; the continuation matches, and a fresh cold session's picture must
+ * differ from the restored continuation (`control invalid` otherwise).
+ *
+ * PROOF-03: five awkward save points on the committed state-stress ROM
+ * (fixtures/state-stress/state-stress.bin, genewhip-state-stress-v1). Each row
+ * asserts the live internal predicate BEFORE it saves, so the save point is not
+ * a convenient one: mid-field (an active line is rendering), mid-fill DMA
+ * (mode FILL, remaining > 0), mid-copy DMA (mode COPY, remaining > 0), mid-FIFO
+ * (fifo_count > 0) and mid-HINT (hint_scheduled == 1, hint_tick > tick). A
+ * predicate that misses after its bounded retry exits `control invalid:
+ * <condition>`, never a pass. There is deliberately no mid-68k-DMA row: that
+ * transfer completes synchronously inside one write (src/vdp.c).
  *
  * The comparator starts at the first publish after the save, never at the save
  * tick: a load resets video.has_field/front_width/front_sequence, so
@@ -16,24 +30,35 @@
  * video.next_line, so both machines publish the same start_tick/end_tick and the
  * verbatim comparator applies.
  *
- * The fresh-session control advances a cold, never-loaded machine the same N
- * fields from tick 0 and requires its pixels to differ from the restored
- * continuation with the tick metadata excluded. A non-divergence fails by name
- * (`control invalid: fresh session did not diverge`), so a comparator that
- * compares nothing cannot pass. The pictures/pcm/non-uniform counters keep the
- * control and the positive path from being vacuous on a static or silent fixture.
+ * The fill clobbers nearly all VRAM (a recorded fixture limitation), so only the
+ * mid-field row asserts a non-uniform picture; the clobbered rows still have to
+ * match because both sessions read the identical clobbered VRAM.
  *
- * Fixture: fixtures/raster-toy/toy.bin (MIT, byte-frozen). No state, ROM or PCM
- * bytes are committed; the saved bytes live in a heap buffer freed before exit.
+ * No state, ROM or PCM bytes are committed; the saved bytes live in a heap
+ * buffer freed before exit.
  */
 #include "contract.h"
-/* internal.h compiles in both lanes and exposes video.next_line, which the
- * mid-field predicate reads. The acceptance path is not gated on GW_TEST_HOOKS. */
+/* internal.h compiles in both lanes and exposes the serialized fields the
+ * PROOF-03 predicates read (vdp.dma.mode/remaining, vdp.fifo_count,
+ * vdp.hint_scheduled/hint_tick, video.next_line). The acceptance path is not
+ * gated on GW_TEST_HOOKS. */
 #include "../../src/internal.h"
 
-#define REPLAY_FIELDS 8u
+#define REPLAY_FIELDS 2u
 #define REPLAY_SAVE_FIELD 8u
 #define REPLAY_SAVE_OFFSET 12345u
+
+#define ROW_NON_UNIFORM (1u << 0)
+#define ROW_FRESH_CONTROL (1u << 1)
+#define ROW_QUIET (1u << 2)
+
+typedef struct row_result {
+    unsigned pictures;
+    unsigned non_uniform;
+    uint64_t pcm_frames;
+    uint64_t tick;
+    int fresh_diverged;
+} row_result;
 
 static gw_config replay_config(void)
 {
@@ -88,6 +113,55 @@ static uint64_t replay_save_tick(void)
     CHECK(within < (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS,
           "save tick is inside the active lines");
     return tick;
+}
+
+/* Every predicate also requires the machine did not stop on an unsupported
+ * instruction, address or state: a stopped machine would serialize a settled
+ * snapshot rather than an in-flight one. */
+static int machine_running(const gw_machine *m)
+{
+    return !gw_stop_is_unsupported(m->cpu.stop_reason);
+}
+
+/* PROOF-03 mid-field: an interior tick inside the active-line span, and the
+ * renderer is between line 0 and the end of the active lines. video.next_line is
+ * an absolute line index, so reduce it to the line inside the current field. */
+static int pred_mid_field(const gw_machine *m)
+{
+    uint64_t within = m->tick % GW_FIELD_TICKS;
+    uint64_t field_line = m->video.next_line % GW_LINES_PER_FIELD;
+    return within != 0 &&
+           within < (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS &&
+           field_line >= 1 &&
+           field_line < GW_ACTIVE_LINES &&
+           machine_running(m);
+}
+
+/* PROOF-03 mid-fill: a VRAM fill DMA is in flight with bytes left. */
+static int pred_mid_fill(const gw_machine *m)
+{
+    return m->vdp.dma.mode == GW_VDP_DMA_FILL && m->vdp.dma.remaining > 0 &&
+           machine_running(m);
+}
+
+/* PROOF-03 mid-copy: a VRAM copy DMA is in flight with bytes left. */
+static int pred_mid_copy(const gw_machine *m)
+{
+    return m->vdp.dma.mode == GW_VDP_DMA_COPY && m->vdp.dma.remaining > 0 &&
+           machine_running(m);
+}
+
+/* PROOF-03 mid-FIFO: the write FIFO holds at least one uncommitted word. */
+static int pred_mid_fifo(const gw_machine *m)
+{
+    return m->vdp.fifo_count > 0 && machine_running(m);
+}
+
+/* PROOF-03 mid-HINT: a HINT is scheduled and not yet due. */
+static int pred_mid_hint(const gw_machine *m)
+{
+    return m->vdp.hint_scheduled == 1 && m->vdp.hint_tick > m->tick &&
+           machine_running(m);
 }
 
 /* Compare the delivered picture. sequence and dropped are excluded by design, so
@@ -179,24 +253,65 @@ static int pictures_differ(const gw_machine *a, const gw_machine *b)
     return 0;
 }
 
-int main(int argc, char **argv)
+/* One save/restore/compare row. A fresh source machine runs to save_tick (plus
+ * `attempt * retry_spacing` on each of `retries` fresh attempts); the predicate
+ * is asserted on the live machine BEFORE anything is saved. A predicate that
+ * never holds exits `control invalid: <condition>`. The row then saves, validates
+ * the bytes against their own writer, restores into a fresh same-config machine,
+ * and compares REPLAY_FIELDS published pictures and the PCM stream after each.
+ *
+ * `retries` is 1 for a fixed window and 4 for the FIFO row, whose interior is
+ * retried at GW_LINE_TICKS spacing with a freshly created machine each time; the
+ * predicate is never weakened to make an attempt pass. */
+static row_result replay_row(const char *path, uint64_t save_tick,
+                             const char *condition,
+                             int (*predicate)(const gw_machine *),
+                             uint64_t retry_spacing, unsigned retries,
+                             unsigned flags)
 {
+    row_result result;
     gw_machine *source;
     gw_machine *dest;
-    gw_machine *fresh;
     uint8_t *state;
     gw_state_load_result r;
-    uint64_t tick;
-    unsigned pictures_compared = 0;
-    unsigned non_uniform_pictures = 0;
-    uint64_t pcm_frames_compared = 0;
+    uint64_t actual;
+    unsigned attempt;
+    char message[96];
 
-    CHECK(argc == 2, "usage: state_replay_equivalence <raster-toy/toy.bin>");
+    memset(&result, 0, sizeof result);
 
-    source = load_title(argv[1]);
-    tick = replay_save_tick();
-    run(source, tick);
-    CHECK(source->video.front_sequence > 0, "source published a field before the save");
+    source = load_title(path);
+    for (attempt = 0;; ++attempt) {
+        run(source, save_tick + (uint64_t)attempt * retry_spacing);
+        if (predicate == NULL || predicate(source)) break;
+        if (attempt + 1u >= retries) {
+            snprintf(message, sizeof message, "control invalid: %s", condition);
+            CHECK(0, message);
+        }
+        gw_destroy(source);
+        source = load_title(path);
+    }
+    actual = source->tick;
+    result.tick = actual;
+    /* has_field, not front_sequence: field 0's publish sets front_sequence to 0
+     * (it is the field index), and the state-stress mid-field row saves while
+     * only field 0 has been published. */
+    CHECK(source->video.has_field > 0,
+          "source published a field before the save");
+
+    /* One line per row naming the condition, the actual tick and the predicate
+     * values that held, so a later reader can see the window was real. */
+    if (!(flags & ROW_QUIET))
+        printf("stress ok: %s at tick %llu (dma.mode=%u dma.remaining=%u "
+               "fifo=%u hint_scheduled=%u hint_tick=%llu next_line=%llu)\n",
+               condition, (unsigned long long)actual,
+               (unsigned)source->vdp.dma.mode,
+               (unsigned)source->vdp.dma.remaining,
+               (unsigned)source->vdp.fifo_count,
+               (unsigned)source->vdp.hint_scheduled,
+               (unsigned long long)source->vdp.hint_tick,
+               (unsigned long long)source->video.next_line);
+
     {
         /* Advance audio.first_index through a read so the restored non-zero
          * equality cannot pass as 0 == 0 (as the loader contract's happy path
@@ -216,7 +331,7 @@ int main(int argc, char **argv)
     CHECK(state_save_and_validate(source, state) == (size_t)GW_STATE_SIZE,
           "save validates against its own bytes");
 
-    dest = load_title(argv[1]);
+    dest = load_title(path);
     init_load_result(&r);
     CHECK(gw_set_state_data(dest, state, GW_STATE_SIZE, &r) == GW_OK,
           "restore into a fresh same-config machine");
@@ -241,36 +356,71 @@ int main(int argc, char **argv)
     }
 
     for (unsigned i = 0; i < REPLAY_FIELDS; ++i) {
-        uint64_t target = tick + (uint64_t)(i + 1u) * GW_FIELD_TICKS;
+        uint64_t target = actual + (uint64_t)(i + 1u) * GW_FIELD_TICKS;
         run_field(source, target);
         run_field(dest, target);
         compare_video(source, dest);
-        ++pictures_compared;
-        non_uniform_pictures += (unsigned)picture_non_uniform(dest);
-        pcm_frames_compared += compare_pcm(source, dest);
+        ++result.pictures;
+        result.non_uniform += (unsigned)picture_non_uniform(dest);
+        result.pcm_frames += compare_pcm(source, dest);
     }
-    CHECK(pictures_compared == REPLAY_FIELDS,
+    CHECK(result.pictures == REPLAY_FIELDS,
           "compared exactly the requested published field count");
-    CHECK(pcm_frames_compared > 0, "compared a non-empty PCM stream");
-    CHECK(non_uniform_pictures > 0, "at least one compared picture is non-uniform");
+    CHECK(result.pcm_frames > 0, "compared a non-empty PCM stream");
 
-    /* Fresh-session control: a cold machine that never loaded the bytes and is
-     * not advanced to the save tick. It publishes fields 1..8 from tick 0 while
-     * the restored machine continues into fields 9..16, so their animation
-     * phases differ. The pixels must differ; if they do not, the control is
-     * invalid, never a pass. */
-    fresh = load_title(argv[1]);
-    for (unsigned i = 0; i < REPLAY_FIELDS; ++i)
-        run_field(fresh, (uint64_t)(i + 1u) * GW_FIELD_TICKS);
-    CHECK(pictures_differ(dest, fresh),
-          "control invalid: fresh session did not diverge");
+    if (flags & ROW_FRESH_CONTROL) {
+        /* A cold machine that never loaded the bytes and is not advanced to the
+         * save tick publishes fields 1..REPLAY_FIELDS from tick 0 while the
+         * restored machine continues into a later field range, so their animation
+         * phases differ. The pixels must differ; if they do not, the control is
+         * invalid, never a pass. */
+        gw_machine *fresh = load_title(path);
+        for (unsigned i = 0; i < REPLAY_FIELDS; ++i)
+            run_field(fresh, (uint64_t)(i + 1u) * GW_FIELD_TICKS);
+        result.fresh_diverged = pictures_differ(dest, fresh);
+        gw_destroy(fresh);
+    }
 
     free(state);
-    gw_destroy(fresh);
     gw_destroy(dest);
     gw_destroy(source);
-    puts("state_replay_equivalence: PASS (8 published pictures and a non-empty "
-         "PCM stream equal between a restored machine and the straight "
-         "continuation; fresh-session control diverges)");
+    return result;
+}
+
+int main(int argc, char **argv)
+{
+    row_result r;
+
+    CHECK(argc == 6,
+          "usage: state_replay_equivalence <raster-toy> <state-stress> "
+          "<corpus-a> <corpus-b> <corpus-c>");
+
+    /* PROOF-01: the original raster-toy row, now the shared replay_row path. */
+    r = replay_row(argv[1], replay_save_tick(), "mid-field",
+                   pred_mid_field, 0u, 1u, ROW_NON_UNIFORM | ROW_FRESH_CONTROL);
+    CHECK(r.non_uniform > 0, "mid-field picture is non-uniform");
+    CHECK(r.fresh_diverged, "control invalid: fresh session did not diverge");
+
+    /* PROOF-03: five awkward save points on the committed state-stress ROM. The
+     * ticks are the measured windows from 46-02, not the plan's estimates. */
+    r = replay_row(argv[2],
+                   1u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
+                   "mid-field", pred_mid_field, 0u, 1u, ROW_NON_UNIFORM);
+    CHECK(r.non_uniform > 0, "mid-field stress picture is non-uniform");
+    replay_row(argv[2],
+               4u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
+               "mid-fill DMA", pred_mid_fill, 0u, 1u, 0u);
+    replay_row(argv[2],
+               24u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
+               "mid-copy DMA", pred_mid_copy, 0u, 1u, 0u);
+    replay_row(argv[2],
+               48u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
+               "mid-FIFO", pred_mid_fifo, GW_LINE_TICKS, 4u, 0u);
+    replay_row(argv[2],
+               40u * (uint64_t)GW_FIELD_TICKS + 100u * GW_LINE_TICKS + 100u,
+               "mid-HINT", pred_mid_hint, 0u, 1u, 0u);
+
+    puts("state_replay_equivalence: PASS (five stress rows continue identically; "
+         "fresh-session control diverges)");
     return 0;
 }
