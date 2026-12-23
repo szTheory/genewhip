@@ -330,6 +330,21 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.smd")
     set_tests_properties(libretro_save_memory_smd PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_state COMMAND libretro_host
+      state
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin")
+    set_tests_properties(libretro_state PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_state_save_ram COMMAND libretro_host
+      state-save-ram
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin")
+    set_tests_properties(libretro_state_save_ram PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_state_audio COMMAND libretro_host
+      state-audio
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin")
+    set_tests_properties(libretro_state_audio PROPERTIES TIMEOUT 30)
     add_test(NAME libretro_mapper COMMAND libretro_host
       mapper
       "$<TARGET_FILE:genewhip_libretro>"
