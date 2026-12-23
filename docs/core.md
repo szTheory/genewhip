@@ -870,18 +870,18 @@ from that header.
 
 | Class | Rows | Serialized? | Load policy |
 |---|---|---|---|
-| execution | 148 | yes | restored byte for byte |
+| execution | 147 | yes | restored byte for byte |
 | output-continuation | 9 | yes | restored byte for byte so delivered pictures and PCM continue; `video.buffers` is active-only |
 | identity | 3 | no | validated and refused on mismatch |
-| config | 13 | no | validated and refused on mismatch, never restored |
-| excluded | 51 | no | disposition below |
+| config | 10 | six canonical identity fields | validated and refused on mismatch, never restored |
+| excluded | 55 | no | disposition below |
 
 An excluded row carries one of five dispositions:
 
 | Disposition | Rows | Meaning |
 |---|---|---|
-| none | 7 | not in the state; the destination value is left unchanged — pure constants, host-configured capacities and image provenance |
-| reset | 41 | zeroed on load: observation counters, diagnostics counters, `has_field`/`front_width`/`front_sequence`, sprite deltas, fast-forward count |
+| none | 10 | not in the state; the destination value is left unchanged — pure constants, host-configured capacities, image provenance and the C-ABI/host config values |
+| reset | 42 | zeroed on load: observation counters, diagnostics counters, `has_field`/`front_width`/`front_sequence`, sprite deltas, fast-forward count, and the derived `next_line_tick` |
 | clear-preserve-capacity | 2 | content cleared, host-configured capacity preserved: diagnostic records and audio trace |
 | per-run-scratch | 1 | zeroed; not machine state: `fields_this_run` |
 | test-only | 0 | the `GW_TEST_HOOKS` tail is not rostered |
@@ -913,9 +913,14 @@ serialization. Two Phase 2 cells answer a different question than the roster
 answers: the `Field buffers (2 x 224 lines, XRGB8888), widths, has-field` row's
 `output only` answer and the `Per-run scratch (`fields_this_run`, next line
 tick)` row's `derived each run` answer. The resolution runs in one direction:
-`next_line` and `next_line_tick` are execution state — the raster authority,
-hashed by the digest — while `has_field`, `front_width` and `front_sequence` are
-reset on load, and `buffers[video.back]` is output-continuation.
+`next_line` is execution state — the raster authority, hashed by the digest —
+while `next_line_tick` is derived on load as `next_line * GW_LINE_TICKS`, so it
+is excluded and reset rather than stored; `has_field`, `front_width` and
+`front_sequence` are reset on load, and `buffers[video.back]` is
+output-continuation. The execution digest still hashes `next_line_tick` as
+execution-affecting even though the format derives it from `next_line`, so the
+two classifications do not contradict: the digest answers "does execution
+differ", while the format answers "what must be stored".
 
 ## Consolidated limitations (Phase 2/4)
 

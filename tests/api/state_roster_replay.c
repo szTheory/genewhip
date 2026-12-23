@@ -87,6 +87,11 @@ static const char *first_divergence(const gw_machine *a, const gw_machine *b)
 static void apply_load_policy(gw_machine *dst)
 {
     GW_STATE_ROSTER(APPLY_ROW)
+    /* video.next_line_tick is EXCLUDED, RESET and never stored: the format
+     * derives it as next_line * GW_LINE_TICKS. Derive it after the reset pass so
+     * the copy's gw_vdp_advance does not re-process from line 0 and diverge. The
+     * source machines are valid, so the multiply cannot overflow. */
+    dst->video.next_line_tick = dst->video.next_line * GW_LINE_TICKS;
 }
 
 static uint32_t lcg_state = 0x43u;

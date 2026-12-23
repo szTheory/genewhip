@@ -12,7 +12,7 @@ option(GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE "Build the test-only Libretro keyboar
 set(GENEWHIP_INSTALL_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING
   "Version advertised by the installed Genewhip CMake package")
 
-add_library(genewhip_core STATIC src/core.c src/cpu68000.c src/z80.c src/z80_bus.c src/bus.c src/vdp.c src/io.c src/psg.c src/ym2612.c src/state_digest.c src/render.c src/diagnostic.c src/diagnostics.c src/audio_out.c src/image.c)
+add_library(genewhip_core STATIC src/core.c src/cpu68000.c src/z80.c src/z80_bus.c src/bus.c src/vdp.c src/io.c src/psg.c src/ym2612.c src/state_digest.c src/state.c src/render.c src/diagnostic.c src/diagnostics.c src/audio_out.c src/image.c)
 add_library(Genewhip::core ALIAS genewhip_core)
 set_target_properties(genewhip_core PROPERTIES EXPORT_NAME core C_STANDARD 17
   C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -947,6 +947,19 @@ if(BUILD_TESTING)
   add_test(NAME save_twin_contract COMMAND save_twin_contract
     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
   set_tests_properties(save_twin_contract PROPERTIES TIMEOUT 30 LABELS triage-contract)
+  # The state serializer contract reads struct gw_machine internals in both lanes
+  # and uses the hooks-only allocation counters, so it needs its own per-target
+  # block: the core's GW_TEST_HOOKS define is PRIVATE and does not propagate. The
+  # executable and add_test stay unconditional so the hooks-off production lane
+  # still builds and runs the test (the hooks-only legs compile out there).
+  add_executable(state_contract tests/api/state_contract.c)
+  target_link_libraries(state_contract PRIVATE Genewhip::core)
+  set_target_properties(state_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME state_contract COMMAND state_contract)
+  set_tests_properties(state_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  if(GENEWHIP_TEST_HOOKS)
+    target_compile_definitions(state_contract PRIVATE GW_TEST_HOOKS)
+  endif()
   # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
   # test hooks, so it registers unconditionally.
   add_executable(bus_window_contract tests/api/bus_window_contract.c)

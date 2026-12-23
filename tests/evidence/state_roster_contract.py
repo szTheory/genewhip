@@ -41,6 +41,7 @@ sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ROSTER = "src/state_roster.h"
 DIGEST_SOURCE = "src/state_digest.c"
+STATE_SOURCE = "src/state.c"
 CORE_DOC = "docs/core.md"
 ROSTER_HEADING = "## State roster (v0.9)"
 PHASE2_HEADING = "## State inventory (Phase 2 plus PSG)"
@@ -104,6 +105,12 @@ CLASS_INVARIANTS = (
     ("image_format", "EXCLUDED", "NONE"),
     ("image_input_size", "EXCLUDED", "NONE"),
     ("image_input_digest", "EXCLUDED", "NONE"),
+    ("config.struct_size", "EXCLUDED", "NONE"),
+    ("config.version", "EXCLUDED", "NONE"),
+    ("config.diagnostics", "EXCLUDED", "NONE"),
+    ("video.next_line_tick", "EXCLUDED", "RESET"),
+    ("config.profile", "CONFIG", "NONE"),
+    ("config.reset_policy", "CONFIG", "NONE"),
     ("config.port_device", "CONFIG", None),
     ("config.audio_rate_hz", "CONFIG", None),
     ("config.save_profile", "CONFIG", None),
@@ -116,12 +123,80 @@ CLASS_INVARIANTS = (
     ("rom_digest", "IDENTITY", None),
 )
 
+# Every enriched KIND token maps back to the derived SCALAR/ARRAY shape. The
+# serializer and the size fold expand the same tokens; this map keeps the Phase
+# 43 struct-derived shape check meaningful after the vocabulary grew.
+KIND_SHAPE = {
+    "SCALAR": "SCALAR",
+    "ARRAY": "ARRAY",
+    "U8": "SCALAR",
+    "U16": "SCALAR",
+    "U32": "SCALAR",
+    "U64": "SCALAR",
+    "I16": "SCALAR",
+    "I32": "SCALAR",
+    "I64": "SCALAR",
+    "HDR_U64": "SCALAR",
+    "ARR_U8": "ARRAY",
+    "ARR_U16": "ARRAY",
+    "ARR_U32": "ARRAY",
+    "ARR_U64": "ARRAY",
+    "ARR_I16": "ARRAY",
+    "ARR_I32": "ARRAY",
+    "ARR_I64": "ARRAY",
+    "ARR_SAT": "ARRAY",
+    "ARR_CAND": "ARRAY",
+    "ARR_FIFO": "ARRAY",
+    "ARR_EVENT": "ARRAY",
+    "ARR_YM_CH": "ARRAY",
+    "ARR_YM_OP": "ARRAY",
+}
+# Every KIND that has an on-disk body form. SCALAR, ARRAY and HDR_U64 do not.
+BODY_KINDS = tuple(kind for kind in KIND_SHAPE
+                   if kind not in ("SCALAR", "ARRAY", "HDR_U64"))
+
+# The six canonical config identity fields, in roster order. `config.port_device`
+# is third, before `config.audio_rate_hz`, so the ordered comparison passes on
+# the correct tree and refuses a reordering, a dropped row or a seventh written
+# row. The four config-derived live duplicates keep SCALAR/ARRAY and write
+# nothing, so KIND alone decides membership.
+CONFIG_WRITE_SET = (
+    "config.profile",
+    "config.reset_policy",
+    "config.port_device",
+    "config.audio_rate_hz",
+    "config.save_profile",
+    "config.mapper_profile",
+)
+
+# The KIND of rows whose classification the serializer depends on, pinned by
+# name. A serialized KIND on an IDENTITY or EXCLUDED row would put bytes in the
+# body that the class says never travel.
+KIND_INVARIANTS = (
+    ("tick", "HDR_U64"),
+    ("video.next_line_tick", "SCALAR"),
+    ("video.buffers", "ARR_U32"),
+    ("config.struct_size", "SCALAR"),
+    ("config.version", "SCALAR"),
+    ("config.diagnostics", "SCALAR"),
+    ("io.device", "ARRAY"),
+    ("audio.rate_hz", "SCALAR"),
+    ("save_profile", "SCALAR"),
+    ("mapper_profile", "SCALAR"),
+    ("config.profile", "U32"),
+    ("config.reset_policy", "U32"),
+    ("config.port_device", "ARR_U32"),
+    ("config.audio_rate_hz", "U32"),
+    ("config.save_profile", "U32"),
+    ("config.mapper_profile", "U32"),
+)
+
 DIRECTIVE = re.compile(r"#\s*(ifdef|ifndef|if|elif|else|endif)\b")
 TEST_TAIL = re.compile(r"#\s*ifdef\s+GW_TEST_HOOKS\b")
 STRUCT_OPEN = re.compile(r"\bstruct\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
 DIGEST_REF = re.compile(r"m->([A-Za-z0-9_.]+)")
 ROW = re.compile(r"^    X\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*([A-Z_]+)\s*,\s*([A-Z_]+)"
-                 r"\s*,\s*(SCALAR|ARRAY)\s*\)\s*\\?\s*$", re.M)
+                 r"\s*,\s*([A-Z0-9_]+)\s*\)\s*\\?\s*$", re.M)
 DECLARATOR = re.compile(r"(\*?)([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)")
 
 
@@ -374,6 +449,40 @@ def check_invariants(row_map):
           "roster-disposition-invariant: ACTIVE_ONLY is not exclusive to video.buffers")
 
 
+def check_config_write_set(root, row_map):
+    """The six canonical CONFIG rows are the only CONFIG rows with a body form.
+
+    ``row_map`` preserves roster order, so the filtered tuple is the on-disk
+    config write order. A seventh written CONFIG row, a dropped canonical row
+    or a reordering all refuse by name. A literal ``m-><config path>`` in
+    ``src/state.c`` would be a hand-written config write outside the generated
+    expansion and refuses too; the correct writer names no config path
+    literally, so this is a guard rather than a tautology.
+    """
+    written = tuple(path for path, (class_name, _disp, kind) in row_map.items()
+                    if class_name == "CONFIG" and kind in BODY_KINDS)
+    check(written == CONFIG_WRITE_SET,
+          "roster-config-write-set: %s" % ", ".join(written))
+    text = strip_comments((pathlib.Path(root) / STATE_SOURCE).read_text(encoding="utf-8"))
+    for name in sorted(set(DIGEST_REF.findall(text))):
+        row = row_map.get(name)
+        if row is not None and row[0] == "CONFIG" and name not in CONFIG_WRITE_SET:
+            check(False, "roster-config-write-outside-set: %s" % name)
+
+
+def check_kind_invariants(row_map):
+    """The KIND of classification-critical rows, by name, plus the class rule."""
+    for path, kind in KIND_INVARIANTS:
+        row = row_map.get(path)
+        check(row is not None, "roster-kind-invariant: %s is not rostered" % path)
+        check(row[2] == kind,
+              "roster-kind-invariant: %s is %s, not %s" % (path, row[2], kind))
+    for path, (class_name, _disp, kind) in row_map.items():
+        if class_name in ("IDENTITY", "EXCLUDED"):
+            check(kind not in BODY_KINDS,
+                  "roster-kind-serialized-on-nonserialized-class: %s" % path)
+
+
 def check_digest_binding(root, row_map):
     """Every ``m->`` reference in the digest must name a rostered path or prefix."""
     text = strip_comments((pathlib.Path(root) / DIGEST_SOURCE).read_text(encoding="utf-8"))
@@ -394,6 +503,7 @@ def check_tree(root):
         check(path not in seen, "roster-row-duplicate: %s" % path)
         seen.add(path)
         check(class_name in CLASSES, "roster-class-invalid: %s" % path)
+        check(kind in KIND_SHAPE, "roster-kind-invalid: %s" % path)
         if class_name == "EXCLUDED":
             check(disposition in DISPOSITIONS,
                   "roster-disposition-invalid: %s" % path)
@@ -401,7 +511,8 @@ def check_tree(root):
             check(disposition in SERIALIZED_DISPOSITIONS,
                   "roster-disposition-invalid: %s" % path)
             check(disposition != "ACTIVE_ONLY" or
-                  (class_name == "OUTPUT_CONTINUATION" and kind == "ARRAY"),
+                  (class_name == "OUTPUT_CONTINUATION"
+                   and KIND_SHAPE[kind] == "ARRAY"),
                   "roster-disposition-invalid: %s carries ACTIVE_ONLY" % path)
 
     derived_map = dict(derived)
@@ -416,8 +527,11 @@ def check_tree(root):
     check(len(rows) >= MIN_ROWS,
           "roster-count-floor: %d roster rows is below %d" % (len(rows), MIN_ROWS))
     for path, kind in derived:
-        check(row_map[path][2] == kind, "roster-kind-mismatch: %s" % path)
+        check(KIND_SHAPE[row_map[path][2]] == kind,
+              "roster-kind-mismatch: %s" % path)
+    check_config_write_set(root, row_map)
     check_invariants(row_map)
+    check_kind_invariants(row_map)
     check_digest_binding(root, row_map)
     check_docs(root, rows)
     return rows
@@ -425,7 +539,7 @@ def check_tree(root):
 
 def _stage(root):
     """Copy the contract's whole input set into a temporary tree, same layout."""
-    for relative in HEADERS + (ROSTER, DIGEST_SOURCE, CORE_DOC):
+    for relative in HEADERS + (ROSTER, DIGEST_SOURCE, STATE_SOURCE, CORE_DOC):
         target = pathlib.Path(root) / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
@@ -455,7 +569,7 @@ def _require_rejection(root, token):
 
 MAPPER_BANK = "uint8_t mapper_bank[GW_MAPPER_SLOTS];"
 AUDIO_CLIPPED = "uint64_t clipped;"
-ROSTER_CPU_PC = "    X(cpu.pc, EXECUTION, NONE, SCALAR) \\\n"
+ROSTER_CPU_PC = "    X(cpu.pc, EXECUTION, NONE, U32) \\\n"
 TAIL_END = "    uint16_t z80_overlay_miss_address;\n#endif"
 
 
@@ -510,32 +624,44 @@ def run_controls():
 
         _stage(root)
         _rewrite(root, ROSTER,
-                 "X(video.buffers, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARRAY)",
-                 "X(video.buffers, OUTPUT_CONTINUATION, NONE, ARRAY)")
+                 "X(video.buffers, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARR_U32)",
+                 "X(video.buffers, OUTPUT_CONTINUATION, NONE, ARR_U32)")
         _require_rejection(root, "roster-disposition-invariant: video.buffers")
         print("control ok: roster-disposition-invariant: video.buffers")
 
         _stage(root)
         _rewrite(root, ROSTER,
-                 "X(video.buffers, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARRAY)",
-                 "X(video.buffers, EXECUTION, ACTIVE_ONLY, ARRAY)")
+                 "X(video.buffers, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARR_U32)",
+                 "X(video.buffers, EXECUTION, ACTIVE_ONLY, ARR_U32)")
         _require_rejection(root, "roster-disposition-invalid: video.buffers")
         print("control ok: roster-disposition-invalid: video.buffers carries ACTIVE_ONLY")
 
         _stage(root)
         _rewrite(root, ROSTER,
-                 "X(audio.queue, OUTPUT_CONTINUATION, NONE, ARRAY)",
-                 "X(audio.queue, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARRAY)")
+                 "X(audio.queue, OUTPUT_CONTINUATION, NONE, ARR_I16)",
+                 "X(audio.queue, OUTPUT_CONTINUATION, ACTIVE_ONLY, ARR_I16)")
         _require_rejection(root, "roster-disposition-invariant: ACTIVE_ONLY")
         print("control ok: roster-disposition-invariant: "
               "ACTIVE_ONLY is not exclusive to video.buffers")
 
         _stage(root)
         _rewrite(root, ROSTER,
-                 "X(video.back, EXECUTION, NONE, SCALAR)",
-                 "X(video.back, EXCLUDED, RESET, SCALAR)")
+                 "X(video.back, EXECUTION, NONE, U8)",
+                 "X(video.back, EXCLUDED, RESET, U8)")
         _require_rejection(root, "roster-class-invariant: video.back")
         print("control ok: roster-class-invariant: video.back")
+
+        _stage(root)
+        _rewrite(root, ROSTER,
+                 "X(io.device, CONFIG, NONE, ARRAY)",
+                 "X(io.device, CONFIG, NONE, ARR_U8)")
+        _require_rejection(root, "roster-config-write-set")
+        print("control ok: roster-config-write-set: io.device")
+
+        _stage(root)
+        _append(root, STATE_SOURCE, "\nm->io.device\n")
+        _require_rejection(root, "roster-config-write-outside-set: io.device")
+        print("control ok: roster-config-write-outside-set: io.device")
 
         _stage(root)
         _append(root, DIGEST_SOURCE, "\nm->roster_probe\n")
@@ -543,7 +669,7 @@ def run_controls():
         print("control ok: digest-field-unrostered: roster_probe")
 
         _stage(root)
-        _rewrite(root, CORE_DOC, "| execution | 148 |", "| execution | 999 |")
+        _rewrite(root, CORE_DOC, "| execution | 147 |", "| execution | 999 |")
         _require_rejection(root, "docs-class-count-mismatch: EXECUTION")
         print("control ok: docs-class-count-mismatch: EXECUTION")
 
@@ -570,7 +696,7 @@ def main(argv=None):
         rows = check_tree(ROOT)
         run_controls()
         print("PASS: state_roster_contract (%d roster rows match %d derived leaves; "
-              "15 copied-tree controls)" % (len(rows), len(rows)))
+              "17 copied-tree controls)" % (len(rows), len(rows)))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)
