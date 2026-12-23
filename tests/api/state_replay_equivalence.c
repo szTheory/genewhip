@@ -180,6 +180,33 @@ static int pred_mid_hint(const gw_machine *m)
            machine_running(m);
 }
 
+/* PROOF-03 mid-HINT restore oracle: the restored machine's in-flight HINT fields
+ * must equal the source's. The picture/PCM comparator cannot observe a dropped
+ * hint_tick because the stress ROM's HINT handler only increments a work-RAM
+ * counter that is neither rendered nor sounded, so this asserts the serialized
+ * fields the save must carry. Added to the picture/PCM comparison, never instead
+ * of it. */
+static void check_restored_hint(const gw_machine *source, const gw_machine *dest)
+{
+    CHECK(dest->vdp.hint_scheduled == source->vdp.hint_scheduled,
+          "restored hint_scheduled equals the source");
+    CHECK(dest->vdp.hint_tick == source->vdp.hint_tick,
+          "restored hint_tick equals the source");
+}
+
+/* PROOF-03 mid-FIFO restore oracle: the restored machine's FIFO count and entries
+ * must equal the source's. The FIFO phase writes to an unused VRAM address, so a
+ * dropped FIFO restore changes neither picture nor PCM; this asserts the
+ * serialized FIFO directly. Added to the picture/PCM comparison, never instead of
+ * it. */
+static void check_restored_fifo(const gw_machine *source, const gw_machine *dest)
+{
+    CHECK(dest->vdp.fifo_count == source->vdp.fifo_count,
+          "restored fifo_count equals the source");
+    CHECK(memcmp(dest->vdp.fifo, source->vdp.fifo, sizeof source->vdp.fifo) == 0,
+          "restored FIFO entries equal the source");
+}
+
 /* PROOF-06 soak: an interior tick that is neither a field nor a line boundary.
  * The sampler places every target 100 ticks into a line, so the deterministic
  * instruction overshoot cannot land on either boundary either. */
@@ -284,6 +311,8 @@ static int pictures_differ(const gw_machine *a, const gw_machine *b)
  * never holds exits `control invalid: <condition>`. The row then saves, validates
  * the bytes against their own writer, restores into a fresh same-config machine,
  * and compares REPLAY_FIELDS published pictures and the PCM stream after each.
+ * `post_restore`, when set, additionally asserts in-flight fields immediately
+ * after the restore, before any continuation runs.
  *
  * `retries` is 1 for a fixed window and 4 for the FIFO row, whose interior is
  * retried at GW_LINE_TICKS spacing with a freshly created machine each time; the
@@ -291,6 +320,8 @@ static int pictures_differ(const gw_machine *a, const gw_machine *b)
 static row_result replay_row(const char *path, uint64_t save_tick,
                              const char *condition,
                              int (*predicate)(const gw_machine *),
+                             void (*post_restore)(const gw_machine *,
+                                                  const gw_machine *),
                              uint64_t retry_spacing, unsigned retries,
                              unsigned flags, unsigned fields)
 {
@@ -379,6 +410,11 @@ static row_result replay_row(const char *path, uint64_t save_tick,
         CHECK(gw_get_video_field(dest, &f, &pixels) == GW_ERROR_EMPTY,
               "restored machine reports EMPTY until its first publish");
     }
+    /* Assert the row's in-flight fields immediately after the restore, before any
+     * continuation, so a dropped serialized field is caught even when the
+     * picture/PCM oracle cannot observe it. */
+    if (post_restore != NULL)
+        post_restore(source, dest);
 
     for (unsigned i = 0; i < fields; ++i) {
         uint64_t target = actual + (uint64_t)(i + 1u) * GW_FIELD_TICKS;
@@ -433,7 +469,7 @@ int main(int argc, char **argv)
 
     /* PROOF-01: the original raster-toy row, now the shared replay_row path. */
     r = replay_row(argv[1], replay_save_tick(), "mid-field",
-                   pred_mid_field, 0u, 1u, ROW_NON_UNIFORM | ROW_FRESH_CONTROL, REPLAY_FIELDS_BASE);
+                   pred_mid_field, NULL, 0u, 1u, ROW_NON_UNIFORM | ROW_FRESH_CONTROL, REPLAY_FIELDS_BASE);
     CHECK(r.non_uniform > 0, "mid-field picture is non-uniform");
     CHECK(r.fresh_diverged, "control invalid: fresh session did not diverge");
 
@@ -441,20 +477,20 @@ int main(int argc, char **argv)
      * ticks are the measured windows from 46-02, not the plan's estimates. */
     r = replay_row(argv[2],
                    1u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
-                   "mid-field", pred_mid_field, 0u, 1u, ROW_NON_UNIFORM, REPLAY_FIELDS);
+                   "mid-field", pred_mid_field, NULL, 0u, 1u, ROW_NON_UNIFORM, REPLAY_FIELDS);
     CHECK(r.non_uniform > 0, "mid-field stress picture is non-uniform");
     replay_row(argv[2],
                4u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
-               "mid-fill DMA", pred_mid_fill, 0u, 1u, 0u, REPLAY_FIELDS);
+               "mid-fill DMA", pred_mid_fill, NULL, 0u, 1u, 0u, REPLAY_FIELDS);
     replay_row(argv[2],
                24u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
-               "mid-copy DMA", pred_mid_copy, 0u, 1u, 0u, REPLAY_FIELDS);
+               "mid-copy DMA", pred_mid_copy, NULL, 0u, 1u, 0u, REPLAY_FIELDS);
     replay_row(argv[2],
                48u * (uint64_t)GW_FIELD_TICKS + 50u * GW_LINE_TICKS + 100u,
-               "mid-FIFO", pred_mid_fifo, GW_LINE_TICKS, 4u, 0u, REPLAY_FIELDS);
+               "mid-FIFO", pred_mid_fifo, check_restored_fifo, GW_LINE_TICKS, 4u, 0u, REPLAY_FIELDS);
     replay_row(argv[2],
                40u * (uint64_t)GW_FIELD_TICKS + 100u * GW_LINE_TICKS + 100u,
-               "mid-HINT", pred_mid_hint, 0u, 1u, 0u, REPLAY_FIELDS);
+               "mid-HINT", pred_mid_hint, check_restored_hint, 0u, 1u, 0u, REPLAY_FIELDS);
 
     /* PROOF-06: fixed-seed differential soak over the three-title corpus. Each
      * case samples a random field and a random line, then saves 100 ticks into
@@ -468,7 +504,7 @@ int main(int argc, char **argv)
             uint64_t line = (uint64_t)(lcg() % (GW_FIELD_TICKS / GW_LINE_TICKS));
             uint64_t save_tick = field * (uint64_t)GW_FIELD_TICKS +
                                  line * GW_LINE_TICKS + 100u;
-            r = replay_row(path, save_tick, "soak", pred_soak, 0u, 1u, ROW_QUIET, REPLAY_FIELDS);
+            r = replay_row(path, save_tick, "soak", pred_soak, NULL, 0u, 1u, ROW_QUIET, REPLAY_FIELDS);
             ++soak_cases;
             soak_pictures += r.pictures;
             soak_pcm += r.pcm_frames;
@@ -489,7 +525,7 @@ int main(int argc, char **argv)
         r = replay_row(argv[3 + title],
                        60u * (uint64_t)GW_FIELD_TICKS +
                            50u * GW_LINE_TICKS + 100u,
-                       "soak fresh control", pred_soak, 0u, 1u,
+                       "soak fresh control", pred_soak, NULL, 0u, 1u,
                        ROW_QUIET | ROW_FRESH_CONTROL, REPLAY_FIELDS);
         soak_fresh_diverged += (unsigned)r.fresh_diverged;
     }
