@@ -243,6 +243,8 @@ gw_status gw_get_state_data(const gw_machine *machine, void *buffer,
         result->version != GW_API_VERSION)
         return GW_ERROR_VERSION;
     if (!machine->rom) {
+        /* No cartridge is a state of the instance, not a defect in the caller's
+         * buffer: the status carries it, so the reason stays NONE. */
         result->status = GW_ERROR_NOT_LOADED;
         result->reason = GW_STATE_REASON_NONE;
         return GW_ERROR_NOT_LOADED;
@@ -250,8 +252,9 @@ gw_status gw_get_state_data(const gw_machine *machine, void *buffer,
     if (capacity < (size_t)GW_STATE_SIZE) {
         result->status = GW_ERROR_CAPACITY;
         /* A short buffer is a typed save refusal, not an untyped one: the closed
-         * reason set names it and the result doc reserves NONE for success and
-         * the ARGUMENT/VERSION refusals only. */
+         * reason set names it. NONE accompanies success and the statuses that
+         * already say what happened (ARGUMENT, VERSION, NOT_LOADED); every other
+         * refusal names its own reason. */
         result->reason = GW_STATE_REASON_CAPACITY;
         return GW_ERROR_CAPACITY;
     }

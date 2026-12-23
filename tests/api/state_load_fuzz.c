@@ -123,8 +123,8 @@ static gw_config load_config(uint32_t rate_hz)
 }
 
 /* A deterministic minimal machine: a 2048-byte BRA-self cartridge, cold init.
- * back_width is the one range-gated value a cold-init machine lacks (the
- * renderer has not run), so set it as the contract tests do. */
+ * back_width is 0 (no field has rendered) and the range gate accepts 0, so this
+ * machine is a valid save source with nothing pre-armed. */
 static gw_machine *make_machine(uint32_t rate_hz)
 {
     gw_config c = load_config(rate_hz);

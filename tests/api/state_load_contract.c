@@ -540,10 +540,10 @@ static gw_status bad_loader_apply_before_validate(gw_machine *m,
     return GW_ERROR_STATE;
 }
 
-/* A fresh machine that is otherwise valid: a cold-init machine only lacks a
- * latched back_width (the renderer has not run), so set the one field the range
- * gate requires. tick 0 and finalised_frames 0 satisfy the cross-field equality
- * at rate 22050, and every other bounded value is zero. */
+/* A fresh machine that is otherwise valid. back_width is 0 here and the range
+ * gate accepts 0 (no field has rendered yet), so nothing is pre-armed: a state
+ * saved from this machine must load as-is. tick 0 and finalised_frames 0 satisfy
+ * the cross-field equality at rate 22050, and every other bounded value is zero. */
 static gw_machine *valid_source(void)
 {
     gw_machine *m = make_machine();
