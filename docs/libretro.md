@@ -289,6 +289,14 @@ false, so snapshots, rewind and netplay remain explicitly unsupported. The
 corresponding mandatory ABI entry points otherwise return null, zero, or false, or
 remain inert as appropriate.
 
+The core-info savestate pair is gated from RetroArch 1.10.1: `core_info.h` at tag
+`v1.10.0` defines no `CORE_INFO_SAVESTATE_*` levels, while `core_info.c` at tag
+`v1.10.1` defaults an absent `savestate` key to `deterministic` and only lowers the
+level for `savestate_features` values `basic` and `serialized`. The shipped `.info`
+therefore declares `savestate = "true"` with `savestate_features = "basic"`, and
+1.10.1 is the minimum RetroArch version for that pair to gate rewind, run-ahead and
+netplay off.
+
 The accepted content containers are raw `.bin`/`.gen`/`.md` and the SMD and MDX
 container forms `.smd`/`.mdx`; a zipped `.smd` is extracted by the frontend, and
 only the extracted bytes reach the core. Phase 40 proves the downloaded-byte

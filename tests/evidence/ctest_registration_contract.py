@@ -155,6 +155,14 @@ PHASE46_CONTRACTS = (
     "state_golden_contract",
 )
 
+PHASE47_CONTRACTS = (
+    # Static core-info contract: the shipped `.info` must declare
+    # `savestate = "true"`/`savestate_features = "basic"` and the pinned minimum
+    # RetroArch version. It reads two tracked files, so it registers
+    # unconditionally beside the header-provenance contract.
+    "libretro_info_contract",
+)
+
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE36_CONTRACTS)
                                      | set(IMAGE_CONTRACTS)
@@ -164,7 +172,8 @@ REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE43_CONTRACTS)
                                      | set(PHASE44_CONTRACTS)
                                      | set(PHASE45_CONTRACTS)
-                                     | set(PHASE46_CONTRACTS)))
+                                     | set(PHASE46_CONTRACTS)
+                                     | set(PHASE47_CONTRACTS)))
 
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 TRUTHY = frozenset({"1", "ON", "TRUE", "YES"})
@@ -404,8 +413,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 45)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 45)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 46)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 46)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
