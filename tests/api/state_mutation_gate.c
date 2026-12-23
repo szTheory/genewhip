@@ -414,14 +414,20 @@ int main(int argc, char **argv)
     }
 
     /* 10 header gates. Gates before the checksum are mutated without patching;
-     * gates after it repair the CRC so the named gate is the one that fires. */
+     * gates after it repair the CRC so the named gate is the one that fires. A
+     * mutation that changes no byte is `control invalid` and fails the case, so
+     * a header gate can never pass vacuously after a constant bump. */
 #define HEADER_CASE(name, reason, patch, mutation) do { \
     gw_machine *dest = load_title(argv[1]); \
+    int changed; \
     memcpy(m, base, GW_STATE_SIZE); \
     mutation; \
-    if (patch) patch_crc(m); \
-    GATE(refused_unchanged(dest, pristine, m, GW_STATE_SIZE, (reason), (name)), \
-         (name)); \
+    changed = memcmp(m, base, GW_STATE_SIZE) != 0; \
+    if (!changed) \
+        fprintf(stderr, "control invalid: %s changed no byte\n", (name)); \
+    if (changed && (patch)) patch_crc(m); \
+    GATE(changed && refused_unchanged(dest, pristine, m, GW_STATE_SIZE, \
+                                      (reason), (name)), (name)); \
     gw_destroy(dest); \
 } while (0)
     HEADER_CASE("HDR magic", GW_STATE_REASON_MAGIC, 0,
@@ -429,14 +435,16 @@ int main(int argc, char **argv)
     HEADER_CASE("HDR header_size", GW_STATE_REASON_HEADER_SIZE, 0,
                 put_le16(m + GW_STATE_OFF_HEADER_SIZE, 63u));
     HEADER_CASE("HDR format_version", GW_STATE_REASON_FORMAT_VERSION, 0,
-                put_le16(m + GW_STATE_OFF_FORMAT_VERSION, 2u));
+                put_le16(m + GW_STATE_OFF_FORMAT_VERSION,
+                         (uint16_t)(GW_STATE_FORMAT_VERSION + 1u)));
     HEADER_CASE("HDR total_size", GW_STATE_REASON_TOTAL_SIZE, 0,
                 put_le32(m + GW_STATE_OFF_TOTAL_SIZE,
                          (uint32_t)GW_STATE_SIZE + 1u));
     HEADER_CASE("HDR checksum", GW_STATE_REASON_CHECKSUM, 0,
                 (m[GW_STATE_HEADER_SIZE + 1000u] ^= 0xFFu));
     HEADER_CASE("HDR behaviour_revision", GW_STATE_REASON_BEHAVIOUR_REVISION, 1,
-                put_le32(m + GW_STATE_OFF_BEHAVIOUR_REVISION, 2u));
+                put_le32(m + GW_STATE_OFF_BEHAVIOUR_REVISION,
+                         GW_STATE_BEHAVIOUR_REVISION + 1u));
     HEADER_CASE("HDR rom_size", GW_STATE_REASON_ROM_IDENTITY, 1,
                 put_le32(m + GW_STATE_OFF_ROM_SIZE,
                          get_le32(base + GW_STATE_OFF_ROM_SIZE) ^ UINT32_C(1)));
