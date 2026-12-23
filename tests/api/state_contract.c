@@ -279,6 +279,139 @@ static void result_refusal(void)
     puts("result fields and refusals: PASS");
 }
 
+/* The save is const: every machine byte, including the SRAM buffer and the
+ * enable latch, is unchanged, and nothing is allocated. The whole-struct heap
+ * copy is the only comparison that also covers padding and the hooks tail; the
+ * SRAM and latch are named explicitly so a failure says which invariant broke.
+ * The copy is freed with free(), never gw_destroy (the ROM pointer is shared). */
+static void read_only(void)
+{
+    gw_machine *m = make_machine();
+    struct gw_machine *copy;
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_result r;
+    size_t i;
+    int save_intact = 1;
+#ifdef GW_TEST_HOOKS
+    uint64_t alloc_before;
+    size_t owned_before;
+    size_t peak_before;
+#endif
+
+    CHECK(buffer != NULL, "read-only buffer allocation");
+    copy = malloc(sizeof *copy);
+    CHECK(copy != NULL, "read-only machine copy allocation");
+
+    /* Seed the battery buffer and latch so a flush or a mutation would show. */
+    memset(m->save, 0x5a, sizeof m->save);
+    m->save_enabled = 1;
+    memcpy(copy, m, sizeof *m);
+
+#ifdef GW_TEST_HOOKS
+    alloc_before = gw_test_allocation_count(m);
+    owned_before = gw_test_owned_bytes_current(m);
+    peak_before = gw_test_owned_bytes_peak(m);
+#endif
+    init_state_result(&r);
+    CHECK(gw_get_state_data(m, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "read-only save succeeds");
+#ifdef GW_TEST_HOOKS
+    CHECK(gw_test_allocation_count(m) == alloc_before,
+          "save allocation count is unchanged");
+    CHECK(gw_test_owned_bytes_current(m) == owned_before,
+          "save owned bytes are unchanged");
+    CHECK(gw_test_owned_bytes_peak(m) == peak_before,
+          "save owned peak is unchanged (no malloc/free pair)");
+#endif
+
+    CHECK(memcmp(copy, m, sizeof *m) == 0,
+          "save leaves every machine byte unchanged");
+    for (i = 0; i < sizeof m->save; ++i)
+        if (m->save[i] != 0x5a) save_intact = 0;
+    CHECK(save_intact, "save leaves the SRAM bytes unchanged");
+    CHECK(m->save_enabled == 1, "save leaves the enable latch unchanged");
+
+    free(copy);
+    free(buffer);
+    gw_destroy(m);
+    puts("read only: PASS");
+}
+
+/* The writer never touches a byte outside the caller's GW_STATE_SIZE window and
+ * refuses a capacity of GW_STATE_SIZE - 1 without writing anything. */
+static void buffer_guards(void)
+{
+    gw_machine *m = make_machine();
+    uint8_t *guarded = malloc(GW_STATE_SIZE + 2u);
+    uint8_t *sentinel = malloc(GW_STATE_SIZE);
+    uint8_t *unchanged = malloc(GW_STATE_SIZE);
+    gw_state_result r;
+
+    CHECK(guarded != NULL && sentinel != NULL && unchanged != NULL,
+          "guard buffers");
+
+    memset(guarded, 0x5a, GW_STATE_SIZE + 2u);
+    init_state_result(&r);
+    CHECK(gw_get_state_data(m, &guarded[1], GW_STATE_SIZE + 1u, &r) == GW_OK,
+          "save into a guarded buffer succeeds");
+    CHECK(guarded[0] == 0x5a, "byte before the output is untouched");
+    CHECK(guarded[GW_STATE_SIZE + 1u] == 0x5a,
+          "byte after the output is untouched");
+
+    memset(sentinel, 0xc3, GW_STATE_SIZE);
+    memcpy(unchanged, sentinel, GW_STATE_SIZE);
+    init_state_result(&r);
+    CHECK(gw_get_state_data(m, sentinel, GW_STATE_SIZE - 1u, &r) ==
+          GW_ERROR_CAPACITY, "capacity-1 is refused with CAPACITY");
+    CHECK(memcmp(sentinel, unchanged, GW_STATE_SIZE) == 0,
+          "capacity-1 leaves the buffer unchanged");
+
+    free(guarded);
+    free(sentinel);
+    free(unchanged);
+    gw_destroy(m);
+    puts("buffer guards: PASS");
+}
+
+/* Two saves of one state are byte-identical, and an 0xAA-filled and a
+ * 0x55-filled buffer produce identical output: a body byte left by a
+ * mis-dispatched KIND would keep its fill and fail. The failure names the first
+ * offset that retained the fill value. */
+static void two_saves_and_no_holes(void)
+{
+    gw_machine *m = make_machine();
+    uint8_t *a = malloc(GW_STATE_SIZE);
+    uint8_t *b = malloc(GW_STATE_SIZE);
+    size_t i;
+    size_t first;
+
+    CHECK(a != NULL && b != NULL, "no-hole buffers");
+
+    CHECK(gw_state_write(m, a) == (size_t)GW_STATE_SIZE, "first save cursor");
+    CHECK(gw_state_write(m, b) == (size_t)GW_STATE_SIZE, "second save cursor");
+    CHECK(memcmp(a, b, GW_STATE_SIZE) == 0,
+          "two saves of one state are byte-identical");
+
+    memset(a, 0xAA, GW_STATE_SIZE);
+    memset(b, 0x55, GW_STATE_SIZE);
+    CHECK(gw_state_write(m, a) == (size_t)GW_STATE_SIZE, "0xAA save cursor");
+    CHECK(gw_state_write(m, b) == (size_t)GW_STATE_SIZE, "0x55 save cursor");
+    first = GW_STATE_SIZE;
+    for (i = 0; i < GW_STATE_SIZE; ++i) {
+        if (a[i] != b[i]) { first = i; break; }
+    }
+    if (first != GW_STATE_SIZE)
+        fprintf(stderr, "state byte %lu retained the fill value\n",
+                (unsigned long)first);
+    CHECK(first == GW_STATE_SIZE,
+          "0xAA and 0x55 outputs are byte-identical (no hole)");
+
+    free(a);
+    free(b);
+    gw_destroy(m);
+    puts("two saves and no holes: PASS");
+}
+
 int main(void)
 {
     header_fields();
@@ -286,6 +419,9 @@ int main(void)
     size_print();
     api11_surface();
     result_refusal();
+    read_only();
+    buffer_guards();
+    two_saves_and_no_holes();
     puts("state_contract: PASS");
     return 0;
 }
