@@ -65,6 +65,9 @@ HOOKS_ROSTER = frozenset({
     # Phase 43 differential replay: reads struct gw_machine internals and the
     # hooks-only state digest, so it only has a hooks build.
     "state_roster_replay",
+    # Phase 46 serialized-replay companion: reads struct gw_machine internals and
+    # walks the roster to name the diverging row, so it only has a hooks build.
+    "state_replay_roster",
 })
 
 PHASE36_CONTRACTS = (
@@ -387,8 +390,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 40)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 40)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 41)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 41)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

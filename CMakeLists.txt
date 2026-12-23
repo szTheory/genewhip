@@ -1098,6 +1098,17 @@ if(BUILD_TESTING)
       ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-b/game.bin
       ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/independent-game-v2/game.bin)
     set_tests_properties(state_roster_replay PROPERTIES TIMEOUT 120 LABELS triage-contract)
+    # Hooks companion to the serialized replay: restores the same bytes and names
+    # the diverging roster row, with five delivered-dimension controls. It reads
+    # struct gw_machine internals and the roster walker, so it is hooks-only.
+    add_executable(state_replay_roster tests/api/state_replay_roster.c)
+    target_link_libraries(state_replay_roster PRIVATE Genewhip::core)
+    set_target_properties(state_replay_roster PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(state_replay_roster PRIVATE src)
+    target_compile_definitions(state_replay_roster PRIVATE GW_TEST_HOOKS)
+    add_test(NAME state_replay_roster COMMAND state_replay_roster
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
+    set_tests_properties(state_replay_roster PROPERTIES TIMEOUT 120 LABELS triage-contract)
   endif()
   # The ordered access trace and its accessors are private test surface, so this
   # contract body reads the hooks-only struct and only has a hooks build.
