@@ -617,11 +617,6 @@ static void save_after_load_round_trip(void)
     puts("save after load round trip: PASS");
 }
 
-/* CR-02: gw_console_reset advances tick by the two long vector fetches without
- * running a field, so the sound chips must be carried to the new tick or the
- * loader's audio.finalised_frames == frames_at(tick) gate refuses a save taken
- * right after a reset. Reset until one crosses a frame boundary (the case that
- * actually breaks the equality), then save and load. */
 /* Loading the SAME bytes twice must be idempotent: the second load starts from a
  * machine the first load already produced, and must leave it identical. This is
  * LOAD-01/LOAD-06's repeated-load property; save_after_load_round_trip loads a
@@ -657,6 +652,11 @@ static void repeated_load_is_idempotent(void)
     puts("repeated load is idempotent: PASS");
 }
 
+/* CR-02: gw_console_reset advances tick by the two long vector fetches without
+ * running a field, so the sound chips must be carried to the new tick or the
+ * loader's audio.finalised_frames == frames_at(tick) gate refuses a save taken
+ * right after a reset. Reset until one crosses a frame boundary (the case that
+ * actually breaks the equality), then save and load. */
 static void save_after_console_reset(void)
 {
     gw_machine *source = make_machine();
