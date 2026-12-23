@@ -10,11 +10,10 @@ transcripts must be identical line for line.
 
 The address report is supporting evidence, not the proof. Two separate processes
 under address-space layout randomisation (the default on macOS and the Linux
-lanes) report different machine and ROM addresses; if they coincide the run is
-reported as ``control invalid`` and fails, because a lane that cannot show two
-distinct address spaces cannot claim a cross-process result. That failure is an
-environment failure to record, never a proof failure: the pointer-capture refusal
-below is the real control.
+lanes) report different machine and ROM addresses; if they coincide the lane is
+reported as a skip (exit 77, CTest's SKIP convention) with a message naming the
+ASLR assumption, so a no-ASLR host is neither a false pass nor a false failure.
+The pointer-capture refusal below is the real control and always runs.
 
 ``--emit-pointer`` writes a state whose ``rom_digest`` header field holds the ROM
 pointer, with the CRC repaired and nothing else changed. The loader must refuse it
@@ -120,15 +119,6 @@ def main(argv):
         check(a_summary["tick"] == b_summary["tick"],
               "the two processes report the same save tick")
 
-        # Address control: supporting evidence only, meaningful with ASLR enabled
-        # (the default on macOS and the Linux lanes). Coincident addresses are an
-        # environment failure to record, not a proof failure.
-        check(a_summary["machine"] != b_summary["machine"],
-              "control invalid: process addresses coincide")
-        print("addresses: A machine=%s rom=%s; B machine=%s rom=%s"
-              % (a_summary["machine"], a_summary["rom"],
-                 b_summary["machine"], b_summary["rom"]))
-
         # Pointer capture: the ROM pointer in the digest field must be refused
         # before the guard, with the destination byte-identical and no field run.
         pointer = root / "pointer" / "state.bin"
@@ -147,6 +137,20 @@ def main(argv):
               "the refused pointer state left the destination unchanged")
         check(len(p_fields) == 0 and pc_summary["fields"] == 0,
               "the refused consume printed no field lines")
+
+        # Address control: supporting evidence only, meaningful with ASLR enabled
+        # (the default on macOS and the Linux lanes). Coincident addresses are an
+        # environment skip, not a proof failure: the pointer-capture refusal above
+        # is the real control and has already run.
+        if a_summary["machine"] == b_summary["machine"]:
+            print("SKIP: state_replay_process_contract: control invalid: process "
+                  "addresses coincide (address-space layout randomisation is "
+                  "disabled on this host; the pointer-capture refusal is the "
+                  "proof)", file=sys.stderr)
+            return 77
+        print("addresses: A machine=%s rom=%s; B machine=%s rom=%s"
+              % (a_summary["machine"], a_summary["rom"],
+                 b_summary["machine"], b_summary["rom"]))
 
     print("PASS: state_replay_process_contract")
     return 0

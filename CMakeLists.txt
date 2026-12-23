@@ -1026,7 +1026,8 @@ if(BUILD_TESTING)
     --helper $<TARGET_FILE:state_replay_process>
     --fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
   set_tests_properties(state_replay_process_contract PROPERTIES TIMEOUT 120
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract
+    SKIP_RETURN_CODE 77)
   # PROOF-05 golden state pin: the helper is hooks-free, so the hashing contract
   # registers unconditionally and runs in the hooks-off production lane too. It
   # hashes the emitted state bytes and the continued trajectory against a
