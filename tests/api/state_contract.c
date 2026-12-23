@@ -6,8 +6,11 @@
  *
  * The test includes the private struct and the serializer header by relative
  * path, so it needs no CMake include directory, and it registers
- * unconditionally: the hooks-only allocation-counter legs compile out in the
- * hooks-off production lane, but the header and CRC legs run in both.
+ * unconditionally, so every leg runs in both the hooks-on and hooks-off lanes.
+ * "Save allocates nothing" is not asserted here: the accounting wrappers need a
+ * non-const owner and both public state functions hold a const machine, so the
+ * property is proven by the static no-allocation scan in
+ * tests/evidence/state_format_contract.py, whose real-malloc control can fail.
  */
 #include "../../src/internal.h"
 #include "../../src/state.h"
