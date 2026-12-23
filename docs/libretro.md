@@ -253,6 +253,38 @@ A successful load emits one bounded `genewhip-image-v1` line through
 `rom_digest` describe the decoded image and its machine identity. The line
 carries no path, ROM byte or free-form input, and truncated output is dropped.
 
+## Save-state log lines
+
+A restore the core refuses returns `false`, leaves the machine and the adapter
+statics untouched, and emits exactly one line through `RETRO_LOG_ERROR` and the
+same line to stderr:
+
+```
+genewhip state-rejected reason=<name> size=<n> expected=<n>
+```
+
+`reason` is one of the typed `GW_STATE_REASON_*` names (`not-loaded`,
+`capacity`, `input-too-small`, `magic`, `header-size`, `format-version`,
+`total-size`, `checksum`, `behaviour-revision`, `rom-identity`,
+`config-identity`, `flags`, `reserved`, `range` or `none`), or one of the
+host-only literals `no-content` and `save-mirror-unavailable`. `size` is the
+caller's buffer length and `expected` is the adapter's cached state size, both
+in decimal. `no-content` is the absent-content branch and
+`save-mirror-unavailable` is a post-restore host-side failure; neither is a core
+reason or a taxonomy entry.
+
+A restore the core accepts emits one bounded line through `RETRO_LOG_INFO`:
+
+```
+genewhip state-restored tick=<n>
+```
+
+`tick` is the restored emulated tick in decimal. Both lines contain only closed
+typed names and numeric fields; they never contain state bytes, cartridge
+titles, file paths or free-form input, and truncated output is dropped. The
+shipped `.info` declares `savestate_features = "basic"`, so a 1.10.1-or-later
+frontend reads save states as manual save and load only.
+
 ## Reported capabilities and limits
 
 The current profile is VA3 NTSC-U only. `retro_get_region` reports

@@ -99,6 +99,7 @@ static void begin_run_observation(void);
 static void reset_log_capture(void);
 static void check_rejection_line_is_safe(const char *text);
 static unsigned long long log_size_field(const char *text);
+static void check_restore_tick_field(const char *text);
 
 static void RETRO_CALLCONV log_callback(enum retro_log_level level,
     const char *fmt, ...)
@@ -1877,8 +1878,14 @@ static void run_state(libretro_api *api, const char *rom_path)
         CHECK(video_calls == 1u && callback_geometry_valid,
             "the state fixture completes a field after the save");
     }
+    reset_log_capture();
     CHECK(api->unserialize(restore, state_size + 64u),
         "a longer restore buffer is sliced to the advertised size");
+    CHECK(log_calls == 1u, "exactly one log line per successful restore");
+    CHECK(last_log_level == RETRO_LOG_INFO, "state restore uses RETRO_LOG_INFO");
+    CHECK(strncmp(last_log, "genewhip state-restored tick=", 29u) == 0,
+        "structured state restore prefix");
+    check_restore_tick_field(last_log);
     CHECK(api->serialize_size() == state_size,
         "the advertised size survives a restore");
 
@@ -2331,6 +2338,20 @@ static unsigned long long log_size_field(const char *text)
     value = strtoull(field + 5, &end, 10);
     CHECK(end != field + 5, "rejection line size is decimal");
     return value;
+}
+
+/* Assert the successful-restore INFO line ends after one decimal tick, so a
+ * regression in the success observable cannot pass silently. */
+static void check_restore_tick_field(const char *text)
+{
+    const char *field = strstr(text, "tick=");
+    char *end = NULL;
+
+    CHECK(field != NULL, "state restore line reports the restored tick");
+    (void)strtoull(field + 5, &end, 10);
+    CHECK(end != field + 5, "state restore tick is decimal");
+    CHECK(*end == '\0' || (*end == '\n' && end[1] == '\0'),
+        "state restore line ends after the tick");
 }
 
 static void check_rejection_line_is_safe(const char *text)
