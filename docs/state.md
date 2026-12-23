@@ -32,7 +32,7 @@ The checksum field sits at offset 32, which splits the two CRC-32 spans.
 | 36 | 4 | `flags` | Reserved flags; zero in format version 1. |
 | 40 | 8 | `reserved` | Eight reserved bytes; must be zero. See the tripwire. |
 | 48 | 8 | `emulated_tick` | The machine's master tick at save time. |
-| 56 | 8 | `emulated_field_sequence` | The front-field sequence at save time. |
+| 56 | 8 | `emulated_field_sequence` | The front-field sequence at save time, recorded for inspection and cross-checking only; a load resets `video.front_sequence` and a reader does not restore this value. |
 
 `header_size` and `total_size` are kept deliberately. They let a host-side
 inspector describe a state without linking the core, and they are tripwires: a
@@ -114,7 +114,12 @@ acceptance in the core; the libretro adapter does any tail-slicing at its own
 boundary. `total_size` is validated as an equality against the constant before
 any field is read. The CRC-32 gate precedes the `behaviour_revision` gate: a
 corrupted revision byte would otherwise be misdiagnosed as a version mismatch,
-while a genuine cross-behaviour state has a valid checksum. These reader gates
+while a genuine cross-behaviour state has a valid checksum.
+`emulated_field_sequence` is informational: `video.front_sequence` is excluded
+from the body and reset on load, so a reader does not restore the header value
+into it. The header copy exists so a host inspector can describe a save and
+cross-check it against a replay or a digest; it is never authoritative state.
+These reader gates
 are Phase 45; Phase 44 writes the bytes and reads none.
 
 ## Integrity, portability and limits

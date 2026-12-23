@@ -919,7 +919,9 @@ tick)` row's `derived each run` answer. The resolution runs in one direction:
 `next_line` is execution state — the raster authority, hashed by the digest —
 while `next_line_tick` is derived on load as `next_line * GW_LINE_TICKS`, so it
 is excluded and reset rather than stored; `has_field`, `front_width` and
-`front_sequence` are reset on load, and `buffers[video.back]` is
+`front_sequence` are reset on load (the header's `emulated_field_sequence`
+records the save-time value for inspection and cross-checking only, and a reader
+does not restore it into `front_sequence`), and `buffers[video.back]` is
 output-continuation. The execution digest still hashes `next_line_tick` as
 execution-affecting even though the format derives it from `next_line`, so the
 two classifications do not contradict: the digest answers "does execution

@@ -59,7 +59,10 @@
  * `next_line * GW_LINE_TICKS` and never stored, so it is EXCLUDED, RESET. No
  * row other than `video.next_line_tick` is re-derived; it is a pure function of
  * the serialized `video.next_line`, and the rest are pure constants or
- * config-derived values after config validation.
+ * config-derived values after config validation. `video.front_sequence` is
+ * EXCLUDED, RESET: the body does not carry it and a load resets it. The
+ * header's `emulated_field_sequence` records the save-time value for inspection
+ * and cross-checking only; a reader does not restore it into `front_sequence`.
  *
  * Rows use the class, disposition and kind tokens directly, so a consumer can
  * define them as enumerators, strings or comparisons without this header
