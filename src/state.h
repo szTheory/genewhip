@@ -191,11 +191,24 @@
  * the writer's cursor-equals-GW_STATE_SIZE invariant is proven by state_contract. */
 _Static_assert(GW_STATE_HEADER_SIZE == 64u, "state header is 64 bytes");
 _Static_assert(sizeof(gw_state_result) == 64u, "gw_state_result is 64 bytes");
+_Static_assert(sizeof(gw_state_load_result) == 72u, "gw_state_load_result is 72 bytes");
 _Static_assert(GW_STATE_SIZE <= GW_STATE_MAX_SIZE, "state fits the published bound");
 
 /* Serialize `machine` into `buffer`, which must hold at least GW_STATE_SIZE
  * bytes. Returns the bytes written (always GW_STATE_SIZE). Read-only and
  * allocation-free. */
 size_t gw_state_write(const gw_machine *machine, uint8_t *buffer);
+
+#ifdef GW_TEST_HOOKS
+/* Test-only cursor accessors. The validate accessor is validate-only: it takes
+ * a const machine and runs the gate sequence without writing, so its const
+ * signature is honest and a caller can run it on the live source machine. The
+ * apply accessor runs validate then apply on the machine it is given. Both
+ * return the body cursor (GW_STATE_SIZE on success, 0 on refusal). */
+size_t gw_test_state_validate_cursor(const gw_machine *machine,
+    const uint8_t *bytes, size_t size);
+size_t gw_test_state_apply_cursor(gw_machine *machine, const uint8_t *bytes,
+    size_t size);
+#endif
 
 #endif

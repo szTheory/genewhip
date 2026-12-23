@@ -102,7 +102,8 @@ enum {
     GW_ERROR_CAPACITY = 8,
     GW_ERROR_UNSUPPORTED = 9,
     GW_ERROR_EMPTY = 10, /* No completed video field exists yet. */
-    GW_ERROR_SAVE = 11   /* Save identity/size mismatch; nothing was copied. */
+    GW_ERROR_SAVE = 11,  /* Save identity/size mismatch; nothing was copied. */
+    GW_ERROR_STATE = 12  /* State content refused; nothing was applied. */
 };
 /* Load-result stage: which validation layer produced the status. NONE is the
  * initial/unknown value; CONFIG is a gw_config rejection; CARTRIDGE is a
@@ -709,8 +710,8 @@ gw_status gw_set_save_data(gw_machine *machine, const gw_save_info *info,
 /* State snapshot exchange (API 11). The core serializes its whole execution
  * state into a caller-owned buffer; the host owns filesystem persistence and
  * compression. The on-disk byte layout is frozen and documented in
- * docs/state.md. Both calls are const over the machine, bounded and
- * allocation-free. Loading a state is not part of this API version. */
+ * docs/state.md. The save calls are const over the machine, bounded and
+ * allocation-free; loading is part of this surface through gw_set_state_data. */
 /* Typed state-reason identifiers. The set is closed: values are assigned once
  * and never renumbered, and a later API that needs a new reason must reuse an
  * existing value rather than append one, or the API version must change. NONE
@@ -769,6 +770,44 @@ gw_status gw_get_state_size(const gw_machine *machine, uint32_t *size);
  * `status` is GW_OK. */
 gw_status gw_get_state_data(const gw_machine *machine, void *buffer,
     size_t capacity, gw_state_result *result);
+/* Typed result of gw_set_state_data. Exactly 72 bytes, no padding. Zero-
+ * initialize, set struct_size = sizeof(struct) and version = GW_API_VERSION
+ * before passing it; a wrong size/version returns GW_ERROR_VERSION and leaves
+ * the result unchanged. `status` repeats the function's gw_status return;
+ * `reason` is GW_STATE_REASON_* and is NONE on success; `flags` is zero on
+ * success. `state_size` is GW_STATE_SIZE, `format_version` and
+ * `behaviour_revision` are the frozen format identity, and `emulated_tick`,
+ * `emulated_field_sequence`, `rom_digest` and `audio_first_index` describe the
+ * restored state. `emulated_field_sequence` is the save-time header value and
+ * is never restored into video.front_sequence; `audio_first_index` is the
+ * restored m->audio.first_index. reserved must be zero. The recorded
+ * api_version lives in the state header, not here. The result is a copy: no
+ * pointer into machine state is retained. */
+typedef struct gw_state_load_result {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t status;                /* Repeats the gw_status return. */
+    uint32_t reason;                /* GW_STATE_REASON_* */
+    uint32_t flags;                 /* Zero on success. */
+    uint32_t state_size;            /* Exact serialized length in bytes. */
+    uint32_t format_version;        /* Layout identity, currently 1. */
+    uint32_t behaviour_revision;    /* Trajectory identity, currently 1. */
+    uint64_t emulated_tick;         /* Restored m->tick. */
+    uint64_t emulated_field_sequence; /* Save-time header value, not restored. */
+    uint64_t rom_digest;            /* FNV-1a 64 of the loaded ROM bytes. */
+    uint64_t audio_first_index;     /* Restored m->audio.first_index. */
+    uint32_t reserved[2];           /* Must be zero. */
+} gw_state_load_result;
+/* Validate then load a state produced by gw_get_state_data. ARGUMENT for NULL
+ * machine/bytes/result; VERSION for a wrong result struct_size or version,
+ * which leaves the result unchanged; NOT_LOADED before a successful ROM load;
+ * GW_ERROR_STATE for every content refusal, with the typed GW_STATE_REASON_*
+ * in the result and the machine left byte-identical. Every gate and the body
+ * checksum are validated before any machine write, so a refusal applies
+ * nothing. On success the result is filled and the machine carries the
+ * restored state; loading is allocation-free and never writes m->config. */
+gw_status gw_set_state_data(gw_machine *machine, const void *bytes, size_t size,
+    gw_state_load_result *result);
 
 #ifdef __cplusplus
 }

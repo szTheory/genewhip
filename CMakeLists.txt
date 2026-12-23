@@ -968,6 +968,19 @@ if(BUILD_TESTING)
     GW_STATE_SIZE_PIN="${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_size.txt")
   add_test(NAME state_contract COMMAND state_contract)
   set_tests_properties(state_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  # The state loader contract reads struct gw_machine internals and the private
+  # cursor accessors only in the hooks build, but the public load path is the
+  # same in both lanes, so it registers unconditionally. The fixture directory
+  # carries the raw/SMD twins the identity leg loads.
+  add_executable(state_load_contract tests/api/state_load_contract.c)
+  target_link_libraries(state_load_contract PRIVATE Genewhip::core)
+  set_target_properties(state_load_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME state_load_contract COMMAND state_load_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
+  set_tests_properties(state_load_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  if(GENEWHIP_TEST_HOOKS)
+    target_compile_definitions(state_load_contract PRIVATE GW_TEST_HOOKS)
+  endif()
   # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
   # test hooks, so it registers unconditionally.
   add_executable(bus_window_contract tests/api/bus_window_contract.c)

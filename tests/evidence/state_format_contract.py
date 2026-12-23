@@ -193,8 +193,8 @@ def check_header(root):
           "declaration-missing: gw_get_state_size")
     check(re.search(r"\bgw_get_state_data\s*\(", text),
           "declaration-missing: gw_get_state_data")
-    check(not re.search(r"\bgw_set_state_data\s*\(", text),
-          "setter-published: gw_set_state_data must not be declared")
+    check(re.search(r"\bgw_set_state_data\s*\(", text),
+          "setter-missing: gw_set_state_data is not declared")
     check(not re.search(r"#define\s+GW_STATE_SIZE\b", text),
           "public-size-constant: GW_STATE_SIZE must not be defined in the header")
 
@@ -357,11 +357,9 @@ def run_controls():
         print("control ok: api-version")
 
         _stage(root)
-        _append(root, HEADER,
-                "\ngw_status gw_set_state_data(gw_machine *m, const void *b, "
-                "size_t n);\n")
-        _require_rejection(root, "setter-published")
-        print("control ok: setter-published")
+        _rewrite(root, HEADER, "gw_set_state_data", "gw_set_state_data_disabled")
+        _require_rejection(root, "setter-missing")
+        print("control ok: setter-missing")
 
         _stage(root)
         _rewrite(root, PIN, "size=%d" % size, "size=%d" % (size + 1))
