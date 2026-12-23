@@ -222,3 +222,47 @@ size_t gw_state_write(const gw_machine *machine, uint8_t *buffer)
 
     return w->offset;
 }
+
+/* The published API 11 surface. The gate order is the save path's: NULL, then a
+ * wrong result size/version, then not-loaded, then capacity, and only then the
+ * one write. Every refusal that has a result leaves the result or the caller
+ * buffer unchanged; nothing here allocates. */
+gw_status gw_get_state_size(const gw_machine *machine, uint32_t *size)
+{
+    if (!machine || !size) return GW_ERROR_ARGUMENT;
+    if (!machine->rom) return GW_ERROR_NOT_LOADED;
+    *size = (uint32_t)GW_STATE_SIZE;
+    return GW_OK;
+}
+
+gw_status gw_get_state_data(const gw_machine *machine, void *buffer,
+    size_t capacity, gw_state_result *result)
+{
+    if (!machine || !buffer || !result) return GW_ERROR_ARGUMENT;
+    if (result->struct_size != sizeof(*result) ||
+        result->version != GW_API_VERSION)
+        return GW_ERROR_VERSION;
+    if (!machine->rom) {
+        result->status = GW_ERROR_NOT_LOADED;
+        result->reason = GW_STATE_REASON_NONE;
+        return GW_ERROR_NOT_LOADED;
+    }
+    if (capacity < (size_t)GW_STATE_SIZE) {
+        result->status = GW_ERROR_CAPACITY;
+        result->reason = GW_STATE_REASON_NONE;
+        return GW_ERROR_CAPACITY;
+    }
+    (void)gw_state_write(machine, (uint8_t *)buffer);
+    result->status = GW_OK;
+    result->reason = GW_STATE_REASON_NONE;
+    result->flags = 0;
+    result->state_size = (uint32_t)GW_STATE_SIZE;
+    result->format_version = GW_STATE_FORMAT_VERSION;
+    result->behaviour_revision = GW_STATE_BEHAVIOUR_REVISION;
+    result->emulated_tick = machine->tick;
+    result->emulated_field_sequence = machine->video.front_sequence;
+    result->rom_digest = machine->rom_digest;
+    result->reserved[0] = 0;
+    result->reserved[1] = 0;
+    return GW_OK;
+}

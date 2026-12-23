@@ -186,6 +186,7 @@
 #define GW_STATE_MAGIC UINT32_C(0x54535747)
 
 _Static_assert(GW_STATE_HEADER_SIZE == 64u, "state header is 64 bytes");
+_Static_assert(sizeof(gw_state_result) == 64u, "gw_state_result is 64 bytes");
 _Static_assert(GW_STATE_SIZE == GW_STATE_HEADER_SIZE + GW_STATE_BODY_SIZE,
                "state size is the header plus the body");
 _Static_assert(GW_STATE_SIZE <= GW_STATE_MAX_SIZE, "state fits the published bound");

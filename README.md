@@ -39,7 +39,7 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" -R '^installed_consumer$' --output-on-failure --no-tests=error
 ```
 
-For a clean checkout's full local gate, use `bash scripts/ci/required-gate.sh`. API 10 is a source/structure version; the package version is 0.8.0. This is a pre-1.0 project: recompile consumers for an API version change, and do not assume a stable cross-compiler binary ABI. Input logs have their own `genewhip-input-log 1` format version; changing that header is independent of either version number.
+For a clean checkout's full local gate, use `bash scripts/ci/required-gate.sh`. API 11 is a source/structure version; the package version is 0.8.0. This is a pre-1.0 project: recompile consumers for an API version change, and do not assume a stable cross-compiler binary ABI. Input logs have their own `genewhip-input-log 1` format version; changing that header is independent of either version number.
 
 For no-emulator contract feedback and the SDL-free core build, see the [local testing guide](docs/local-testing.md).
 

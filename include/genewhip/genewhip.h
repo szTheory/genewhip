@@ -14,7 +14,9 @@ extern "C" {
  * with struct_size = sizeof(struct)
  * and version = GW_API_VERSION. This version requires exact sizes; incompatible
  * versions/sizes are rejected before mutation. Recompile on 0.x API upgrades;
- * no cross-compiler binary ABI, snapshot or replay format is promised.
+ * no cross-compiler binary ABI is promised; the in-memory result structs are
+ * exact-size at this API, while the on-disk state format is frozen and
+ * documented in docs/state.md.
  * Integer fields use native host representation, ROM/memory bytes big endian.
  * Requires 8-bit bytes and exact-width 8/16/32/64-bit unsigned types.
  *
@@ -32,7 +34,7 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(10)
+#define GW_API_VERSION UINT32_C(11)
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
@@ -703,6 +705,70 @@ gw_status gw_get_save_data(const gw_machine *machine, void *output, size_t capac
  * struct_size/version; NOT_LOADED before load; UNSUPPORTED for the NONE profile. */
 gw_status gw_set_save_data(gw_machine *machine, const gw_save_info *info,
     const void *bytes, size_t size);
+
+/* State snapshot exchange (API 11). The core serializes its whole execution
+ * state into a caller-owned buffer; the host owns filesystem persistence and
+ * compression. The on-disk byte layout is frozen and documented in
+ * docs/state.md. Both calls are const over the machine, bounded and
+ * allocation-free. Loading a state is not part of this API version. */
+/* Typed state-reason identifiers. The set is closed: values are assigned once
+ * and never renumbered, and a later API that needs a new reason must reuse an
+ * existing value rather than append one, or the API version must change. NONE
+ * accompanies success and the ARGUMENT/VERSION refusals that carry no content
+ * reason; the remaining values name the reader gate that refused a state. */
+enum {
+    GW_STATE_REASON_NONE = 0,
+    GW_STATE_REASON_NOT_LOADED = 1,
+    GW_STATE_REASON_CAPACITY = 2,
+    GW_STATE_REASON_INPUT_TOO_SMALL = 3,
+    GW_STATE_REASON_MAGIC = 4,
+    GW_STATE_REASON_HEADER_SIZE = 5,
+    GW_STATE_REASON_FORMAT_VERSION = 6,
+    GW_STATE_REASON_TOTAL_SIZE = 7,
+    GW_STATE_REASON_CHECKSUM = 8,
+    GW_STATE_REASON_BEHAVIOUR_REVISION = 9,
+    GW_STATE_REASON_ROM_IDENTITY = 10,
+    GW_STATE_REASON_CONFIG_IDENTITY = 11,
+    GW_STATE_REASON_FLAGS = 12,
+    GW_STATE_REASON_RESERVED = 13,
+    GW_STATE_REASON_RANGE = 14
+};
+/* Typed result of gw_get_state_data. Exactly 64 bytes. Zero-initialize, set
+ * struct_size = sizeof(struct) and version = GW_API_VERSION before passing it; a
+ * wrong size/version returns GW_ERROR_VERSION and leaves the result unchanged.
+ * `status` repeats the function's gw_status return. `reason` is GW_STATE_REASON_*
+ * and is NONE for success and for the ARGUMENT/VERSION refusals. `flags` is zero
+ * on success. `state_size` is the exact serialized length, `format_version` and
+ * `behaviour_revision` are the frozen format identity, and `emulated_tick`,
+ * `emulated_field_sequence` and `rom_digest` repeat the values the state header
+ * carries. reserved must be zero. The result is a copy: no pointer into machine
+ * state is retained. */
+typedef struct gw_state_result {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t status;                /* Repeats the gw_status return. */
+    uint32_t reason;                /* GW_STATE_REASON_* */
+    uint32_t flags;                 /* Zero on success. */
+    uint32_t state_size;            /* Exact serialized length in bytes. */
+    uint32_t format_version;        /* Layout identity, currently 1. */
+    uint32_t behaviour_revision;    /* Trajectory identity, currently 1. */
+    uint64_t emulated_tick;
+    uint64_t emulated_field_sequence;
+    uint64_t rom_digest;            /* FNV-1a 64 of the loaded ROM bytes. */
+    uint32_t reserved[2];           /* Must be zero. */
+} gw_state_result;
+/* Copy the serialized state byte capacity (a fixed constant; learn it from this
+ * call or docs/state.md). ARGUMENT for NULL machine or size; NOT_LOADED before a
+ * successful load. On failure nothing is written. */
+gw_status gw_get_state_size(const gw_machine *machine, uint32_t *size);
+/* Copy exactly the capacity reported by gw_get_state_size into a caller buffer.
+ * ARGUMENT for NULL machine/buffer/result; VERSION for a wrong struct_size or
+ * version, which leaves the result unchanged; NOT_LOADED before a successful
+ * load; CAPACITY when capacity is below the reported size, which leaves the
+ * buffer unchanged. On success every documented result field is filled and
+ * `status` is GW_OK. */
+gw_status gw_get_state_data(const gw_machine *machine, void *buffer,
+    size_t capacity, gw_state_result *result);
 
 #ifdef __cplusplus
 }
