@@ -903,6 +903,14 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_format_contract.py --check)
   set_tests_properties(state_format_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # PROOF-07: every saving test validates the loader against the bytes it saved.
+  # The scan refuses a bare gw_get_state_data/gw_state_write call in a tests/api
+  # file that is not on the documented exemption table, and proves the gate
+  # falsifiable by rewriting a saving test in a copied source mapping.
+  add_test(NAME state_save_validate_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_save_validate_contract.py --check)
+  set_tests_properties(state_save_validate_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME libretro_package_v04_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_package_v04_contract.py)
   set_tests_properties(libretro_package_v04_contract PROPERTIES TIMEOUT 60
