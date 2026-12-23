@@ -550,6 +550,13 @@ static void console_reset(gw_machine *m)
     gw_z80_console_reset(&m->z80);
     m->z80.next_cycle_tick = m->tick;
     gw_cpu_reset(m);
+    /* The two long vector fetches advance tick by 112 without running a field,
+     * so the sound chips must be carried to the new tick to keep the documented
+     * invariant audio.finalised_frames == gw_audio_frames_at(tick, rate) that
+     * the state loader gates on. The ym reset line is held here, so the advance
+     * adds no FM output; the PSG steps are the same ones a later run would take,
+     * so this only pulls finalisation forward. */
+    gw_audio_sync(m, m->tick);
 }
 
 gw_status gw_console_reset(gw_machine *m)

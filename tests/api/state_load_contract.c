@@ -617,6 +617,50 @@ static void save_after_load_round_trip(void)
     puts("save after load round trip: PASS");
 }
 
+/* CR-02: gw_console_reset advances tick by the two long vector fetches without
+ * running a field, so the sound chips must be carried to the new tick or the
+ * loader's audio.finalised_frames == frames_at(tick) gate refuses a save taken
+ * right after a reset. Reset until one crosses a frame boundary (the case that
+ * actually breaks the equality), then save and load. */
+static void save_after_console_reset(void)
+{
+    gw_machine *source = make_machine();
+    gw_machine *dest = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+    uint64_t prev, now;
+    int crossed = 0;
+    int i;
+
+    CHECK(buffer != NULL, "post-reset buffer");
+    run(source, (uint64_t)2 * GW_FIELD_TICKS);
+    prev = gw_audio_frames_at(source->tick, source->config.audio_rate_hz);
+    /* Each reset adds 112 ticks and the frame period at 22050 Hz is ~2435, so a
+     * crossing lands well within 64 resets. Stop at the first crossing: that is
+     * the reset after which the pre-fix finalised_frames lagged frames_at. */
+    for (i = 0; i < 64 && !crossed; ++i) {
+        CHECK(gw_console_reset(source) == GW_OK, "console reset");
+        now = gw_audio_frames_at(source->tick, source->config.audio_rate_hz);
+        if (now > prev) crossed = 1;
+        prev = now;
+    }
+    CHECK(crossed, "a console reset crossed a frame boundary");
+    CHECK(source->audio.finalised_frames ==
+          gw_audio_frames_at(source->tick, source->config.audio_rate_hz),
+          "finalised_frames tracks frames_at after console resets");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "post-reset save");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "a state saved after console reset loads");
+    CHECK(r.status == GW_OK && r.reason == GW_STATE_REASON_NONE,
+          "post-reset load result is OK/NONE");
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("save after console reset: PASS");
+}
+
 /* Load `buffer` into `dest` and prove the refusal: the exact status and typed
  * reason and an unchanged machine under the composite oracle (canonical
  * serialization, ROM identity, allocation counters and public queries). Never a
@@ -1465,6 +1509,7 @@ int main(int argc, char **argv)
     happy_path();
     save_before_first_field();
     save_after_load_round_trip();
+    save_after_console_reset();
     result_reset_equivalence();
     header_and_body_refusals();
     range_refusals();
