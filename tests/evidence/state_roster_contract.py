@@ -93,6 +93,7 @@ CLASS_INVARIANTS = (
     ("audio.first_index", "OUTPUT_CONTINUATION", None),
     ("ym.last_output", "OUTPUT_CONTINUATION", None),
     ("video.buffers", "OUTPUT_CONTINUATION", "ACTIVE_ONLY"),
+    ("video.back", "EXECUTION", "NONE"),
     ("diagnostic_events", "EXCLUDED", "CLEAR_PRESERVE_CAPACITY"),
     ("audio.trace", "EXCLUDED", "CLEAR_PRESERVE_CAPACITY"),
     ("diagnostic_capacity", "EXCLUDED", "NONE"),
@@ -530,6 +531,13 @@ def run_controls():
               "ACTIVE_ONLY is not exclusive to video.buffers")
 
         _stage(root)
+        _rewrite(root, ROSTER,
+                 "X(video.back, EXECUTION, NONE, SCALAR)",
+                 "X(video.back, EXCLUDED, RESET, SCALAR)")
+        _require_rejection(root, "roster-class-invariant: video.back")
+        print("control ok: roster-class-invariant: video.back")
+
+        _stage(root)
         _append(root, DIGEST_SOURCE, "\nm->roster_probe\n")
         _require_rejection(root, "digest-field-unrostered: roster_probe")
         print("control ok: digest-field-unrostered: roster_probe")
@@ -562,7 +570,7 @@ def main(argv=None):
         rows = check_tree(ROOT)
         run_controls()
         print("PASS: state_roster_contract (%d roster rows match %d derived leaves; "
-              "14 copied-tree controls)" % (len(rows), len(rows)))
+              "15 copied-tree controls)" % (len(rows), len(rows)))
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print("FAIL: %s" % error, file=sys.stderr)

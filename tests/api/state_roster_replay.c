@@ -39,7 +39,10 @@
 /* First serialized roster row whose bytes differ, or NULL when they all agree.
  * The returned token is the roster path, so a failure names the field.
  * ACTIVE_ONLY compares only the element selected by video.back: the load policy
- * never writes the other element, so comparing it would invent a divergence. */
+ * never writes the other element, so comparing it would invent a divergence.
+ * Both machines must also agree on video.back first: the selector is a compared
+ * execution row, and indexing each side by a different back would compare two
+ * different array elements and could miss a real divergence. */
 static const char *first_divergence(const gw_machine *a, const gw_machine *b)
 {
 #define GW_STATE_DIVERGE_FULL(path, klass)                                      \
@@ -56,8 +59,9 @@ static const char *first_divergence(const gw_machine *a, const gw_machine *b)
 #define GW_STATE_DIVERGE_ACTIVE_ONLY(path, klass)                               \
     do {                                                                        \
         if (GW_STATE_SERIALIZED_##klass &&                                      \
-            memcmp(&a->path[a->video.back], &b->path[a->video.back],            \
-                   sizeof a->path[0]) != 0)                                     \
+            (a->video.back != b->video.back ||                                  \
+             memcmp(&a->path[a->video.back], &b->path[a->video.back],            \
+                   sizeof a->path[0]) != 0))                                     \
             return #path;                                                       \
     } while (0);
 #define DIVERGE_ROW(path, klass, disp, kind) GW_STATE_DIVERGE_##disp(path, klass)
@@ -300,6 +304,33 @@ static void control_video_buffers(const char *path)
     puts("control ok: video.buffers compares only the active buffer");
 }
 
+/* Control 5: a differing video.back is itself a named divergence. Without the
+ * back-equality check the ACTIVE_ONLY comparator would index each machine by a
+ * different selector, so on a static screen it could compare two equal elements
+ * and miss the real difference. The control equalises the two copied buffers
+ * first, leaving the selector check as the only thing that can catch it. */
+static void control_video_back(const char *path)
+{
+    gw_machine *source = load_title(path);
+    gw_machine *copy;
+    const char *diverged;
+    run(source, 5u * (uint64_t)GW_FIELD_TICKS + 12345u);
+    copy = malloc(sizeof(struct gw_machine));
+    CHECK(copy != NULL, "video back control copy allocation");
+    memcpy(copy, source, sizeof(struct gw_machine));
+    apply_load_policy(copy);
+    memcpy(copy->video.buffers[copy->video.back ^ 1u],
+           copy->video.buffers[copy->video.back],
+           sizeof copy->video.buffers[0]);
+    copy->video.back ^= 1u;
+    diverged = first_divergence(source, copy);
+    CHECK(diverged != NULL && strcmp(diverged, "video.buffers") == 0,
+          diverged ? diverged : "video back control did not diverge");
+    free(copy);
+    gw_destroy(source);
+    puts("control ok: a differing video.back is a named divergence");
+}
+
 int main(int argc, char **argv)
 {
     static const unsigned sample_fields[] = { 10u, 30u, 60u };
@@ -309,6 +340,7 @@ int main(int argc, char **argv)
     control_stop_reason(argv[1]);
     control_digest(argv[1]);
     control_video_buffers(argv[3]);
+    control_video_back(argv[3]);
     for (size_t title = 0; title < 3; ++title) {
         for (size_t sample = 0; sample < sizeof(sample_fields) / sizeof(sample_fields[0]);
              ++sample) {
@@ -347,7 +379,7 @@ int main(int argc, char **argv)
             gw_destroy(source);
         }
     }
-    puts("state_roster_replay: PASS (sat_cache, stop_reason, digest and video-buffers "
-         "controls, three-title corpus)");
+    puts("state_roster_replay: PASS (sat_cache, stop_reason, digest, video-buffers "
+         "and video-back controls, three-title corpus)");
     return 0;
 }
