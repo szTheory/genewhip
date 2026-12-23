@@ -130,8 +130,11 @@ def parse_pin_text(text):
 
 def run_helper(helper, arguments):
     """Invoke the helper, assert a zero exit, and split its JSON lines."""
-    result = subprocess.run([str(helper), *arguments], capture_output=True,
-                            text=True, check=False)
+    try:
+        result = subprocess.run([str(helper), *arguments], capture_output=True,
+                                text=True, check=False, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise ContractError("helper timed out: %s" % arguments[0])
     check(result.returncode == 0, "helper exited zero (%s)" % arguments[0])
     fields, summary = [], None
     for line in result.stdout.splitlines():
