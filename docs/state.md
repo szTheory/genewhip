@@ -79,11 +79,12 @@ each is one X-macro list that both the writer and the size fold expand. The pixe
 buffer is active-only: only `buffers[video.back]` travels, because a load clears
 `has_field` and the destination re-renders the inactive buffer.
 
-For configuration, only the six canonical identity fields are written — profile,
-reset policy, audio rate, save profile, mapper profile and port device. The four
-config-derived live duplicates (`config.save_profile`, `config.audio_rate_hz`,
-`config.port_device` and `config.mapper_profile`) are validated through those six
-and are never written, because two serialized copies could disagree.
+For configuration, only the six canonical identity fields are written, in roster
+order: `config.profile`, `config.reset_policy`, `config.port_device`,
+`config.audio_rate_hz`, `config.save_profile` and `config.mapper_profile`. The
+four config-derived live duplicates (`save_profile`, `audio.rate_hz`, `io.device`
+and `mapper_profile`) are validated through those six and are never written,
+because two serialized copies could disagree.
 
 One derived field is excluded: `video.next_line_tick` is not stored. It is a pure
 function of `video.next_line`, and the format rule is that no two serialized
