@@ -5,7 +5,13 @@
 /* src/state.h declares the internal writer and the hooks-only validate cursor
  * used by state_save_and_validate below; it pulls internal.h so the hooks-off
  * scratch can read m->config, m->rom and m->rom_size. The relative include keeps
- * every contract compiling without a CMake include directory. */
+ * every contract compiling without a CMake include directory.
+ *
+ * Deliberate decision: the include is unconditional, so every test that includes
+ * contract.h also sees the internal struct and roster macros. Splitting the
+ * helper into a saving-only header would restore public-API-only isolation, but
+ * these are test-only translation units and the shipped core never sees this
+ * header, so the widening is accepted rather than restructured. */
 #include "../../src/state.h"
 #include <stdio.h>
 #include <stdlib.h>
