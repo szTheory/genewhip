@@ -139,11 +139,526 @@ static void happy_path(void)
     puts("happy path: PASS");
 }
 
+/* An independent CRC-32, written here rather than shared with the core, so the
+ * refusal legs cannot inherit a bug from the implementation they check. */
+static uint32_t crc32_bytes(uint32_t crc, const uint8_t *p, size_t n)
+{
+    for (size_t i = 0; i < n; ++i) {
+        crc ^= (uint32_t)p[i];
+        for (unsigned k = 0; k < 8u; ++k)
+            crc = (crc >> 1) ^
+                  (UINT32_C(0xEDB88320) & (uint32_t)-(int32_t)(crc & 1u));
+    }
+    return crc;
+}
+
+static uint32_t compute_crc32(const uint8_t *buffer)
+{
+    uint32_t crc = UINT32_C(0xFFFFFFFF);
+    crc = crc32_bytes(crc, buffer, GW_STATE_OFF_CRC32);
+    crc = crc32_bytes(crc, buffer + GW_STATE_OFF_FLAGS,
+                      (size_t)GW_STATE_SIZE - GW_STATE_OFF_FLAGS);
+    return crc ^ UINT32_C(0xFFFFFFFF);
+}
+
+static void patch_crc(uint8_t *buffer)
+{
+    uint32_t crc = compute_crc32(buffer);
+    for (unsigned i = 0; i < 4u; ++i)
+        buffer[GW_STATE_OFF_CRC32 + i] = (uint8_t)(crc >> (i * 8u));
+}
+
+static void put_le16(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)value;
+    p[1] = (uint8_t)(value >> 8);
+}
+
+static void put_le32(uint8_t *p, uint32_t value)
+{
+    for (unsigned i = 0; i < 4u; ++i) p[i] = (uint8_t)(value >> (i * 8u));
+}
+
+static void put_le64(uint8_t *p, uint64_t value)
+{
+    for (unsigned i = 0; i < 8u; ++i) p[i] = (uint8_t)(value >> (i * 8u));
+}
+
+static uint64_t get_le64(const uint8_t *p)
+{
+    uint64_t value = 0;
+    for (unsigned i = 0; i < 8u; ++i) value |= (uint64_t)p[i] << (i * 8u);
+    return value;
+}
+
+/* A fresh machine that is otherwise valid: a cold-init machine only lacks a
+ * latched back_width (the renderer has not run), so set the one field the range
+ * gate requires. tick 0 and finalised_frames 0 satisfy the cross-field equality
+ * at rate 22050, and every other bounded value is zero. */
+static gw_machine *valid_source(void)
+{
+    gw_machine *m = make_machine();
+    m->video.back_width = 320u;
+    return m;
+}
+
+/* Load `buffer` into `dest` and prove the refusal: the exact status and typed
+ * reason, no allocation, and a byte-identical canonical serialization. The
+ * canonical serialization is the oracle, never a whole-struct memcmp (the
+ * caller's config padding, ROM pointer and hooks tail are not state). */
+static void assert_content_refused(gw_machine *dest, const uint8_t *buffer,
+    size_t size, uint32_t want_reason, const char *name)
+{
+    uint8_t *before = malloc(GW_STATE_SIZE);
+    uint8_t *after = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+    gw_status status;
+#ifdef GW_TEST_HOOKS
+    uint64_t alloc0;
+    size_t current0, peak0;
+#endif
+
+    CHECK(before != NULL && after != NULL, "refusal oracle buffers");
+    CHECK(gw_state_write(dest, before) == (size_t)GW_STATE_SIZE,
+          "refusal oracle before");
+#ifdef GW_TEST_HOOKS
+    alloc0 = gw_test_allocation_count(dest);
+    current0 = gw_test_owned_bytes_current(dest);
+    peak0 = gw_test_owned_bytes_peak(dest);
+#endif
+    init_load_result(&r);
+    status = gw_set_state_data(dest, buffer, size, &r);
+    if (status != GW_ERROR_STATE || r.status != GW_ERROR_STATE ||
+        r.reason != want_reason) {
+        fprintf(stderr,
+                "FAIL: %s returned status=%u reason=%u, expected state/%u "
+                "(line %d)\n", name, (unsigned)status, (unsigned)r.reason,
+                (unsigned)want_reason, __LINE__);
+        exit(1);
+    }
+    CHECK(r.flags == 0, "refusal flags zero");
+#ifdef GW_TEST_HOOKS
+    CHECK(gw_test_allocation_count(dest) == alloc0,
+          "refusal allocates nothing (count)");
+    CHECK(gw_test_owned_bytes_current(dest) == current0,
+          "refusal allocates nothing (current)");
+    CHECK(gw_test_owned_bytes_peak(dest) == peak0,
+          "refusal allocates nothing (peak)");
+#endif
+    CHECK(gw_state_write(dest, after) == (size_t)GW_STATE_SIZE,
+          "refusal oracle after");
+    CHECK(memcmp(before, after, GW_STATE_SIZE) == 0,
+          "a refusal leaves the canonical serialization byte-identical");
+
+    free(before);
+    free(after);
+}
+
+/* Every header and body gate: the mutation is applied to a valid state, the CRC
+ * is repaired where the gate sits after the checksum gate, and the refusal is
+ * proved typed and side-effect-free. */
+static void header_and_body_refusals(void)
+{
+    gw_machine *source = valid_source();
+    gw_machine *dest = make_machine();
+    uint8_t *base = malloc(GW_STATE_SIZE);
+    uint8_t *m = malloc(GW_STATE_SIZE + 1u);
+    gw_state_load_result before;
+    gw_state_load_result r;
+    gw_state_load_result sentinel;
+    gw_machine *unloaded = machine(); /* created, never loaded */
+
+    CHECK(base != NULL && m != NULL, "refusal buffers");
+    CHECK(gw_state_write(source, base) == (size_t)GW_STATE_SIZE,
+          "valid base state");
+
+    /* Gate 5: magic. */
+    memcpy(m, base, GW_STATE_SIZE);
+    m[GW_STATE_OFF_MAGIC] ^= 0xFFu;
+    assert_content_refused(dest, m, GW_STATE_SIZE, GW_STATE_REASON_MAGIC,
+                           "magic");
+
+    /* Gate 6: header_size. */
+    memcpy(m, base, GW_STATE_SIZE);
+    put_le16(m + GW_STATE_OFF_HEADER_SIZE, 63u);
+    assert_content_refused(dest, m, GW_STATE_SIZE, GW_STATE_REASON_HEADER_SIZE,
+                           "header_size");
+
+    /* Gate 7: format_version, before total_size is trusted. */
+    memcpy(m, base, GW_STATE_SIZE);
+    put_le16(m + GW_STATE_OFF_FORMAT_VERSION, 2u);
+    assert_content_refused(dest, m, GW_STATE_SIZE,
+                           GW_STATE_REASON_FORMAT_VERSION, "format_version");
+
+    /* Gate 8: the total_size field, a short length and an oversized length. */
+    memcpy(m, base, GW_STATE_SIZE);
+    put_le32(m + GW_STATE_OFF_TOTAL_SIZE, (uint32_t)GW_STATE_SIZE + 1u);
+    assert_content_refused(dest, m, GW_STATE_SIZE, GW_STATE_REASON_TOTAL_SIZE,
+                           "total_size field");
+    assert_content_refused(dest, base, GW_STATE_SIZE - 1u,
+                           GW_STATE_REASON_TOTAL_SIZE, "truncated length");
+    memcpy(m, base, GW_STATE_SIZE);
+    m[GW_STATE_SIZE] = 0u;
+    assert_content_refused(dest, m, GW_STATE_SIZE + 1u,
+                           GW_STATE_REASON_TOTAL_SIZE, "oversized length");
+
+    /* Gate 9: a body byte flip fails the checksum (no CRC repair). */
+    memcpy(m, base, GW_STATE_SIZE);
+    m[GW_STATE_SIZE / 2u] ^= 0xFFu;
+    assert_content_refused(dest, m, GW_STATE_SIZE, GW_STATE_REASON_CHECKSUM,
+                           "body checksum");
+
+    /* Gate 10: behaviour_revision, after the CRC, so repair it. */
+    memcpy(m, base, GW_STATE_SIZE);
+    put_le32(m + GW_STATE_OFF_BEHAVIOUR_REVISION, 2u);
+    patch_crc(m);
+    assert_content_refused(dest, m, GW_STATE_SIZE,
+                           GW_STATE_REASON_BEHAVIOUR_REVISION,
+                           "behaviour_revision");
+
+    /* Gate 11: ROM identity in both directions. */
+    memcpy(m, base, GW_STATE_SIZE);
+    put_le32(m + GW_STATE_OFF_ROM_SIZE,
+             (uint32_t)source->rom_size + 1u);
+    patch_crc(m);
+    assert_content_refused(dest, m, GW_STATE_SIZE,
+                           GW_STATE_REASON_ROM_IDENTITY, "rom_size");
+    memcpy(m, base, GW_STATE_SIZE);
+    put_le64(m + GW_STATE_OFF_ROM_DIGEST,
+             get_le64(base + GW_STATE_OFF_ROM_DIGEST) ^ UINT64_C(1));
+    patch_crc(m);
+    assert_content_refused(dest, m, GW_STATE_SIZE,
+                           GW_STATE_REASON_ROM_IDENTITY, "rom_digest");
+
+    /* Gate 12: each of the six canonical config rows (seven comparisons,
+     * counting both ports), at its body offset. profile at 0, reset_policy at
+     * 4, port_device[0..1] at 8/12, audio_rate_hz at 16, save_profile at 20,
+     * mapper_profile at 24. */
+    {
+        static const size_t config_offsets[] = { 0u, 4u, 8u, 12u, 16u, 20u, 24u };
+        for (size_t c = 0; c < sizeof(config_offsets) / sizeof(config_offsets[0]);
+             ++c) {
+            memcpy(m, base, GW_STATE_SIZE);
+            m[GW_STATE_HEADER_SIZE + config_offsets[c]] ^= 1u;
+            patch_crc(m);
+            assert_content_refused(dest, m, GW_STATE_SIZE,
+                                   GW_STATE_REASON_CONFIG_IDENTITY,
+                                   "config identity");
+        }
+    }
+
+    /* Gate 13: flags and reserved, after the CRC. */
+    memcpy(m, base, GW_STATE_SIZE);
+    put_le32(m + GW_STATE_OFF_FLAGS, 1u);
+    patch_crc(m);
+    assert_content_refused(dest, m, GW_STATE_SIZE, GW_STATE_REASON_FLAGS,
+                           "flags");
+    memcpy(m, base, GW_STATE_SIZE);
+    m[GW_STATE_OFF_RESERVED] = 1u;
+    patch_crc(m);
+    assert_content_refused(dest, m, GW_STATE_SIZE, GW_STATE_REASON_RESERVED,
+                           "reserved");
+
+    /* Pre-content gates: NULL and a wrong result size/version, which leave the
+     * result byte-unchanged; and a machine with no ROM. */
+    init_load_result(&r);
+    CHECK(gw_set_state_data(NULL, base, GW_STATE_SIZE, &r) ==
+          GW_ERROR_ARGUMENT, "NULL machine is ARGUMENT");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, NULL, GW_STATE_SIZE, &r) ==
+          GW_ERROR_ARGUMENT, "NULL bytes is ARGUMENT");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, base, GW_STATE_SIZE, NULL) ==
+          GW_ERROR_ARGUMENT, "NULL result is ARGUMENT");
+
+    memset(&sentinel, 0xa5, sizeof sentinel);
+    sentinel.struct_size = sizeof(sentinel) - 1u;
+    sentinel.version = GW_API_VERSION;
+    before = sentinel;
+    CHECK(gw_set_state_data(dest, base, GW_STATE_SIZE, &sentinel) ==
+          GW_ERROR_VERSION, "wrong struct_size is VERSION");
+    CHECK(memcmp(&sentinel, &before, sizeof sentinel) == 0,
+          "wrong struct_size leaves the result unchanged");
+
+    memset(&sentinel, 0xa5, sizeof sentinel);
+    sentinel.struct_size = sizeof(sentinel);
+    sentinel.version = GW_API_VERSION + 1u;
+    before = sentinel;
+    CHECK(gw_set_state_data(dest, base, GW_STATE_SIZE, &sentinel) ==
+          GW_ERROR_VERSION, "wrong version is VERSION");
+    CHECK(memcmp(&sentinel, &before, sizeof sentinel) == 0,
+          "wrong version leaves the result unchanged");
+
+    init_load_result(&r);
+    CHECK(gw_set_state_data(unloaded, base, GW_STATE_SIZE, &r) ==
+          GW_ERROR_NOT_LOADED, "a machine with no ROM is NOT_LOADED");
+    CHECK(r.status == GW_ERROR_NOT_LOADED &&
+          r.reason == GW_STATE_REASON_NOT_LOADED,
+          "NOT_LOADED carries the typed reason");
+
+    free(base);
+    free(m);
+    gw_destroy(unloaded);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("header and body refusals: PASS");
+}
+
+/* Every bounded value is RANGE. Each case mutates the source before
+ * serialization so the writer emits a checksum-valid but absurd state. */
+static void range_refusals(void)
+{
+    gw_machine *dest = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_machine *src;
+
+    CHECK(buffer != NULL, "range buffer");
+#define RANGE_CASE(mutation) do { \
+    src = valid_source(); \
+    mutation; \
+    CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE, \
+          "range source write"); \
+    assert_content_refused(dest, buffer, GW_STATE_SIZE, \
+                           GW_STATE_REASON_RANGE, #mutation); \
+    gw_destroy(src); \
+} while (0)
+    RANGE_CASE(src->video.back_width = 257u);
+    RANGE_CASE(src->vdp.fifo_count = (uint8_t)(GW_VDP_FIFO_DEPTH + 1u));
+    RANGE_CASE(src->event_count = (size_t)GW_EVENT_CAPACITY + 1u);
+    RANGE_CASE(src->vdp.sprite_eval.count = (uint8_t)(GW_VDP_SPRITES_MAX + 1u));
+    RANGE_CASE(src->cpu.stop_reason = (uint32_t)GW_STOP_FIELD_COMPLETE);
+    RANGE_CASE(src->vdp.dma.mode = (uint8_t)(GW_VDP_DMA_COPY + 1u));
+    RANGE_CASE(src->audio.queue_head = GW_AUDIO_QUEUE_FRAMES);
+    RANGE_CASE(src->audio.queue_count = GW_AUDIO_QUEUE_FRAMES + 1u);
+    RANGE_CASE(src->audio.finalised_frames =
+        gw_audio_frames_at(src->tick, src->config.audio_rate_hz) + 1u);
+    RANGE_CASE(src->video.next_line =
+        GW_MAX_TARGET_TICK / (uint64_t)GW_LINE_TICKS + 1u);
+#undef RANGE_CASE
+
+    free(buffer);
+    gw_destroy(dest);
+    puts("range refusals: PASS");
+}
+
+/* The tick bound on a rate-0 machine: finalised_frames is 0 and
+ * gw_audio_frames_at(tick, 0) is 0, so the cross-field equality holds and the
+ * tick gate is the one that fires. The companion positive at the bound proves
+ * the refusal is isolated to the tick value. */
+static gw_machine *make_rate0_machine(void)
+{
+    gw_config c = load_config();
+    uint8_t rom[2048];
+    gw_machine *m = NULL;
+    c.audio_rate_hz = 0;
+    rom_init(rom, sizeof(rom));
+    CHECK(gw_create(&c, &m) == GW_OK, "rate-0 create");
+    CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "rate-0 rom");
+    m->video.back_width = 320u;
+    return m;
+}
+
+static void tick_gate(void)
+{
+    gw_machine *src = make_rate0_machine();
+    gw_machine *dest = make_rate0_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+
+    CHECK(buffer != NULL, "tick buffer");
+    src->tick = GW_MAX_TARGET_TICK + 1u;
+    CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+          "tick source write");
+    assert_content_refused(dest, buffer, GW_STATE_SIZE, GW_STATE_REASON_RANGE,
+                           "tick bound");
+
+    src->tick = GW_MAX_TARGET_TICK;
+    CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+          "tick-bound source write");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "tick at the bound loads");
+    CHECK(dest->tick == GW_MAX_TARGET_TICK, "tick at the bound restored");
+
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(src);
+    puts("tick gate: PASS");
+}
+
+/* video.back selects the buffer the writer reads, so it is not set before
+ * serialization. Two machines differing only in back 0 vs 1 isolate the single
+ * serialized back byte; patching it to 2 must be a RANGE refusal. */
+static void video_back_differential(void)
+{
+    gw_machine *a = valid_source();
+    gw_machine *b = valid_source();
+    gw_machine *dest = make_machine();
+    uint8_t *ba = malloc(GW_STATE_SIZE);
+    uint8_t *bb = malloc(GW_STATE_SIZE);
+    uint8_t *m = malloc(GW_STATE_SIZE);
+    size_t first = GW_STATE_SIZE;
+    size_t count = 0;
+    size_t i;
+
+    CHECK(ba != NULL && bb != NULL && m != NULL, "back differential buffers");
+    b->video.back = 1u;
+    CHECK(gw_state_write(a, ba) == (size_t)GW_STATE_SIZE, "back 0 write");
+    CHECK(gw_state_write(b, bb) == (size_t)GW_STATE_SIZE, "back 1 write");
+    for (i = GW_STATE_HEADER_SIZE; i < GW_STATE_SIZE; ++i) {
+        if (ba[i] != bb[i]) {
+            if (first == GW_STATE_SIZE) first = i;
+            ++count;
+        }
+    }
+    CHECK(count == 1u,
+          "back 0 vs back 1 differ in exactly the video.back body byte");
+    memcpy(m, ba, GW_STATE_SIZE);
+    m[first] = 2u;
+    patch_crc(m);
+    assert_content_refused(dest, m, GW_STATE_SIZE, GW_STATE_REASON_RANGE,
+                           "video.back 2");
+
+    free(ba);
+    free(bb);
+    free(m);
+    gw_destroy(dest);
+    gw_destroy(b);
+    gw_destroy(a);
+    puts("video.back differential: PASS");
+}
+
+static gw_machine *make_mapper_machine(void)
+{
+    gw_config c = load_config();
+    uint8_t *rom = malloc((size_t)0x100000);
+    gw_machine *m = NULL;
+    CHECK(rom != NULL, "mapper rom buffer");
+    rom_init(rom, (size_t)0x100000);
+    c.mapper_profile = GW_MAPPER_PROFILE_SEGA_512K_8BANK;
+    CHECK(gw_create(&c, &m) == GW_OK, "mapper create");
+    CHECK(gw_load_rom(m, rom, (size_t)0x100000) == GW_OK, "mapper rom");
+    free(rom);
+    m->video.back_width = 320u;
+    return m;
+}
+
+/* The mapper-bank bound is a real range gate, never an assert. */
+static void mapper_bank_range(void)
+{
+    gw_machine *src = make_mapper_machine();
+    gw_machine *dest = make_mapper_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    uint32_t page_count;
+
+    CHECK(buffer != NULL, "mapper buffer");
+    page_count = (uint32_t)(src->rom_size / (size_t)GW_MAPPER_PAGE_SIZE);
+    CHECK(page_count == 2u, "1 MiB mapper has two pages");
+    src->mapper_bank[1] = (uint8_t)page_count;
+    CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+          "mapper source write");
+    assert_content_refused(dest, buffer, GW_STATE_SIZE, GW_STATE_REASON_RANGE,
+                           "mapper_bank page");
+
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(src);
+    puts("mapper bank range: PASS");
+}
+
+/* Every boolean VDP flag is a 0-or-1 domain. The fill_pending == 1 positive
+ * proves the new domain gate is not an accidental "must be zero" rule, and the
+ * stale scheduled tick positive proves the scheduled flags are not related to
+ * their tick values. */
+static void flag_domain(void)
+{
+    gw_machine *dest = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_machine *src;
+    gw_state_load_result r;
+
+    CHECK(buffer != NULL, "flag buffer");
+#define FLAG_CASE(mutation) do { \
+    src = valid_source(); \
+    mutation; \
+    CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE, \
+          "flag source write"); \
+    assert_content_refused(dest, buffer, GW_STATE_SIZE, \
+                           GW_STATE_REASON_RANGE, #mutation); \
+    gw_destroy(src); \
+} while (0)
+    FLAG_CASE(src->vdp.vint_pending = 2u);
+    FLAG_CASE(src->vdp.hint_scheduled = 2u);
+    FLAG_CASE(src->vdp.sprite_eval.valid = 2u);
+    FLAG_CASE(src->vdp.latch_pending = 2u);
+    FLAG_CASE(src->vdp.dma.fill_pending = 2u);
+    FLAG_CASE(src->vdp.interlace2 = 2u);
+#undef FLAG_CASE
+
+    src = valid_source();
+    src->vdp.dma.mode = GW_VDP_DMA_IDLE;
+    src->vdp.dma.fill_pending = 1u;
+    CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+          "fill_pending positive write");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "dma.fill_pending == 1 with an idle mode loads");
+    CHECK(dest->vdp.dma.fill_pending == 1u, "fill_pending restored");
+    gw_destroy(src);
+
+    src = valid_source();
+    src->vdp.vint_scheduled = 0u;
+    src->vdp.vint_tick = 123456u;
+    src->vdp.hint_scheduled = 0u;
+    src->vdp.hint_tick = 654321u;
+    CHECK(gw_state_write(src, buffer) == (size_t)GW_STATE_SIZE,
+          "stale scheduled tick write");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "a cleared scheduled flag with a stale tick loads");
+    gw_destroy(src);
+
+    free(buffer);
+    gw_destroy(dest);
+    puts("flag domain: PASS");
+}
+
+/* The cursor accessors: a valid state ends both at GW_STATE_SIZE; a short body
+ * is refused by the validate accessor, which returns 0. */
+static void cursor_legs(void)
+{
+#ifdef GW_TEST_HOOKS
+    gw_machine *source = valid_source();
+    gw_machine *dest = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+
+    CHECK(buffer != NULL, "cursor buffer");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "cursor source write");
+    CHECK(gw_test_state_validate_cursor(source, buffer, GW_STATE_SIZE) ==
+          (size_t)GW_STATE_SIZE, "valid validate cursor");
+    CHECK(gw_test_state_validate_cursor(dest, buffer, GW_STATE_SIZE - 1u) == 0u,
+          "short body validate cursor is 0");
+
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("cursor legs: PASS");
+#endif
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2, "fixture directory argument");
     (void)argv;
     happy_path();
+    header_and_body_refusals();
+    range_refusals();
+    tick_gate();
+    video_back_differential();
+    mapper_bank_range();
+    flag_domain();
+    cursor_legs();
     puts("state_load_contract: PASS");
     return 0;
 }
