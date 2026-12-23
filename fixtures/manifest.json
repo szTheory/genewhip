@@ -501,6 +501,35 @@
     {
       "assets": [],
       "build": {
+        "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible state-stress",
+        "name": "state-stress",
+        "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
+        "source": "scripts/fixtures/build-original-roms.sh",
+        "toolchain": "fixtures/independent-game/toolchain.lock"
+      },
+      "id": "genewhip-state-stress-v1",
+      "input": "Guest-driven: display on with a non-uniform picture, then fill DMA, copy DMA, FIFO refill and HINT, each held at a computed tick",
+      "kind": "original-rom",
+      "license": "MIT",
+      "notices": [
+        "fixtures/state-stress/NOTICES.md"
+      ],
+      "oracle": "guest-source-derived-arithmetic",
+      "outcome": "pass",
+      "profile": "va3-ntsc-u-v1",
+      "project": "Genewhip",
+      "revision": "repository-tracked",
+      "rightsholder": "Genewhip Contributors",
+      "rom": "fixtures/state-stress/state-stress.bin",
+      "rom_bytes": 32768,
+      "sha256": "e111d82ae1c5f2ec569c7ea29c8807bb5b05bdf0e7040b58c90d6244a7d28d27",
+      "source": "fixtures/state-stress/src/state-stress.s",
+      "source_sha256": "dd04fbe13baee93cebc638db27461bd0cee393566cdae48e531bcb8040775453",
+      "status": "admitted"
+    },
+    {
+      "assets": [],
+      "build": {
         "command": "scripts/fixtures/build-original-roms.sh --verify-reproducible fm_script",
         "name": "fm_script",
         "sha256": "296a8025eda992bc1cd717fcfb88cab36a646dbfcd5d1fa81c88c8cca919f1c4",
