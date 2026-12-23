@@ -13,7 +13,13 @@ under address-space layout randomisation (the default on macOS and the Linux
 lanes) report different machine and ROM addresses; if they coincide the run is
 reported as ``control invalid`` and fails, because a lane that cannot show two
 distinct address spaces cannot claim a cross-process result. That failure is an
-environment failure to record, never a proof failure.
+environment failure to record, never a proof failure: the pointer-capture refusal
+below is the real control.
+
+``--emit-pointer`` writes a state whose ``rom_digest`` header field holds the ROM
+pointer, with the CRC repaired and nothing else changed. The loader must refuse it
+at ``GW_STATE_REASON_ROM_IDENTITY`` and leave the destination byte-identical, so
+ROM identity is proven to be a digest and never a pointer.
 
 Only repository-relative names and temporary paths are used; the harness never
 prints home paths, ROM bytes, state bytes or PCM bytes, and the temporary
@@ -75,11 +81,13 @@ def main(argv):
     check(constants is not None, "helper printed the constants line")
     error_state = constants["error_state"]
     reason_none = constants["reason_none"]
-    check(error_state != 0, "the constants name a non-zero error status")
+    reason_rom_identity = constants["reason_rom_identity"]
+    check(error_state != 0 and reason_rom_identity != reason_none,
+          "the constants name distinct enum values")
 
     with tempfile.TemporaryDirectory(prefix="genewhip-state-replay-") as temporary:
         root = pathlib.Path(temporary)
-        for name in ("a", "b"):
+        for name in ("a", "b", "pointer"):
             (root / name).mkdir()
         state = root / "a" / "state.bin"
 
@@ -120,6 +128,25 @@ def main(argv):
         print("addresses: A machine=%s rom=%s; B machine=%s rom=%s"
               % (a_summary["machine"], a_summary["rom"],
                  b_summary["machine"], b_summary["rom"]))
+
+        # Pointer capture: the ROM pointer in the digest field must be refused
+        # before the guard, with the destination byte-identical and no field run.
+        pointer = root / "pointer" / "state.bin"
+        _, p_summary, _ = run_helper(
+            helper, ["--emit-pointer", str(fixture), str(SAVE_TICK), str(pointer)])
+        check(pointer.is_file(), "the pointer state file was written")
+        check(p_summary is not None and p_summary["mode"] == "emit-pointer",
+              "the pointer emit printed an emit-pointer summary")
+        p_fields, pc_summary, _ = run_helper(
+            helper, ["--consume", str(fixture), str(pointer)])
+        check(pc_summary is not None, "the refused consume printed a summary")
+        check(pc_summary["status"] == error_state, "pointer capture was accepted")
+        check(pc_summary["reason"] == reason_rom_identity,
+              "the pointer state is refused at ROM identity")
+        check(pc_summary["dest_unchanged"] == 1,
+              "the refused pointer state left the destination unchanged")
+        check(len(p_fields) == 0 and pc_summary["fields"] == 0,
+              "the refused consume printed no field lines")
 
     print("PASS: state_replay_process_contract")
     return 0

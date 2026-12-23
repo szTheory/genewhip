@@ -20,11 +20,16 @@
  *       call gw_set_state_data, serialize the post-call bytes, print
  *       dest_unchanged (1 when the two serializations are identical), and on
  *       success continue eight whole fields.
+ *   --emit-pointer <rom> <tick> <state-out>
+ *       As --emit, but overwrite the eight rom_digest bytes with the ROM pointer
+ *       and repair the CRC. This deliberately invalid identity must be refused by
+ *       the loader at GW_STATE_REASON_ROM_IDENTITY.
  *
- * gw_state_write is called directly only for the --consume pre/post
- * serialization; --emit goes through the shared state_save_and_validate helper.
- * The helper writes only to the path it is given and prints repository-relative
- * names, process addresses and digests, never home paths, ROM bytes or PCM bytes.
+ * gw_state_write is called directly only for --emit-pointer (deliberately
+ * invalid) and for the --consume pre/post serialization; --emit goes through the
+ * shared state_save_and_validate helper. The helper writes only to the path it is
+ * given and prints repository-relative names, process addresses and digests,
+ * never home paths, ROM bytes or PCM bytes.
  */
 #include "contract.h"
 #include "../../src/internal.h"
@@ -70,7 +75,8 @@ static void patch_crc(uint8_t *buffer)
 }
 
 /* Independent little-endian 64-bit helpers, copied from state_load_fuzz.c; the
- * independent implementation is the point. */
+ * independent implementation is the point. --emit-pointer writes the ROM pointer
+ * into the rom_digest field through put_le64. */
 static void put_le64(uint8_t *p, uint64_t value)
 {
     for (unsigned i = 0; i < 8u; ++i) p[i] = (uint8_t)(value >> (i * 8u));
@@ -312,6 +318,29 @@ static int mode_consume(const char *rom, const char *state_in)
     return 0;
 }
 
+static int mode_emit_pointer(const char *rom, uint64_t tick, const char *state_out)
+{
+    gw_machine *m = load_title(rom);
+    uint8_t *state = malloc(GW_STATE_SIZE);
+    uint64_t pointer;
+
+    CHECK(state != NULL, "pointer state buffer");
+    run_to_tick(m, tick);
+    CHECK(gw_state_write(m, state) == (size_t)GW_STATE_SIZE,
+          "pointer base write");
+    pointer = (uint64_t)(uintptr_t)m->rom;
+    put_le64(state + GW_STATE_OFF_ROM_DIGEST, pointer);
+    patch_crc(state);
+    /* Prove the pointer was actually written, not a coincidentally valid digest. */
+    CHECK(get_le64(state + GW_STATE_OFF_ROM_DIGEST) == pointer,
+          "pointer identity written little-endian");
+    write_state_file(state_out, state);
+    free(state);
+    print_summary("emit-pointer", m, 0, GW_OK, GW_STATE_REASON_NONE, 0);
+    gw_destroy(m);
+    return 0;
+}
+
 static uint64_t parse_tick(const char *text)
 {
     char *end = NULL;
@@ -327,9 +356,12 @@ int main(int argc, char **argv)
         return mode_constants();
     if (argc == 5 && strcmp(argv[1], "--emit") == 0)
         return mode_emit(argv[2], parse_tick(argv[3]), argv[4]);
+    if (argc == 5 && strcmp(argv[1], "--emit-pointer") == 0)
+        return mode_emit_pointer(argv[2], parse_tick(argv[3]), argv[4]);
     if (argc == 4 && strcmp(argv[1], "--consume") == 0)
         return mode_consume(argv[2], argv[3]);
     fprintf(stderr, "usage: %s --constants | --emit <rom> <tick> <out> | "
-                    "--consume <rom> <in>\n", argv[0]);
+                    "--emit-pointer <rom> <tick> <out> | --consume <rom> <in>\n",
+            argv[0]);
     return 2;
 }
