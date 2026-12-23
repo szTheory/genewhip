@@ -1694,11 +1694,12 @@ static uint32_t read_header_total_size(const uint8_t *state)
 }
 
 /* Drive the serialize ABI exactly as a frontend would: learn the size, save into
- * the exact buffer and a padded one, and restore from a longer buffer. The
- * restore proves the adapter sliced to the cached size, because the core refuses
- * any other length with total-size. No field runs after the restore: the
- * adapter's audio index is only re-baselined in a later plan, so a post-restore
- * run is deliberately out of scope here. */
+ * the exact buffer and two differently sized padded ones, restore from a longer
+ * buffer, and prove the short/NULL refusals and size stability across runs,
+ * reset, restore and unload. The restore proves the adapter sliced to the cached
+ * size, because the core refuses any other length with total-size. No field runs
+ * after the restore: the adapter's audio index is only re-baselined in a later
+ * plan, so a post-restore run is deliberately out of scope here. */
 static void run_state(libretro_api *api, const char *rom_path)
 {
     size_t rom_size = 0u;
@@ -1706,7 +1707,11 @@ static void run_state(libretro_api *api, const char *rom_path)
     struct retro_game_info game;
     uint8_t *exact = NULL;
     uint8_t *padded = NULL;
+    uint8_t *padded_alt = NULL;
     uint8_t *restore = NULL;
+    uint8_t *resaved = NULL;
+    uint8_t *before = NULL;
+    uint8_t *after = NULL;
     size_t state_size;
     size_t i;
 
@@ -1724,36 +1729,55 @@ static void run_state(libretro_api *api, const char *rom_path)
         CHECK(video_calls == 1u && callback_geometry_valid,
             "the state fixture completes a field before the save");
     }
+    CHECK(api->serialize_size() == state_size,
+        "the advertised size is stable across runs");
 
     exact = (uint8_t *)malloc(state_size);
     padded = (uint8_t *)malloc(state_size + 64u);
-    CHECK(exact != NULL && padded != NULL, "allocate state save buffers");
+    padded_alt = (uint8_t *)malloc(state_size + 128u);
+    CHECK(exact != NULL && padded != NULL && padded_alt != NULL,
+        "allocate state save buffers");
     memset(exact, 0, state_size);
     memset(padded, 0xA5, state_size + 64u);
+    memset(padded_alt, 0x3C, state_size + 128u);
     CHECK(api->serialize(exact, state_size),
         "serialize into an exact-size buffer");
     CHECK(api->serialize(padded, state_size + 64u),
         "serialize into a padded buffer");
+    CHECK(api->serialize(padded_alt, state_size + 128u),
+        "serialize into a second, differently sized padded buffer");
     for (i = state_size; i < state_size + 64u; ++i) {
         CHECK(padded[i] == 0u, "the padded tail is zeroed");
     }
-    CHECK(memcmp(padded, exact, state_size) == 0,
-        "two differently sized saves agree over the state bytes");
+    for (i = state_size; i < state_size + 128u; ++i) {
+        CHECK(padded_alt[i] == 0u, "the second padded tail is zeroed");
+    }
+    CHECK(memcmp(padded, exact, state_size) == 0 &&
+        memcmp(padded_alt, exact, state_size) == 0,
+        "saves into differently sized buffers agree over the state bytes");
     CHECK((size_t)read_header_total_size(exact) == state_size,
         "the advertised size equals the state header total size");
 
     CHECK(!api->serialize(NULL, state_size), "NULL serialize buffer is refused");
     {
         uint8_t *short_buffer = (uint8_t *)malloc(state_size);
+        size_t k;
 
         CHECK(short_buffer != NULL, "allocate the short serialize buffer");
         memset(short_buffer, 0x5A, state_size);
         CHECK(!api->serialize(short_buffer, state_size - 1u),
             "a short serialize buffer is refused");
-        CHECK(short_buffer[0] == 0x5Au,
-            "a refused serialize leaves the caller buffer untouched");
+        for (k = 0u; k < state_size; ++k) {
+            CHECK(short_buffer[k] == 0x5Au,
+                "a refused serialize leaves the caller buffer untouched");
+        }
         free(short_buffer);
     }
+    resaved = (uint8_t *)malloc(state_size);
+    CHECK(resaved != NULL, "allocate the post-refusal save buffer");
+    CHECK(api->serialize(resaved, state_size) &&
+        memcmp(resaved, exact, state_size) == 0,
+        "a serialize refusal leaves the machine byte-identical");
 
     /* Copy the saved bytes into a longer buffer with a non-zero tail, move the
      * machine on, then restore from the longer buffer. */
@@ -1772,9 +1796,32 @@ static void run_state(libretro_api *api, const char *rom_path)
     CHECK(api->serialize_size() == state_size,
         "the advertised size survives a restore");
 
+    /* A short restore is refused before the core reads a partial header and
+     * leaves the restored machine byte-identical. */
+    before = (uint8_t *)malloc(state_size);
+    after = (uint8_t *)malloc(state_size);
+    CHECK(before != NULL && after != NULL, "allocate restore-refusal buffers");
+    CHECK(api->serialize(before, state_size),
+        "capture the restored machine before the short restore");
+    CHECK(!api->unserialize(before, state_size - 1u),
+        "a short restore buffer is refused");
+    CHECK(api->serialize(after, state_size) &&
+        memcmp(before, after, state_size) == 0,
+        "a short restore refusal leaves the machine byte-identical");
+
+    api->reset();
+    CHECK(api->serialize_size() == state_size,
+        "the advertised size is stable across a console reset");
+
     api->unload_game();
+    CHECK(api->serialize_size() == 0u,
+        "unload clears the advertised state size");
     api->deinit();
+    free(after);
+    free(before);
+    free(resaved);
     free(restore);
+    free(padded_alt);
     free(padded);
     free(exact);
     free(rom);
