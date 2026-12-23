@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * Public-API serialized replay equivalence (PROOF-01, PROOF-03).
+ * Public-API serialized replay equivalence (PROOF-01, PROOF-03, PROOF-06).
  *
  * One machine saves its state at a computed tick; a second machine with the
  * identical config and ROM bytes restores those bytes through
@@ -22,6 +22,12 @@
  * predicate that misses after its bounded retry exits `control invalid:
  * <condition>`, never a pass. There is deliberately no mid-68k-DMA row: that
  * transfer completes synchronously inside one write (src/vdp.c).
+ *
+ * PROOF-06: a fixed-seed (0x46) differential soak over the three-title corpus
+ * (fixtures/phase5-a, phase5-b, independent-game-v2). A fixed number of cases
+ * per title save at random interior mid-field ticks and compare two continuation
+ * fields of pictures and PCM; at least one title's fresh-session control must
+ * diverge, else `control invalid: soak fresh control did not diverge`.
  *
  * The comparator starts at the first publish after the save, never at the save
  * tick: a load resets video.has_field/front_width/front_sequence, so
@@ -47,6 +53,11 @@
 #define REPLAY_FIELDS 2u
 #define REPLAY_SAVE_FIELD 8u
 #define REPLAY_SAVE_OFFSET 12345u
+
+#define SOAK_SEED 0x46u
+#define SOAK_CASES_PER_TITLE 6u
+#define SOAK_TITLES 3u
+#define SOAK_DENOMINATOR (SOAK_CASES_PER_TITLE * SOAK_TITLES)
 
 #define ROW_NON_UNIFORM (1u << 0)
 #define ROW_FRESH_CONTROL (1u << 1)
@@ -162,6 +173,15 @@ static int pred_mid_hint(const gw_machine *m)
 {
     return m->vdp.hint_scheduled == 1 && m->vdp.hint_tick > m->tick &&
            machine_running(m);
+}
+
+/* PROOF-06 soak: an interior tick that is neither a field nor a line boundary.
+ * The sampler places every target 100 ticks into a line, so the deterministic
+ * instruction overshoot cannot land on either boundary either. */
+static int pred_soak(const gw_machine *m)
+{
+    uint64_t within = m->tick % GW_FIELD_TICKS;
+    return within != 0 && within % GW_LINE_TICKS != 0 && machine_running(m);
 }
 
 /* Compare the delivered picture. sequence and dropped are excluded by design, so
@@ -387,9 +407,20 @@ static row_result replay_row(const char *path, uint64_t save_tick,
     return result;
 }
 
+static uint32_t lcg_state = SOAK_SEED;
+static uint32_t lcg(void)
+{
+    lcg_state = lcg_state * 1664525u + 1013904223u;
+    return lcg_state >> 8;
+}
+
 int main(int argc, char **argv)
 {
     row_result r;
+    unsigned soak_cases = 0;
+    unsigned soak_pictures = 0;
+    uint64_t soak_pcm = 0;
+    unsigned soak_fresh_diverged = 0;
 
     CHECK(argc == 6,
           "usage: state_replay_equivalence <raster-toy> <state-stress> "
@@ -420,7 +451,51 @@ int main(int argc, char **argv)
                40u * (uint64_t)GW_FIELD_TICKS + 100u * GW_LINE_TICKS + 100u,
                "mid-HINT", pred_mid_hint, 0u, 1u, 0u);
 
-    puts("state_replay_equivalence: PASS (five stress rows continue identically; "
-         "fresh-session control diverges)");
+    /* PROOF-06: fixed-seed differential soak over the three-title corpus. Each
+     * case samples a random field and a random line, then saves 100 ticks into
+     * that line so the deterministic instruction overshoot cannot touch a line or
+     * field boundary (the flagged unverified edge). */
+    lcg_state = SOAK_SEED;
+    for (unsigned title = 0; title < SOAK_TITLES; ++title) {
+        const char *path = argv[3 + title];
+        for (unsigned c = 0; c < SOAK_CASES_PER_TITLE; ++c) {
+            uint64_t field = 1u + (uint64_t)(lcg() % 80u);
+            uint64_t line = (uint64_t)(lcg() % (GW_FIELD_TICKS / GW_LINE_TICKS));
+            uint64_t save_tick = field * (uint64_t)GW_FIELD_TICKS +
+                                 line * GW_LINE_TICKS + 100u;
+            r = replay_row(path, save_tick, "soak", pred_soak, 0u, 1u, ROW_QUIET);
+            ++soak_cases;
+            soak_pictures += r.pictures;
+            soak_pcm += r.pcm_frames;
+        }
+    }
+    CHECK(soak_cases == SOAK_DENOMINATOR, "fixed non-zero soak denominator");
+    CHECK(soak_pictures == SOAK_DENOMINATOR * REPLAY_FIELDS,
+          "every soak case compared its continuation fields");
+    CHECK(soak_pcm > 0, "the soak compared a non-empty PCM stream");
+
+    /* One fresh-session control per title; at least one must diverge, so a
+     * comparator that compares nothing cannot pass the soak. The control saves
+     * at a deeper field than the soak's early rows: the corpus titles can still
+     * be on a static boot screen at field 1, so a cold machine's first fields
+     * would match the continuation and prove nothing. Field 60 is well past boot
+     * on all three, while a cold machine's fields 0..REPLAY_FIELDS stay early. */
+    for (unsigned title = 0; title < SOAK_TITLES; ++title) {
+        r = replay_row(argv[3 + title],
+                       60u * (uint64_t)GW_FIELD_TICKS +
+                           50u * GW_LINE_TICKS + 100u,
+                       "soak fresh control", pred_soak, 0u, 1u,
+                       ROW_QUIET | ROW_FRESH_CONTROL);
+        soak_fresh_diverged += (unsigned)r.fresh_diverged;
+    }
+    CHECK(soak_fresh_diverged > 0,
+          "control invalid: soak fresh control did not diverge");
+
+    printf("soak ok: %u cases, %u pictures, %llu PCM frames; %u of %u fresh "
+           "controls diverged\n",
+           soak_cases, soak_pictures, (unsigned long long)soak_pcm,
+           soak_fresh_diverged, (unsigned)SOAK_TITLES);
+    puts("state_replay_equivalence: PASS (five stress rows and the seeded soak "
+         "continue identically; fresh-session controls diverge)");
     return 0;
 }
