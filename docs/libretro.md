@@ -281,13 +281,18 @@ before unload; the frontend observes the same buffer it owns. The adapter select
 `GW_IMAGE_HEADER_SEGA_MAPPER` fact; no other decoded fact infers a mapper, an
 unsupported size declared by that header fails the load, and other mappers
 remain unsupported.
-The core does not support other memory regions, serialization, special or subsystem
+The core does not support other memory regions, special or subsystem
 loads, cheats, filesystem/VFS content, no-game operation, hardware rendering,
 analog/six-button input, other region timing profiles, or unsupported mappers.
-`retro_serialize_size` returns 0 and `retro_serialize`/`retro_unserialize` return
-false, so snapshots, rewind and netplay remain explicitly unsupported. The
-corresponding mandatory ABI entry points otherwise return null, zero, or false, or
-remain inert as appropriate.
+The core does support single-slot save and load of the whole machine state:
+`retro_serialize_size` returns the cached state size after a successful load and
+0 before one, `retro_serialize` writes exactly that state and zeroes any tail
+beyond it, and `retro_unserialize` loads exactly the cached size from a longer
+buffer and ignores the tail. Rewind, run-ahead and netplay remain explicitly
+unsupported — the `.info` declares `savestate_features = "basic"`, which a
+1.10.1-or-later frontend reads as manual save and load only. The corresponding
+mandatory ABI entry points otherwise return null, zero, or false, or remain
+inert as appropriate.
 
 The core-info savestate pair is gated from RetroArch 1.10.1: `core_info.h` at tag
 `v1.10.0` defines no `CORE_INFO_SAVESTATE_*` levels, while `core_info.c` at tag
