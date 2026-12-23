@@ -64,6 +64,50 @@ class LibretroBundleContract(unittest.TestCase):
             package_libretro.build(self.library, output, SOURCE, version, RUN_ID, ATTEMPT)
         return output
 
+    def historical_bundle(self, version, extensions, with_savestate):
+        """Build a self-consistent v3-schema bundle whose `.info` may omit the
+        savestate pair, matching the seven-key archives published before 0.8.0."""
+        directory = self.root / ("historical-" + version + ("-nine" if with_savestate else "-seven"))
+        directory.mkdir()
+        lines = ['display_name = "Genewhip"',
+                 'corename = "genewhip_libretro"',
+                 f'version = "{version}"',
+                 f'supported_extensions = "{extensions}"',
+                 'need_fullpath = "false"',
+                 'block_extract = "false"',
+                 'supports_no_game = "false"']
+        if with_savestate:
+            lines += ['savestate = "true"', 'savestate_features = "basic"']
+        members = {
+            "LICENSE": (ROOT / "LICENSE").read_bytes(),
+            "LIBRETRO-HEADER-LICENSE.txt": b"Libretro API header notice\n",
+            "genewhip_libretro.info": ("\n".join(lines) + "\n").encode(),
+            package_libretro.MODULE_NAME: _elf_fixture(),
+        }
+        archive_name = f"genewhip-{version}-linux-x86_64-libretro.tar.gz"
+        archive = package_libretro._tar_bytes(members)
+        (directory / archive_name).write_bytes(archive)
+        (directory / (archive_name + ".sha256")).write_text(
+            f"{package_libretro.digest(archive)}  {archive_name}\n", encoding="utf-8")
+        qualification = {
+            "schema": "genewhip-libretro-qualification-v1", "outcome": "pass",
+            "source_revision": SOURCE, "run_id": RUN_ID, "run_attempt": ATTEMPT,
+            "version": version, "module_version": version, "archive": archive_name,
+            "archive_sha256": package_libretro.digest(archive),
+            "members": [{"name": name, "size": len(data), "sha256": package_libretro.digest(data)}
+                        for name, data in sorted(members.items())],
+        }
+        (directory / (archive_name + ".qualification.json")).write_bytes(
+            package_libretro._json(qualification))
+        assets = {}
+        for name in (archive_name, archive_name + ".sha256", archive_name + ".qualification.json"):
+            data = (directory / name).read_bytes()
+            assets[name] = {"size": len(data), "sha256": package_libretro.digest(data)}
+        inventory = {"schema": "genewhip.release-inventory.v3", "version": version,
+                     "module_version": version, "source_revision": SOURCE,
+                     "run_id": RUN_ID, "run_attempt": ATTEMPT, "assets": dict(sorted(assets.items()))}
+        return directory, inventory
+
     def test_truncated_elf_header_is_rejected_as_a_module(self):
         # Retained RED evidence: an identification header without a loadable
         # ELF program header must not be packaged as a Linux module.
@@ -147,6 +191,24 @@ class LibretroBundleContract(unittest.TestCase):
         archive = output / "genewhip-0.8.0-linux-x86_64-libretro.tar.gz"
         archive.write_bytes(archive.read_bytes() + b"private-payload-marker\n")
         self.assertTrue(promote.validate_release_inventory(output, inventory)[1])
+
+    def test_historical_seven_key_info_validates_but_current_does_not(self):
+        # A published pre-0.8.0 archive shipped seven keys. Re-validating it must
+        # still pass, while a current archive missing the savestate pair must fail.
+        old_dir, old_inventory = self.historical_bundle("0.3.0", "bin|gen", with_savestate=False)
+        self.assertEqual(
+            promote.validate_v03_libretro_inventory(old_dir, old_inventory, SOURCE), [])
+        new_dir, new_inventory = self.historical_bundle(
+            "0.8.0", "bin|gen|md|smd|mdx", with_savestate=False)
+        self.assertEqual(
+            promote.validate_v03_libretro_inventory(new_dir, new_inventory, SOURCE),
+            ["inventory-package-info-invalid"])
+        # The same current archive with the pair present validates, so the failure
+        # above is the missing savestate pair and not some other field.
+        full_dir, full_inventory = self.historical_bundle(
+            "0.8.0", "bin|gen|md|smd|mdx", with_savestate=True)
+        self.assertEqual(
+            promote.validate_v03_libretro_inventory(full_dir, full_inventory, SOURCE), [])
 
     def test_publisher_rejects_resealed_member_claims_that_disagree_with_archive(self):
         output = self.build()
