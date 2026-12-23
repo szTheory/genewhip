@@ -96,6 +96,9 @@ typedef struct route_input_event {
 static void install_callbacks(libretro_api *api);
 static struct retro_game_info memory_game(const uint8_t *bytes, size_t size);
 static void begin_run_observation(void);
+static void reset_log_capture(void);
+static void check_rejection_line_is_safe(const char *text);
+static unsigned long long log_size_field(const char *text);
 
 static void RETRO_CALLCONV log_callback(enum retro_log_level level,
     const char *fmt, ...)
@@ -1693,13 +1696,38 @@ static uint32_t read_header_total_size(const uint8_t *state)
         ((uint32_t)state[10] << 16) | ((uint32_t)state[11] << 24);
 }
 
+/* Assert that one refused restore emits exactly one bounded, closed-field line
+ * with the expected typed reason and the caller's size, at RETRO_LOG_ERROR. */
+static void expect_state_rejection(libretro_api *api, const void *data,
+    size_t size, const char *reason, const char *label)
+{
+    char expected[64];
+    int written;
+
+    written = snprintf(expected, sizeof(expected), "reason=%s", reason);
+    CHECK(written > 0 && (size_t)written < sizeof(expected),
+        "bounded expected state reason");
+    reset_log_capture();
+    CHECK(!api->unserialize(data, size), label);
+    CHECK(log_calls == 1u, "exactly one log line per failed restore");
+    CHECK(last_log_level == RETRO_LOG_ERROR, "state rejection uses RETRO_LOG_ERROR");
+    CHECK(strncmp(last_log, "genewhip state-rejected ", 24u) == 0,
+        "structured state rejection prefix");
+    CHECK(strstr(last_log, expected) != NULL,
+        "typed state reason appears in the rejection line");
+    CHECK(log_size_field(last_log) == (unsigned long long)size,
+        "state rejection reports the caller size");
+    check_rejection_line_is_safe(last_log);
+}
+
 /* Drive the serialize ABI exactly as a frontend would: learn the size, save into
  * the exact buffer and two differently sized padded ones, restore from a longer
  * buffer, and prove the short/NULL refusals and size stability across runs,
  * reset, restore and unload. The restore proves the adapter sliced to the cached
- * size, because the core refuses any other length with total-size. No field runs
- * after the restore: the adapter's audio index is only re-baselined in a later
- * plan, so a post-restore run is deliberately out of scope here. */
+ * size, because the core refuses any other length with total-size. Every refused
+ * restore is checked for one typed, closed-field line with the expected reason.
+ * A successful-restore continuation is proved separately by state-audio and
+ * state-save-ram. */
 static void run_state(libretro_api *api, const char *rom_path)
 {
     size_t rom_size = 0u;
@@ -1796,18 +1824,57 @@ static void run_state(libretro_api *api, const char *rom_path)
     CHECK(api->serialize_size() == state_size,
         "the advertised size survives a restore");
 
-    /* A short restore is refused before the core reads a partial header and
-     * leaves the restored machine byte-identical. */
+    /* A refused restore must be visible as exactly one bounded typed line, must
+     * leave the machine byte-identical, and must not set run_failed. */
     before = (uint8_t *)malloc(state_size);
     after = (uint8_t *)malloc(state_size);
     CHECK(before != NULL && after != NULL, "allocate restore-refusal buffers");
     CHECK(api->serialize(before, state_size),
-        "capture the restored machine before the short restore");
-    CHECK(!api->unserialize(before, state_size - 1u),
+        "capture the restored machine before the refusals");
+
+    /* NULL content is a host-only branch: the core never sees it. */
+    expect_state_rejection(api, NULL, state_size, "no-content",
+        "a NULL restore buffer is refused");
+
+    /* A buffer one byte short is refused before the core reads a partial
+     * header. */
+    expect_state_rejection(api, before, state_size - 1u, "input-too-small",
         "a short restore buffer is refused");
     CHECK(api->serialize(after, state_size) &&
         memcmp(before, after, state_size) == 0,
         "a short restore refusal leaves the machine byte-identical");
+
+    /* A buffer shorter than the core header (8 bytes) is refused by the adapter
+     * before the core can read a partial header. */
+    expect_state_rejection(api, before, 8u, "input-too-small",
+        "a restore buffer shorter than the core header is refused");
+
+    /* One changed body byte trips the checksum gate. */
+    {
+        uint8_t *corrupt = (uint8_t *)malloc(state_size);
+        CHECK(corrupt != NULL, "allocate the corrupted-state buffer");
+        memcpy(corrupt, before, state_size);
+        corrupt[state_size - 1u] ^= 0xFFu;
+        expect_state_rejection(api, corrupt, state_size, "checksum",
+            "a corrupted state is refused at the checksum gate");
+        free(corrupt);
+    }
+
+    /* A valid state saved from a different cartridge is refused at the ROM
+     * identity gate (the core checks the checksum before the identity). */
+    {
+        uint8_t no_sram_rom[1024];
+
+        build_no_sram_rom(no_sram_rom);
+        api->unload_game();
+        game = memory_game(no_sram_rom, sizeof(no_sram_rom));
+        CHECK(api->load_game(&game),
+            "load a distinct ROM for the wrong-ROM refusal");
+        CHECK(api->serialize_size() == state_size,
+            "the distinct ROM advertises the same core state size");
+        expect_state_rejection(api, before, state_size, "rom-identity",
+            "a state saved from another cartridge is refused");
+    }
 
     api->reset();
     CHECK(api->serialize_size() == state_size,

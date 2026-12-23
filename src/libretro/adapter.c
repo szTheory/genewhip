@@ -173,6 +173,50 @@ static void log_typed_rejection(const gw_load_result *result)
         result->observed_stack_vector, result->observed_reset_vector);
 }
 
+/* Presentation-only names for the typed state-load outcome. Mirrors
+ * load_reason_name over the closed GW_STATE_REASON_* set; the adapter never
+ * re-validates state bytes, so these strings only name a core result. */
+static const char *state_reason_name(uint32_t reason)
+{
+    switch (reason) {
+    case GW_STATE_REASON_NONE: return "none";
+    case GW_STATE_REASON_NOT_LOADED: return "not-loaded";
+    case GW_STATE_REASON_CAPACITY: return "capacity";
+    case GW_STATE_REASON_INPUT_TOO_SMALL: return "input-too-small";
+    case GW_STATE_REASON_MAGIC: return "magic";
+    case GW_STATE_REASON_HEADER_SIZE: return "header-size";
+    case GW_STATE_REASON_FORMAT_VERSION: return "format-version";
+    case GW_STATE_REASON_TOTAL_SIZE: return "total-size";
+    case GW_STATE_REASON_CHECKSUM: return "checksum";
+    case GW_STATE_REASON_BEHAVIOUR_REVISION: return "behaviour-revision";
+    case GW_STATE_REASON_ROM_IDENTITY: return "rom-identity";
+    case GW_STATE_REASON_CONFIG_IDENTITY: return "config-identity";
+    case GW_STATE_REASON_FLAGS: return "flags";
+    case GW_STATE_REASON_RESERVED: return "reserved";
+    case GW_STATE_REASON_RANGE: return "range";
+    default: return "unknown";
+    }
+}
+
+/* One bounded, closed-field line per failed restore. It carries only typed names
+ * and numbers, never state bytes, titles or paths. Truncated output is dropped
+ * rather than emitted partially. */
+static void log_state_rejection(const char *reason, uint64_t size,
+    uint64_t expected)
+{
+    char line[160];
+    int written;
+
+    written = snprintf(line, sizeof(line),
+        "genewhip state-rejected reason=%s size=%llu expected=%llu",
+        reason, (unsigned long long)size, (unsigned long long)expected);
+    if (written < 0 || (size_t)written >= sizeof(line))
+        return;
+    fprintf(stderr, "%s\n", line);
+    if (log_printf != NULL)
+        log_printf(RETRO_LOG_ERROR, "%s\n", line);
+}
+
 /* One bounded, closed-field line per successful restore. It carries only the
  * restored tick, never state bytes, titles or paths. There is no per-frame tick
  * static: the value is consumed here so the helper reads result->emulated_tick
@@ -620,12 +664,25 @@ RETRO_API bool retro_unserialize(const void *data, size_t size)
 {
     gw_state_load_result result = {0};
 
-    if (data == NULL || cached_state_size == 0u || size < cached_state_size)
+    /* Every refusal emits exactly one typed line and leaves the machine and the
+     * adapter statics untouched; a refusal never sets run_failed. */
+    if (data == NULL) {
+        log_state_rejection("no-content", (uint64_t)size,
+            (uint64_t)cached_state_size);
         return false;
+    }
+    if (cached_state_size == 0u || size < cached_state_size) {
+        log_state_rejection("input-too-small", (uint64_t)size,
+            (uint64_t)cached_state_size);
+        return false;
+    }
     result.struct_size = sizeof(result);
     result.version = GW_API_VERSION;
-    if (gw_set_state_data(owned_machine, data, cached_state_size, &result) != GW_OK)
+    if (gw_set_state_data(owned_machine, data, cached_state_size, &result) != GW_OK) {
+        log_state_rejection(state_reason_name(result.reason), (uint64_t)size,
+            (uint64_t)cached_state_size);
         return false;
+    }
     return repair_after_restore(&result);
 }
 
