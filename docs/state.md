@@ -1,4 +1,4 @@
-# State format (API 11)
+# State format (API 12)
 
 This document is the published, frozen on-disk format for a Genewhip machine
 state. Phase 44 writes it; the load path that consumes it is Phase 45. The byte
@@ -141,7 +141,7 @@ Battery-backed SRAM travels in the body. Loading an older state performs the
 documented rollback: it rolls a newer in-game save back as intended behaviour.
 That rollback path is tested in Phases 45, 46 and 47, not here.
 
-## API 11 surface
+## API 12 surface
 
 `gw_get_state_size` reports the fixed byte capacity. `gw_get_state_data` copies
 exactly that many bytes into a caller buffer and fills a 64-byte

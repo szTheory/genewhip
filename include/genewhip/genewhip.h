@@ -34,7 +34,7 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(11)
+#define GW_API_VERSION UINT32_C(12)
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
@@ -707,7 +707,7 @@ gw_status gw_get_save_data(const gw_machine *machine, void *output, size_t capac
 gw_status gw_set_save_data(gw_machine *machine, const gw_save_info *info,
     const void *bytes, size_t size);
 
-/* State snapshot exchange (API 11). The core serializes its whole execution
+/* State snapshot exchange (API 12). The core serializes its whole execution
  * state into a caller-owned buffer; the host owns filesystem persistence and
  * compression. The on-disk byte layout is frozen and documented in
  * docs/state.md. The save calls are const over the machine, bounded and

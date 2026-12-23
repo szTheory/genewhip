@@ -223,7 +223,7 @@ size_t gw_state_write(const gw_machine *machine, uint8_t *buffer)
     return w->offset;
 }
 
-/* The published API 11 surface. The gate order is the save path's: NULL, then a
+/* The published API 12 surface. The gate order is the save path's: NULL, then a
  * wrong result size/version, then not-loaded, then capacity, and only then the
  * one write. Every refusal that has a result leaves the result or the caller
  * buffer unchanged; nothing here allocates. */

@@ -169,14 +169,16 @@ static void init_state_result(gw_state_result *r)
     r->version = GW_API_VERSION;
 }
 
-/* The published API 11 surface: the version, the exact result size and the
+/* The published API 12 surface: the version, the exact result sizes and the
  * closed reason set, checked as independent literals rather than a second copy
  * of the header. */
-static void api11_surface(void)
+static void api12_surface(void)
 {
-    CHECK(GW_API_VERSION == 11, "API version 11");
-    CHECK(gw_api_version() == 11, "reported API version 11");
+    CHECK(GW_API_VERSION == 12, "API version 12");
+    CHECK(gw_api_version() == 12, "reported API version 12");
     CHECK(sizeof(gw_state_result) == 64, "state result is 64 bytes");
+    CHECK(sizeof(gw_state_load_result) == 72, "load result is 72 bytes");
+    CHECK(GW_ERROR_STATE == 12, "state error is 12");
     CHECK(GW_STATE_REASON_NONE == 0, "reason NONE is 0");
     CHECK(GW_STATE_REASON_NOT_LOADED == 1, "reason NOT_LOADED is 1");
     CHECK(GW_STATE_REASON_CAPACITY == 2, "reason CAPACITY is 2");
@@ -192,7 +194,7 @@ static void api11_surface(void)
     CHECK(GW_STATE_REASON_FLAGS == 12, "reason FLAGS is 12");
     CHECK(GW_STATE_REASON_RESERVED == 13, "reason RESERVED is 13");
     CHECK(GW_STATE_REASON_RANGE == 14, "reason RANGE is 14");
-    puts("api 11 surface: PASS");
+    puts("api 12 surface: PASS");
 }
 
 /* The success fields and the documented refusal order: a wrong struct_size or
@@ -700,7 +702,7 @@ int main(void)
     header_and_crc();
     size_print();
     size_pin();
-    api11_surface();
+    api12_surface();
     result_refusal();
     read_only();
     buffer_guards();

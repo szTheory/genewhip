@@ -9,7 +9,7 @@
  *
  * The expectations are independent literals, never a second copy of the core
  * classifier. The same flag bit is also proven to be output-only: a later 60 Hz
- * load clears a prior Europe notice, and API 11 / the 48-byte result layout are
+ * load clears a prior Europe notice, and API 12 / the 48-byte result layout are
  * unchanged. No private ROM bytes or paths enter this file.
  */
 #include "contract.h"
@@ -59,9 +59,9 @@ int main(void)
     gw_machine *m = machine();
     gw_load_result r;
 
-    /* Layout stays API 11 and 48 bytes: the notice is an output-only use of the
+    /* Layout stays API 12 and 48 bytes: the notice is an output-only use of the
      * existing flags field, not a struct change. */
-    CHECK(GW_API_VERSION == 11, "API version 11");
+    CHECK(GW_API_VERSION == 12, "API version 12");
     CHECK(sizeof(gw_load_result) == 48, "load result stays 48 bytes");
     CHECK(GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED == 1, "notice is bit 0");
 

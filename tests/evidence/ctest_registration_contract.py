@@ -116,7 +116,7 @@ PHASE43_CONTRACTS = (
 )
 
 PHASE44_CONTRACTS = (
-    # Unconditional static format contract: the API 11 surface, the
+    # Unconditional static format contract: the API 12 surface, the
     # allocation-free writer, the pinned byte count and the corrected prose.
     "state_format_contract",
 )

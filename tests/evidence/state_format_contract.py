@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Gate the published state format, the API 11 surface and the writer's limits.
+"""Gate the published state format, the API 12 surface and the writer's limits.
 
 The state format is a frozen on-disk contract, so the things that describe it
-must not drift independently: the API 11 header literals, the result struct and
-reason set, the compile-time asserts, the allocation-free writer, the published
-prose and the pinned byte count. This contract reads every one of them from the
-committed tree and refuses by name when any two disagree.
+must not drift independently: the API 12 header literals, the save and load
+result structs and reason set, the compile-time asserts, the allocation-free
+writer, the published prose and the pinned byte count. This contract reads every
+one of them from the committed tree and refuses by name when any two disagree.
 
 The byte-count gate is the reason this contract reads ``tests/evidence/state_size.txt``
 at all. The ``state_contract`` C lane asserts the pinned size equals the compiled
@@ -71,6 +71,25 @@ RESULT_FIELDS = (
     "emulated_tick",
     "emulated_field_sequence",
     "rom_digest",
+    "reserved",
+)
+
+# The locked gw_state_load_result field order. It is the save-side layout plus
+# the restored audio first index, and it carries no api_version field: the state
+# header records the api_version and the load result does not repeat it.
+LOAD_RESULT_FIELDS = (
+    "struct_size",
+    "version",
+    "status",
+    "reason",
+    "flags",
+    "state_size",
+    "format_version",
+    "behaviour_revision",
+    "emulated_tick",
+    "emulated_field_sequence",
+    "rom_digest",
+    "audio_first_index",
     "reserved",
 )
 
@@ -187,8 +206,8 @@ def parse_pin(root):
 
 def check_header(root):
     text = strip_c(read(root, HEADER))
-    check(re.search(r"#define\s+GW_API_VERSION\s+UINT32_C\(11\)", text),
-          "api-version: GW_API_VERSION is not UINT32_C(11)")
+    check(re.search(r"#define\s+GW_API_VERSION\s+UINT32_C\(12\)", text),
+          "api-version: GW_API_VERSION is not UINT32_C(12)")
     check(re.search(r"\bgw_get_state_size\s*\(", text),
           "declaration-missing: gw_get_state_size")
     check(re.search(r"\bgw_get_state_data\s*\(", text),
@@ -208,6 +227,27 @@ def check_header(root):
     check(fields == RESULT_FIELDS,
           "result-fields: %s != %s" % (", ".join(fields),
                                        ", ".join(RESULT_FIELDS)))
+
+    load = re.search(
+        r"typedef\s+struct\s+gw_state_load_result\s*\{(.*?)\}\s*"
+        r"gw_state_load_result\s*;", text, re.DOTALL)
+    check(load is not None, "load-result-struct: gw_state_load_result not found")
+    load_fields = tuple(re.findall(
+        r"\b(?:uint32_t|uint64_t)\s+(\w+)\s*(?:\[\s*\d+\s*\])?\s*;",
+        load.group(1)))
+    check("api_version" not in load_fields,
+          "load-result-api-version: gw_state_load_result must not carry "
+          "api_version; the state header records it")
+    check(load_fields == LOAD_RESULT_FIELDS,
+          "load-result-fields: %s != %s"
+          % (", ".join(load_fields), ", ".join(LOAD_RESULT_FIELDS)))
+
+    status_bodies = re.findall(r"enum\s*\{(.*?)\}\s*;", text, re.DOTALL)
+    status_body = next((body for body in status_bodies
+                        if "GW_ERROR_STATE" in body), None)
+    check(status_body is not None, "status-enum: GW_ERROR_STATE not found")
+    check(re.search(r"GW_ERROR_STATE\s*=\s*12\b", status_body) is not None,
+          "state-error: GW_ERROR_STATE is not 12")
 
     enum_bodies = re.findall(r"enum\s*\{(.*?)\}\s*;", text, re.DOTALL)
     reason_body = next((body for body in enum_bodies
@@ -351,10 +391,16 @@ def run_controls():
         print("control ok: state-allocation: malloc")
 
         _stage(root)
-        _rewrite(root, HEADER, "#define GW_API_VERSION UINT32_C(11)",
-                 "#define GW_API_VERSION UINT32_C(12)")
+        _rewrite(root, HEADER, "#define GW_API_VERSION UINT32_C(12)",
+                 "#define GW_API_VERSION UINT32_C(13)")
         _require_rejection(root, "api-version")
         print("control ok: api-version")
+
+        _stage(root)
+        _rewrite(root, HEADER, "uint64_t audio_first_index;",
+                 "uint64_t audio_first_index;\n    uint32_t api_version;")
+        _require_rejection(root, "load-result-api-version")
+        print("control ok: load-result-api-version")
 
         _stage(root)
         _rewrite(root, HEADER, "gw_set_state_data", "gw_set_state_data_disabled")
@@ -393,7 +439,7 @@ def main(argv=None):
         check_tree(ROOT)
         run_controls()
         size, _crc = parse_pin(ROOT)
-        print("PASS: state_format_contract (pinned %d bytes; 8 copied-tree "
+        print("PASS: state_format_contract (pinned %d bytes; copied-tree "
               "controls)" % size)
         return 0
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:

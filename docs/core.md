@@ -5,7 +5,7 @@
 ## v0.4.0 package scope
 
 Package version 0.4.0 is a distinct release label, not an API version: this source
-header reports API 11, and input logs keep the independent `genewhip-input-log 1`
+header reports API 12, and input logs keep the independent `genewhip-input-log 1`
 format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
 the installed C API, static core, CMake package files, diagnostic runner/validator,
 consumer example, notices and metadata; it contains no admitted game corpus. The
@@ -36,9 +36,9 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 11, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 12, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
-The C17 API 11 core executes original diagnostic and independent-game guests through
+The C17 API 12 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
 connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, and deterministic
 PCM. See [video](video.md), [input](input.md), and [audio](audio.md) for component
@@ -52,11 +52,11 @@ master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
 registers are deterministic Genewhip policies, not power-on hardware claims.
 No firmware, TMSS bypass, environment configuration or runtime dependency is used.
 
-## Integrator contract (API 11)
+## Integrator contract (API 12)
 
-`GW_API_VERSION` is 11 and is independent of the published 0.1.0 package and local
+`GW_API_VERSION` is 12 and is independent of the published 0.1.0 package and local
 v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
-API 4 and remains historical; this source tree is API 11. Input logs use the separate
+API 4 and remains historical; this source tree is API 12. Input logs use the separate
 format string
 `genewhip-input-log 1`; neither contract changed for package version 0.2.0.
 Configuration/event/result structures must be
@@ -208,7 +208,8 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 11 (API 11 adds the
+The structure contract is exact-size at source API version 12 (API 12 adds the
+state load path; API 11 added the
 frozen state snapshot surface; API 10 adds
 decoded image header facts; API 9 adds the image entry point and classifier;
 API 8 adds the
@@ -422,7 +423,7 @@ successful load the stage is `CARTRIDGE` and the reason is `GW_LOAD_REASON_NONE`
 `flags` is zero on input; on a successful load it carries
 `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` when the region declaration names
 Europe and zero otherwise, and every rejected load leaves it zero. The API stays
-at version 11 and the result layout is unchanged.
+at version 12 and the result layout is unchanged.
 
 The cartridge-stage reasons are reported in this fixed precedence: size below
 `GW_MIN_ROM_SIZE` is `INPUT_TOO_SMALL`; size above `GW_MAX_ROM_SIZE` is
@@ -519,7 +520,7 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current source header records API 11 (it recorded API 8 when this note was written),
+  current source header records API 12 (it recorded API 8 when this note was written),
   while the already-published v0.2.0 SDK artifact remains API 4 and their package smokes
   reject other values.
 
