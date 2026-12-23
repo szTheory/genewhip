@@ -288,7 +288,8 @@ order, and PSG period/attenuation/latch/counter/output state and next step tick.
 Audio resampler continuation is instance-owned. PCM queue state is output-only and
 is not part of the execution digest. Initial
 vectors and optional saturating counters support observation. Allocation counter
-exists only in test builds. There is no public snapshot serialization; native
+exists only in test builds. The public state serialization is a fixed byte
+layout derived from the state roster and documented in `state.md`; native
 structure layout must never be used as a file format.
 
 ## State inventory (Phase 3)
@@ -772,7 +773,8 @@ Semantics were consulted in the manufacturer's
 
 The paragraph above lists the CPU-side inventory. Phase 2 adds the VDP, I/O and video output
 state below. "Affects execution" means a later run can differ if the item differs; there is
-still no public snapshot, so native layouts must not be serialized.
+now a public state serialization, a fixed byte layout derived from the roster and documented
+in `state.md`, so native layouts must not be serialized.
 
 | State | Cold init / load | Console reset | Affects execution |
 |---|---|---|---|
@@ -905,8 +907,8 @@ output-continuation. `buffers[video.back^1]`
 is not serialized because a load clears `has_field`, so the destination
 re-renders it. `io.version` and `ym.waveform` are pure constants excluded with
 the `none` disposition because every machine already holds the identical value.
-The `GW_TEST_HOOKS` tail is not production state. The serializer, byte layout and
-size constant belong to Phase 44, so this phase ships no serializer.
+The `GW_TEST_HOOKS` tail is not production state. Phase 44 freezes the serializer,
+the byte layout and the size constant and documents them in `state.md`.
 
 The Phase 2 plus PSG table is the historical cold-init/reset record and is not
 the serialization roster; where the two differ, the roster's class governs

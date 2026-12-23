@@ -602,11 +602,79 @@ static void sram_travels(void)
     puts("sram travels: PASS");
 }
 
+/* The pin file is the single committed home of the published byte count and
+ * the deterministic minimal machine's CRC-32. This leg binds both to what the
+ * compiler and the writer actually produce, so a changed constant, a changed
+ * body byte, or a stale pin fails here in both lanes. The Python
+ * state_format_contract binds the same pin to the docs prose. */
+static void size_pin(void)
+{
+    gw_machine *m = make_machine();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    FILE *file;
+    char line[128];
+    unsigned long pin_size = 0;
+    unsigned long pin_crc = 0;
+    int size_lines = 0;
+    int crc_lines = 0;
+    uint32_t crc;
+
+    CHECK(buffer != NULL, "pin buffer allocation");
+    CHECK(gw_state_write(m, buffer) == (size_t)GW_STATE_SIZE, "pin save cursor");
+    crc = le32(buffer + GW_STATE_OFF_CRC32);
+
+    file = fopen(GW_STATE_SIZE_PIN, "rb");
+    if (file == NULL) {
+        fprintf(stderr, "FAIL: cannot open state pin %s\n", GW_STATE_SIZE_PIN);
+        exit(1);
+    }
+    while (fgets(line, sizeof line, file) != NULL) {
+        unsigned long value = 0;
+        if (sscanf(line, "size=%lu", &value) == 1) {
+            pin_size = value;
+            ++size_lines;
+        } else if (sscanf(line, "crc32=%lx", &value) == 1) {
+            pin_crc = value;
+            ++crc_lines;
+        }
+    }
+    fclose(file);
+
+    if (size_lines != 1) {
+        fprintf(stderr, "FAIL: %s has %d size= lines, expected exactly one\n",
+                GW_STATE_SIZE_PIN, size_lines);
+        exit(1);
+    }
+    if (crc_lines != 1) {
+        fprintf(stderr, "FAIL: %s has %d crc32= lines, expected exactly one\n",
+                GW_STATE_SIZE_PIN, crc_lines);
+        exit(1);
+    }
+    if (pin_size != (unsigned long)GW_STATE_SIZE) {
+        fprintf(stderr, "FAIL: pinned size %lu != GW_STATE_SIZE %lu in %s\n",
+                pin_size, (unsigned long)GW_STATE_SIZE, GW_STATE_SIZE_PIN);
+        exit(1);
+    }
+    if ((uint32_t)pin_crc != crc) {
+        fprintf(stderr,
+                "FAIL: pinned crc32 %08lx != recomputed %08x in %s\n",
+                pin_crc, (unsigned)crc, GW_STATE_SIZE_PIN);
+        exit(1);
+    }
+    printf("state_size_pin=%lu\n", pin_size);
+    printf("state_crc32_pin=%08lx\n", pin_crc);
+
+    free(buffer);
+    gw_destroy(m);
+    puts("size pin: PASS");
+}
+
 int main(void)
 {
     header_fields();
     header_and_crc();
     size_print();
+    size_pin();
     api11_surface();
     result_refusal();
     read_only();

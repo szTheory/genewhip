@@ -955,6 +955,11 @@ if(BUILD_TESTING)
   add_executable(state_contract tests/api/state_contract.c)
   target_link_libraries(state_contract PRIVATE Genewhip::core)
   set_target_properties(state_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  # The pin file carries the published size and the deterministic minimal
+  # machine's CRC-32; the size_pin leg binds both to the compiled constants in
+  # every lane, so a changed byte or body fails here rather than only in prose.
+  target_compile_definitions(state_contract PRIVATE
+    GW_STATE_SIZE_PIN="${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_size.txt")
   add_test(NAME state_contract COMMAND state_contract)
   set_tests_properties(state_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
   if(GENEWHIP_TEST_HOOKS)
