@@ -50,6 +50,10 @@ EXEMPTIONS = (
      "the loader/refusal matrix, which writes deliberately malformed bytes"),
     ("tests/api/state_load_fuzz.c",
      "the body-aware mutation lane"),
+    ("tests/api/state_replay_process.c",
+     "the cross-process helper must serialize the exact bytes that cross the "
+     "process boundary, and --emit-pointer deliberately writes an invalid "
+     "rom_digest, so it cannot route every write through state_save_and_validate"),
 )
 
 WRITER_PATTERNS = (

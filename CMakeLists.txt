@@ -1015,6 +1015,18 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-b/game.bin
     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/independent-game-v2/game.bin)
   set_tests_properties(state_replay_equivalence PROPERTIES TIMEOUT 120 LABELS triage-contract)
+  # Cross-process state replay (PROOF-02): the helper has no test hooks and writes
+  # only to a caller-supplied temporary path, so it registers unconditionally and
+  # the two-process driver runs in the hooks-off production lane too.
+  add_executable(state_replay_process tests/api/state_replay_process.c)
+  target_link_libraries(state_replay_process PRIVATE Genewhip::core)
+  set_target_properties(state_replay_process PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME state_replay_process_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_replay_process_contract.py
+    --helper $<TARGET_FILE:state_replay_process>
+    --fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
+  set_tests_properties(state_replay_process_contract PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
   # test hooks, so it registers unconditionally.
   add_executable(bus_window_contract tests/api/bus_window_contract.c)
