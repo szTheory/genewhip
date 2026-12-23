@@ -131,6 +131,13 @@ PHASE45_CONTRACTS = (
     "state_load_fuzz",
 )
 
+PHASE46_CONTRACTS = (
+    # Public-API serialized replay equivalence (PROOF-01). It reads the public
+    # API only, so it registers unconditionally and runs in the hooks-off
+    # production lane where the milestone acceptance gate must live.
+    "state_replay_equivalence",
+)
+
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE36_CONTRACTS)
                                      | set(IMAGE_CONTRACTS)
@@ -139,7 +146,8 @@ REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE42_CONTRACTS)
                                      | set(PHASE43_CONTRACTS)
                                      | set(PHASE44_CONTRACTS)
-                                     | set(PHASE45_CONTRACTS)))
+                                     | set(PHASE45_CONTRACTS)
+                                     | set(PHASE46_CONTRACTS)))
 
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 TRUTHY = frozenset({"1", "ON", "TRUE", "YES"})
@@ -379,8 +387,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 39)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 39)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 40)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 40)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
