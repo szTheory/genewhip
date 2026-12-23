@@ -372,6 +372,174 @@ static uint64_t get_le64(const uint8_t *p)
     return value;
 }
 
+/* The composite refusal oracle. A whole-struct memcmp of gw_machine is
+ * prohibited (the caller's config padding, the ROM pointer and the
+ * hooks-conditional test tail are not state), so the oracle captures the
+ * canonical serialization plus the ROM identity, the allocation counters and the
+ * public-query answers, and compares each. */
+typedef struct machine_snapshot {
+    uint8_t *state;                   /* gw_state_write, GW_STATE_SIZE bytes */
+    gw_vdp_observation observation;   /* gw_get_observation, whole struct */
+    gw_status field_status;           /* gw_get_video_field return */
+    gw_video_field field;
+    uint8_t *pixels;                  /* field pixels when field_status == GW_OK */
+    size_t pixels_bytes;
+    gw_diagnostic_record diagnostics; /* gw_get_diagnostics */
+    uint8_t *ram;                     /* gw_peek_memory over GW_RAM_SIZE */
+    uint8_t *rom;
+    size_t rom_size;
+    uint64_t rom_digest;
+    uint8_t has_field;
+    uint64_t front_sequence;
+    uint32_t front_width;
+    size_t audio_trace_capacity;
+    size_t diagnostic_capacity;
+#ifdef GW_TEST_HOOKS
+    uint64_t alloc_count;
+    size_t owned_current;
+    size_t owned_peak;
+#endif
+} machine_snapshot;
+
+static void snapshot_capture(gw_machine *m, machine_snapshot *s)
+{
+    const uint32_t *px = NULL;
+
+    memset(s, 0, sizeof *s);
+    s->state = malloc(GW_STATE_SIZE);
+    s->ram = malloc(GW_RAM_SIZE);
+    CHECK(s->state != NULL && s->ram != NULL, "oracle snapshot buffers");
+    CHECK(gw_state_write(m, s->state) == (size_t)GW_STATE_SIZE,
+          "oracle canonical serialization");
+    memset(&s->observation, 0, sizeof s->observation);
+    s->observation.struct_size = sizeof s->observation;
+    s->observation.version = GW_API_VERSION;
+    CHECK(gw_get_observation(m, &s->observation) == GW_OK,
+          "oracle observation");
+    memset(&s->field, 0, sizeof s->field);
+    s->field.struct_size = sizeof s->field;
+    s->field.version = GW_API_VERSION;
+    s->field_status = gw_get_video_field(m, &s->field, &px);
+    if (s->field_status == GW_OK) {
+        s->pixels_bytes = (size_t)s->field.pitch_bytes * s->field.height;
+        s->pixels = malloc(s->pixels_bytes);
+        CHECK(s->pixels != NULL, "oracle pixel buffer");
+        memcpy(s->pixels, px, s->pixels_bytes);
+    }
+    memset(&s->diagnostics, 0, sizeof s->diagnostics);
+    s->diagnostics.struct_size = sizeof s->diagnostics;
+    s->diagnostics.version = GW_API_VERSION;
+    CHECK(gw_get_diagnostics(m, &s->diagnostics) == GW_OK, "oracle diagnostics");
+    CHECK(gw_peek_memory(m, 0xff0000u, s->ram, GW_RAM_SIZE) == GW_OK,
+          "oracle RAM peek");
+    s->rom = m->rom;
+    s->rom_size = m->rom_size;
+    s->rom_digest = m->rom_digest;
+    s->has_field = m->video.has_field;
+    s->front_sequence = m->video.front_sequence;
+    s->front_width = m->video.front_width;
+    s->audio_trace_capacity = m->audio.trace_capacity;
+    s->diagnostic_capacity = m->diagnostic_capacity;
+#ifdef GW_TEST_HOOKS
+    s->alloc_count = gw_test_allocation_count(m);
+    s->owned_current = gw_test_owned_bytes_current(m);
+    s->owned_peak = gw_test_owned_bytes_peak(m);
+#endif
+}
+
+/* Non-zero when anything the oracle captures changed since `s` was taken. */
+static int snapshot_differs(gw_machine *m, const machine_snapshot *s)
+{
+    uint8_t *now = malloc(GW_STATE_SIZE);
+    uint8_t *ram_now = malloc(GW_RAM_SIZE);
+    gw_vdp_observation obs;
+    gw_video_field field;
+    gw_diagnostic_record diag;
+    gw_status field_status;
+    const uint32_t *px = NULL;
+    int differs = 0;
+
+    CHECK(now != NULL && ram_now != NULL, "oracle recheck buffers");
+    if (gw_state_write(m, now) != (size_t)GW_STATE_SIZE ||
+        memcmp(now, s->state, GW_STATE_SIZE) != 0) differs = 1;
+    if (m->rom != s->rom || m->rom_size != s->rom_size ||
+        m->rom_digest != s->rom_digest) differs = 1;
+#ifdef GW_TEST_HOOKS
+    if (gw_test_allocation_count(m) != s->alloc_count ||
+        gw_test_owned_bytes_current(m) != s->owned_current ||
+        gw_test_owned_bytes_peak(m) != s->owned_peak) differs = 1;
+#endif
+    memset(&obs, 0, sizeof obs);
+    obs.struct_size = sizeof obs;
+    obs.version = GW_API_VERSION;
+    if (gw_get_observation(m, &obs) != GW_OK ||
+        memcmp(&obs, &s->observation, sizeof obs) != 0) differs = 1;
+    memset(&field, 0, sizeof field);
+    field.struct_size = sizeof field;
+    field.version = GW_API_VERSION;
+    field_status = gw_get_video_field(m, &field, &px);
+    if (field_status != s->field_status) differs = 1;
+    if (field_status == GW_OK &&
+        (s->pixels == NULL ||
+         s->pixels_bytes != (size_t)field.pitch_bytes * field.height ||
+         memcmp(px, s->pixels, s->pixels_bytes) != 0)) differs = 1;
+    memset(&diag, 0, sizeof diag);
+    diag.struct_size = sizeof diag;
+    diag.version = GW_API_VERSION;
+    if (gw_get_diagnostics(m, &diag) != GW_OK ||
+        memcmp(&diag, &s->diagnostics, sizeof diag) != 0) differs = 1;
+    if (gw_peek_memory(m, 0xff0000u, ram_now, GW_RAM_SIZE) != GW_OK ||
+        memcmp(ram_now, s->ram, GW_RAM_SIZE) != 0) differs = 1;
+    if (m->video.has_field != s->has_field ||
+        m->video.front_sequence != s->front_sequence ||
+        m->video.front_width != s->front_width ||
+        m->audio.trace_capacity != s->audio_trace_capacity ||
+        m->diagnostic_capacity != s->diagnostic_capacity) differs = 1;
+
+    free(now);
+    free(ram_now);
+    return differs;
+}
+
+static void snapshot_free(machine_snapshot *s)
+{
+    free(s->state);
+    free(s->ram);
+    free(s->pixels);
+    memset(s, 0, sizeof *s);
+}
+
+/* A candidate load, either the real one or a deliberately faulty one. */
+typedef gw_status (*load_candidate)(gw_machine *m, const void *bytes,
+                                    size_t size, gw_state_load_result *r);
+
+/* Run `candidate` and report whether the machine is unchanged from the
+ * pre-captured snapshot. The caller asserts the status and typed reason. */
+static int oracle_unchanged(gw_machine *m, const machine_snapshot *before,
+    load_candidate candidate, const uint8_t *bytes, size_t size,
+    gw_state_load_result *r)
+{
+    candidate(m, bytes, size, r);
+    return !snapshot_differs(m, before);
+}
+
+/* A test-local loader that writes before validating: it copies the header tick
+ * into the machine, then reports the refusal the real loader gives for the same
+ * checksum-invalid input. The oracle must see the early write. */
+static gw_status bad_loader_apply_before_validate(gw_machine *m,
+    const void *bytes, size_t size, gw_state_load_result *r)
+{
+    const uint8_t *b = bytes;
+    (void)size;
+    m->tick = get_le64(b + GW_STATE_OFF_EMULATED_TICK) + 1u;
+    if (r) {
+        r->status = GW_ERROR_STATE;
+        r->reason = GW_STATE_REASON_CHECKSUM;
+        r->flags = 0u;
+    }
+    return GW_ERROR_STATE;
+}
+
 /* A fresh machine that is otherwise valid: a cold-init machine only lacks a
  * latched back_width (the renderer has not run), so set the one field the range
  * gate requires. tick 0 and finalised_frames 0 satisfy the cross-field equality
@@ -384,58 +552,36 @@ static gw_machine *valid_source(void)
 }
 
 /* Load `buffer` into `dest` and prove the refusal: the exact status and typed
- * reason, no allocation, and a byte-identical canonical serialization. The
- * canonical serialization is the oracle, never a whole-struct memcmp (the
- * caller's config padding, ROM pointer and hooks tail are not state). */
+ * reason and an unchanged machine under the composite oracle (canonical
+ * serialization, ROM identity, allocation counters and public queries). Never a
+ * whole-struct memcmp (the caller's config padding, ROM pointer and hooks tail
+ * are not state). */
 static void assert_content_refused(gw_machine *dest, const uint8_t *buffer,
     size_t size, uint32_t want_reason, const char *name)
 {
-    uint8_t *before = malloc(GW_STATE_SIZE);
-    uint8_t *after = malloc(GW_STATE_SIZE);
+    machine_snapshot before;
     gw_config config0 = dest->config;
     gw_state_load_result r;
-    gw_status status;
-#ifdef GW_TEST_HOOKS
-    uint64_t alloc0;
-    size_t current0, peak0;
-#endif
 
-    CHECK(before != NULL && after != NULL, "refusal oracle buffers");
-    CHECK(gw_state_write(dest, before) == (size_t)GW_STATE_SIZE,
-          "refusal oracle before");
-#ifdef GW_TEST_HOOKS
-    alloc0 = gw_test_allocation_count(dest);
-    current0 = gw_test_owned_bytes_current(dest);
-    peak0 = gw_test_owned_bytes_peak(dest);
-#endif
+    snapshot_capture(dest, &before);
     init_load_result(&r);
-    status = gw_set_state_data(dest, buffer, size, &r);
-    if (status != GW_ERROR_STATE || r.status != GW_ERROR_STATE ||
-        r.reason != want_reason) {
+    if (!oracle_unchanged(dest, &before, gw_set_state_data, buffer, size, &r)) {
+        fprintf(stderr,
+                "FAIL: %s changed the machine on refusal (line %d)\n",
+                name, __LINE__);
+        exit(1);
+    }
+    if (r.status != GW_ERROR_STATE || r.reason != want_reason) {
         fprintf(stderr,
                 "FAIL: %s returned status=%u reason=%u, expected state/%u "
-                "(line %d)\n", name, (unsigned)status, (unsigned)r.reason,
+                "(line %d)\n", name, (unsigned)r.status, (unsigned)r.reason,
                 (unsigned)want_reason, __LINE__);
         exit(1);
     }
     CHECK(r.flags == 0, "refusal flags zero");
-#ifdef GW_TEST_HOOKS
-    CHECK(gw_test_allocation_count(dest) == alloc0,
-          "refusal allocates nothing (count)");
-    CHECK(gw_test_owned_bytes_current(dest) == current0,
-          "refusal allocates nothing (current)");
-    CHECK(gw_test_owned_bytes_peak(dest) == peak0,
-          "refusal allocates nothing (peak)");
-#endif
-    CHECK(gw_state_write(dest, after) == (size_t)GW_STATE_SIZE,
-          "refusal oracle after");
-    CHECK(memcmp(before, after, GW_STATE_SIZE) == 0,
-          "a refusal leaves the canonical serialization byte-identical");
     CHECK(memcmp(&dest->config, &config0, sizeof config0) == 0,
           "a refusal never writes the config");
-
-    free(before);
-    free(after);
+    snapshot_free(&before);
 }
 
 /* Every header and body gate: the mutation is applied to a valid state, the CRC
@@ -948,14 +1094,10 @@ static void twin_identity(const char *dir)
     gw_machine *smd_m;
     gw_machine *minimal;
     uint8_t *buffer = malloc(GW_STATE_SIZE);
-    uint8_t *before = malloc(GW_STATE_SIZE);
-    uint8_t *after = malloc(GW_STATE_SIZE);
+    machine_snapshot snap;
     gw_state_load_result r;
-    uint8_t *rom0;
-    size_t size0;
-    uint64_t digest0;
 
-    CHECK(buffer != NULL && before != NULL && after != NULL, "twin buffers");
+    CHECK(buffer != NULL, "twin buffers");
     CHECK(snprintf(raw_path, sizeof raw_path, "%s/save.bin", dir) > 0,
           "compose raw twin path");
     CHECK(snprintf(smd_path, sizeof smd_path, "%s/save.smd", dir) > 0,
@@ -989,46 +1131,36 @@ static void twin_identity(const char *dir)
     CHECK(gw_set_state_data(smd_m, buffer, GW_STATE_SIZE, &r) == GW_OK,
           "the same decoded digest loads across the twins");
 
-    /* Negative, both directions: a different decoded ROM is refused. */
+    /* Negative, both directions: a different decoded ROM is refused, and the
+     * composite oracle shows the twin's ROM pointer, size, digest and every
+     * other captured value are unchanged. */
     minimal = valid_source();
     CHECK(gw_state_write(minimal, buffer) == (size_t)GW_STATE_SIZE,
           "minimal save");
 
-    rom0 = smd_m->rom;
-    size0 = smd_m->rom_size;
-    digest0 = smd_m->rom_digest;
-    CHECK(gw_state_write(smd_m, before) == (size_t)GW_STATE_SIZE,
-          "SMD twin before");
+    snapshot_capture(smd_m, &snap);
     init_load_result(&r);
-    CHECK(gw_set_state_data(smd_m, buffer, GW_STATE_SIZE, &r) ==
-          GW_ERROR_STATE, "a wrong digest is refused into the twin");
-    CHECK(r.reason == GW_STATE_REASON_ROM_IDENTITY, "wrong digest reason");
-    CHECK(smd_m->rom == rom0 && smd_m->rom_size == size0 &&
-          smd_m->rom_digest == digest0,
-          "a ROM identity refusal leaves the ROM pointer, size and digest");
-    CHECK(gw_state_write(smd_m, after) == (size_t)GW_STATE_SIZE,
-          "SMD twin after");
-    CHECK(memcmp(before, after, GW_STATE_SIZE) == 0,
-          "a ROM identity refusal leaves the twin byte-identical");
+    CHECK(oracle_unchanged(smd_m, &snap, gw_set_state_data, buffer,
+                           GW_STATE_SIZE, &r),
+          "a wrong digest leaves the twin unchanged");
+    CHECK(r.status == GW_ERROR_STATE &&
+          r.reason == GW_STATE_REASON_ROM_IDENTITY, "wrong digest reason");
+    snapshot_free(&snap);
 
     /* The other direction: save from the twin, load into the minimal machine. */
     CHECK(gw_state_write(smd_m, buffer) == (size_t)GW_STATE_SIZE,
           "twin save for the reverse direction");
-    rom0 = minimal->rom;
-    size0 = minimal->rom_size;
-    digest0 = minimal->rom_digest;
+    snapshot_capture(minimal, &snap);
     init_load_result(&r);
-    CHECK(gw_set_state_data(minimal, buffer, GW_STATE_SIZE, &r) ==
-          GW_ERROR_STATE, "a wrong digest is refused into the minimal machine");
-    CHECK(r.reason == GW_STATE_REASON_ROM_IDENTITY,
+    CHECK(oracle_unchanged(minimal, &snap, gw_set_state_data, buffer,
+                           GW_STATE_SIZE, &r),
+          "a wrong digest leaves the minimal machine unchanged");
+    CHECK(r.status == GW_ERROR_STATE &&
+          r.reason == GW_STATE_REASON_ROM_IDENTITY,
           "reverse wrong digest reason");
-    CHECK(minimal->rom == rom0 && minimal->rom_size == size0 &&
-          minimal->rom_digest == digest0,
-          "the reverse refusal leaves the ROM pointer, size and digest");
+    snapshot_free(&snap);
 
     free(buffer);
-    free(before);
-    free(after);
     gw_destroy(minimal);
     gw_destroy(smd_m);
     gw_destroy(raw_m);
@@ -1190,6 +1322,77 @@ static void sram_adoption(void)
     puts("sram adoption: PASS");
 }
 
+/* Two controls that share their input, so neither can pass vacuously. A
+ * checksum-invalid state (one body byte flipped, stored CRC left stale) is
+ * refused by the real loader; a checksum-valid state is applied by it.
+ *
+ * Control A proves the differ can fail: a successful load is supposed to change
+ * the machine, so an oracle that reported "unchanged" there would be blind.
+ *
+ * Control B proves the guard is load-bearing: a test-local loader writes before
+ * validating, so it fails the oracle on the checksum-invalid input; the real
+ * loader on that same input must not. Both runs take an input the loader refuses,
+ * so the early write is the only observable difference; running the real loader
+ * on a valid state here would fail for the right reason but prove the wrong
+ * thing. */
+static void oracle_controls(void)
+{
+    gw_machine *source = valid_source();
+    gw_machine *valid_dest = make_machine();
+    gw_machine *bad_dest = make_machine();
+    gw_machine *refuse_dest = make_machine();
+    uint8_t *valid = malloc(GW_STATE_SIZE);
+    uint8_t *invalid = malloc(GW_STATE_SIZE);
+    machine_snapshot snap;
+    gw_state_load_result r;
+
+    CHECK(valid != NULL && invalid != NULL, "control buffers");
+    /* One field makes the valid state differ from a fresh destination in tick,
+     * audio and pixels, so the successful load is observable. */
+    run(source, GW_FIELD_TICKS);
+    CHECK(gw_state_write(source, valid) == (size_t)GW_STATE_SIZE,
+          "control valid save");
+    memcpy(invalid, valid, GW_STATE_SIZE);
+    invalid[GW_STATE_SIZE / 2u] ^= 0xFFu; /* body flip, stored CRC stale */
+
+    /* Control A: the differ can fail. */
+    snapshot_capture(valid_dest, &snap);
+    init_load_result(&r);
+    CHECK(!oracle_unchanged(valid_dest, &snap, gw_set_state_data, valid,
+                            GW_STATE_SIZE, &r),
+          "control A: a successful load changes the machine");
+    CHECK(r.status == GW_OK, "control A: the valid state loads");
+    snapshot_free(&snap);
+
+    /* Control B: a loader that writes before validating fails the oracle. */
+    snapshot_capture(bad_dest, &snap);
+    init_load_result(&r);
+    CHECK(!oracle_unchanged(bad_dest, &snap, bad_loader_apply_before_validate,
+                            invalid, GW_STATE_SIZE, &r),
+          "control B: the bad loader's early write fails the oracle");
+    CHECK(r.status == GW_ERROR_STATE && r.reason == GW_STATE_REASON_CHECKSUM,
+          "control B: the bad loader reports CHECKSUM");
+    snapshot_free(&snap);
+
+    /* Control B: the real loader leaves the same input unchanged. */
+    snapshot_capture(refuse_dest, &snap);
+    init_load_result(&r);
+    CHECK(oracle_unchanged(refuse_dest, &snap, gw_set_state_data, invalid,
+                           GW_STATE_SIZE, &r),
+          "control B: the real loader leaves the same input unchanged");
+    CHECK(r.status == GW_ERROR_STATE && r.reason == GW_STATE_REASON_CHECKSUM,
+          "control B: the real loader refuses the input with CHECKSUM");
+    snapshot_free(&snap);
+
+    free(valid);
+    free(invalid);
+    gw_destroy(refuse_dest);
+    gw_destroy(bad_dest);
+    gw_destroy(valid_dest);
+    gw_destroy(source);
+    puts("refusal oracle controls: PASS");
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2, "fixture directory argument");
@@ -1208,6 +1411,7 @@ int main(int argc, char **argv)
     twin_identity(argv[1]);
     config_identity();
     sram_adoption();
+    oracle_controls();
     puts("state_load_contract: PASS");
     return 0;
 }
