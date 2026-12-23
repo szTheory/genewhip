@@ -37,7 +37,7 @@ The checksum field sits at offset 32, which splits the two CRC-32 spans.
 `header_size` and `total_size` are kept deliberately. They let a host-side
 inspector describe a state without linking the core, and they are tripwires: a
 reader validates `total_size` as an equality against the constant before it
-reads any field.
+trusts any body offset.
 
 ## Checksum rule
 
