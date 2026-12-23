@@ -622,6 +622,41 @@ static void save_after_load_round_trip(void)
  * loader's audio.finalised_frames == frames_at(tick) gate refuses a save taken
  * right after a reset. Reset until one crosses a frame boundary (the case that
  * actually breaks the equality), then save and load. */
+/* Loading the SAME bytes twice must be idempotent: the second load starts from a
+ * machine the first load already produced, and must leave it identical. This is
+ * LOAD-01/LOAD-06's repeated-load property; save_after_load_round_trip loads a
+ * re-saved state, not the same input twice, so it does not cover this. */
+static void repeated_load_is_idempotent(void)
+{
+    gw_machine *source = make_machine();
+    gw_machine *dest = make_machine();
+    machine_snapshot before;
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+
+    CHECK(buffer != NULL, "repeated-load buffer");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "repeated-load source save");
+
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "repeated-load first load");
+    snapshot_capture(dest, &before);
+
+    /* The same bytes, into the machine the first load already built. */
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "repeated-load second load");
+    CHECK(!snapshot_differs(dest, &before),
+          "a second load of the same bytes leaves the machine identical");
+
+    snapshot_free(&before);
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("repeated load is idempotent: PASS");
+}
+
 static void save_after_console_reset(void)
 {
     gw_machine *source = make_machine();
@@ -1549,6 +1584,7 @@ int main(int argc, char **argv)
     happy_path();
     save_before_first_field();
     save_after_load_round_trip();
+    repeated_load_is_idempotent();
     save_after_console_reset();
     result_reset_equivalence();
     header_and_body_refusals();
