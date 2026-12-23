@@ -1893,6 +1893,133 @@ static void run_state_save_ram(libretro_api *api, const char *rom_path)
     puts("PASS: restore re-pulls the save mirror across a fresh adapter session");
 }
 
+/* One captured post-restore field: packed XRGB bytes and the delivered stereo
+ * PCM, owned by the caller and freed after the comparison. */
+typedef struct state_capture {
+    unsigned width;
+    unsigned height;
+    size_t video_bytes;
+    uint8_t *video;
+    size_t audio_frames;
+    int16_t *pcm;
+} state_capture;
+
+static void capture_field(state_capture *capture)
+{
+    size_t pcm_bytes = audio_observed_frames * 2u * sizeof(int16_t);
+
+    CHECK(video_calls == 1u && callback_geometry_valid,
+        "the state fixture delivers one valid field");
+    CHECK(callback_audio_valid, "the state fixture delivers valid PCM");
+    capture->width = callback_width;
+    capture->height = callback_height;
+    capture->video_bytes = callback_video_bytes;
+    capture->video = (uint8_t *)malloc(callback_video_bytes);
+    CHECK(capture->video != NULL, "allocate a captured field");
+    memcpy(capture->video, callback_video, callback_video_bytes);
+    capture->audio_frames = audio_observed_frames;
+    capture->pcm = (int16_t *)malloc(pcm_bytes == 0u ? 1u : pcm_bytes);
+    CHECK(capture->pcm != NULL, "allocate captured PCM");
+    if (pcm_bytes > 0u)
+        memcpy(capture->pcm, callback_audio, pcm_bytes);
+}
+
+static void free_capture(state_capture *capture)
+{
+    free(capture->video);
+    free(capture->pcm);
+    capture->video = NULL;
+    capture->pcm = NULL;
+}
+
+#define STATE_AUDIO_LEAD_FIELDS 2u
+#define STATE_AUDIO_TAIL_FIELDS 3u
+
+/* Restore continuity A/B for the audio index across a fresh adapter session.
+ * Session A runs lead fields, serializes, then records M continuation fields.
+ * A fresh session (unload + load) resets next_audio_index to 0; the restore must
+ * re-baseline it from the restored first index so the first drain matches. Before
+ * the fix that drain fails, the first field delivers no PCM, and run_failed is
+ * sticky for every later field. */
+static void run_state_audio(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+    uint8_t *state = NULL;
+    size_t state_size;
+    state_capture expected[STATE_AUDIO_TAIL_FIELDS];
+    state_capture actual[STATE_AUDIO_TAIL_FIELDS];
+    unsigned field;
+
+    memset(expected, 0, sizeof(expected));
+    memset(actual, 0, sizeof(actual));
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the state-stress fixture for the audio A/B");
+
+    for (field = 0u; field < STATE_AUDIO_LEAD_FIELDS; ++field) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid,
+            "the state fixture completes a lead field");
+    }
+
+    state_size = api->serialize_size();
+    CHECK(state_size > 0u, "the loaded fixture advertises a state size");
+    state = (uint8_t *)malloc(state_size);
+    CHECK(state != NULL, "allocate the state buffer for the audio A/B");
+    CHECK(api->serialize(state, state_size), "serialize the mid-game state");
+
+    /* Session A continuation: the straight run of M fields from the saved state. */
+    for (field = 0u; field < STATE_AUDIO_TAIL_FIELDS; ++field) {
+        begin_run_observation();
+        api->run();
+        capture_field(&expected[field]);
+    }
+
+    /* Fresh session: unload + load resets next_audio_index to 0; the restore must
+     * re-baseline it from the restored first index. */
+    api->unload_game();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "reload the same bytes into a fresh session");
+    CHECK(api->unserialize(state, state_size),
+        "restore the mid-game state across a fresh session");
+
+    for (field = 0u; field < STATE_AUDIO_TAIL_FIELDS; ++field) {
+        begin_run_observation();
+        api->run();
+        CHECK(audio_frames > 0u,
+            "each post-restore field delivers PCM after the audio re-baseline");
+        capture_field(&actual[field]);
+    }
+
+    for (field = 0u; field < STATE_AUDIO_TAIL_FIELDS; ++field) {
+        CHECK(actual[field].width == expected[field].width &&
+            actual[field].height == expected[field].height &&
+            actual[field].video_bytes == expected[field].video_bytes &&
+            memcmp(actual[field].video, expected[field].video,
+                expected[field].video_bytes) == 0,
+            "each post-restore field matches the continuation video");
+        CHECK(actual[field].audio_frames == expected[field].audio_frames &&
+            memcmp(actual[field].pcm, expected[field].pcm,
+                expected[field].audio_frames * 2u * sizeof(int16_t)) == 0,
+            "each post-restore field matches the continuation PCM");
+    }
+
+    api->unload_game();
+    api->deinit();
+    for (field = 0u; field < STATE_AUDIO_TAIL_FIELDS; ++field) {
+        free_capture(&expected[field]);
+        free_capture(&actual[field]);
+    }
+    free(state);
+    free(rom);
+    puts("PASS: restore re-baselines the audio index across a fresh adapter session");
+}
+
 /* One bounded load of the SMD battery-save twin through the real module. The
  * adapter maps decoded header facts to the save profile before gw_create, so a
  * regression to a raw container offset would expose no save region here even
@@ -2427,6 +2554,8 @@ int main(int argc, char **argv)
         run_state(&api, argv[3]);
     else if (strcmp(argv[1], "state-save-ram") == 0)
         run_state_save_ram(&api, argv[3]);
+    else if (strcmp(argv[1], "state-audio") == 0)
+        run_state_audio(&api, argv[3]);
     else if (strcmp(argv[1], "mapper") == 0)
         run_mapper(&api, argv[3]);
     else if (strcmp(argv[1], "log-rejection") == 0)
@@ -2436,7 +2565,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, mapper, log-rejection, region-notice or image-parity");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, state-audio, mapper, log-rejection, region-notice or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;
