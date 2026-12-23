@@ -339,7 +339,7 @@ static row_result replay_row(const char *path, uint64_t save_tick,
     source = load_title(path);
     for (attempt = 0;; ++attempt) {
         run(source, save_tick + (uint64_t)attempt * retry_spacing);
-        if (predicate == NULL || predicate(source)) break;
+        if (predicate(source)) break;
         if (attempt + 1u >= retries) {
             snprintf(message, sizeof message, "control invalid: %s", condition);
             CHECK(0, message);
@@ -422,7 +422,8 @@ static row_result replay_row(const char *path, uint64_t save_tick,
         run_field(dest, target);
         compare_video(source, dest);
         ++result.pictures;
-        result.non_uniform += (unsigned)picture_non_uniform(dest);
+        if (flags & ROW_NON_UNIFORM)
+            result.non_uniform += (unsigned)picture_non_uniform(dest);
         result.pcm_frames += compare_pcm(source, dest);
     }
     CHECK(result.pictures == fields,
@@ -528,6 +529,8 @@ int main(int argc, char **argv)
                        "soak fresh control", pred_soak, NULL, 0u, 1u,
                        ROW_QUIET | ROW_FRESH_CONTROL, REPLAY_FIELDS);
         soak_fresh_diverged += (unsigned)r.fresh_diverged;
+        printf("soak fresh control: title %u diverged=%d\n", title,
+               r.fresh_diverged);
     }
     CHECK(soak_fresh_diverged > 0,
           "control invalid: soak fresh control did not diverge");
