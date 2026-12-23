@@ -6,14 +6,15 @@ The shared helper ``state_save_and_validate`` in ``tests/api/contract.h`` writes
 the state once and validates the bytes the writer just produced (the hooks
 validate-only cursor, or a same-config scratch machine in the hooks-off lane).
 A test that calls ``gw_get_state_data`` or ``gw_state_write`` directly bypasses
-that validation, so this contract scans every ``tests/api`` C source and header
-and refuses a bare writer call unless the file is on a documented exemption
-table.
+that validation, so this contract scans every tracked C source and header under
+``tests/`` and refuses a bare writer call unless the file is on a documented
+exemption table.
 
 Comments and string/char literals are stripped before matching, so a prose
-mention cannot trip the gate. The scan reads only ``tests/api/*.c`` and
-``tests/api/*.h`` (a C API cannot be called from Python, so the Python evidence
-files are out of scope and this contract cannot match its own source).
+mention cannot trip the gate. The scan covers every ``tests/**/*.c`` and
+``tests/**/*.h`` (a C API cannot be called from Python, so the Python evidence
+files are out of scope and this contract cannot match its own source), so a
+saving test added outside ``tests/api`` cannot escape.
 
 The exemption table is validated entry by entry, never by a fixed count: a path
 that is absent from the enumeration or no longer contains a writer call is
@@ -36,7 +37,7 @@ import sys
 sys.dont_write_bytecode = True
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-API_DIR = "tests/api/"
+TESTS_DIR = "tests/"
 
 # The documented exemption table: (path, reason). Each entry is a file that must
 # write state deliberately, plus the one sanctioned shared helper. Every entry is
@@ -122,7 +123,7 @@ def calls_writer(text):
 
 
 def tracked_sources(root=ROOT):
-    """Map every enumerated tests/api C source/header to its text.
+    """Map every enumerated tests C source/header to its text.
 
     Tracked plus untracked-but-not-ignored, so a test file created in the same
     change is scanned before it is committed. Build-tree paths never appear.
@@ -133,7 +134,7 @@ def tracked_sources(root=ROOT):
         check=True, capture_output=True, text=True, timeout=60)
     sources = {}
     for name in completed.stdout.split("\0"):
-        if not name.startswith(API_DIR):
+        if not name.startswith(TESTS_DIR):
             continue
         if not (name.endswith(".c") or name.endswith(".h")):
             continue
@@ -178,6 +179,17 @@ def run_controls(sources):
                        "bare-writer: tests/api/state_replay_equivalence.c",
                        "bare-writer names the rewritten saving test")
 
+    # The broadened scan must catch a saving test outside tests/api, not only the
+    # directory the earlier gate covered.
+    non_api = next(path for path in sorted(base)
+                   if not path.startswith("tests/api/") and path.endswith(".c"))
+    injected = dict(base)
+    injected[non_api] = (base[non_api] +
+                         "\nvoid probe_non_api(gw_machine *m, uint8_t *b) "
+                         "{ (void)gw_state_write(m, b); }\n")
+    _require_rejection(injected, "bare-writer: %s" % non_api,
+                       "bare-writer names a non-tests/api saving test")
+
     removed = dict(base)
     del removed["tests/api/state_load_fuzz.c"]
     _require_rejection(removed,
@@ -200,7 +212,7 @@ def main(argv=None):
         sources = tracked_sources(ROOT)
         scan(sources)
         run_controls(sources)
-        print("PASS: state_save_validate_contract (%d tests/api sources scanned, "
+        print("PASS: state_save_validate_contract (%d tests sources scanned, "
               "%d exemptions validated, copied-mapping controls)"
               % (len(sources), len(EXEMPTIONS)))
         return 0
