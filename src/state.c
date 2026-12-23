@@ -898,4 +898,21 @@ size_t gw_test_state_apply_cursor(gw_machine *machine, const uint8_t *bytes,
     state_apply(machine, bytes, size, &validated, &cursor);
     return cursor;
 }
+
+/* Test hook: does `state_capture` recognize this roster path? The range and
+ * domain gates are keyed by stringified roster paths, so a roster rename that
+ * misses the capture list would silently disable a bound. state_load_contract
+ * walks the roster and asks this for every expected gate name, so a rename fails
+ * by name instead of passing. */
+int gw_test_state_capture_recognizes(const char *path)
+{
+    state_validated zero;
+    state_validated captured;
+
+    if (!path) return 0;
+    memset(&zero, 0, sizeof zero);
+    memset(&captured, 0, sizeof captured);
+    state_capture(&captured, path, 1u);
+    return memcmp(&captured, &zero, sizeof captured) != 0;
+}
 #endif

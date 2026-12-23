@@ -1045,8 +1045,13 @@ static void flag_domain(void)
     gw_destroy(src); \
 } while (0)
     FLAG_CASE(src->vdp.vint_pending = 2u);
+    FLAG_CASE(src->vdp.hint_pending = 2u);
+    FLAG_CASE(src->vdp.vint_scheduled = 2u);
     FLAG_CASE(src->vdp.hint_scheduled = 2u);
+    FLAG_CASE(src->vdp.sprite_eval.overflow = 2u);
+    FLAG_CASE(src->vdp.sprite_eval.masked = 2u);
     FLAG_CASE(src->vdp.sprite_eval.valid = 2u);
+    FLAG_CASE(src->vdp.sprite_eval.fetched = 2u);
     FLAG_CASE(src->vdp.latch_pending = 2u);
     FLAG_CASE(src->vdp.dma.fill_pending = 2u);
     FLAG_CASE(src->vdp.interlace2 = 2u);
@@ -1078,6 +1083,41 @@ static void flag_domain(void)
     free(buffer);
     gw_destroy(dest);
     puts("flag domain: PASS");
+}
+
+/* WR-02: the loader's range and domain gates read `state_capture`'s
+ * string-keyed path list. A roster rename that misses that list silently
+ * disables a bound (video.back is the dangerous one: the apply/reset passes would
+ * then use a zero back), so pin the expected gate-name set and prove every name
+ * is a live roster row — and, in the hooks build, that the capture list itself
+ * still recognizes it. A rename now fails here by name. */
+static void capture_names_match_roster(void)
+{
+    static const char *const gated[] = {
+        "video.back", "video.back_width", "video.next_line",
+        "vdp.fifo_count", "vdp.sprite_eval.count", "cpu.stop_reason",
+        "vdp.dma.mode", "audio.queue_head", "audio.queue_count",
+        "audio.finalised_frames", "event_count", "vdp.vint_pending",
+        "vdp.hint_pending", "vdp.vint_scheduled", "vdp.hint_scheduled",
+        "vdp.sprite_eval.overflow", "vdp.sprite_eval.masked",
+        "vdp.sprite_eval.valid", "vdp.sprite_eval.fetched",
+        "vdp.latch_pending", "vdp.dma.fill_pending", "vdp.interlace2"
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(gated) / sizeof(gated[0]); ++i) {
+        const char *want = gated[i];
+        unsigned hits = 0;
+#define ROSTER_COUNT_ROW(path, klass, disp, kind) \
+        do { if (strcmp(#path, want) == 0) ++hits; } while (0);
+        GW_STATE_ROSTER(ROSTER_COUNT_ROW)
+#undef ROSTER_COUNT_ROW
+        CHECK(hits == 1, want);   /* exactly one live roster row by this name */
+#ifdef GW_TEST_HOOKS
+        CHECK(gw_test_state_capture_recognizes(want), want);
+#endif
+    }
+    puts("capture names match roster: PASS");
 }
 
 /* The cursor accessors: a valid state ends both at GW_STATE_SIZE; a short body
@@ -1517,6 +1557,7 @@ int main(int argc, char **argv)
     video_back_differential();
     mapper_bank_range();
     flag_domain();
+    capture_names_match_roster();
     cursor_legs();
 #ifdef GW_TEST_HOOKS
     event_scaffolding();

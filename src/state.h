@@ -209,6 +209,10 @@ size_t gw_test_state_validate_cursor(const gw_machine *machine,
     const uint8_t *bytes, size_t size);
 size_t gw_test_state_apply_cursor(gw_machine *machine, const uint8_t *bytes,
     size_t size);
+/* Nonzero when `state_capture` recognizes `path` as a range/domain-gate scalar.
+ * Lets a contract test prove the string-keyed capture list still names live
+ * roster rows, so a roster rename fails by name rather than silently passing. */
+int gw_test_state_capture_recognizes(const char *path);
 #endif
 
 #endif
