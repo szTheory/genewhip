@@ -280,10 +280,15 @@ static void result_refusal(void)
 }
 
 /* The save is const: every machine byte, including the SRAM buffer and the
- * enable latch, is unchanged, and nothing is allocated. The whole-struct heap
- * copy is the only comparison that also covers padding and the hooks tail; the
- * SRAM and latch are named explicitly so a failure says which invariant broke.
- * The copy is freed with free(), never gw_destroy (the ROM pointer is shared). */
+ * enable latch, is unchanged. The whole-struct heap copy is the only comparison
+ * that also covers padding and the hooks tail; the SRAM and latch are named
+ * explicitly so a failure says which invariant broke. The copy is freed with
+ * free(), never gw_destroy (the ROM pointer is shared).
+ *
+ * Allocation freedom is proven by the static scan in
+ * tests/evidence/state_format_contract.py. The per-instance allocation counters
+ * cannot observe a call made through a const gw_machine, so asserting them here
+ * would be vacuous rather than a guard. */
 static void read_only(void)
 {
     gw_machine *m = make_machine();
@@ -292,11 +297,6 @@ static void read_only(void)
     gw_state_result r;
     size_t i;
     int save_intact = 1;
-#ifdef GW_TEST_HOOKS
-    uint64_t alloc_before;
-    size_t owned_before;
-    size_t peak_before;
-#endif
 
     CHECK(buffer != NULL, "read-only buffer allocation");
     copy = malloc(sizeof *copy);
@@ -307,22 +307,9 @@ static void read_only(void)
     m->save_enabled = 1;
     memcpy(copy, m, sizeof *m);
 
-#ifdef GW_TEST_HOOKS
-    alloc_before = gw_test_allocation_count(m);
-    owned_before = gw_test_owned_bytes_current(m);
-    peak_before = gw_test_owned_bytes_peak(m);
-#endif
     init_state_result(&r);
     CHECK(gw_get_state_data(m, buffer, GW_STATE_SIZE, &r) == GW_OK,
           "read-only save succeeds");
-#ifdef GW_TEST_HOOKS
-    CHECK(gw_test_allocation_count(m) == alloc_before,
-          "save allocation count is unchanged");
-    CHECK(gw_test_owned_bytes_current(m) == owned_before,
-          "save owned bytes are unchanged");
-    CHECK(gw_test_owned_bytes_peak(m) == peak_before,
-          "save owned peak is unchanged (no malloc/free pair)");
-#endif
 
     CHECK(memcmp(copy, m, sizeof *m) == 0,
           "save leaves every machine byte unchanged");
