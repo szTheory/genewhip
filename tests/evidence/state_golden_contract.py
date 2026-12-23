@@ -22,9 +22,13 @@ is the machine tick after the eight-field continuation).
 
 ``--check`` proves every invariant falsifiable: a changed hex character in
 either digest, a changed identity field, a removed key and a real second emit at
-a different tick each fail by name. ``--update`` re-pins deliberately after a
-bumped behaviour change; the lane never uses it. Standard library only; run
-isolated with ``-I``.
+a different tick each fail by name. ``--update`` re-pins deliberately and is
+mutually exclusive with ``--check``, so a copied lane invocation that adds
+``--update`` is a usage error rather than a silent re-pin. A re-pin that moves
+``state_sha256`` or ``trajectory_sha256`` must either move
+``behaviour_revision`` or carry an explicit ``--reason``, so an un-bumped
+re-pin cannot happen by accident. The lane never uses ``--update``. Standard
+library only; run isolated with ``-I``.
 """
 import argparse
 import hashlib
@@ -330,6 +334,32 @@ def run_controls(work, pin_text, observed, helper, fixture):
                        "pin-format: missing key trajectory_sha256",
                        "missing-key")
 
+    # Update guard: a digest move without a behaviour bump must be refused unless
+    # --reason acknowledges it, and a refused update must leave the pin untouched.
+    update_text = _rewrite(pin_text, "state_sha256=%s" % state_hex,
+                           "state_sha256=%s" % state_changed)
+    update_path = pathlib.Path(work) / "pin-update-guard.txt"
+    update_path.write_text(update_text, encoding="utf-8")
+    try:
+        repin(update_path, observed, None)
+    except ContractError as error:
+        check(str(error).startswith("update-refused:"),
+              "control update-guard was rejected for the wrong reason: %s" % error)
+    else:
+        raise ContractError("control update-guard was not rejected")
+    check(update_path.read_text(encoding="utf-8") == update_text,
+          "control update-guard left the pin unchanged")
+    print("control ok: update-guard")
+
+    # Acknowledged re-pin: --reason lets the same digest move through, proving the
+    # guard gates the acknowledgement rather than blocking every re-pin.
+    acknowledged = pathlib.Path(work) / "pin-update-ack.txt"
+    acknowledged.write_text(update_text, encoding="utf-8")
+    repin(acknowledged, observed, "control: acknowledged re-pin")
+    check(acknowledged.read_text(encoding="utf-8") == render_pin(observed),
+          "control update-acknowledged wrote the freshly observed pin")
+    print("control ok: update-acknowledged")
+
     # Real-input control: a second emit one field later must move both digests,
     # proving the pin is sensitive to a changed trajectory, not only to a
     # corrupted pin file.
@@ -343,6 +373,29 @@ def run_controls(work, pin_text, observed, helper, fixture):
     print("control ok: changed-tick")
 
 
+def repin(pin, observed, reason):
+    """Write the pin, refusing an un-bumped digest move unless acknowledged.
+
+    The committed pin is the baseline. When it already exists and either digest
+    moves while ``behaviour_revision`` is unchanged, the caller must pass
+    ``--reason``: a routine lane can then never silently re-pin a behaviour
+    change that forgot its bump. A first pin (no committed file) has no baseline
+    and is written without an acknowledgement.
+    """
+    if pin.is_file():
+        committed = parse_pin_text(pin.read_text(encoding="utf-8"))
+        moved = (committed["state_sha256"] != observed["state_sha256"] or
+                 committed["trajectory_sha256"] != observed["trajectory_sha256"])
+        bumped = (int(committed["behaviour_revision"])
+                  != observed["behaviour_revision"])
+        if moved and not bumped and not reason:
+            raise ContractError(
+                "update-refused: state_sha256 or trajectory_sha256 moved but "
+                "behaviour_revision is still %s; bump GW_STATE_BEHAVIOUR_REVISION "
+                "or pass --reason" % observed["behaviour_revision"])
+    write_pin(pin, observed)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--helper", default=DEFAULT_HELPER,
@@ -351,10 +404,16 @@ def main(argv=None):
                         help="golden fixture (default: %(default)s)")
     parser.add_argument("--pin", default=DEFAULT_PIN,
                         help="golden pin file (default: %(default)s)")
-    parser.add_argument("--check", action="store_true",
-                        help="check the committed pin plus the controls")
-    parser.add_argument("--update", action="store_true",
-                        help="re-pin deliberately after a bumped behaviour change")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true",
+                      help="check the committed pin plus the controls")
+    mode.add_argument("--update", action="store_true",
+                      help="re-pin deliberately. A re-pin that moves a digest "
+                           "without moving behaviour_revision requires --reason, "
+                           "so an un-bumped re-pin cannot happen by accident")
+    parser.add_argument("--reason", default=None,
+                        help="why an --update moves a digest without bumping "
+                             "behaviour_revision (required for such a re-pin)")
     args = parser.parse_args(argv)
 
     helper = resolve(args.helper, ROOT)
@@ -368,7 +427,7 @@ def main(argv=None):
             data, fields = emit(helper, fixture, SAVE_TICK, work / "state.bin")
             observed = observe(fixture, data, fields)
             if args.update:
-                write_pin(pin, observed)
+                repin(pin, observed, args.reason)
                 print("PASS: state_golden_contract (re-pinned)")
                 return 0
             pin_text = pin.read_text(encoding="utf-8")
