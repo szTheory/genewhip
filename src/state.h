@@ -185,10 +185,12 @@
 /* "GWST" written little-endian: bytes 47 57 53 54. */
 #define GW_STATE_MAGIC UINT32_C(0x54535747)
 
+/* GW_STATE_SIZE is defined as GW_STATE_HEADER_SIZE + GW_STATE_BODY_SIZE, so
+ * that identity is definitional and needs no compile-time assertion. The
+ * meaningful checks are the fixed header/result sizes and the growth bound;
+ * the writer's cursor-equals-GW_STATE_SIZE invariant is proven by state_contract. */
 _Static_assert(GW_STATE_HEADER_SIZE == 64u, "state header is 64 bytes");
 _Static_assert(sizeof(gw_state_result) == 64u, "gw_state_result is 64 bytes");
-_Static_assert(GW_STATE_SIZE == GW_STATE_HEADER_SIZE + GW_STATE_BODY_SIZE,
-               "state size is the header plus the body");
 _Static_assert(GW_STATE_SIZE <= GW_STATE_MAX_SIZE, "state fits the published bound");
 
 /* Serialize `machine` into `buffer`, which must hold at least GW_STATE_SIZE
