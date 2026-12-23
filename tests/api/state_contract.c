@@ -159,11 +159,133 @@ static void size_print(void)
     puts("size print: PASS");
 }
 
+static void init_state_result(gw_state_result *r)
+{
+    memset(r, 0, sizeof(*r));
+    r->struct_size = sizeof(*r);
+    r->version = GW_API_VERSION;
+}
+
+/* The published API 11 surface: the version, the exact result size and the
+ * closed reason set, checked as independent literals rather than a second copy
+ * of the header. */
+static void api11_surface(void)
+{
+    CHECK(GW_API_VERSION == 11, "API version 11");
+    CHECK(gw_api_version() == 11, "reported API version 11");
+    CHECK(sizeof(gw_state_result) == 64, "state result is 64 bytes");
+    CHECK(GW_STATE_REASON_NONE == 0, "reason NONE is 0");
+    CHECK(GW_STATE_REASON_NOT_LOADED == 1, "reason NOT_LOADED is 1");
+    CHECK(GW_STATE_REASON_CAPACITY == 2, "reason CAPACITY is 2");
+    CHECK(GW_STATE_REASON_INPUT_TOO_SMALL == 3, "reason INPUT_TOO_SMALL is 3");
+    CHECK(GW_STATE_REASON_MAGIC == 4, "reason MAGIC is 4");
+    CHECK(GW_STATE_REASON_HEADER_SIZE == 5, "reason HEADER_SIZE is 5");
+    CHECK(GW_STATE_REASON_FORMAT_VERSION == 6, "reason FORMAT_VERSION is 6");
+    CHECK(GW_STATE_REASON_TOTAL_SIZE == 7, "reason TOTAL_SIZE is 7");
+    CHECK(GW_STATE_REASON_CHECKSUM == 8, "reason CHECKSUM is 8");
+    CHECK(GW_STATE_REASON_BEHAVIOUR_REVISION == 9, "reason BEHAVIOUR_REVISION is 9");
+    CHECK(GW_STATE_REASON_ROM_IDENTITY == 10, "reason ROM_IDENTITY is 10");
+    CHECK(GW_STATE_REASON_CONFIG_IDENTITY == 11, "reason CONFIG_IDENTITY is 11");
+    CHECK(GW_STATE_REASON_FLAGS == 12, "reason FLAGS is 12");
+    CHECK(GW_STATE_REASON_RESERVED == 13, "reason RESERVED is 13");
+    CHECK(GW_STATE_REASON_RANGE == 14, "reason RANGE is 14");
+    puts("api 11 surface: PASS");
+}
+
+/* The success fields and the documented refusal order: a wrong struct_size or
+ * version leaves the result byte-unchanged, a short capacity leaves the caller
+ * buffer unchanged, and NULL arguments are refused before any write. */
+static void result_refusal(void)
+{
+    gw_machine *m = make_machine();
+    gw_machine *unloaded = machine(); /* created, never loaded */
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    uint8_t *unchanged = malloc(GW_STATE_SIZE);
+    gw_state_result r;
+    gw_state_result sentinel;
+    gw_state_result before;
+    uint32_t size = 0;
+
+    CHECK(buffer != NULL && unchanged != NULL, "state api buffers");
+
+    init_state_result(&r);
+    CHECK(gw_get_state_data(m, buffer, GW_STATE_SIZE, &r) == GW_OK,
+          "state save succeeds");
+    CHECK(r.status == GW_OK, "result status GW_OK");
+    CHECK(r.reason == GW_STATE_REASON_NONE, "result reason NONE");
+    CHECK(r.flags == 0, "result flags zero");
+    CHECK(r.state_size == (uint32_t)GW_STATE_SIZE,
+          "result state_size is GW_STATE_SIZE");
+    CHECK(r.format_version == 1, "result format_version 1");
+    CHECK(r.behaviour_revision == 1, "result behaviour_revision 1");
+    CHECK(r.emulated_tick == m->tick, "result emulated_tick equals machine tick");
+    CHECK(r.emulated_field_sequence == m->video.front_sequence,
+          "result emulated_field_sequence equals machine front_sequence");
+    CHECK(r.rom_digest == m->rom_digest,
+          "result rom_digest equals machine rom_digest");
+    CHECK(r.reserved[0] == 0 && r.reserved[1] == 0, "result reserved zero");
+
+    /* A wrong struct_size and then a wrong version each refuse with VERSION and
+     * leave every result byte alone. */
+    memset(&sentinel, 0xa5, sizeof(sentinel));
+    sentinel.struct_size = sizeof(sentinel) - 1u;
+    sentinel.version = GW_API_VERSION;
+    before = sentinel;
+    CHECK(gw_get_state_data(m, buffer, GW_STATE_SIZE, &sentinel) == GW_ERROR_VERSION,
+          "wrong struct_size rejected with VERSION");
+    CHECK(memcmp(&sentinel, &before, sizeof(sentinel)) == 0,
+          "wrong struct_size leaves the result unchanged");
+
+    memset(&sentinel, 0xa5, sizeof(sentinel));
+    sentinel.struct_size = sizeof(sentinel);
+    sentinel.version = GW_API_VERSION + 1u;
+    before = sentinel;
+    CHECK(gw_get_state_data(m, buffer, GW_STATE_SIZE, &sentinel) == GW_ERROR_VERSION,
+          "wrong version rejected with VERSION");
+    CHECK(memcmp(&sentinel, &before, sizeof(sentinel)) == 0,
+          "wrong version leaves the result unchanged");
+
+    /* A capacity of GW_STATE_SIZE - 1 refuses with CAPACITY and leaves the
+     * sentinel-filled caller buffer unchanged. */
+    memset(buffer, 0xc3, GW_STATE_SIZE);
+    memcpy(unchanged, buffer, GW_STATE_SIZE);
+    init_state_result(&r);
+    CHECK(gw_get_state_data(m, buffer, GW_STATE_SIZE - 1u, &r) == GW_ERROR_CAPACITY,
+          "capacity-1 rejected with CAPACITY");
+    CHECK(memcmp(buffer, unchanged, GW_STATE_SIZE) == 0,
+          "capacity refusal leaves the buffer unchanged");
+
+    /* NULL machine, buffer and result each return ARGUMENT. */
+    init_state_result(&r);
+    CHECK(gw_get_state_data(NULL, buffer, GW_STATE_SIZE, &r) == GW_ERROR_ARGUMENT,
+          "NULL machine is ARGUMENT");
+    CHECK(gw_get_state_data(m, NULL, GW_STATE_SIZE, &r) == GW_ERROR_ARGUMENT,
+          "NULL buffer is ARGUMENT");
+    CHECK(gw_get_state_data(m, buffer, GW_STATE_SIZE, NULL) == GW_ERROR_ARGUMENT,
+          "NULL result is ARGUMENT");
+
+    /* gw_get_state_size reports the constant after a load and refuses before. */
+    CHECK(gw_get_state_size(m, &size) == GW_OK && size == (uint32_t)GW_STATE_SIZE,
+          "state size is GW_STATE_SIZE after a load");
+    size = 0;
+    CHECK(gw_get_state_size(unloaded, &size) == GW_ERROR_NOT_LOADED,
+          "state size is NOT_LOADED before a load");
+    CHECK(size == 0, "refused state size leaves the output unchanged");
+
+    free(buffer);
+    free(unchanged);
+    gw_destroy(m);
+    gw_destroy(unloaded);
+    puts("result fields and refusals: PASS");
+}
+
 int main(void)
 {
     header_fields();
     header_and_crc();
     size_print();
+    api11_surface();
+    result_refusal();
     puts("state_contract: PASS");
     return 0;
 }
