@@ -309,6 +309,28 @@ def _load_package_sdk():
     return module
 
 
+def _release_readme(source, version):
+    """Derive the shipped ``share/genewhip/README.md`` for a release version.
+
+    Rewrites every historical package-version literal in the source README to
+    ``version`` and rejects a derived README that still names another package
+    version. A surviving stale literal once told v0.9.0 adopters the archive was
+    a v0.4.0 preview.
+    """
+    readme = (source / "packaging/desktop/README.md").read_text()
+    for stale in STALE_README_VERSIONS:
+        readme = readme.replace(stale, version)
+    readme += ("\nThis exact " + version + " local package includes the admitted battery-save "
+               "and Sega mapper fixtures with notices and checkpoint records. It is "
+               "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, "
+               "whole-game and commercial compatibility, and unmeasured platforms remain "
+               "unproven.\n")
+    for literal in re.findall(r"(?:genewhip-|v)(\d+\.\d+\.\d+)", readme):
+        if literal != version:
+            raise ValueError("package-readme-version-mismatch: " + literal)
+    return readme
+
+
 def _build_release_desktop(args, spec):
     """Build the exact-source macOS arm64 playable preview for a release roster."""
     version = spec["version"]
@@ -341,21 +363,7 @@ def _build_release_desktop(args, spec):
             if path in ("metadata.json", "checksums.json", "bin/genewhip-desktop", "bin/gw_headless"):
                 continue
             if path == "share/genewhip/README.md":
-                readme = (source / "packaging/desktop/README.md").read_text()
-                for stale in STALE_README_VERSIONS:
-                    readme = readme.replace(stale, version)
-                readme += ("\nThis exact " + version + " local package includes the admitted battery-save "
-                           "and Sega mapper fixtures with notices and checkpoint records. It is "
-                           "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, "
-                           "whole-game and commercial compatibility, and unmeasured platforms remain "
-                           "unproven.\n")
-                # The shipped README must not name a package version other than
-                # the packaged one. A surviving stale literal once told v0.9.0
-                # adopters the archive was a v0.4.0 preview.
-                for literal in re.findall(r"(?:genewhip-|v)(\d+\.\d+\.\d+)", readme):
-                    if literal != version:
-                        raise ValueError("package-readme-version-mismatch: " + literal)
-                target.write_text(readme)
+                target.write_text(_release_readme(source, version))
                 continue
             source_path = source / source_name
             if not source_path.is_file() or source_path.is_symlink():
