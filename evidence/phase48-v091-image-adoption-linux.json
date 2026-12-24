@@ -1,0 +1,95 @@
+{
+  "archive": {
+    "members": [
+      {
+        "name": "LIBRETRO-HEADER-LICENSE.txt",
+        "sha256": "c0ed7f246722caa012dcdc438ef77b9a19de60792e69dd8559689dd8d1d97f81",
+        "size": 1196
+      },
+      {
+        "name": "LICENSE",
+        "sha256": "b8e36e8389389d6bd3e76b1253cde60220aab9b2539b49e86f210a8a25a57139",
+        "size": 1078
+      },
+      {
+        "name": "genewhip_libretro.info",
+        "sha256": "2fe71d395c00f852767fedfa40a2ee6dd708378d2dfec0348e3c160783cbd11b",
+        "size": 242
+      },
+      {
+        "name": "genewhip_libretro.so",
+        "sha256": "2272d14d48ed8fdfe261fc2e78ee41ed0df5be59a48d2cdfc591373fb3b0ed51",
+        "size": 200128
+      }
+    ],
+    "name": "genewhip-0.9.1-linux-x86_64-libretro.tar.gz",
+    "sha256": "11a582c214ce9a208559986f278909f1536a6c9c9e627fd4d092f925142fe45f"
+  },
+  "asset_digest": "11a582c214ce9a208559986f278909f1536a6c9c9e627fd4d092f925142fe45f",
+  "byte_source": "downloaded-release",
+  "checkpoint": {
+    "field_hashes": [
+      "b24a561a899e7b25",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325"
+    ],
+    "fields": 8,
+    "final_fields": 8,
+    "final_ram_fnv1a64": "eb05052ea5b62325",
+    "save_words": {
+      "raw_fresh": 1,
+      "smd_continued": 2,
+      "smd_fresh": 1
+    },
+    "sequence_digest": "dc6e232409148baad1eb5987aa564b766d99c173efc4016963339a71eba608a2"
+  },
+  "fixture_source": "committed-authored",
+  "host": {
+    "machine": "x86_64",
+    "release": "7.0.0-1018-aws",
+    "system": "Linux"
+  },
+  "outcome": "pass",
+  "platform": "linux",
+  "release_tag": "v0.9.1",
+  "routes": {
+    "desktop": "skipped",
+    "headless": "pass",
+    "libretro": "pass"
+  },
+  "save": {
+    "continuation_seed": "raw-fresh-container",
+    "rejection": null
+  },
+  "schema": "genewhip-image-adoption-v1",
+  "source_sha": "079aabf344f2ee8124144ca47478fea3ab577e04",
+  "twins": {
+    "mdx": {
+      "container_sha256": "3916257c5fe089abbce94e57b1c395f409b814b6d508261db1ff5752c8a3c215",
+      "member": "share/genewhip/fixtures/battery-save-v1/save.mdx"
+    },
+    "raw": {
+      "container_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+      "header_flags": 1,
+      "input_digest": "0bfbbbb7450f52ab",
+      "input_size": 16384,
+      "member": "share/genewhip/fixtures/battery-save-v1/save.bin",
+      "rom_digest": "0bfbbbb7450f52ab",
+      "rom_size": 16384
+    },
+    "smd": {
+      "container_sha256": "df921bc0a7e6b7e0eff609904fae8c9894d6e2275630b9f99f62d6a3fee18079",
+      "header_flags": 1,
+      "input_digest": "d71b56666f32d18b",
+      "input_size": 16896,
+      "member": "share/genewhip/fixtures/battery-save-v1/save.smd",
+      "rom_digest": "0bfbbbb7450f52ab",
+      "rom_size": 16384
+    }
+  }
+}

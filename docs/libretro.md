@@ -367,6 +367,11 @@ explicit `unknown` because the downloaded macOS Desktop archive ships no
 `evidence/phase48-image-adoption-linux.json` and
 `evidence/phase48-adoption.json`.
 
+The corrective v0.9.1 downloaded-release lane repeats the same checks against
+the v0.9.1 bytes: the Linux adapter state lane passed on the downloaded
+`state-stress` fixture, and the macOS state lane remains an explicit `unknown`.
+v0.9.0 remains exactly as published.
+
 These statements describe the implemented adapter contract. They do not claim
 whole-game compatibility, broad hardware correctness, physical video/audio
 quality, latency, or support on platforms that have not been tested.

@@ -608,6 +608,60 @@ deferred and unmodeled, every deferred VDP depth item remains unknown, and
 whole-game compatibility, physical display and audio quality, latency and
 unmeasured platforms remain unproven.
 
+### Published v0.9.1 release
+
+The [v0.9.1 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.9.1)
+was published from source commit
+[`079aabf344f2ee8124144ca47478fea3ab577e04`](https://github.com/szTheory/genewhip/commit/079aabf344f2ee8124144ca47478fea3ab577e04) and
+supersedes v0.9.0 to ship a corrected Desktop README; v0.9.0 remains
+exactly as published. Exact-source qualification passed as
+[`ci.yml` run 51520293162, attempt 3](https://github.com/szTheory/genewhip/actions/runs/51520293162/attempts/3);
+the publisher ran as
+[`release.yml` run 51529738852, attempt 1](https://github.com/szTheory/genewhip/actions/runs/51529738852/attempts/1).
+Downloaded-byte qualification recorded `qualified` with `downloaded_bytes`
+verified and `release_signature_status` `unsigned_and_unnotarized`. The
+`v0.9.1` tag resolves to the same commit, so the qualified source and the
+published source are identical.
+
+The release carries eleven digest-bound files:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `98f6b996d35c814ed2756320a1877e47df913ad3f1ee7bd3d8eb1a513c2a4d25` |
+| `genewhip-0.9.1-linux-x86_64-libretro.tar.gz` | `11a582c214ce9a208559986f278909f1536a6c9c9e627fd4d092f925142fe45f` |
+| `genewhip-0.9.1-linux-x86_64-libretro.tar.gz.qualification.json` | `0f2ed0afebcc233e3d6693ef78b9c2bf2c117d8ff6c671fadf0f3fe2b3c68f65` |
+| `genewhip-0.9.1-linux-x86_64-libretro.tar.gz.sha256` | `8f9566ab2e6eea071ef20a3eea2cb041ffd7127599f9986d0c9d37303d4947b8` |
+| `genewhip-0.9.1-playable-preview-macos-arm64.tar.gz` | `a12373339140acfc3fa8896f4364c671f6ed43ff8cf7f59df7690872a9706f09` |
+| `genewhip-0.9.1-playable-preview-macos-arm64.tar.gz.qualification.json` | `f64cb165a39c8148a3b21c0e04400cdbceb2cbfa800308b4986920ec2113e6f9` |
+| `genewhip-0.9.1-playable-preview-macos-arm64.tar.gz.sha256` | `93f29e6aa6e5f18201bfbec581026f9f1c920321a7f6e5a0daf85f8f16f6870b` |
+| `genewhip-0.9.1-sdk-diagnostic-darwin-arm64.tar.gz` | `08f9f29fbb4d3d508fde16465c1a1dd67943607aaedcbef2583c83723b5b1803` |
+| `genewhip-0.9.1-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json` | `6bd2b6c07c9c8493e5e3c058cb02bfa698db6b87beea5017d2d063074247ec18` |
+| `genewhip-0.9.1-sdk-diagnostic-darwin-arm64.tar.gz.sha256` | `809a9d9cbcf63906aef66fdb13b8d7552da097312d8d882bba1ba72df5b4072f` |
+| `inventory.json` | `4564b37fbf1c200258fa379b3d24a826c6edbfe62a8272ef12170bc0628592f9` |
+
+Downloaded-byte adoption passed for v0.9.1 on macOS arm64 and hosted Linux.
+The combined adoption outcome is `pass`. On macOS the digest-verified Desktop
+archive reproduced the save continuation and the mapper page checkpoints,
+the downloaded SDK's shipped consumer configured, built, linked and passed its
+CTest suite, and the downloaded image twin reached the same decoded identity,
+field-hash checkpoint and save transition as its `.bin` twin. The adapter state
+lane is proven on hosted Ubuntu 24.04 x86_64 on downloaded bytes: the hosted
+lane built only `libretro_host` from the exact source checkout and ran the
+`state` mode against the `state-stress` fixture shipped in the downloaded
+Desktop archive. The macOS state lane is recorded as an explicit `unknown` in
+[`evidence/phase48-v091-adoption-macos.json`](../evidence/phase48-v091-adoption-macos.json)
+because the downloaded macOS Desktop archive ships no `libretro_host`, and the
+Linux state lane as an explicit `pass` in
+[`evidence/phase48-v091-adoption-linux.json`](../evidence/phase48-v091-adoption-linux.json);
+neither lane is promoted to the other. The image twins are recorded in
+[`evidence/phase48-v091-image-adoption-macos.json`](../evidence/phase48-v091-image-adoption-macos.json)
+and
+[`evidence/phase48-v091-image-adoption-linux.json`](../evidence/phase48-v091-image-adoption-linux.json).
+
+The release remains unsigned and unnotarized. The source-bound release record,
+the eleven asset digests and every remaining unproven claim and named unknown
+are in [`evidence/phase48-v091-release.json`](../evidence/phase48-v091-release.json).
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation
