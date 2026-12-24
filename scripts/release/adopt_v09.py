@@ -486,8 +486,12 @@ def adopt_linux(args, release: dict) -> dict:
             "Linux adoption requires an x86_64 Linux host")
     source_tree = Path(args.source_tree)
     require(source_tree.is_dir(), "exact source checkout is missing")
-    source_revision = subprocess.run(["git", "-C", str(source_tree), "rev-parse", "HEAD"],
-                                     capture_output=True, text=True, check=False).stdout.strip()
+    try:
+        revision = subprocess.run(["git", "-C", str(source_tree), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True, check=False, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise AdoptionError("exact source checkout revision lookup timed out") from None
+    source_revision = revision.stdout.strip()
     require_equal("source checkout revision", source_revision, release["source_sha"])
 
     temp_root = V09_ADOPT.scratch_root
