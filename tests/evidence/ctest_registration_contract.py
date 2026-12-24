@@ -176,6 +176,10 @@ PHASE48_CONTRACTS = (
     # move the roster to 49.
     "v09_delivery_contract",
     "v09_adoption_contract",
+    # The v0.9.0 combined eleven-file inventory contract. It reads only tracked
+    # files and a temporary synthetic package set, so it registers
+    # unconditionally. This addition moves the roster to 50.
+    "v09_inventory_contract",
 )
 
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
@@ -429,8 +433,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 49)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 49)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 50)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 50)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

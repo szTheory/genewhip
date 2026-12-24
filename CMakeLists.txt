@@ -709,6 +709,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v09_adoption_contract.py)
   set_tests_properties(v09_adoption_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v09_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v09_inventory_contract.py)
+  set_tests_properties(v09_inventory_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v07_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_inventory_contract.py)
   set_tests_properties(v07_inventory_contract PROPERTIES TIMEOUT 60
@@ -832,6 +836,16 @@ if(BUILD_TESTING)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase42_release_evidence_contract.py
       --check-regression --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase42-regression.json)
     set_tests_properties(phase42_regression_evidence_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
+  # The v0.9.0 milestone-exit regression record is written at the release
+  # boundary, so guard it on presence like the phase42 record. It reconciles the
+  # recorded denominator and bounds against the measured full-lane report.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-regression.json)
+    add_test(NAME phase48_regression_evidence_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase48_release_evidence_contract.py
+      --check-regression --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-regression.json)
+    set_tests_properties(phase48_regression_evidence_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
   # The refreshed baseline identity is the only proof that the rebaseline record
