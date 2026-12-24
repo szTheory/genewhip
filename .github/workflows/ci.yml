@@ -149,7 +149,7 @@ jobs:
           python-version: '3.12'
       - name: Prepare pinned evidence dependencies
         run: bash scripts/ci/prepare_evidence_dependencies.sh
-      - name: Run v0.7 package and inventory contracts
+      - name: Run v0.9 package and v0.7 inventory contracts
         run: |
           python3 -I tests/evidence/v09_package_contract.py
           python3 -I tests/evidence/v07_inventory_contract.py
@@ -734,7 +734,7 @@ jobs:
         with: {phase: package}
       - name: Verify event integration checkout
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Run v0.7 package and inventory contracts
+      - name: Run v0.9 package and v0.7 inventory contracts
         run: |
           python3 -I tests/evidence/v09_package_contract.py
           python3 -I tests/evidence/v07_inventory_contract.py
