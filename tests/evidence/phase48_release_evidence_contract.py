@@ -427,7 +427,7 @@ def check_archive_twins(record, download_dir):
 
 def require_merge_parents(parent_count):
     check(type(parent_count) is int and parent_count >= 2,
-          "source commit has %r parents; the v0.8 source must be a two-parent merge"
+          "source commit has %r parents; the v0.9 source must be a two-parent merge"
           % (parent_count,))
 
 
@@ -459,7 +459,7 @@ def check_merge(release, source, root=ROOT):
           "git did not resolve the released source commit")
     parent_count = len(line) - 1
     check(parent_count >= 2,
-          "source commit has %d parents; the v0.8 source must be a merge"
+          "source commit has %d parents; the v0.9 source must be a merge"
           % parent_count)
     require_merge_parents(parent_count)
     check(source.get("parent_count") == parent_count,
