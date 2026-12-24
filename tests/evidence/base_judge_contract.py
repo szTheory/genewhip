@@ -8,8 +8,11 @@ shell that hardcodes an exclude literal or constructs one through ``eval`` or a
 line continuation, a removed literal ``add_test``, a removed ``foreach`` entry
 that feeds ``add_test(NAME ${var}``, a widened allowlist, a shrunk aggregate
 ``needs`` list, a removed ``always()``, a removed trigger and an added
-conditional lane. The trees are written under a temporary directory; the judge
-reads them as text/AST only.
+conditional lane. The version-bump allowance has its own controls: the
+``vNN_package_contract`` / ``vNN-package`` retirement passes only with the
+successor registered, the successor lane required and defined, and the retired
+file kept, and it prints a named ``ALLOW:`` token. The trees are written under a
+temporary directory; the judge reads them as text/AST only.
 """
 import contextlib
 import importlib.util
@@ -104,6 +107,26 @@ foreach(contract alpha_contract beta_contract
 endforeach()
 '''
 
+# A version bump retires the previous version's live-literal package contract
+# and its CI lane. These fixtures model the v0.8 -> v0.9 shape.
+RETIRED_TEST = "v08_package_contract"
+SUCCESSOR_TEST = "v09_package_contract"
+RETIRED_TEST_FILE = "tests/evidence/v08_package_contract.py"
+RETIRED_LANE = "v08-package"
+SUCCESSOR_LANE = "v09-package"
+
+CMAKE_VERSIONED_BASE = CMAKE + (
+    "add_test(NAME v08_package_contract COMMAND python3 v08_package_contract.py)\n")
+CMAKE_VERSIONED_HEAD = CMAKE + (
+    "add_test(NAME v09_package_contract COMMAND python3 v09_package_contract.py)\n")
+
+WORKFLOW_VERSIONED_BASE = WORKFLOW.replace(
+    "needs: [safety, libretro]", "needs: [safety, libretro, v08-package]"
+) + "  v08-package:\n    runs-on: ubuntu-24.04\n"
+WORKFLOW_VERSIONED_HEAD = WORKFLOW.replace(
+    "needs: [safety, libretro]", "needs: [safety, libretro, v09-package]"
+) + "  v09-package:\n    runs-on: ubuntu-24.04\n"
+
 FILES = {
     "scripts/ci/aggregate.py": AGGREGATE,
     "scripts/ci/required-gate.sh": GATE,
@@ -146,6 +169,20 @@ class BaseJudgeContract(unittest.TestCase):
         if head_overrides:
             write_tree(self.head, head_overrides)
         return load_module(self).compare_trees(self.base, self.head)
+
+    def judge_versioned(self, head_cmake, head_workflow, keep_retired_file=True):
+        """Judge a head against a base that registers the v0.8 contract and lane."""
+        (self.base / "CMakeLists.txt").write_text(CMAKE_VERSIONED_BASE, encoding="utf-8")
+        (self.base / ".github/workflows/ci.yml").write_text(
+            WORKFLOW_VERSIONED_BASE, encoding="utf-8")
+        overrides = {
+            "CMakeLists.txt": head_cmake,
+            ".github/workflows/ci.yml": head_workflow,
+        }
+        if keep_retired_file:
+            overrides[RETIRED_TEST_FILE] = "# retired by the version bump; kept on disk\n"
+        write_tree(self.head, overrides)
+        return load_module(self).judge(self.base, self.head)
 
     def assert_rejected(self, overrides, token, exit_code=2):
         # exit 2 is a malformed/refused input (Malformed); exit 1 is a judged
@@ -338,6 +375,48 @@ class BaseJudgeContract(unittest.TestCase):
         # (wrapped) entry would otherwise pass.
         self.assertIn("add-test-removed:gamma_contract", self.judge({
             "CMakeLists.txt": CMAKE.replace("\n    gamma_contract", "")}))
+
+    def test_versioned_package_contract_retirement_is_allowed_and_named(self):
+        # The v0.8 contract asserts 0.8 literals and is red at 0.9; retiring it
+        # while registering v0.9 and keeping the old file is the one allowed
+        # removal, and it must be visible by name.
+        problems, allowances = self.judge_versioned(
+            CMAKE_VERSIONED_HEAD, WORKFLOW_VERSIONED_BASE)
+        self.assertEqual(problems, [])
+        self.assertIn(
+            f"versioned-package-contract-retired:{RETIRED_TEST} -> {SUCCESSOR_TEST}",
+            allowances)
+
+    def test_versioned_package_contract_retirement_without_successor_is_rejected(self):
+        # Removing v08 without registering v09 is a plain deleted test.
+        problems, allowances = self.judge_versioned(
+            CMAKE, WORKFLOW_VERSIONED_BASE)
+        self.assertIn(f"add-test-removed:{RETIRED_TEST}", problems)
+        self.assertEqual(allowances, [])
+
+    def test_versioned_package_contract_retirement_with_deleted_file_is_rejected(self):
+        # Registering v09 does not excuse deleting the retired contract file.
+        problems, allowances = self.judge_versioned(
+            CMAKE_VERSIONED_HEAD, WORKFLOW_VERSIONED_BASE, keep_retired_file=False)
+        self.assertIn(f"add-test-removed:{RETIRED_TEST}", problems)
+        self.assertEqual(allowances, [])
+
+    def test_versioned_package_lane_removal_without_successor_is_rejected(self):
+        # Dropping the v08-package lane without adding v09-package is a plain
+        # shrunk aggregate.
+        problems, allowances = self.judge_versioned(CMAKE, WORKFLOW)
+        self.assertIn(f"aggregate-needs-shrunk:{RETIRED_LANE}", problems)
+        self.assertEqual(allowances, [])
+
+    def test_versioned_package_lane_retirement_is_allowed_and_named(self):
+        # The matching lane retirement is allowed when the successor lane is
+        # both required and defined, and it is visible by name.
+        problems, allowances = self.judge_versioned(
+            CMAKE_VERSIONED_HEAD, WORKFLOW_VERSIONED_HEAD)
+        self.assertEqual(problems, [])
+        self.assertIn(
+            f"versioned-package-lane-retired:{RETIRED_LANE} -> {SUCCESSOR_LANE}",
+            allowances)
 
     def test_comment_tokens_inside_foreach_do_not_hide_generated_names(self):
         # A comment mentioning foreach(/endforeach() must not corrupt the loop
