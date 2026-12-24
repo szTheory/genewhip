@@ -862,6 +862,16 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase42_release_docs_contract.py)
   set_tests_properties(phase42_release_docs_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 48 release documentation contract fails by name on any surviving
+  # stale "no serialize" / "no snapshot" claim across the public header, docs/,
+  # the shipped packaging metadata and the generated package metadata strings.
+  # It also asserts the v0.9.0 Deck human-observation row, the PRIV-01 state
+  # invariants and the live API-12 surface. It reads only tracked files, so it
+  # registers unconditionally.
+  add_test(NAME phase48_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase48_release_docs_contract.py)
+  set_tests_properties(phase48_release_docs_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Phase 27 calibration provenance, the evidence-authority policy clauses and
   # the zero-VDP-behaviour guard are unconditional so both the hooks-enabled
   # and production lanes enforce them.

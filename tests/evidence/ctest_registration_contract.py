@@ -163,6 +163,15 @@ PHASE47_CONTRACTS = (
     "libretro_info_contract",
 )
 
+PHASE48_CONTRACTS = (
+    # The v0.9.0 release documentation contract: it fails by name on any
+    # surviving stale "no serialize" / "no snapshot" claim, requires the named
+    # Deck human-observation row and asserts the PRIV-01 state invariants and the
+    # live API-12 surface. It reads only tracked files, so it registers
+    # unconditionally. This is the one addition that moves the roster to 47.
+    "phase48_release_docs_contract",
+)
+
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE36_CONTRACTS)
                                      | set(IMAGE_CONTRACTS)
@@ -173,7 +182,8 @@ REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE44_CONTRACTS)
                                      | set(PHASE45_CONTRACTS)
                                      | set(PHASE46_CONTRACTS)
-                                     | set(PHASE47_CONTRACTS)))
+                                     | set(PHASE47_CONTRACTS)
+                                     | set(PHASE48_CONTRACTS)))
 
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 TRUTHY = frozenset({"1", "ON", "TRUE", "YES"})
@@ -413,8 +423,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 46)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 46)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 47)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 47)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()
