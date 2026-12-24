@@ -229,7 +229,7 @@ def check_registry_consistency() -> None:
     check(SPEC.required_jobs == frozenset(
         {"required-ci", "v09-package", "release-source", "libretro", "attestation"}),
         "v0.9 required job set is wrong")
-    for historical in ("0.4.0", "0.5.0", "0.6.0", "0.7.0"):
+    for historical in ("0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0"):
         check(historical in release_spec.RELEASE_SPECS,
               f"RELEASE_SPECS lost the historical {historical} entry")
 
