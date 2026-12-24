@@ -345,6 +345,11 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin")
     set_tests_properties(libretro_state_audio PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_state_stop_frame COMMAND libretro_host
+      state-stop-frame
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin")
+    set_tests_properties(libretro_state_stop_frame PROPERTIES TIMEOUT 30)
     add_test(NAME libretro_mapper COMMAND libretro_host
       mapper
       "$<TARGET_FILE:genewhip_libretro>"

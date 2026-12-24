@@ -2164,6 +2164,133 @@ static void run_state_audio(libretro_api *api, const char *rom_path)
     puts("PASS: restore re-baselines the audio index across a fresh adapter session");
 }
 
+/* Restore continuity A/B for the frame cache on the stopped-machine path. A
+ * successful restore must clear the cached frame, because retro_run re-emits
+ * that cache when the machine is already stopped. The sticky-stop fixture
+ * completes fields and then stops on the authored unsupported instruction, so a
+ * state saved one field before the stop lets a fresh session repopulate its own
+ * frame cache before the restore. Without clear_frame_state() the next run
+ * replays the fresh session's pre-restore image instead of the blank stop-path
+ * frame, so the assertion fails by name on that ablation. */
+static void run_state_stop_frame(libretro_api *api)
+{
+    uint8_t rom[1024];
+    struct retro_game_info game;
+    gw_machine *reference;
+    uint64_t reference_audio_total = 0u;
+    uint8_t *state = NULL;
+    size_t state_size;
+    unsigned lead_fields = 0u;
+    unsigned i;
+    size_t pixel;
+    bool non_blank = false;
+
+    build_sticky_stop_rom(rom, false);
+
+    /* Count the complete fields the public core delivers before the authored
+     * unsupported instruction, so the saved state is exactly one field before
+     * the terminal stop. The ROM never reads input, so the count is identical
+     * with or without the adapter's pad scheduling. */
+    reference = reference_machine(rom, sizeof(rom));
+    for (;;) {
+        gw_diagnostic_record before = {0};
+        gw_run_result result = {0};
+
+        before.struct_size = sizeof(before);
+        before.version = GW_API_VERSION;
+        CHECK(gw_get_diagnostics(reference, &before) == GW_OK,
+            "read the sticky-stop reference tick");
+        result.struct_size = sizeof(result);
+        result.version = GW_API_VERSION;
+        CHECK(gw_run_until(reference, before.tick + GW_FIELD_TICKS, &result) == GW_OK,
+            "step the sticky-stop reference one field");
+        if (result.stop_reason != GW_STOP_FIELD_COMPLETE) {
+            CHECK(result.stop_reason == GW_STOP_UNSUPPORTED_INSTRUCTION,
+                "the sticky-stop reference ends on the authored unsupported instruction");
+            break;
+        }
+        reference_discard_audio(reference, &reference_audio_total);
+        ++lead_fields;
+        CHECK(lead_fields < 64u,
+            "the sticky-stop reference stops within a bounded field count");
+    }
+    gw_destroy(reference);
+    CHECK(lead_fields >= 1u,
+        "the sticky-stop fixture completes at least one field before the stop");
+
+    install_callbacks(api);
+    api->set_controller_port_device(0u, RETRO_DEVICE_JOYPAD);
+    api->set_controller_port_device(1u, RETRO_DEVICE_JOYPAD);
+    api->init();
+    game = memory_game(rom, sizeof(rom));
+    CHECK(api->load_game(&game),
+        "load the sticky-stop fixture for the frame-cache A/B");
+
+    for (i = 0u; i < lead_fields; ++i) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid &&
+            audio_observed_frames > 0u,
+            "each lead field completes with video and PCM before the save");
+    }
+
+    state_size = api->serialize_size();
+    CHECK(state_size > 0u, "the sticky-stop fixture advertises a state size");
+    state = (uint8_t *)malloc(state_size);
+    CHECK(state != NULL, "allocate the sticky-stop state buffer");
+    CHECK(api->serialize(state, state_size),
+        "serialize the machine one field before the terminal stop");
+
+    /* Force a fresh adapter session, then complete one field so its own frame
+     * cache holds a known non-blank image. The restore must discard it. */
+    api->unload_game();
+    game = memory_game(rom, sizeof(rom));
+    CHECK(api->load_game(&game),
+        "reload the sticky-stop fixture into a fresh session");
+    begin_run_observation();
+    api->run();
+    CHECK(video_calls == 1u && callback_geometry_valid &&
+        callback_pixel_bytes == sizeof(uint32_t),
+        "the fresh session completes one field before the restore");
+    for (pixel = 0u; pixel < (size_t)callback_width * callback_height; ++pixel) {
+        uint32_t value = 0u;
+
+        memcpy(&value, callback_video + pixel * sizeof(value), sizeof(value));
+        if (value != 0u) {
+            non_blank = true;
+            break;
+        }
+    }
+    CHECK(non_blank,
+        "the fresh session caches a non-blank frame, so the stop-path assertion is not vacuous");
+
+    CHECK(api->unserialize(state, state_size),
+        "restore the pre-stop state across a fresh session");
+
+    /* The restored machine is one field before the authored unsupported
+     * instruction, so this run stops mid-field and takes the replay path. With
+     * the cache cleared it emits the blank maximum-geometry frame; without the
+     * clear it replays the fresh session's pre-restore image. */
+    begin_run_observation();
+    api->run();
+    CHECK(video_calls == 1u && callback_geometry_valid,
+        "the post-restore stop path emits one bounded frame");
+    for (pixel = 0u; pixel < (size_t)callback_width * callback_height; ++pixel) {
+        uint32_t value = 0u;
+
+        memcpy(&value, callback_video + pixel * sizeof(value), sizeof(value));
+        CHECK(value == 0u,
+            "the post-restore stop path emits the blank frame, not the pre-restore image");
+    }
+    CHECK(callback_width == 320u && callback_height == 224u,
+        "the post-restore stop path emits the blank maximum geometry");
+
+    api->unload_game();
+    api->deinit();
+    free(state);
+    puts("PASS: restore clears the frame cache on the stopped-machine path");
+}
+
 /* One bounded load of the SMD battery-save twin through the real module. The
  * adapter maps decoded header facts to the save profile before gw_create, so a
  * regression to a raw container offset would expose no save region here even
@@ -2714,6 +2841,8 @@ int main(int argc, char **argv)
         run_state_save_ram(&api, argv[3]);
     else if (strcmp(argv[1], "state-audio") == 0)
         run_state_audio(&api, argv[3]);
+    else if (strcmp(argv[1], "state-stop-frame") == 0)
+        run_state_stop_frame(&api);
     else if (strcmp(argv[1], "mapper") == 0)
         run_mapper(&api, argv[3]);
     else if (strcmp(argv[1], "log-rejection") == 0)
@@ -2723,7 +2852,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, state-audio, mapper, log-rejection, region-notice or image-parity");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, state-audio, state-stop-frame, mapper, log-rejection, region-notice or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;
