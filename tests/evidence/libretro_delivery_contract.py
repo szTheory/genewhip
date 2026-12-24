@@ -272,6 +272,14 @@ class LibretroDeliveryContract(unittest.TestCase):
             self.assertEqual(receipt["adoption_run_id"], "88")
             self.assertEqual(receipt["adoption_run_attempt"], "1")
 
+    def test_phase48_scratch_root_is_allow_listed_and_siblings_are_not(self):
+        allowed = qualify_delivery._safe_path(pathlib.Path("build/phase48/downloaded-release"))
+        self.assertEqual(allowed, (ROOT / "build" / "phase48" / "downloaded-release").resolve())
+        self.assertIn((ROOT / "build" / "phase48").resolve(), allowed.parents)
+        with self.assertRaises(qualify_delivery.DeliveryError) as raised:
+            qualify_delivery._safe_path(pathlib.Path("build/phase99/x"))
+        self.assertEqual(str(raised.exception), "output-path-outside-build")
+
 
 if __name__ == "__main__":
     unittest.main()
