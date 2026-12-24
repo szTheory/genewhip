@@ -1,0 +1,56 @@
+{
+  "schema": "genewhip-v09-release-source-v1",
+  "repository": "szTheory/genewhip",
+  "release_version": "0.9.0",
+  "release_tag": "v0.9.0",
+  "source_sha": "7eb7e7543bde6a6ee024c255c461bb50cb9090ed",
+  "tag_sha": "7eb7e7543bde6a6ee024c255c461bb50cb9090ed",
+  "tree_sha": "7f28c0da07f824eabe7b61eacf6a38ecddaa5e31",
+  "parent_count": 2,
+  "parents": [
+    "0bba4e773972cc4be4f01d8f88c23a31e9e7c340",
+    "416790b1de563dc673d3c59fb58e22ed8610e591"
+  ],
+  "merge_method": "merge",
+  "merge_commit": "7eb7e7543bde6a6ee024c255c461bb50cb9090ed",
+  "qualification_run_id": "51504846554",
+  "qualification_run_attempt": 1,
+  "qualification_workflow": ".github/workflows/ci.yml",
+  "publisher_run_id": "51508418375",
+  "publisher_run_attempt": 1,
+  "publisher_workflow": ".github/workflows/release.yml",
+  "qualification": {
+    "workflow": "ci.yml",
+    "event": "push",
+    "run_id": 51504846554,
+    "run_attempt": 1,
+    "head_sha": "7eb7e7543bde6a6ee024c255c461bb50cb9090ed",
+    "conclusion": "success",
+    "required_jobs": [
+      "required-ci",
+      "v09-package",
+      "release-source",
+      "libretro",
+      "attestation"
+    ],
+    "required_jobs_conclusion": "success"
+  },
+  "publisher": {
+    "workflow": ".github/workflows/release.yml",
+    "run_id": 51508418375,
+    "run_attempt": 1,
+    "correlation_id": "v090-publish-20261224T042206Z-r2"
+  },
+  "gate": {
+    "command": "GENEWHIP_PROCESS_CONTEXT=host-cleanup-v1 bash scripts/ci/required-gate.sh",
+    "process_context": "host-cleanup-v1",
+    "lanes": [
+      "native",
+      "sanitizer",
+      "production"
+    ],
+    "outcome": "pass",
+    "permitted_skip": "performance-baseline-contract host-busy (1-minute load 13.19 on 18 cores over the 9.00 budget)"
+  },
+  "privacy": "repository-relative identities and digests only"
+}

@@ -534,6 +534,62 @@ or a compatibility claim:
 | --- | --- | --- |
 | Steam Deck save/quit/relaunch/resume | human observation only | unknown |
 
+### Published v0.9.0 release
+
+The [v0.9.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.9.0)
+was published from source commit
+[`7eb7e7543bde6a6ee024c255c461bb50cb9090ed`](https://github.com/szTheory/genewhip/commit/7eb7e7543bde6a6ee024c255c461bb50cb9090ed),
+the two-parent release merge whose tree
+`7f28c0da07f824eabe7b61eacf6a38ecddaa5e31` is the qualified source tree.
+Exact-source qualification passed as
+[`ci.yml` run 51504846554, attempt 1](https://github.com/szTheory/genewhip/actions/runs/51504846554/attempts/1);
+the publisher ran as
+[`release.yml` run 51508418375, attempt 1](https://github.com/szTheory/genewhip/actions/runs/51508418375/attempts/1).
+An earlier publisher dispatch (run 51508162810) created the draft but published
+no assets and is recorded as history. Downloaded-byte qualification recorded
+`qualified` with `downloaded_bytes` verified and `release_signature_status`
+`unsigned_and_unnotarized`. The `v0.9.0` tag resolves to the same commit, so the
+qualified source and the published source are identical.
+
+The release carries eleven digest-bound files:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `2a8938f93f249fb5e437a7dd33caaff9adbde5aa0c61784049b6dc15f8e40e9e` |
+| `genewhip-0.9.0-linux-x86_64-libretro.tar.gz` | `6721ff496b82025ea87398015420844663ecee62af8aa83f508685cd339e3588` |
+| `genewhip-0.9.0-linux-x86_64-libretro.tar.gz.qualification.json` | `06c6b924eb1e5aa89e32348f56481e6625f42136a9d1a79bb4bbf8f863c9835c` |
+| `genewhip-0.9.0-linux-x86_64-libretro.tar.gz.sha256` | `2ad2d6cd8ac27c0bee63c2ab4cc7fd68864696b95b13fdfdf97d678404722041` |
+| `genewhip-0.9.0-playable-preview-macos-arm64.tar.gz` | `1765157f9b10f88170b111caa2e911cda8a2465241c80ea11eb05d210672f3ca` |
+| `genewhip-0.9.0-playable-preview-macos-arm64.tar.gz.qualification.json` | `128729ea3b0fbdba2598c2c6613ad36f7852b5bb3242989ee09b35a427adf127` |
+| `genewhip-0.9.0-playable-preview-macos-arm64.tar.gz.sha256` | `b3676f25a09121fe5e8fe146f344a88b3f322c1286c3e581e9b7b574999105e2` |
+| `genewhip-0.9.0-sdk-diagnostic-darwin-arm64.tar.gz` | `155820128970f858e69b3df9d5f43e8f4925e27c13035e8d1bcb0a740a81cd29` |
+| `genewhip-0.9.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json` | `6e1ce86e961ce176a415d0ae530010c24759856f74893ed2e884b5934fca9e6e` |
+| `genewhip-0.9.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256` | `f7b89fc3493ed7dde8ab6db45e13c6286b262f7c6a1c6a69a47851411ae0316c` |
+| `inventory.json` | `783dcf382b4db1546cfbb3c4522ac9f2a3de4419268fd0ccaf21a8b3a02832bc` |
+
+Downloaded-byte adoption passed for v0.9.0 on macOS arm64 and hosted Linux.
+The combined adoption outcome is `pass`. On macOS the digest-verified Desktop
+archive reproduced the recorded visible checkpoint and the save continuation,
+the downloaded SDK's shipped consumer configured, built, linked and passed its
+CTest suite, and the downloaded image twin reached the same decoded identity,
+field-hash checkpoint and save transition as its `.bin` twin. The adapter state
+lane is proven on hosted Ubuntu 24.04 x86_64 on downloaded bytes: the hosted
+lane ([run 51508686175, attempt 1](https://github.com/szTheory/genewhip/actions/runs/51508686175/attempts/1))
+built only `libretro_host` from the exact source checkout and ran the `state`
+mode against the `state-stress` fixture shipped in the downloaded Desktop
+archive. The macOS state lane is recorded as an explicit `unknown` because the
+downloaded macOS Desktop archive ships no `libretro_host`; it is never promoted
+to a pass. Each lane is recorded separately in
+[`evidence/phase48-adoption.json`](../evidence/phase48-adoption.json),
+[`evidence/phase48-image-adoption-macos.json`](../evidence/phase48-image-adoption-macos.json)
+and
+[`evidence/phase48-image-adoption-linux.json`](../evidence/phase48-image-adoption-linux.json),
+and neither lane is promoted from the other.
+
+The release remains unsigned and unnotarized. The source-bound release record,
+the eleven asset digests and every remaining unproven claim and named unknown
+are in [`evidence/phase48-release.json`](../evidence/phase48-release.json).
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation

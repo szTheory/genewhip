@@ -1,0 +1,139 @@
+{
+  "schema": "genewhip-phase48-landing-v1",
+  "milestone": "v0.9",
+  "release_version": "0.9.0",
+  "pre_merge_main": "0bba4e773972cc4be4f01d8f88c23a31e9e7c340",
+  "merge_style": "merge",
+  "merge_order": [
+    {
+      "phases": [43, 44, 45, 46, 47],
+      "branch": "combined phase 43-47 PR",
+      "merge_sha": "e4a25103",
+      "purpose": "machine state, save/load and the libretro adapter (the five stacked phase branches landed as one combined PR)"
+    },
+    {
+      "phase": 48,
+      "branch": "release/phase-48-tooling",
+      "merge_sha": "b88c949c94ad264cba7e1105aad2fff4b9d584a9",
+      "purpose": "allow the build/phase48 release scratch root in the delivery guard (#132)"
+    },
+    {
+      "phase": 48,
+      "branch": "base-judge version-bump allowance",
+      "merge_sha": "0bba4e773972cc4be4f01d8f88c23a31e9e7c340",
+      "purpose": "permit the versioned package-contract retirement so the v0.9.0 phase-48 PR judges green (#134)"
+    },
+    {
+      "phase": 48,
+      "branch": "gsd/phase-48-docs-evidence-and-exact-source-v0-9-0-release",
+      "tip": "416790b1de563dc673d3c59fb58e22ed8610e591",
+      "merge_sha": "7eb7e7543bde6a6ee024c255c461bb50cb9090ed",
+      "purpose": "docs, evidence and exact-source v0.9.0 release tooling (#135)"
+    }
+  ],
+  "landing_route": {
+    "method": "pull-request",
+    "pull_requests": [
+      {
+        "number": 131,
+        "branch": "combined phase 43-47 PR",
+        "merge_sha": "e4a25103",
+        "purpose": "land the five stacked phase branches on main"
+      },
+      {
+        "number": 132,
+        "branch": "release/phase-48-tooling",
+        "merge_sha": "b88c949c94ad264cba7e1105aad2fff4b9d584a9",
+        "purpose": "allow the build/phase48 scratch root in the delivery guard"
+      },
+      {
+        "number": 134,
+        "branch": "base-judge version-bump allowance",
+        "merge_sha": "0bba4e773972cc4be4f01d8f88c23a31e9e7c340",
+        "purpose": "permit the versioned package-contract retirement"
+      },
+      {
+        "number": 135,
+        "branch": "gsd/phase-48-docs-evidence-and-exact-source-v0-9-0-release",
+        "merge_sha": "7eb7e7543bde6a6ee024c255c461bb50cb9090ed",
+        "purpose": "land the phase-48 docs, evidence and release tooling"
+      }
+    ],
+    "merge_commit_setting": "allow_merge_commit was temporarily enabled for the phase-48 merge and restored to false immediately after, matching the v0.8 landing precedent",
+    "note": "The phase-48 PR merged as a two-parent merge commit whose tree equals the phase tip tree; PR #133 was superseded by #135 and closed."
+  },
+  "release_source": "7eb7e7543bde6a6ee024c255c461bb50cb9090ed",
+  "release_source_parents": [
+    "0bba4e773972cc4be4f01d8f88c23a31e9e7c340",
+    "416790b1de563dc673d3c59fb58e22ed8610e591"
+  ],
+  "release_source_tree": "7f28c0da07f824eabe7b61eacf6a38ecddaa5e31",
+  "qualification": {
+    "workflow": "ci.yml",
+    "event": "push",
+    "run_id": 51504846554,
+    "run_attempt": 1,
+    "head_sha": "7eb7e7543bde6a6ee024c255c461bb50cb9090ed",
+    "conclusion": "success",
+    "required_jobs": [
+      "required-ci",
+      "v09-package",
+      "release-source",
+      "libretro",
+      "attestation"
+    ],
+    "required_jobs_conclusion": "success"
+  },
+  "release": {
+    "tag": "v0.9.0",
+    "url": "https://github.com/szTheory/genewhip/releases/tag/v0.9.0",
+    "prerelease": true,
+    "draft": false,
+    "assets_count": 11,
+    "unsigned": true,
+    "unnotarized": true,
+    "dispatches": [
+      {
+        "run_id": 51508162810,
+        "run_attempt": 1,
+        "conclusion": "failure",
+        "reason": "draft-state-unavailable after the draft was created; no assets were published"
+      },
+      {
+        "run_id": 51508418375,
+        "run_attempt": 1,
+        "conclusion": "success",
+        "reason": "re-dispatch with a fresh correlation id published the release"
+      }
+    ]
+  },
+  "adoption": {
+    "outcome": "pass",
+    "macos": "pass",
+    "linux": "pass",
+    "state_lane": {
+      "linux": "pass",
+      "macos": "unknown",
+      "reason": "the downloaded macOS Desktop archive ships no libretro_host; the hosted Linux lane proves the state lane on downloaded bytes"
+    },
+    "records": [
+      "evidence/phase48-adoption-macos.json",
+      "evidence/phase48-adoption-linux.json",
+      "evidence/phase48-adoption.json",
+      "evidence/phase48-image-adoption-macos.json",
+      "evidence/phase48-image-adoption-linux.json"
+    ]
+  },
+  "gate": {
+    "command": "GENEWHIP_PROCESS_CONTEXT=host-cleanup-v1 bash scripts/ci/required-gate.sh",
+    "process_context": "host-cleanup-v1",
+    "lanes": [
+      "native",
+      "sanitizer",
+      "production"
+    ],
+    "outcome": "pass",
+    "permitted_skip": "performance-baseline-contract host-busy (1-minute load 13.19 on 18 cores over the 9.00 budget)"
+  },
+  "privacy": "repository-relative identities and digests only"
+}

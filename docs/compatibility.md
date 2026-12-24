@@ -39,6 +39,17 @@ Linux. Each lane is recorded separately in
 `evidence/phase42-image-adoption-linux.json`, and neither is promoted from the
 other.
 
+Downloaded-byte adoption passed for v0.9.0 on macOS arm64 and hosted Linux. The
+v0.9.0 downloaded-image twin lanes reached the same decoded identity, field-hash
+checkpoint and save transition as their `.bin` twins; the macOS lane used the
+archive's own twin members and the hosted Linux lane used the committed twins.
+The adapter state lane is proven on hosted Linux on downloaded bytes, and the
+macOS state lane is recorded as an explicit `unknown` because the downloaded
+macOS Desktop archive ships no `libretro_host`. Each lane is recorded separately
+in `evidence/phase48-image-adoption-macos.json`,
+`evidence/phase48-image-adoption-linux.json` and
+`evidence/phase48-adoption.json`, and neither is promoted from the other.
+
 ## Phase 12 playable corpus and visible checkpoints
 
 Phase 12 publishes a three-title playable corpus with named visible checkpoints in the SDL3 desktop runner. The desktop stock RetroArch lane is recorded separately: all three automated lanes are `unknown` boot/title screenshots with a reason and a human check, and none is counted as a pass.

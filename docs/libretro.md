@@ -356,6 +356,17 @@ as its `.bin` twin on macOS arm64 and hosted Linux. The lanes are recorded
 separately in `evidence/phase42-image-adoption-macos.json` and
 `evidence/phase42-image-adoption-linux.json`.
 
+The Phase 48 downloaded-release lane is the public v0.9.0 leg: it verifies the
+published archive, the downloaded `.smd` reached the same decoded identity,
+field-hash checkpoint and save word as its `.bin` twin on macOS arm64 and
+hosted Linux, and the adapter state lane ran against the `state-stress` fixture
+on the downloaded bytes on hosted Linux. The macOS state lane is recorded as an
+explicit `unknown` because the downloaded macOS Desktop archive ships no
+`libretro_host`. The lanes are recorded separately in
+`evidence/phase48-image-adoption-macos.json`,
+`evidence/phase48-image-adoption-linux.json` and
+`evidence/phase48-adoption.json`.
+
 These statements describe the implemented adapter contract. They do not claim
 whole-game compatibility, broad hardware correctness, physical video/audio
 quality, latency, or support on platforms that have not been tested.
