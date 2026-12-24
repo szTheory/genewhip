@@ -19,6 +19,14 @@ once. A head cannot edit the reader, switch the platform, append a second
 ``-E``, or duplicate the block without a named rejection. A stray ``exclude``
 write elsewhere in the file is refused unless it is a ``$exclude`` read.
 
+One retirement is allowed, and only one: a version bump replaces
+``vNN_package_contract`` with ``v(NN+1)_package_contract`` (and the matching
+``vNN-package`` lane) because the old contract asserts the previous version's
+literals and is red by construction at the new version. The allowance requires
+the successor registration, the successor lane, and the retired file kept on
+disk, and it prints a named ``ALLOW:`` line. Any other removed test or lane is
+still rejected exactly as before.
+
 What this does not prove, and does not claim: a head can define a shell
 function that shadows ``python3``, ``uname`` or ``ctest``, and no static
 reading of the text can see that. It can also satisfy ``add_test_names`` from
@@ -44,6 +52,13 @@ CHECK_CTEST_SKIPS = "scripts/ci/check_ctest_skips.py"
 WORKFLOW = ".github/workflows/ci.yml"
 
 ADD_TEST = re.compile(r"add_test\(\s*NAME\s+([A-Za-z0-9_]+)")
+# A version bump retires the previous version's live-literal package contract:
+# the contract asserts the version literals equal the old version, so it is red
+# by construction at the new version. The allowance below accepts exactly that
+# retirement — a vNN name whose v(NN+1) successor is registered and whose
+# retired file is kept — and nothing else.
+VERSIONED_PACKAGE_TEST = re.compile(r"v(\d{2})_package_contract")
+VERSIONED_PACKAGE_LANE = re.compile(r"v(\d{2})-package")
 EXCLUDE_ROSTER = "scripts/ci/exclude-roster.json"
 EXCLUDE_ROSTER_SCHEMA = "genewhip-ci-exclude-roster-v1"
 EXCLUDE_NAME = re.compile(r"[A-Za-z0-9_]+")
@@ -337,6 +352,19 @@ def job_block(text, job):
     return match["body"]
 
 
+def workflow_has_job(text, job):
+    """True when the workflow defines ``job`` as a top-level job."""
+    return re.search(rf"(?m)^  {re.escape(job)}:\s*$", text) is not None
+
+
+def versioned_successor(name, pattern):
+    """The zero-padded next version in a versioned package name, or ``None``."""
+    match = pattern.fullmatch(name)
+    if not match:
+        return None
+    return f"{int(match.group(1)) + 1:02d}"
+
+
 def aggregate_needs(text):
     body = job_block(text, "required-aggregate")
     match = re.search(r"(?m)^    needs:\s*\[([^\]]*)\]", body)
@@ -358,8 +386,13 @@ def triggers(text):
     return set(re.findall(r"(?m)^  ([a-z_]+):\s*$", head))
 
 
-def compare_trees(base, head):
-    """Return stable rejection tokens for a head that weakens the base gates."""
+def compare_trees(base, head, allowances=None):
+    """Return stable rejection tokens for a head that weakens the base gates.
+
+    ``allowances``, when a list is passed, receives one named token for each
+    accepted versioned-package retirement, so the exception is visible in the
+    log rather than silently swallowed.
+    """
     problems = []
 
     base_lanes = string_set(base, AGGREGATE, "PULL_REQUEST_LANES", "aggregate")
@@ -391,6 +424,15 @@ def compare_trees(base, head):
     base_tests = add_test_names(base)
     head_tests = add_test_names(head)
     for name in sorted(base_tests - head_tests):
+        successor = versioned_successor(name, VERSIONED_PACKAGE_TEST)
+        successor_test = f"v{successor}_package_contract" if successor else None
+        retired_file = pathlib.Path(head) / "tests/evidence" / f"{name}.py"
+        if (successor_test and successor_test in head_tests
+                and retired_file.is_file()):
+            if allowances is not None:
+                allowances.append(
+                    f"versioned-package-contract-retired:{name} -> {successor_test}")
+            continue
         problems.append(f"add-test-removed:{name}")
 
     for label, relative, constant in ALLOWLISTS:
@@ -405,6 +447,14 @@ def compare_trees(base, head):
     head_needs = aggregate_needs(head_workflow)
     for job in base_needs:
         if job not in head_needs:
+            successor = versioned_successor(job, VERSIONED_PACKAGE_LANE)
+            successor_job = f"v{successor}-package" if successor else None
+            if (successor_job and successor_job in head_needs
+                    and workflow_has_job(head_workflow, successor_job)):
+                if allowances is not None:
+                    allowances.append(
+                        f"versioned-package-lane-retired:{job} -> {successor_job}")
+                continue
             problems.append(f"aggregate-needs-shrunk:{job}")
     if not aggregate_has_always(head_workflow):
         problems.append("aggregate-if-missing-always")
@@ -415,6 +465,13 @@ def compare_trees(base, head):
     return problems
 
 
+def judge(base, head):
+    """Return ``(problems, allowances)`` for a head against its base tree."""
+    allowances = []
+    problems = compare_trees(base, head, allowances)
+    return problems, allowances
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Judge head gate definitions against the merge-base tree.")
@@ -422,10 +479,12 @@ def main(argv=None):
     parser.add_argument("--head", required=True)
     args = parser.parse_args(argv)
     try:
-        problems = compare_trees(args.base, args.head)
+        problems, allowances = judge(args.base, args.head)
     except (Malformed, OSError) as exc:
         print(f"REJECT: base-judge-input-invalid:{exc}", file=sys.stderr)
         return 2
+    for allowance in allowances:
+        print("ALLOW: " + allowance)
     if problems:
         for problem in problems:
             print("REJECT: " + problem, file=sys.stderr)
