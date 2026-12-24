@@ -56,6 +56,11 @@ STALE_CLAIMS = (
     r"Machine snapshots and complete state serialization",
     r"savestate[^A-Za-z]{0,12}snapshots",
     r"Sega CD/32X, snapshots",
+    # A blanket "commercial saves and snapshots" claim survived after state
+    # snapshots shipped for the admitted MIT fixtures; a bare negative
+    # "snapshots are not/unproven/unsupported" is the same overclaim.
+    r"commercial saves and snapshots",
+    r"snapshots are (?:not|unproven|unsupported)",
 )
 
 #: Every scanned file that is not a ``docs/*.md`` page.
