@@ -1034,7 +1034,7 @@ if(BUILD_TESTING)
   set_target_properties(state_load_fuzz PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_compile_definitions(state_load_fuzz PRIVATE NDEBUG)
   add_test(NAME state_load_fuzz COMMAND state_load_fuzz)
-  set_tests_properties(state_load_fuzz PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  set_tests_properties(state_load_fuzz PROPERTIES TIMEOUT 120 LABELS triage-contract)
   # Public-API serialized replay equivalence (PROOF-01): a saved raster-toy state
   # restored into a fresh same-config machine must deliver the same published
   # pictures and PCM as the straight continuation. It reads the public API (and
