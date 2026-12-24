@@ -569,7 +569,7 @@ The release carries eleven digest-bound files:
 
 Downloaded-byte adoption passed for v0.9.0 on macOS arm64 and hosted Linux.
 The combined adoption outcome is `pass`. On macOS the digest-verified Desktop
-archive reproduced the recorded visible checkpoint and the save continuation,
+archive reproduced the save continuation and the mapper page checkpoints,
 the downloaded SDK's shipped consumer configured, built, linked and passed its
 CTest suite, and the downloaded image twin reached the same decoded identity,
 field-hash checkpoint and save transition as its `.bin` twin. The adapter state

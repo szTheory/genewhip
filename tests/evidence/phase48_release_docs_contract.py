@@ -89,9 +89,14 @@ CURRENT_TOKENS = (
 )
 PUBLISHED_V09_HEADING = "### Published v0.9.0 release"
 PHASE48_RELEASE_RECORD = "evidence/phase48-release.json"
+MACOS_ADOPTION_RECORD = "evidence/phase48-adoption-macos.json"
 ADOPTION_SENTENCE = (
     "Downloaded-byte adoption passed for v0.9.0 on macOS arm64 and hosted Linux."
 )
+#: The published prose may claim the recorded visible checkpoint only when the
+#: macOS adoption record actually carries a ``visible_checkpoint`` block, which
+#: ``adopt_v09.py`` writes only under ``--visible-checkpoint``.
+VISIBLE_CHECKPOINT_CLAIM = "reproduced the recorded visible checkpoint"
 
 
 def normalize_with_lines(text):
@@ -231,6 +236,35 @@ def check_published():
     if ADOPTION_SENTENCE not in published:
         problems.append("FAIL: docs/delivery.md: published v0.9.0 section omits the "
                         "adoption sentence")
+    problems.extend(check_adoption_claims(published))
+    return problems
+
+
+def check_adoption_claims(published):
+    """Bind the visible-checkpoint prose to the macOS adoption record's keys.
+
+    The v0.9.0 section once claimed the macOS lane "reproduced the recorded
+    visible checkpoint" while ``evidence/phase48-adoption-macos.json`` carried no
+    ``visible_checkpoint`` block (the ``--visible-checkpoint`` lane was never
+    recorded). This guard makes the claim and the record move together: the
+    sentence may appear only when the block is present, and a present block must
+    be claimed.
+    """
+    record_path = ROOT / MACOS_ADOPTION_RECORD
+    if not record_path.is_file():
+        return []
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    recorded = isinstance(record.get("visible_checkpoint"), dict)
+    claimed = VISIBLE_CHECKPOINT_CLAIM in published
+    problems = []
+    if claimed and not recorded:
+        problems.append("FAIL: docs/delivery.md: published v0.9.0 section claims %r "
+                        "but %s has no visible_checkpoint block"
+                        % (VISIBLE_CHECKPOINT_CLAIM, MACOS_ADOPTION_RECORD))
+    if recorded and not claimed:
+        problems.append("FAIL: docs/delivery.md: %s records a visible_checkpoint "
+                        "block but the published v0.9.0 section omits the claim"
+                        % MACOS_ADOPTION_RECORD)
     return problems
 
 
