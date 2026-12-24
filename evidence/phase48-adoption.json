@@ -34,6 +34,10 @@
         "asserted_by": "libretro_host save-memory mode (exactly 8192 bytes)",
         "continuation": "pass",
         "save_size": 8192
+      },
+      "state": {
+        "asserted_by": "libretro_host state mode on the downloaded state-stress fixture",
+        "save_load": "pass"
       }
     },
     "macos": {
@@ -132,6 +136,10 @@
           "continued": 2,
           "fresh": 1
         }
+      },
+      "state": {
+        "outcome": "unknown",
+        "reason": "downloaded macOS Desktop archive ships no libretro_host state lane; the Linux lane proves it on downloaded bytes"
       }
     }
   },

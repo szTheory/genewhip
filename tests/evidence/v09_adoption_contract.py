@@ -513,13 +513,26 @@ def run_checks() -> int:
         assert combined["adoption_outcome"] == "unknown"
         assert adopt.validate_combined(combined) == []
 
-    @check("a failing state lane keeps the Linux lane from passing")
+    @check("a failing state lane makes the Linux record outcome fail")
     def _():
-        record = linux_record("pass", state_outcome="fail")
-        assert record["lanes"]["state"]["outcome"] == "fail"
-        # The combined roll-up reads the lane outcome, never a partial lane set.
+        # adopt_linux computes outcome = pass only when every lane passes, so a
+        # failing state lane must show up as a failing Linux outcome.
+        record = linux_record("fail", state_outcome="fail")
+        assert record["outcome"] == "fail"
         combined = adopt.combine_macos_linux(macos_record(), record)
-        assert combined["lanes"]["linux"]["outcome"] == "pass"
+        assert combined["adoption_outcome"] == "partial"
+        assert combined["lanes"]["linux"]["outcome"] == "fail"
+
+    @check("the combiner refuses a record whose outcome contradicts its lanes")
+    def _():
+        # A record that claims a pass while a lane failed is unreachable from
+        # adopt_linux, so the combiner must reject it rather than roll it up.
+        record = linux_record("pass", state_outcome="fail")
+        assert record["outcome"] == "pass"
+        assert record["lanes"]["state"]["outcome"] == "fail"
+        message = raises(adopt.AdoptionError, adopt.combine_macos_linux,
+                         macos_record(), record)
+        assert "outcome" in message and "lane" in message
 
     @check("validate refuses an adoption outcome the lanes do not support")
     def _():

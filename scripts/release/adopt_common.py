@@ -103,6 +103,10 @@ class AdoptSpec:
     sdk_archive: str | None = None
     sdk_consumer_dir: str | None = None
     sdk_diagnostic_member: str | None = None
+    #: When set, the combined record must carry each lane's adapter ``state``
+    #: block (macOS an explicit unknown with the missing-lane reason, Linux an
+    #: explicit ``save_load``). Older v05-v08 lanes leave it unset.
+    require_state_lane: bool = False
 
     @property
     def version_label(self) -> str:
@@ -557,7 +561,7 @@ def summarize_lane(record: dict, label: str) -> dict:
     else:
         # Older records may carry the flat key.
         headless_sha256 = record.get("runners", {}).get("headless_sha256")
-    return {
+    lane = {
         "label": label,
         "outcome": record.get("outcome"),
         "host": record.get("host"),
@@ -567,6 +571,12 @@ def summarize_lane(record: dict, label: str) -> dict:
         "blocker": record.get("blocker"),
         "adoption_workflow": record.get("adoption_workflow"),
     }
+    # Carry the adapter state lane so the combined record shows the macOS
+    # unknown and the Linux save_load instead of dropping them.
+    state = record.get("state")
+    if state is not None:
+        lane["state"] = state
+    return lane
 
 
 def combine_macos_linux(macos: dict, linux: dict, spec: AdoptSpec) -> dict:
@@ -581,6 +591,20 @@ def combine_macos_linux(macos: dict, linux: dict, spec: AdoptSpec) -> dict:
         require(isinstance(record.get("asset_digests"), dict)
                 and len(record["asset_digests"]) == spec.expected_asset_count,
                 f"{label} asset digest roster is incomplete")
+        # A record's top-level outcome must not contradict its own lanes: a
+        # failing lane may never be rolled up as a pass, and an all-passing
+        # lane set may not be declared failed.
+        lanes_block = record.get("lanes")
+        if isinstance(lanes_block, dict) and lanes_block:
+            lane_outcomes = [lane.get("outcome") for lane in lanes_block.values()
+                             if isinstance(lane, dict)]
+            if record.get("outcome") == "pass":
+                require(all(outcome == "pass" for outcome in lane_outcomes),
+                        f"{label} record outcome 'pass' contradicts a non-pass lane")
+            elif record.get("outcome") in {"fail", "failed"} and lane_outcomes:
+                require(not all(outcome == "pass" for outcome in lane_outcomes),
+                        f"{label} record outcome {record.get('outcome')!r} "
+                        "contradicts all-passing lanes")
     require_equal("macOS and Linux source_sha", macos["source_sha"], linux["source_sha"])
     require_equal("macOS and Linux asset digests", macos["asset_digests"],
                   linux["asset_digests"])
@@ -628,6 +652,18 @@ def validate_combined(record, spec: AdoptSpec) -> list[str]:
         if not isinstance(lane, dict) or lane.get("outcome") not in {
                 "pass", "fail", "failed", "unknown"}:
             return [f"combined-lane-outcome-invalid:{name}"]
+        if spec.require_state_lane:
+            state = lane.get("state")
+            if not isinstance(state, dict):
+                return [f"combined-lane-state-missing:{name}"]
+            if name == "macos":
+                if state.get("outcome") != "unknown":
+                    return ["combined-macos-state-not-unknown"]
+                if "libretro_host" not in str(state.get("reason", "")):
+                    return ["combined-macos-state-reason-missing"]
+            elif state.get("save_load") not in {
+                    "pass", "fail", "failed", "unknown"}:
+                return [f"combined-lane-state-invalid:{name}"]
     outcomes = [lanes["macos"]["outcome"], lanes["linux"]["outcome"]]
     declared = record.get("adoption_outcome")
     if all(outcome == "pass" for outcome in outcomes):

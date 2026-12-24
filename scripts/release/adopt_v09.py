@@ -139,6 +139,10 @@ V09_ADOPT = adopt_common.AdoptSpec(
     sdk_archive=SDK_ARCHIVE,
     sdk_consumer_dir=SDK_CONSUMER_DIR,
     sdk_diagnostic_member=SDK_DIAGNOSTIC_MEMBER,
+    # The combined v0.9.0 record must keep each host's adapter state lane:
+    # macOS unknown (no libretro_host in the Desktop archive) and Linux
+    # save_load explicit on downloaded bytes.
+    require_state_lane=True,
 )
 
 

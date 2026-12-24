@@ -500,6 +500,19 @@ def check_adoption(record):
         lane = lanes[name]
         check(isinstance(lane, dict) and lane.get("outcome") in LANE_OUTCOMES,
               "adoption lane %s outcome is not an explicit pass/fail/unknown" % name)
+        state = lane.get("state")
+        check(isinstance(state, dict),
+              "adoption lane %s has no adapter state block" % name)
+        if name == "macos":
+            check(state.get("outcome") == "unknown",
+                  "macOS adoption lane state must be recorded unknown")
+            check("libretro_host" in str(state.get("reason", "")),
+                  "macOS adoption lane state reason must name the missing "
+                  "libretro_host lane")
+        else:
+            check(state.get("save_load") in LANE_OUTCOMES,
+                  "Linux adoption lane state save_load is not an explicit "
+                  "pass/fail/unknown")
     outcomes = [lanes["macos"]["outcome"], lanes["linux"]["outcome"]]
     if all(outcome == "pass" for outcome in outcomes):
         expected = "pass"
