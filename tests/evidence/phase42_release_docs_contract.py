@@ -34,7 +34,11 @@ ADOPTION_SENTENCE = (
     "Downloaded-byte adoption passed for v0.8.0 on macOS arm64 and hosted Linux."
 )
 
-README_CURRENT_SENTENCE = "v0.8.0 is the current published prerelease"
+README_CURRENT_SENTENCE_V08 = "v0.8.0 is the current published prerelease"
+README_CURRENT_SENTENCE_V09 = "v0.9.0 is the current published prerelease"
+# The README's "current published prerelease" sentence moves to v0.9.0 only
+# once the v0.9.0 release record exists; until then it truthfully names v0.8.0.
+PHASE48_RELEASE_RECORD = "evidence/phase48-release.json"
 README_V07_HISTORY = (
     "Those checks and the independent downloaded-byte adoption passed for "
     "v0.4.0, v0.5.0, v0.6.0 and v0.7.0 on macOS arm64 and hosted Linux."
@@ -114,7 +118,7 @@ DESKTOP_TOKENS = (
 )
 
 LIBRETRO_TOKENS = (
-    "`.info` version is `0.8.0`",
+    "`.info` version is `0.9.0`",
     "downloaded-release",
 )
 LIBRETRO_RETIRED = "stays `0.7.0`"
@@ -255,8 +259,12 @@ if (ROOT / ADOPTION_RECORD).exists():
 # ------------------------------------- README and libretro (guarded) ---
 if (ROOT / RELEASE_RECORD).exists():
     readme = normalized(read_text("README.md"))
-    require_sentence(readme, README_CURRENT_SENTENCE,
-                     "README.md current published prerelease")
+    if (ROOT / PHASE48_RELEASE_RECORD).exists():
+        require_sentence(readme, README_CURRENT_SENTENCE_V09,
+                         "README.md current published prerelease")
+    else:
+        require_sentence(readme, README_CURRENT_SENTENCE_V08,
+                         "README.md current published prerelease")
     require_sentence(readme, README_V07_HISTORY,
                      "README.md v0.7.0 adoption history")
     require_sentence(readme, README_V08_ADOPTION,

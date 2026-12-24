@@ -76,6 +76,22 @@ DELIVERY_CURRENT_START = "## v0.9.0 prerelease documentation"
 DECK_ROUTE = "Steam Deck save/quit/relaunch/resume"
 DECK_HUMAN_MARKER = "human observation"
 
+#: The v0.9.0 delivery section must carry the package identity and the visible
+#: unknowns; the published subsection is guarded on its release record.
+CURRENT_TOKENS = (
+    "three package kinds",
+    "eleven assets",
+    "genewhip-0.9.0-",
+    "unsigned and unnotarized",
+    "Whole-game compatibility",
+    "unmeasured platforms",
+)
+PUBLISHED_V09_HEADING = "### Published v0.9.0 release"
+PHASE48_RELEASE_RECORD = "evidence/phase48-release.json"
+ADOPTION_SENTENCE = (
+    "Downloaded-byte adoption passed for v0.9.0 on macOS arm64 and hosted Linux."
+)
+
 
 def normalize_with_lines(text):
     """Collapse whitespace runs to one space, keeping each index's source line.
@@ -166,10 +182,55 @@ def scan_delivery(text):
                             % row.strip())
 
     current = text[text.index(DELIVERY_CURRENT_START):]
-    if "unsigned and unnotarized" not in " ".join(current.split()):
-        problems.append("docs/delivery.md: v0.9.0 section does not state the "
-                        "release is unsigned and unnotarized")
+    current_flat = " ".join(current.split())
+    for token in CURRENT_TOKENS:
+        if token not in current_flat:
+            problems.append("docs/delivery.md: v0.9.0 section omits required token %r"
+                            % token)
     return problems, True
+
+
+def check_published():
+    """Assert the published v0.9.0 section once its release record exists."""
+    record_path = ROOT / PHASE48_RELEASE_RECORD
+    if not record_path.is_file():
+        return []
+    problems = []
+    delivery_raw = (ROOT / DELIVERY_DOC).read_text(encoding="utf-8")
+    if PUBLISHED_V09_HEADING not in delivery_raw:
+        return ["FAIL: docs/delivery.md: missing %r section" % PUBLISHED_V09_HEADING]
+    body = delivery_raw.split(PUBLISHED_V09_HEADING, 1)[1]
+    for marker in ("\n## ", "\n### "):
+        body = body.split(marker, 1)[0]
+    published = " ".join(body.split())
+
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    source_sha = record["source_sha"]
+    if source_sha not in published:
+        problems.append("FAIL: docs/delivery.md: published v0.9.0 section omits "
+                        "the source commit %s" % source_sha)
+    digests = record["asset_digests"]
+    if len(digests) != 11:
+        problems.append("FAIL: docs/delivery.md: release record carries %d asset "
+                        "digests, expected 11" % len(digests))
+    for name, sha256 in sorted(digests.items()):
+        row = "| `%s` | `%s` |" % (name, sha256)
+        if row not in published:
+            problems.append("FAIL: docs/delivery.md: published v0.9.0 table lacks "
+                            "the row %r" % row)
+    for label, run in (("qualification", record["qualification"]),
+                       ("publisher", record["publisher"])):
+        link = "actions/runs/%s/attempts/%s" % (run["run_id"], run["run_attempt"])
+        if link not in published:
+            problems.append("FAIL: docs/delivery.md: published v0.9.0 section omits "
+                            "the %s run link %s" % (label, link))
+    if "unsigned and unnotarized" not in published:
+        problems.append("FAIL: docs/delivery.md: published v0.9.0 section does not "
+                        "state the release is unsigned and unnotarized")
+    if ADOPTION_SENTENCE not in published:
+        problems.append("FAIL: docs/delivery.md: published v0.9.0 section omits the "
+                        "adoption sentence")
+    return problems
 
 
 def load_module(relative, name):
@@ -275,6 +336,7 @@ def main(argv):
         problems.extend(delivery_problems)
 
     problems.extend(check_priv())
+    problems.extend(check_published())
 
     if problems:
         for problem in problems:

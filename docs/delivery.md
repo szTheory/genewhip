@@ -508,13 +508,14 @@ are in [`evidence/phase42-release.json`](../evidence/phase42-release.json).
 ## v0.9.0 prerelease documentation
 
 The v0.9.0 prerelease is documented before publication as a limited preview. It
-ships the same three package kinds as v0.8.0: the macOS arm64 SDL-free
-SDK/diagnostic archive, the macOS arm64 SDL3 Desktop archive and the Linux
-x86_64 Libretro core archive, each with a checksum sidecar and a qualification
-receipt, bound by `inventory.json` and `SHA256SUMS`. The Desktop archive adds the
-admitted MIT state fixtures, and the published [state format](state.md) page
-documents the frozen 537041-byte layout, its limits and its bump procedure. The
-Libretro core declares `savestate = "true"` with `savestate_features = "basic"`.
+ships the same three package kinds and eleven assets as v0.8.0 under the
+`genewhip-0.9.0-` archive names: the macOS arm64 SDL-free SDK/diagnostic
+archive, the macOS arm64 SDL3 Desktop archive and the Linux x86_64 Libretro core
+archive, each with a checksum sidecar and a qualification receipt, bound by
+`inventory.json` and `SHA256SUMS`. The Desktop archive adds the admitted MIT
+state fixtures, and the published [state format](state.md) page documents the
+frozen 537041-byte layout, its limits and its bump procedure. The Libretro core
+declares `savestate = "true"` with `savestate_features = "basic"`.
 
 The release is unsigned and unnotarized. Whole-game compatibility, hardware
 correctness, physical display and audio quality, latency and unmeasured

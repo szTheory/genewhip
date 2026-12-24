@@ -27,7 +27,7 @@ from scripts.release.v02_qualification import (  # noqa: E402
 )
 
 REPO = "szTheory/genewhip"
-SNAPSHOT_MESSAGE = "chore(v0.7): sanitized public source snapshot"
+SNAPSHOT_MESSAGE = "chore(v0.9): sanitized public source snapshot"
 SCHEMA = "genewhip-phase13-snapshot-manifest-v1"
 TRACER_SCHEMA = "genewhip-phase13-snapshot-tracer-v1"
 DEFAULT_MANIFEST = ROOT / "build/phase13/snapshot.json"
@@ -238,8 +238,8 @@ def _pr_number(branch: str) -> int:
     if rows:
         return int(rows[0]["number"])
     created = _gh("pr", "create", "--repo", REPO, "--base", "main", "--head", branch,
-                  "--title", "v0.7 sanitized source snapshot",
-                  "--body", "Sanitized product-source snapshot for the v0.7 prerelease. "
+                  "--title", "v0.9 sanitized source snapshot",
+                  "--body", "Sanitized product-source snapshot for the v0.9 prerelease. "
                             "No local history, planning, generated output or private evidence.").stdout
     return int(created.strip().rstrip("/").split("/")[-1])
 
