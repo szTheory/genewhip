@@ -24,6 +24,11 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LABEL = "narrow playable preview"
 PERSONAL_PATH = re.compile(rb"/(?:Users|home)/[A-Za-z0-9_.-]+/|[A-Za-z]:\\Users\\")
+#: Version literals in ``packaging/desktop/README.md`` that predate the packaged
+#: release and must be rewritten to the current version before the README ships.
+#: The opening section is version-agnostic; the historical sections still name
+#: these versions. A literal left unreplaced tells adopters the wrong version.
+STALE_README_VERSIONS = ("0.1.0", "0.2.0", "0.4.0")
 
 
 def run(*args, **kwargs):
@@ -337,12 +342,19 @@ def _build_release_desktop(args, spec):
                 continue
             if path == "share/genewhip/README.md":
                 readme = (source / "packaging/desktop/README.md").read_text()
-                readme = readme.replace("0.2.0", version).replace("0.1.0", version)
+                for stale in STALE_README_VERSIONS:
+                    readme = readme.replace(stale, version)
                 readme += ("\nThis exact " + version + " local package includes the admitted battery-save "
                            "and Sega mapper fixtures with notices and checkpoint records. It is "
                            "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, "
                            "whole-game and commercial compatibility, and unmeasured platforms remain "
                            "unproven.\n")
+                # The shipped README must not name a package version other than
+                # the packaged one. A surviving stale literal once told v0.9.0
+                # adopters the archive was a v0.4.0 preview.
+                for literal in re.findall(r"(?:genewhip-|v)(\d+\.\d+\.\d+)", readme):
+                    if literal != version:
+                        raise ValueError("package-readme-version-mismatch: " + literal)
                 target.write_text(readme)
                 continue
             source_path = source / source_name
