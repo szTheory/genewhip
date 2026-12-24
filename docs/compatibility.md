@@ -50,6 +50,12 @@ in `evidence/phase48-image-adoption-macos.json`,
 `evidence/phase48-image-adoption-linux.json` and
 `evidence/phase48-adoption.json`, and neither is promoted from the other.
 
+The corrective v0.9.1 release carries the same code and limitation set as
+v0.9.0 and ships the corrected Desktop README. Downloaded-byte adoption passed
+for v0.9.1 on macOS arm64 and hosted Linux with the same lane separation: the
+macOS state lane is an explicit `unknown`, and the Linux adapter state lane
+passed on downloaded bytes.
+
 ## Phase 12 playable corpus and visible checkpoints
 
 Phase 12 publishes a three-title playable corpus with named visible checkpoints in the SDL3 desktop runner. The desktop stock RetroArch lane is recorded separately: all three automated lanes are `unknown` boot/title screenshots with a reason and a human check, and none is counted as a pass.

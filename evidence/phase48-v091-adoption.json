@@ -1,0 +1,162 @@
+{
+  "adoption_outcome": "pass",
+  "asset_digests": {
+    "SHA256SUMS": "98f6b996d35c814ed2756320a1877e47df913ad3f1ee7bd3d8eb1a513c2a4d25",
+    "genewhip-0.9.1-linux-x86_64-libretro.tar.gz": "11a582c214ce9a208559986f278909f1536a6c9c9e627fd4d092f925142fe45f",
+    "genewhip-0.9.1-linux-x86_64-libretro.tar.gz.qualification.json": "0f2ed0afebcc233e3d6693ef78b9c2bf2c117d8ff6c671fadf0f3fe2b3c68f65",
+    "genewhip-0.9.1-linux-x86_64-libretro.tar.gz.sha256": "8f9566ab2e6eea071ef20a3eea2cb041ffd7127599f9986d0c9d37303d4947b8",
+    "genewhip-0.9.1-playable-preview-macos-arm64.tar.gz": "a12373339140acfc3fa8896f4364c671f6ed43ff8cf7f59df7690872a9706f09",
+    "genewhip-0.9.1-playable-preview-macos-arm64.tar.gz.qualification.json": "f64cb165a39c8148a3b21c0e04400cdbceb2cbfa800308b4986920ec2113e6f9",
+    "genewhip-0.9.1-playable-preview-macos-arm64.tar.gz.sha256": "93f29e6aa6e5f18201bfbec581026f9f1c920321a7f6e5a0daf85f8f16f6870b",
+    "genewhip-0.9.1-sdk-diagnostic-darwin-arm64.tar.gz": "08f9f29fbb4d3d508fde16465c1a1dd67943607aaedcbef2583c83723b5b1803",
+    "genewhip-0.9.1-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json": "6bd2b6c07c9c8493e5e3c058cb02bfa698db6b87beea5017d2d063074247ec18",
+    "genewhip-0.9.1-sdk-diagnostic-darwin-arm64.tar.gz.sha256": "809a9d9cbcf63906aef66fdb13b8d7552da097312d8d882bba1ba72df5b4072f",
+    "inventory.json": "4564b37fbf1c200258fa379b3d24a826c6edbfe62a8272ef12170bc0628592f9"
+  },
+  "lanes": {
+    "linux": {
+      "adoption_workflow": {
+        "ref": "refs/heads/main",
+        "run_attempt": "1",
+        "run_id": "51530046527",
+        "workflow": ".github/workflows/libretro-adoption.yml"
+      },
+      "blocker": null,
+      "downloaded_digest": "2272d14d48ed8fdfe261fc2e78ee41ed0df5be59a48d2cdfc591373fb3b0ed51",
+      "host": "Linux x86_64",
+      "label": "linux",
+      "mapper": {
+        "asserted_by": "libretro_host mapper mode (two distinct page colors)",
+        "pages_distinct": true
+      },
+      "outcome": "pass",
+      "save": {
+        "asserted_by": "libretro_host save-memory mode (exactly 8192 bytes)",
+        "continuation": "pass",
+        "save_size": 8192
+      },
+      "state": {
+        "asserted_by": "libretro_host state mode on the downloaded state-stress fixture",
+        "save_load": "pass"
+      }
+    },
+    "macos": {
+      "adoption_workflow": null,
+      "blocker": null,
+      "downloaded_digest": "03d40e68dc3387c691cba7c546f9461fdad41a01c0902754799c282f9a2fb1ff",
+      "host": "Darwin 25.6.0 arm64",
+      "label": "macos",
+      "mapper": {
+        "control": {
+          "exit": 1,
+          "fault_address": 10563827,
+          "id": "mapper-off",
+          "reached_fields": 1,
+          "stop_reason": 3,
+          "unsupported": 1
+        },
+        "desktop": {
+          "field11_hash": "52c9c7610f156325",
+          "field3_hash": "1a63da8d27df2325",
+          "fields": 16
+        },
+        "inputs": {
+          "control": [
+            "--fields",
+            "4",
+            "--mapper",
+            "none",
+            "--peek",
+            "0x00FF0010",
+            "2"
+          ],
+          "desktop": [
+            "--fields",
+            "16",
+            "--mapper",
+            "sega",
+            "--print-field-hashes",
+            "<fixture>"
+          ],
+          "headless": [
+            "--fields",
+            "<4|12>",
+            "--mapper",
+            "sega",
+            "--dump-fields",
+            "<scratch>",
+            "--peek",
+            "0x00FF0010",
+            "2"
+          ]
+        },
+        "outcome": "pass",
+        "page0": {
+          "field": 3,
+          "fnv1a64": "1a63da8d27df2325",
+          "height": 224,
+          "pixel": 13565815,
+          "sha256": "ac2aa7536121f6cf0ebaabb0ee940d1f1101dfa35034dae2bfd61dd72c029e12",
+          "width": 256
+        },
+        "page1": {
+          "field": 11,
+          "fnv1a64": "52c9c7610f156325",
+          "height": 224,
+          "pixel": 5714225,
+          "sha256": "bf431427443dde88b1183e7c4e5f11c338f565f66887f1c4379bfe094505af24",
+          "width": 256
+        },
+        "pages_distinct": true
+      },
+      "outcome": "pass",
+      "save": {
+        "container_sha256": {
+          "continued": "2156bbae3a2656ee4879a43044b8a2692d9ca72419cc489917d76131c0568ec5",
+          "fresh": "11d87108913cb9a7ff77550004179ce28860fe32abd60f0a2c8852feb5489e72"
+        },
+        "container_size": 8228,
+        "continued_field_sha256": "6465ec8e3e0cf54da4450e09537ace89fe4ffe39de26dc2362fe63bfcd2064c1",
+        "fresh_field_sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788",
+        "fresh_repeat_field_sha256": "37a41de5b2c8ae387f5bcf08a2d21c334ebbf40956e139b80bb7b8ccc68bf788",
+        "inputs": [
+          "--fields",
+          "8",
+          "--save-profile",
+          "sram-8k",
+          "--dump-fields",
+          "<scratch>/fields",
+          "--peek",
+          "0x00FF0010",
+          "2"
+        ],
+        "outcome": "pass",
+        "save_size": 8192,
+        "sram_word": {
+          "continued": 2,
+          "fresh": 1
+        }
+      },
+      "state": {
+        "outcome": "unknown",
+        "reason": "downloaded macOS Desktop archive ships no libretro_host state lane; the Linux lane proves it on downloaded bytes"
+      }
+    }
+  },
+  "publisher": {
+    "correlation_id": "52e489c55c332ba5da558fd3c5c88c15",
+    "run_attempt": 1,
+    "run_id": "51529738852",
+    "workflow": ".github/workflows/release.yml"
+  },
+  "qualification": {
+    "run_attempt": 3,
+    "run_id": "51520293162",
+    "workflow": ".github/workflows/ci.yml"
+  },
+  "release_tag": "v0.9.1",
+  "repository": "szTheory/genewhip",
+  "rule": "lanes are kept separate; a non-pass lane is never promoted to pass",
+  "schema": "genewhip-v091-adoption-v1",
+  "source_sha": "079aabf344f2ee8124144ca47478fea3ab577e04"
+}
