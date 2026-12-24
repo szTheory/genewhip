@@ -300,28 +300,28 @@ def verify_merged(number: int, merge_commit: str, run_id: str, run_attempt: str,
         raise ValueError("snapshot-merged-run-identity-mismatch")
     if str(run.get("attempt")) != str(run_attempt) or run.get("conclusion") != "success":
         raise ValueError("snapshot-merged-run-not-successful")
-    required = {"required-ci", "release-source", "v08-package", "libretro", "attestation"}
+    required = {"required-ci", "release-source", "v09-package", "libretro", "attestation"}
     jobs = {job.get("name"): job.get("conclusion") for job in run.get("jobs") or []}
     missing = sorted(name for name in required if jobs.get(name) != "success")
     if missing:
         raise ValueError("snapshot-merged-job-not-successful:" + ",".join(missing))
-    artifact_name = f"v08-release-input-{run_id}-{run_attempt}"
+    artifact_name = f"v09-release-input-{run_id}-{run_attempt}"
     artifact_listing = json.loads(_gh("api", f"repos/{REPO}/actions/runs/{run_id}/artifacts").stdout)
     artifact = next((row for row in artifact_listing.get("artifacts") or []
                      if row.get("name") == artifact_name), None)
     if artifact is None:
-        raise ValueError("snapshot-merged-v08-artifact-missing")
+        raise ValueError("snapshot-merged-v09-artifact-missing")
     qualification = {"run_id": run["databaseId"], "run_attempt": run["attempt"],
                      "source_sha": merge_commit, "event": run["event"],
                      "ref": "refs/heads/main", "required_ci": jobs["required-ci"],
                      "jobs": jobs,
-                     "v08_artifact": {"name": artifact.get("name"),
+                     "v09_artifact": {"name": artifact.get("name"),
                                       "id": artifact.get("id"),
                                       "size_in_bytes": artifact.get("size_in_bytes"),
                                       "expired": artifact.get("expired")}}
     result = {"run_id": run["databaseId"], "run_attempt": run["attempt"],
               "merge_commit": merge_commit, "jobs": jobs,
-              "v08_artifact": qualification["v08_artifact"]}
+              "v09_artifact": qualification["v09_artifact"]}
     if tracer_path is not None:
         tracer_path = pathlib.Path(tracer_path)
         tracer = json.loads(tracer_path.read_text(encoding="utf-8"))

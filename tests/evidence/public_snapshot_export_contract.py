@@ -117,7 +117,7 @@ def main() -> int:
             def handler(*args, **kwargs):
                 if args[:1] == ("api",):
                     return types.SimpleNamespace(stdout=json.dumps({"artifacts": [{
-                        "id": 77, "name": "v08-release-input-9-1",
+                        "id": 77, "name": "v09-release-input-9-1",
                         "size_in_bytes": 1024, "expired": False}]}))
                 return types.SimpleNamespace(stdout=json.dumps({
                     "databaseId": 9, "attempt": attempt, "conclusion": "success",
@@ -127,7 +127,7 @@ def main() -> int:
             return handler
 
         good_jobs = [(name, "success") for name in
-                     ("required-ci", "release-source", "v08-package", "libretro", "attestation")]
+                     ("required-ci", "release-source", "v09-package", "libretro", "attestation")]
         exp._gh = run_payload(1, good_jobs)
         merged = exp.verify_merged(1, "m" * 40, "9", "1")
         check(merged["merge_commit"] == "m" * 40, "merged verification identity mismatch")
@@ -139,7 +139,7 @@ def main() -> int:
         else:
             raise SystemExit("FAIL: a wrong run attempt was accepted")
         exp._gh = run_payload(1, [("required-ci", "success"), ("release-source", "success"),
-                                  ("v08-package", "failure"),
+                                  ("v09-package", "failure"),
                                   ("libretro", "success"), ("attestation", "success")])
         try:
             exp.verify_merged(1, "m" * 40, "9", "1")
