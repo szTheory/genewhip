@@ -577,14 +577,18 @@ lane is proven on hosted Ubuntu 24.04 x86_64 on downloaded bytes: the hosted
 lane ([run 51508686175, attempt 1](https://github.com/szTheory/genewhip/actions/runs/51508686175/attempts/1))
 built only `libretro_host` from the exact source checkout and ran the `state`
 mode against the `state-stress` fixture shipped in the downloaded Desktop
-archive. The macOS state lane is recorded as an explicit `unknown` because the
-downloaded macOS Desktop archive ships no `libretro_host`; it is never promoted
-to a pass. Each lane is recorded separately in
-[`evidence/phase48-adoption.json`](../evidence/phase48-adoption.json),
+archive. The macOS state lane is recorded as an explicit `unknown` in
+[`evidence/phase48-adoption-macos.json`](../evidence/phase48-adoption-macos.json)
+because the downloaded macOS Desktop archive ships no `libretro_host`, and the
+Linux state lane as an explicit `pass` in
+[`evidence/phase48-adoption-linux.json`](../evidence/phase48-adoption-linux.json);
+neither lane is promoted to the other. The combined
+[`evidence/phase48-adoption.json`](../evidence/phase48-adoption.json) keeps the
+two host lanes separate and carries each lane's state block, and the image twins
+are recorded in
 [`evidence/phase48-image-adoption-macos.json`](../evidence/phase48-image-adoption-macos.json)
 and
-[`evidence/phase48-image-adoption-linux.json`](../evidence/phase48-image-adoption-linux.json),
-and neither lane is promoted from the other.
+[`evidence/phase48-image-adoption-linux.json`](../evidence/phase48-image-adoption-linux.json).
 
 The release remains unsigned and unnotarized. The source-bound release record,
 the eleven asset digests and every remaining unproven claim and named unknown
