@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Phase 48 v0.9.0 package version-identity and roster contract.
+"""Phase 48 v0.9.1 corrective package version-identity and roster contract.
 
-Asserts that the three authoritative version literals agree at 0.9.0, that the
+Asserts that the three authoritative version literals agree at 0.9.1, that the
 public C API version is unchanged by the version bump, that the release registry
 carries a complete v0.9 spec beside the historical entries, and that the reviewed
 roster's only additions over v0.8 are the state documentation and the admitted
@@ -37,12 +37,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts.release import spec as release_spec  # noqa: E402
 
-VERSION = "0.9.0"
-ROSTER = ROOT / "packaging/v09-members.json"
-ROSTER_SCHEMA = "genewhip-v09-package-members-v1"
-ROSTER_SELF_MEMBER = "share/genewhip/v09-members.json"
+VERSION = "0.9.1"
+ROSTER = ROOT / "packaging/v091-members.json"
+ROSTER_SCHEMA = "genewhip-v091-package-members-v1"
+ROSTER_SELF_MEMBER = "share/genewhip/v091-members.json"
 ROSTER_PLACEHOLDER = "<roster-self-member>"
-HISTORICAL_ROSTER = ROOT / "packaging/v08-members.json"
+HISTORICAL_ROSTER = ROOT / "packaging/v09-members.json"
 MANIFEST = ROOT / "fixtures/manifest.json"
 BATTERY_SAVE_ID = "genewhip-battery-save-v1"
 BATTERY_SAVE_MEMBER_PREFIX = "share/genewhip/fixtures/battery-save-v1/"
@@ -51,13 +51,10 @@ TRIAGE_CONTROL_MEMBERS = (
     "share/genewhip/fixtures/triage-controls/checkpoint.json",
     "share/genewhip/fixtures/triage-controls/NOTICES.md",
 )
-# The only reviewed additions over v0.8 after normalizing the self-member row.
-SDK_ADDITIONS = frozenset({"share/genewhip/state.md"})
-DESKTOP_ADDITIONS = frozenset({
-    "share/genewhip/state.md",
-    "share/genewhip/fixtures/state-stress/state-stress.bin",
-    "share/genewhip/fixtures/state-stress/NOTICES.md",
-})
+# v0.9.1 is a corrective release: it ships exactly the v0.9.0 member set after
+# normalizing the self-member row, so neither archive adds or removes a member.
+SDK_ADDITIONS = frozenset()
+DESKTOP_ADDITIONS = frozenset()
 PACKAGERS = ("scripts/package_sdk.py", "scripts/package_desktop.py")
 
 
@@ -116,44 +113,44 @@ def version_literals() -> Dict[str, str]:
 
 def check_registry() -> None:
     spec = release_spec.RELEASE_SPECS.get(VERSION)
-    check(spec is not None, "RELEASE_SPECS has no 0.9.0 entry")
-    check(spec.version == VERSION, "v0.9 spec version is not 0.9.0")
-    check(spec.release_tag == "v0.9.0", "v0.9 release tag is not v0.9.0")
+    check(spec is not None, "RELEASE_SPECS has no 0.9.1 entry")
+    check(spec.version == VERSION, "v0.9.1 spec version is not 0.9.1")
+    check(spec.release_tag == "v0.9.1", "v0.9.1 release tag is not v0.9.1")
     check(spec.inventory_schema == "genewhip.release-inventory.v9",
-          "v0.9 inventory schema is wrong")
-    check(spec.roster_path == "packaging/v09-members.json",
-          "v0.9 roster path is wrong")
-    check(spec.roster_schema == ROSTER_SCHEMA, "v0.9 roster schema is wrong")
+          "v0.9.1 inventory schema is wrong")
+    check(spec.roster_path == "packaging/v091-members.json",
+          "v0.9.1 roster path is wrong")
+    check(spec.roster_schema == ROSTER_SCHEMA, "v0.9.1 roster schema is wrong")
     check(spec.required_jobs == frozenset(
         {"required-ci", "v09-package", "release-source", "libretro", "attestation"}),
-        "v0.9 required job set is wrong")
+        "v0.9.1 required job set is wrong")
     check(spec.delivery_schema == "genewhip-v09-delivery-v1",
-          "v0.9 delivery schema is wrong")
+          "v0.9.1 delivery schema is wrong")
     check(spec.adoption_schemas == {
-        "macos": "genewhip-v09-adoption-macos-v1",
-        "linux": "genewhip-v09-adoption-linux-v1",
-        "combined": "genewhip-v09-adoption-v1"},
-        "v0.9 adoption schemas are wrong")
-    check(spec.blocker_prefix == "v09", "v0.9 blocker prefix is wrong")
-    check(spec.release_body == release_spec.V09_RELEASE_BODY,
-          "v0.9 does not select V09_RELEASE_BODY")
+        "macos": "genewhip-v091-adoption-macos-v1",
+        "linux": "genewhip-v091-adoption-linux-v1",
+        "combined": "genewhip-v091-adoption-v1"},
+        "v0.9.1 adoption schemas are wrong")
+    check(spec.blocker_prefix == "v09", "v0.9.1 blocker prefix is wrong")
+    check(spec.release_body == release_spec.V091_RELEASE_BODY,
+          "v0.9.1 does not select V091_RELEASE_BODY")
     check(spec.release_body.startswith(
-        "Qualified Genewhip v0.9.0 preview artifacts; see the attached package inventory "
-        "and checksums."), "v0.9 release body opening sentence is wrong")
+        "Qualified Genewhip v0.9.1 preview artifacts; see the attached package inventory "
+        "and checksums."), "v0.9.1 release body opening sentence is wrong")
     for kind, name in spec.archives.items():
-        check(VERSION in name, f"v0.9 archive for {kind} is not 0.9.0-labelled")
-    check(len(spec.archives) == 3, "v0.9 declares more than the three package kinds")
+        check(VERSION in name, f"v0.9.1 archive for {kind} is not 0.9.1-labelled")
+    check(len(spec.archives) == 3, "v0.9.1 declares more than the three package kinds")
 
-    for historical in ("0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0"):
+    for historical in ("0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0"):
         check(historical in release_spec.RELEASE_SPECS,
               f"RELEASE_SPECS no longer contains the historical {historical} entry")
     check(release_spec.RELEASE_VERSIONS[-1] == VERSION,
-          "RELEASE_VERSIONS does not end with 0.9.0")
+          "RELEASE_VERSIONS does not end with 0.9.1")
 
 
 def check_release_body() -> None:
     """The published body is a claim: only the save/load limitation may move."""
-    body = release_spec.V09_RELEASE_BODY
+    body = release_spec.V091_RELEASE_BODY
     lowered = " ".join(body.lower().split())
     check("save states are implemented for the admitted mit fixtures" in lowered,
           "v0.9 release body does not state save states are implemented")
@@ -171,9 +168,15 @@ def check_release_body() -> None:
           "v0.9 release body does not state the release is unsigned and unnotarized")
     check("whole-game compatibility" in lowered and "unmeasured platforms" in lowered,
           "v0.9 release body dropped the unproven-claim list")
-    for item in release_spec.V09_UNKNOWNS["deferred_vdp_depth"]:
+    for item in release_spec.V091_UNKNOWNS["deferred_vdp_depth"]:
         check(item.lower() in lowered,
-              f"v0.9 release body dropped the deferred VDP unknown {item!r}")
+              f"v0.9.1 release body dropped the deferred VDP unknown {item!r}")
+    check("supersedes v0.9.0 to ship a corrected desktop readme" in lowered,
+          "v0.9.1 release body does not state that it supersedes v0.9.0")
+    check(release_spec.V091_UNKNOWNS == release_spec.V09_UNKNOWNS,
+          "v0.9.1 unknowns differ from the v0.9.0 limitation set")
+    check(release_spec.V091_UNPROVEN_CLAIMS == release_spec.V09_UNPROVEN_CLAIMS,
+          "v0.9.1 unproven claims differ from the v0.9.0 limitation set")
 
 
 def check_roster() -> None:
@@ -286,14 +289,14 @@ def check_packagers() -> None:
     for relative in PACKAGERS:
         choices = release_version_choices(relative)
         check(VERSION in choices, f"{relative} does not offer a live {VERSION} build")
-        check("0.8.0" not in choices,
-              f"{relative} still offers a live 0.8.0 build; 0.9.0 source must not be relabelled")
+        check("0.9.0" not in choices,
+              f"{relative} still offers a live 0.9.0 build; 0.9.1 source must not be relabelled")
 
-    check(sdk.V09_SPEC["version"] == VERSION, "SDK V09_SPEC version is not 0.9.0")
-    check(sdk.V09_SPEC["roster"] == "packaging/v09-members.json",
-          "SDK V09_SPEC does not read the v0.9 roster")
-    check(sdk.V09_SPEC["schema"] == ROSTER_SCHEMA,
-          "SDK V09_SPEC schema is not the v0.9 roster schema")
+    check(sdk.V091_SPEC["version"] == VERSION, "SDK V091_SPEC version is not 0.9.1")
+    check(sdk.V091_SPEC["roster"] == "packaging/v091-members.json",
+          "SDK V091_SPEC does not read the v0.9.1 roster")
+    check(sdk.V091_SPEC["schema"] == ROSTER_SCHEMA,
+          "SDK V091_SPEC schema is not the v0.9.1 roster schema")
     check(desktop is not None, "desktop packager failed to load")
 
     # The shipped Desktop README must name no package version but the packaged
@@ -316,14 +319,14 @@ def check_packagers() -> None:
         else:
             raise SystemExit("FAIL: the Desktop README helper accepted a stale version")
 
-    # The v0.9 SDK build must stage a consumer that asks for 0.9.0 exactly.
+    # The v0.9.1 SDK build must stage a consumer that asks for 0.9.1 exactly.
     with tempfile.TemporaryDirectory(prefix="gw-v09-consumer-") as directory:
         target = pathlib.Path(directory) / "CMakeLists.txt"
         shutil.copyfile(ROOT / "tests/consumer/CMakeLists.txt", target)
-        sdk._set_consumer_package_version(target, sdk.V09_SPEC["version"])
+        sdk._set_consumer_package_version(target, sdk.V091_SPEC["version"])
         staged = target.read_text(encoding="utf-8")
-    check("find_package(Genewhip 0.9.0 EXACT" in staged,
-          "the staged v0.9 consumer does not request find_package(Genewhip 0.9.0 EXACT)")
+    check("find_package(Genewhip 0.9.1 EXACT" in staged,
+          "the staged v0.9.1 consumer does not request find_package(Genewhip 0.9.1 EXACT)")
 
     check(libretro.VERSIONS == (VERSION,),
           f"package_libretro.VERSIONS is {libretro.VERSIONS!r}, expected {(VERSION,)!r}")
@@ -341,17 +344,18 @@ def check_packagers() -> None:
 def check_promote_aliases() -> None:
     from scripts.release import promote
 
-    check(promote.V09_SPEC is release_spec.RELEASE_SPECS["0.9.0"],
-          "promote.V09_SPEC is not the registry entry")
-    check(promote.V09_RELEASE_VERSION == VERSION, "promote.V09_RELEASE_VERSION is not 0.9.0")
-    check(promote.V09_INVENTORY_SCHEMA == "genewhip.release-inventory.v9",
-          "promote.V09_INVENTORY_SCHEMA is wrong")
-    check(promote.V09_ARCHIVES == release_spec.RELEASE_SPECS["0.9.0"].archives,
-          "promote.V09_ARCHIVES drifted from the registry")
-    check(promote.V09_RELEASE_BODY is release_spec.V09_RELEASE_BODY,
-          "promote.V09_RELEASE_BODY is not the registry body")
-    check(promote.V09_UNKNOWNS is release_spec.V09_UNKNOWNS,
-          "promote.V09_UNKNOWNS is not the registry unknowns")
+    check(promote.V091_SPEC is release_spec.RELEASE_SPECS["0.9.1"],
+          "promote.V091_SPEC is not the registry entry")
+    check(promote.V091_RELEASE_VERSION == VERSION,
+          "promote.V091_RELEASE_VERSION is not 0.9.1")
+    check(promote.V091_INVENTORY_SCHEMA == "genewhip.release-inventory.v9",
+          "promote.V091_INVENTORY_SCHEMA is wrong")
+    check(promote.V091_ARCHIVES == release_spec.RELEASE_SPECS["0.9.1"].archives,
+          "promote.V091_ARCHIVES drifted from the registry")
+    check(promote.V091_RELEASE_BODY is release_spec.V091_RELEASE_BODY,
+          "promote.V091_RELEASE_BODY is not the registry body")
+    check(promote.V091_UNKNOWNS is release_spec.V091_UNKNOWNS,
+          "promote.V091_UNKNOWNS is not the registry unknowns")
 
 
 def main() -> int:

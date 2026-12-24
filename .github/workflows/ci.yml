@@ -457,13 +457,13 @@ jobs:
           python3 -I scripts/package_libretro.py
           --self-test --tracer
           --library build/libretro/genewhip_libretro.so
-      - name: Package tested Linux x86_64 core (v0.9.0)
+      - name: Package tested Linux x86_64 core (v0.9.1)
         if: github.event_name != 'workflow_dispatch'
         run: >-
           python3 -I scripts/package_libretro.py
           --library build/libretro/genewhip_libretro.so
           --source-sha "$GITHUB_SHA"
-          --version 0.9.0
+          --version 0.9.1
           --output-dir build/libretro-release-v09
           --run-id "$GITHUB_RUN_ID"
           --run-attempt "$GITHUB_RUN_ATTEMPT"
@@ -745,7 +745,7 @@ jobs:
         with:
           name: libretro-input-v09-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/v09/libretro-input
-      - name: Acquire the pinned SDL archive for offline 0.9.0 package builds
+      - name: Acquire the pinned SDL archive for offline 0.9.1 package builds
         if: github.event_name == 'push'
         timeout-minutes: 3
         env:
@@ -764,16 +764,16 @@ jobs:
           with pathlib.Path(os.environ["GENEWHIP_SDL3_ARCHIVE"]).open("xb") as output:
               output.write(raw)
           PY
-      - name: Build and assemble the combined 0.9.0 bundle
+      - name: Build and assemble the combined 0.9.1 bundle
         if: github.event_name == 'push'
         env:
           GENEWHIP_SDL3_ARCHIVE: ${{ runner.temp }}/genewhip-v09-package-SDL3.tar.gz
         run: |
           mkdir -p build/v09-staging build/v09-release-assets
-          python3 -I scripts/package_sdk.py --release-version 0.9.0 --source-sha "$GITHUB_SHA" --output-dir build/v09-staging
-          python3 -I scripts/package_desktop.py --release-version 0.9.0 --source-sha "$GITHUB_SHA" --output-dir build/v09-staging
+          python3 -I scripts/package_sdk.py --release-version 0.9.1 --source-sha "$GITHUB_SHA" --output-dir build/v09-staging
+          python3 -I scripts/package_desktop.py --release-version 0.9.1 --source-sha "$GITHUB_SHA" --output-dir build/v09-staging
           cp build/v09/libretro-input/*.tar.gz build/v09/libretro-input/*.tar.gz.sha256 build/v09/libretro-input/*.tar.gz.qualification.json build/v09-staging/
-          python3 -I scripts/release/promote.py prepare --release-version 0.9.0 --input-dir build/v09-staging --output-dir build/v09-release-assets --source-sha "$GITHUB_SHA"
+          python3 -I scripts/release/promote.py prepare --release-version 0.9.1 --input-dir build/v09-staging --output-dir build/v09-release-assets --source-sha "$GITHUB_SHA"
       - name: Scan the assembled v09 release staging set for privacy and hygiene findings
         if: github.event_name == 'push'
         run: python3 -I tests/evidence/release_staging_hygiene_contract.py --root . --staging build/v09-release-assets
@@ -909,7 +909,7 @@ jobs:
       - name: Verify exact v09 source and run attempt before attesting
         if: github.event_name == 'push'
         run: >-
-          python3 scripts/ci/verify_attestation_inputs.py verify --version 0.9.0
+          python3 scripts/ci/verify_attestation_inputs.py verify --version 0.9.1
           --directory build/v09-release-assets --identity-directory build/v09-identity
       - name: Attest exact v09 SDK, Desktop, Linux archives and combined inventory
         if: github.event_name == 'push'

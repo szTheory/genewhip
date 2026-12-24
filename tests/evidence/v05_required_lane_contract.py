@@ -89,8 +89,8 @@ class V06RequiredLaneContract(unittest.TestCase):
         text = WORKFLOW.read_text()
         libretro = job_body(text, "libretro")
         self.assertIsNotNone(libretro, "libretro-job-missing")
-        self.assertIn("Package tested Linux x86_64 core (v0.9.0)", libretro)
-        self.assertIn("--version 0.9.0", libretro)
+        self.assertIn("Package tested Linux x86_64 core (v0.9.1)", libretro)
+        self.assertIn("--version 0.9.1", libretro)
         self.assertIn("--output-dir build/libretro-release-v09", libretro)
         self.assertIn("libretro-input-v09-${{ github.run_id }}-${{ github.run_attempt }}",
                       libretro)
@@ -100,9 +100,9 @@ class V06RequiredLaneContract(unittest.TestCase):
         text = WORKFLOW.read_text()
         job = job_body(text, "v09-package")
         self.assertIsNotNone(job, "v09-package-job-missing")
-        for invocation in ("scripts/package_sdk.py --release-version 0.9.0",
-                           "scripts/package_desktop.py --release-version 0.9.0",
-                           "promote.py prepare --release-version 0.9.0"):
+        for invocation in ("scripts/package_sdk.py --release-version 0.9.1",
+                           "scripts/package_desktop.py --release-version 0.9.1",
+                           "promote.py prepare --release-version 0.9.1"):
             self.assertIn(invocation, job)
         self.assertIn("tests/evidence/v07_inventory_contract.py", job)
         self.assertIn("tests/evidence/v09_package_contract.py", job)
@@ -139,7 +139,7 @@ class V06RequiredLaneContract(unittest.TestCase):
         self.assertIn("needs.v09-package.result == 'success'", attest)
         self.assertIn("needs: [package, v09-package, v02-package, "
                       "v02-release-qualification, libretro]", attest)
-        self.assertIn("verify --version 0.9.0", attest)
+        self.assertIn("verify --version 0.9.1", attest)
         self.assertIn("v09-release-input-${{ github.run_id }}-${{ github.run_attempt }}", attest)
         self.assertIn("v09-release-identity-${{ github.run_id }}-${{ github.run_attempt }}", attest)
         self.assertIn("build/v09-release-assets/*.tar.gz,build/v09-release-assets/inventory.json",

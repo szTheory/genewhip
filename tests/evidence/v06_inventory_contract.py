@@ -347,7 +347,7 @@ def check_behavior_preserved(root: pathlib.Path) -> None:
           "a --release-version choice list does not use RELEASE_VERSIONS")
     check(set(promote.RELEASE_VERSIONS) ==
           {"0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0", "0.7.0",
-           "0.8.0", "0.9.0"},
+           "0.8.0", "0.9.0", "0.9.1"},
           "RELEASE_VERSIONS does not cover every exposed version")
 
     # Recovery gate: 0.6.0 rejects a non-zero id and the legacy 0.2.0 entry survives.

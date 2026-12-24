@@ -178,6 +178,48 @@ V09_UNKNOWNS = {
         "rewind and run-ahead deferred and unmodeled, unknown"),
 }
 V09_UNPROVEN_CLAIMS = [*V08_UNPROVEN_CLAIMS]
+# v0.9.1 is a corrective release: it ships the same code and limitation set as
+# v0.9.0, but the published v0.9.0 Desktop archive carried a stale README that
+# still said "v0.4.0 playable preview". Published bytes cannot be corrected in
+# place, so v0.9.1 supersedes v0.9.0 with the fixed packager output. Every
+# limitation clause from the v0.9.0 body is retained verbatim.
+V091_RELEASE_BODY = (
+    "Qualified Genewhip v0.9.1 preview artifacts; see the attached package inventory and checksums.\n"
+    "\n"
+    "This release supersedes v0.9.0 to ship a corrected Desktop README. The v0.9.0 "
+    "release remains as published.\n"
+    "\n"
+    "Documented limitations:\n"
+    "- This release is unsigned and unnotarized.\n"
+    "- Whole-game compatibility, physical display and audio quality, latency and unmeasured "
+    "platforms remain unproven.\n"
+    "- All 43 private commercial named rows remain unknown (reason: private-rom-not-available) "
+    "and are not a compatibility pass.\n"
+    "- No cycle-accuracy claim is made; timing results describe the deterministic model only.\n"
+    "- The TAS Genesis read-modify-write write-completion question remains UNKNOWN.\n"
+    "- Interlace mode 1 remains unknown.\n"
+    "- The window left-boundary disfigurement bug remains unknown.\n"
+    "- The VRAM-copy/sprite-cache corruption asymmetry remains unknown.\n"
+    "- The line-224 HINT/VINT race fallback remains unknown.\n"
+    "- A per-tick H table remains unknown.\n"
+    "- CRAM mid-line effects remain unknown.\n"
+    "- 128 KiB VRAM remains unknown.\n"
+    "- The Phase 12 desktop stock-RetroArch lanes remain owner-deferred human items and are "
+    "unknown.\n"
+    "- MDX support is emulator-derived and declared approximate; it is not proven against a "
+    "real MDX file.\n"
+    "- The serial and Z80 word lanes are measured-secondary and declared approximate.\n"
+    "- The two European post-fix observations are no-black-frame-hypothesis observations and "
+    "are never compatibility passes.\n"
+    "- PAL/SECAM automatic region selection remains deferred and unmodeled.\n"
+    "- Save states are implemented for the admitted MIT fixtures; rewind and run-ahead remain "
+    "deferred and unmodeled.\n"
+)
+# The corrective release carries exactly the v0.9.0 limitation set; it is a
+# separate object so a later edit to either release cannot silently change the
+# other's published claim.
+V091_UNKNOWNS = {**V09_UNKNOWNS}
+V091_UNPROVEN_CLAIMS = [*V09_UNPROVEN_CLAIMS]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -300,11 +342,26 @@ V09_SPEC = ReleaseSpec(
     blocker_prefix="v09",
 )
 
+V091_SPEC = ReleaseSpec(
+    version="0.9.1",
+    release_tag="v0.9.1",
+    inventory_schema="genewhip.release-inventory.v9",
+    roster_path="packaging/v091-members.json",
+    roster_schema="genewhip-v091-package-members-v1",
+    archives=_archives("0.9.1"),
+    required_jobs=frozenset({"required-ci", "v09-package", "release-source",
+                             "libretro", "attestation"}),
+    release_body=V091_RELEASE_BODY,
+    delivery_schema="genewhip-v09-delivery-v1",
+    adoption_schemas=_adoption_schemas("v091"),
+    blocker_prefix="v09",
+)
+
 RELEASE_SPECS = {spec.version: spec
                  for spec in (V04_SPEC, V05_SPEC, V06_SPEC, V07_SPEC, V08_SPEC,
-                              V09_SPEC)}
+                              V09_SPEC, V091_SPEC)}
 
 # Every version the two CLI choice lists expose. The v0.1-v0.3 releases keep
 # their own explicit dispatch and are not registry entries.
 RELEASE_VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0",
-                    "0.7.0", "0.8.0", "0.9.0")
+                    "0.7.0", "0.8.0", "0.9.0", "0.9.1")
