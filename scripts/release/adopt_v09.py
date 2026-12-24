@@ -638,10 +638,13 @@ def main() -> int:
     args = parser.parse_args()
 
     modes = []
-    if args.combine:
-        modes.append("combine")
+    # --validate inspects an existing combined record, so it takes precedence
+    # when both flags are passed (``--combine --validate --evidence <path>``
+    # validates that record). A bare ``--combine`` still writes one.
     if args.validate:
         modes.append("validate")
+    elif args.combine:
+        modes.append("combine")
     if args.linux_blocked:
         modes.append("linux-blocked")
     if args.macos and not args.combine:

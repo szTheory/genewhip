@@ -51,7 +51,11 @@ MAX_SECONDS = 120
 BOUND_KEYS = ("peak_rss_mib", "wall_seconds", "max_rss_mib", "max_seconds")
 FORBIDDEN = ("/Users/", "/home/", "/private/", "/tmp/", "@")
 
-RELEASE_SCHEMA = "genewhip-v09-release-v1"
+# The v0.9.0 release record is the downloaded-bytes delivery record extended
+# with the publication/source/twin fields; ``validate_v09_delivery_record(
+# require_publication=True)`` is the authoritative validator, so the record
+# keeps the v09 delivery schema (the v0.8 ``-release-v1`` schema is historical).
+RELEASE_SCHEMA = "genewhip-v09-delivery-v1"
 SOURCE_SCHEMA = "genewhip-v09-release-source-v1"
 ADOPTION_SCHEMA = "genewhip-v09-adoption-v1"
 DELIVERY_SCHEMA = "genewhip-v09-delivery-v1"
