@@ -104,10 +104,10 @@ FIXTURE_CONTRACTS = (
 PHASE42_CONTRACTS = (
     # Unconditional image and v0.8.0 documentation contract.
     "phase42_release_docs_contract",
-    # The v0.8.0 live version-identity and roster contract replaces the
-    # retired v0.7 package contract (which asserted the retired 0.7.0
+    # The v0.9.0 live version-identity and roster contract replaces the
+    # retired v0.8 package contract (which asserted the retired 0.8.0
     # literals) and is registered unconditionally.
-    "v08_package_contract",
+    "v09_package_contract",
     # The v0.8.0 eleven-file inventory, delivery-record and adoption-schema
     # contracts are unconditional static release-lane checks.
     "v08_inventory_contract",

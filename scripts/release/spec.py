@@ -135,6 +135,49 @@ V08_UNPROVEN_CLAIMS = [
     *V07_UNPROVEN_CLAIMS,
     "mdx correctness against a real MDX file",
 ]
+V09_RELEASE_BODY = (
+    "Qualified Genewhip v0.9.0 preview artifacts; see the attached package inventory and checksums.\n"
+    "\n"
+    "Documented limitations:\n"
+    "- This release is unsigned and unnotarized.\n"
+    "- Whole-game compatibility, physical display and audio quality, latency and unmeasured "
+    "platforms remain unproven.\n"
+    "- All 43 private commercial named rows remain unknown (reason: private-rom-not-available) "
+    "and are not a compatibility pass.\n"
+    "- No cycle-accuracy claim is made; timing results describe the deterministic model only.\n"
+    "- The TAS Genesis read-modify-write write-completion question remains UNKNOWN.\n"
+    "- Interlace mode 1 remains unknown.\n"
+    "- The window left-boundary disfigurement bug remains unknown.\n"
+    "- The VRAM-copy/sprite-cache corruption asymmetry remains unknown.\n"
+    "- The line-224 HINT/VINT race fallback remains unknown.\n"
+    "- A per-tick H table remains unknown.\n"
+    "- CRAM mid-line effects remain unknown.\n"
+    "- 128 KiB VRAM remains unknown.\n"
+    "- The Phase 12 desktop stock-RetroArch lanes remain owner-deferred human items and are "
+    "unknown.\n"
+    "- MDX support is emulator-derived and declared approximate; it is not proven against a "
+    "real MDX file.\n"
+    "- The serial and Z80 word lanes are measured-secondary and declared approximate.\n"
+    "- The two European post-fix observations are no-black-frame-hypothesis observations and "
+    "are never compatibility passes.\n"
+    "- PAL/SECAM automatic region selection remains deferred and unmodeled.\n"
+    "- Save states are implemented for the admitted MIT fixtures; rewind and run-ahead remain "
+    "deferred and unmodeled.\n"
+)
+# The v0.9.0 delivery record's named unknowns and unproven claims. They extend
+# the v0.8.0 declarations: Phase 47 shipped save states for the admitted MIT
+# fixtures, so the machine-snapshot entry records that implementation and the
+# RetroArch state entry narrows to the still-deferred rewind and run-ahead.
+# PAL/SECAM automatic region selection remains deferred and unmodeled, so it
+# stays visible rather than being dropped.
+V09_UNKNOWNS = {
+    **V08_UNKNOWNS,
+    "machine_snapshots": "implemented for admitted MIT fixtures; commercial boards unknown",
+    "pal_secam_region_selection": "deferred and unmodeled, unknown",
+    "retroarch_save_states_rewind_run_ahead": (
+        "rewind and run-ahead deferred and unmodeled, unknown"),
+}
+V09_UNPROVEN_CLAIMS = [*V08_UNPROVEN_CLAIMS]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -242,10 +285,26 @@ V08_SPEC = ReleaseSpec(
     blocker_prefix="v08",
 )
 
+V09_SPEC = ReleaseSpec(
+    version="0.9.0",
+    release_tag="v0.9.0",
+    inventory_schema="genewhip.release-inventory.v9",
+    roster_path="packaging/v09-members.json",
+    roster_schema="genewhip-v09-package-members-v1",
+    archives=_archives("0.9.0"),
+    required_jobs=frozenset({"required-ci", "v09-package", "release-source",
+                             "libretro", "attestation"}),
+    release_body=V09_RELEASE_BODY,
+    delivery_schema="genewhip-v09-delivery-v1",
+    adoption_schemas=_adoption_schemas("v09"),
+    blocker_prefix="v09",
+)
+
 RELEASE_SPECS = {spec.version: spec
-                 for spec in (V04_SPEC, V05_SPEC, V06_SPEC, V07_SPEC, V08_SPEC)}
+                 for spec in (V04_SPEC, V05_SPEC, V06_SPEC, V07_SPEC, V08_SPEC,
+                              V09_SPEC)}
 
 # Every version the two CLI choice lists expose. The v0.1-v0.3 releases keep
 # their own explicit dispatch and are not registry entries.
 RELEASE_VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0",
-                    "0.7.0", "0.8.0")
+                    "0.7.0", "0.8.0", "0.9.0")
