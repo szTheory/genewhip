@@ -37,6 +37,7 @@ V05_RELEASE_VERSION = "0.5.0"
 V06_RELEASE_VERSION = "0.6.0"
 V07_RELEASE_VERSION = "0.7.0"
 V08_RELEASE_VERSION = "0.8.0"
+V09_RELEASE_VERSION = "0.9.0"
 # The per-release limit names exist only to make each bound explicit. Every
 # combined release shares one value triple; they are not per-release fields.
 MAX_DELIVERY_ARCHIVE_BYTES = 256 * 1024 * 1024
@@ -395,6 +396,7 @@ def validate_release(release: Any, repository: str, tag: str,
     if inventory.get("source_revision") != expected_sha:
         raise DeliveryError("release-source-mismatch")
     expected_schema = ("genewhip.release-inventory.v3" if version in V03_RELEASE_VERSIONS else
+                       promote.V09_INVENTORY_SCHEMA if version == V09_RELEASE_VERSION else
                        promote.V08_INVENTORY_SCHEMA if version == V08_RELEASE_VERSION else
                        promote.V07_INVENTORY_SCHEMA if version == V07_RELEASE_VERSION else
                        promote.V06_INVENTORY_SCHEMA if version == V06_RELEASE_VERSION else
@@ -876,6 +878,8 @@ def run_delivery(args: argparse.Namespace) -> dict[str, Any]:
 
 def verify_release(args: argparse.Namespace) -> dict[str, Any]:
     if args.download_only:
+        if args.version == V09_RELEASE_VERSION:
+            return verify_v09_download(args)
         if args.version == V08_RELEASE_VERSION:
             return verify_v08_download(args)
         if args.version == V07_RELEASE_VERSION:
@@ -1644,6 +1648,62 @@ def make_v08_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
     return make_failure(args, promote.V08_SPEC, reason)
 
 
+def resolve_v09_download_context(args: argparse.Namespace) -> dict[str, Any]:
+    return resolve_download_context(args, promote.V09_SPEC)
+
+
+def verify_v09_download(args: argparse.Namespace) -> dict[str, Any]:
+    return verify_download(args, promote.V09_SPEC)
+
+
+def validate_v09_delivery_record(evidence: Any,
+                                 require_publication: bool = False) -> list[str]:
+    """Validate the v0.9 record, optionally requiring the publication blocks.
+
+    The downloaded-bytes record (``adoption: not_run``) predates publication and
+    carries only the base shape. The release record adds the generated
+    publication/source-commit/tag-commit/unknowns fields. Callers that validate
+    a release record pass ``require_publication=True``; a record that already
+    carries the publication fields is always checked for them, so removing the
+    block from a release record cannot downgrade it to the base shape.
+    """
+    problems = validate_delivery_record(evidence, promote.V09_SPEC)
+    if problems:
+        return problems
+    if not (require_publication or "publication" in evidence
+            or "source_commit" in evidence):
+        return []
+    prefix = promote.V09_SPEC.blocker_prefix
+    for key in ("source_commit", "tag_commit"):
+        if evidence.get(key) != evidence.get("source_sha"):
+            return [f"{prefix}-record-{key.replace('_', '-')}-invalid"]
+    publication = evidence.get("publication")
+    if not isinstance(publication, dict):
+        return [f"{prefix}-record-publication-invalid"]
+    if (publication.get("tag") != evidence.get("release_tag")
+            or publication.get("source_sha") != evidence.get("source_sha")
+            or publication.get("tag_commit") != evidence.get("source_sha")):
+        return [f"{prefix}-record-publication-invalid"]
+    publisher = evidence["publisher"]
+    if (str(publication.get("publisher_run_id")) != str(publisher.get("run_id"))
+            or publication.get("publisher_run_attempt") != publisher.get("run_attempt")
+            or publication.get("correlation_id") != publisher.get("correlation_id")):
+        return [f"{prefix}-record-publication-invalid"]
+    if publication.get("observed_asset_count") != len(evidence["asset_digests"]):
+        return [f"{prefix}-record-publication-invalid"]
+    if publication.get("release_signature_status") != evidence.get("release_signature_status"):
+        return [f"{prefix}-record-publication-invalid"]
+    if evidence.get("unknowns") != promote.V09_UNKNOWNS:
+        return [f"{prefix}-record-unknowns-invalid"]
+    if evidence.get("unproven_claims") != promote.V09_UNPROVEN_CLAIMS:
+        return [f"{prefix}-record-unproven-claims-invalid"]
+    return []
+
+
+def make_v09_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
+    return make_failure(args, promote.V09_SPEC, reason)
+
+
 def make_v02_adoption_failure(packet: dict[str, Any], reason: str, *, published: bool) -> dict[str, Any]:
     """Record authenticated-path failure without converting readiness into final claims."""
     return {"schema": "genewhip-v02-downloaded-adoption-v1", "version": "0.2.0",
@@ -1772,14 +1832,16 @@ def main() -> int:
     parser.add_argument("--validate-v06-evidence", type=pathlib.Path)
     parser.add_argument("--validate-v07-evidence", type=pathlib.Path)
     parser.add_argument("--validate-v08-evidence", type=pathlib.Path)
+    parser.add_argument("--validate-v09-evidence", type=pathlib.Path)
     parser.add_argument("--require-publication", action="store_true",
-                        help="require the v0.7/v0.8 publication/source-commit blocks")
+                        help="require the v0.7/v0.8/v0.9 publication/source-commit blocks")
     args = parser.parse_args()
     try:
         if not (args.self_test or args.prepare_merge or args.run or args.verify or args.contracts_only
                 or args.validate_libretro_evidence or args.validate_v04_evidence
                 or args.validate_v05_evidence or args.validate_v06_evidence
-                or args.validate_v07_evidence or args.validate_v08_evidence):
+                or args.validate_v07_evidence or args.validate_v08_evidence
+                or args.validate_v09_evidence):
             parser.error("select --self-test, --prepare-merge, --run, --verify, or --contracts-only")
         if args.release_tag is None:
             args.release_tag = "v" + args.version
@@ -1833,6 +1895,15 @@ def main() -> int:
             print(json.dumps({"valid": True, "record_complete": True,
                               "external_claims_reverified": False}, sort_keys=True))
             return 0
+        if args.validate_v09_evidence:
+            evidence = _read_json(args.validate_v09_evidence)
+            problems = validate_v09_delivery_record(
+                evidence, require_publication=args.require_publication)
+            if problems:
+                raise DeliveryError(problems[0])
+            print(json.dumps({"valid": True, "record_complete": True,
+                              "external_claims_reverified": False}, sort_keys=True))
+            return 0
         if args.contracts_only:
             result = self_test()
             print(json.dumps(result, sort_keys=True))
@@ -1878,6 +1949,14 @@ def main() -> int:
                     parser.error("v0.8 --download-only requires repository, source SHA, run ID and attempt")
                 args.spec = promote.V08_SPEC
                 args.context = resolve_v08_download_context(args)
+                result = verify_release(args)
+                print(json.dumps(result, sort_keys=True))
+                return 0
+            if args.version == V09_RELEASE_VERSION:
+                if not args.repository or not args.source_sha or not args.run_id or args.run_attempt is None:
+                    parser.error("v0.9 --download-only requires repository, source SHA, run ID and attempt")
+                args.spec = promote.V09_SPEC
+                args.context = resolve_v09_download_context(args)
                 result = verify_release(args)
                 print(json.dumps(result, sort_keys=True))
                 return 0
@@ -1943,6 +2022,12 @@ def main() -> int:
                 and args.evidence_out is not None):
             try:
                 _write_json(args.evidence_out, make_v08_failure(args, reason))
+            except (DeliveryError, OSError, ValueError, TypeError):
+                pass
+        if (args.download_only and args.version == V09_RELEASE_VERSION
+                and args.evidence_out is not None):
+            try:
+                _write_json(args.evidence_out, make_v09_failure(args, reason))
             except (DeliveryError, OSError, ValueError, TypeError):
                 pass
         if (args.download_only and args.version == V06_RELEASE_VERSION
