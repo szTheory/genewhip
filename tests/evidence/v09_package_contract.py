@@ -346,9 +346,13 @@ def main() -> int:
 
     check_registry()
     check_release_body()
+    check_roster()
+    check_twin_digests()
+    check_packagers()
     check_promote_aliases()
 
-    print("PASS: v09_package_contract (version identity, registry, release body and aliases)")
+    print("PASS: v09_package_contract (version identity, registry, release body, roster, "
+          "twin digests, packagers and aliases)")
     return 0
 
 

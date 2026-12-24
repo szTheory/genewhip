@@ -24,11 +24,12 @@ names, sizes and digests only - no absolute path, ROM byte or save byte.
 
 ``--downloaded`` (Phase 42) consumes the verified delivery record produced by
 ``scripts/release/qualify_delivery.py`` plus the directory that holds the
-published bytes. It validates the ``genewhip-v08-delivery-v1`` record, selects
-the platform archive, re-checks its SHA-256 against ``asset_digests``, safely
-extracts it and runs the same twin checkpoint. macOS uses the downloaded Desktop
-archive's ``bin/gw_headless`` and its packaged ``save.bin``/``save.smd``/
-``save.mdx`` twins; Linux uses the downloaded module and the exact-source
+published bytes. It validates the delivery record (its schema, tag and version
+come from the release spec for the selected version), selects the platform
+archive, re-checks its SHA-256 against ``asset_digests``, safely extracts it and
+runs the same twin checkpoint. macOS uses the downloaded Desktop archive's
+``bin/gw_headless`` and its packaged ``save.bin``/``save.smd``/``save.mdx``
+twins; Linux uses the downloaded module and the exact-source
 ``gw_headless``/``libretro_host`` plus the committed authored twins. The record
 carries ``byte_source: downloaded-release`` and a ``fixture_source`` of
 ``downloaded-archive`` (macOS) or ``committed-authored`` (Linux).
@@ -39,13 +40,18 @@ offset ``0x300`` must report ``twin-identity-mismatch:rom_digest``, a corrupted
 sidecar must report ``archive-digest-mismatch`` and a ``../escape`` member must
 report ``archive-member-unsafe``. A control exits 0 only when its named refusal
 fires. The self-test then stages a copy of the built archive under the macOS
-release name, writes a synthetic shape-valid v08 delivery record and runs the
-downloaded lane once, comparing its decoded identity, checkpoint and save word
-with the release-shaped lane; three more controls flip ``downloaded_bytes``, the
-release tag and the archive digest and must reject before extraction.
+release name, writes a synthetic shape-valid delivery record for the live
+version and runs the downloaded lane once, comparing its decoded identity,
+checkpoint and save word with the release-shaped lane; three more controls flip
+``downloaded_bytes``, the release tag and the archive digest and must reject
+before extraction.
 
-Standard library only, so ``python3 -I`` can run it without the repository on
-``sys.path``.
+Standard library plus the repository's stdlib-only release modules, so
+``python3 -I`` can run it once ``ROOT`` is placed on ``sys.path``. The default
+version is read from the live packager (``package_libretro.VERSIONS[-1]``) and
+the tag, delivery schema and archive names come from ``release_spec``; the
+``--version`` override exists for the retained historical downloaded lane, which
+validates a previously published delivery record.
 """
 from __future__ import annotations
 
@@ -70,18 +76,24 @@ import urllib.request
 from pathlib import PurePosixPath
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts import package_libretro  # noqa: E402
+from scripts.release import spec as release_spec  # noqa: E402
 
 SCHEMA = "genewhip-image-adoption-v1"
 IMAGE_LINE_SCHEMA = "genewhip-image-v1"
 SELF_TEST_SCHEMA = SCHEMA
-DELIVERY_SCHEMA = "genewhip-v08-delivery-v1"
+
+#: The default version is the live packager's only build version. The
+#: ``--version`` override exists for the retained historical downloaded lane,
+#: which validates a previously published delivery record.
+LIVE_VERSION = package_libretro.VERSIONS[-1]
 
 FIELDS = 8
 SAVE_PROFILE = "sram-8k"
 SRAM_HEADER_FLAG = 1
 CONTAINER_OFFSET_FLIP = 0x300
-VERSION = "0.8.0"
-RELEASE_TAG = "v0.8.0"
 
 RAW_NAME = "save.bin"
 SMD_NAME = "save.smd"
@@ -91,8 +103,22 @@ HEADLESS_MEMBER = "bin/gw_headless"
 DESKTOP_MEMBER = "bin/genewhip-desktop"
 INFO_MEMBER = "genewhip_libretro.info"
 MODULE_MEMBER = "genewhip_libretro.so"
-PACKAGE_ARCHIVE = f"genewhip-{VERSION}-linux-x86_64-libretro.tar.gz"
-DESKTOP_ARCHIVE = f"genewhip-{VERSION}-playable-preview-macos-arm64.tar.gz"
+
+
+def delivery_schema(version):
+    return release_spec.RELEASE_SPECS[version].delivery_schema
+
+
+def release_tag(version):
+    return release_spec.RELEASE_SPECS[version].release_tag
+
+
+def package_archive(version):
+    return release_spec.RELEASE_SPECS[version].archives[release_spec.V04_KIND_LINUX]
+
+
+def desktop_archive(version):
+    return release_spec.RELEASE_SPECS[version].archives[release_spec.V04_KIND_DESKTOP]
 
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
@@ -244,16 +270,16 @@ def package_members(args) -> dict:
         output = pathlib.Path(temp) / "package"
         command = [sys.executable, "-I", str(ROOT / "scripts/package_libretro.py"),
                    "--library", str(library), "--source-sha", source_sha,
-                   "--version", VERSION, "--output-dir", str(output),
+                   "--version", args.version, "--output-dir", str(output),
                    "--run-id", "1", "--run-attempt", "1"]
         result = subprocess.run(command, capture_output=True, text=True,
                                 timeout=PACKAGE_TIMEOUT_SECONDS)
         require(result.returncode == 0,
                 "release-packaging-failed:" + (result.stderr.strip().splitlines()[-1]
                                                if result.stderr.strip() else "unknown"))
-        archive_path = output / PACKAGE_ARCHIVE
+        archive_path = output / package_archive(args.version)
         require(archive_path.is_file(), "release-packaging-archive-missing")
-        sidecar = output / (PACKAGE_ARCHIVE + ".sha256")
+        sidecar = output / (package_archive(args.version) + ".sha256")
         require(sidecar.is_file(), "release-packaging-sidecar-missing")
         expected = sidecar.read_text(encoding="utf-8").split()[0]
         require(expected == sha256_file(archive_path),
@@ -636,7 +662,7 @@ def run_lane(args, *, byte_source: str, control: str | None,
         if control == "archive-member-unsafe":
             members["../escape"] = (b"escape\n", 0o644)
 
-        archive_name = f"genewhip-{VERSION}-{platform}-{byte_source}.tar.gz"
+        archive_name = f"genewhip-{args.version}-{platform}-{byte_source}.tar.gz"
         archive_bytes = tar_bytes(members)
         archive_path = endpoint / archive_name
         archive_path.write_bytes(archive_bytes)
@@ -704,21 +730,21 @@ def run_lane(args, *, byte_source: str, control: str | None,
 # --------------------------------------------------------------------------
 
 
-def validate_delivery_record(record) -> None:
-    """Validate the verified v0.8 delivery record before any extraction."""
+def validate_delivery_record(record, version) -> None:
+    """Validate the verified delivery record before any extraction."""
     require(isinstance(record, dict), "release-record-schema-invalid")
-    require(record.get("schema") == DELIVERY_SCHEMA, "release-record-schema-invalid")
+    require(record.get("schema") == delivery_schema(version), "release-record-schema-invalid")
     require(record.get("outcome") == "qualified",
             "release-record-outcome-not-qualified")
-    require(record.get("version") == VERSION, "release-record-version-invalid")
-    require(record.get("release_tag") == RELEASE_TAG,
+    require(record.get("version") == version, "release-record-version-invalid")
+    require(record.get("release_tag") == release_tag(version),
             "release-record-release-tag-invalid")
     require(record.get("downloaded_bytes") == "verified",
             "release-record-downloaded-bytes-not-verified")
     require(record.get("release_signature_status") == "unsigned_and_unnotarized",
             "release-record-signature-status-invalid")
     release = record.get("release")
-    require(isinstance(release, dict) and release.get("tag") == RELEASE_TAG,
+    require(isinstance(release, dict) and release.get("tag") == release_tag(version),
             "release-record-release-tag-invalid")
     require(isinstance(record.get("source_sha"), str)
             and re.fullmatch(r"[0-9a-f]{40}", record["source_sha"]) is not None,
@@ -734,11 +760,12 @@ def run_downloaded_lane(args) -> dict:
     """Run the twin checkpoint over the published, digest-verified bytes."""
     platform = resolve_platform(args)
     record = read_json(args.release_evidence)
-    validate_delivery_record(record)
+    validate_delivery_record(record, args.version)
     if args.release_tag is not None:
         require(args.release_tag == record["release_tag"], "release-tag-mismatch")
 
-    archive_name = DESKTOP_ARCHIVE if platform == "macos" else PACKAGE_ARCHIVE
+    archive_name = (desktop_archive(args.version) if platform == "macos"
+                    else package_archive(args.version))
     digests = record["asset_digests"]
     required = {archive_name, archive_name + ".sha256",
                 archive_name + ".qualification.json", "inventory.json",
@@ -859,30 +886,31 @@ def run_control(args, name: str) -> int:
     return 1
 
 
-def synthetic_delivery(archive_digest: str, source_sha: str) -> dict:
-    """A shape-valid v08 delivery record for the self-test download directory."""
+def synthetic_delivery(archive_digest: str, source_sha: str, version: str) -> dict:
+    """A shape-valid delivery record for the self-test download directory."""
+    archive = desktop_archive(version)
     return {
-        "schema": DELIVERY_SCHEMA,
+        "schema": delivery_schema(version),
         "outcome": "qualified",
         "repository": "szTheory/genewhip",
-        "version": VERSION,
-        "release_tag": RELEASE_TAG,
+        "version": version,
+        "release_tag": release_tag(version),
         "source_sha": source_sha,
         "downloaded_bytes": "verified",
         "release_signature_status": "unsigned_and_unnotarized",
-        "release": {"tag": RELEASE_TAG, "version": VERSION,
+        "release": {"tag": release_tag(version), "version": version,
                     "source_sha": source_sha},
         "asset_digests": {
-            DESKTOP_ARCHIVE: archive_digest,
-            DESKTOP_ARCHIVE + ".sha256": "0" * 64,
-            DESKTOP_ARCHIVE + ".qualification.json": "0" * 64,
+            archive: archive_digest,
+            archive + ".sha256": "0" * 64,
+            archive + ".qualification.json": "0" * 64,
             "inventory.json": "0" * 64,
             "SHA256SUMS": "0" * 64,
         },
     }
 
 
-def downloaded_controls():
+def downloaded_controls(version):
     def flip_downloaded_bytes(record):
         record["downloaded_bytes"] = "not_verified"
 
@@ -891,7 +919,7 @@ def downloaded_controls():
         record["release"]["tag"] = "v0.7.0"
 
     def flip_archive_digest(record):
-        record["asset_digests"][DESKTOP_ARCHIVE] = "0" * 64
+        record["asset_digests"][desktop_archive(version)] = "0" * 64
 
     return (
         ("downloaded-bytes-not-verified", flip_downloaded_bytes,
@@ -928,7 +956,7 @@ def run_downloaded_self_test(args, positive: dict, download_dir: pathlib.Path,
     archive_digest = sha256_file(staged)
     evidence = download_dir / "delivery.json"
     write_record(evidence, synthetic_delivery(archive_digest,
-                                              positive["source_sha"]))
+                                              positive["source_sha"], args.version))
     downloaded_args = argparse.Namespace(**vars(args))
     downloaded_args.platform = "macos"
     downloaded_args.release_evidence = evidence
@@ -946,8 +974,8 @@ def run_downloaded_self_test(args, positive: dict, download_dir: pathlib.Path,
     compare_downloaded_identity(positive, downloaded)
 
     controls = []
-    for name, mutate, token in downloaded_controls():
-        mutated = synthetic_delivery(archive_digest, positive["source_sha"])
+    for name, mutate, token in downloaded_controls(args.version):
+        mutated = synthetic_delivery(archive_digest, positive["source_sha"], args.version)
         mutate(mutated)
         mutated_evidence = download_dir / f"delivery-{name}.json"
         write_record(mutated_evidence, mutated)
@@ -969,7 +997,7 @@ def self_test(args) -> dict:
     download_dir = pathlib.Path(tempfile.mkdtemp(
         prefix="genewhip-image-adoption-downloaded-selftest-"))
     try:
-        staged = download_dir / DESKTOP_ARCHIVE
+        staged = download_dir / desktop_archive(args.version)
         positive = run_lane(args, byte_source=BYTE_SOURCE_RELEASE_SHAPED,
                             control=None, keep_archive=staged)
         controls = []
@@ -1012,6 +1040,8 @@ def build_parser():
     parser.add_argument("--desktop", type=pathlib.Path)
     parser.add_argument("--fixtures-dir", type=pathlib.Path)
     parser.add_argument("--platform", choices=("macos", "linux"))
+    parser.add_argument("--version", default=LIVE_VERSION,
+                        choices=tuple(release_spec.RELEASE_SPECS))
     parser.add_argument("--source-sha")
     parser.add_argument("--out", type=pathlib.Path)
     parser.add_argument("--self-test", action="store_true")
@@ -1024,6 +1054,8 @@ def build_parser():
 
 
 def validate_arguments(parser, args) -> None:
+    if args.version != LIVE_VERSION and not args.downloaded:
+        parser.error("--version other than the live version requires --downloaded")
     if args.host is not None and args.library is None:
         parser.error("--host requires --library")
     if args.library is not None and args.host is None:
