@@ -623,7 +623,7 @@ def _build_release(args, spec):
                     "required_members": sorted(p for p in rights),
                     "member_rights": rights,
                     "limitations": "Unproven: physical Steam Deck external routes; Sega CD/32X; "
-                                   "savestate snapshots; whole-game and commercial compatibility; "
+                                   "whole-game and commercial compatibility; "
                                    "unmeasured platforms and architectures; unsigned/unnotarized"}
         (stage / "metadata.json").write_text(json.dumps(metadata, sort_keys=True, indent=2) + "\n")
         payload = sorted(p for p in stage.rglob("*") if p.is_file())

@@ -3,8 +3,9 @@
 """Fail by name on any stale "no serialize" / "no snapshot" documentation claim.
 
 Standard library only; run with ``-I``. This contract is read-only: it scans the
-public documentation and the generated package-metadata strings, downloads
-nothing, builds nothing and writes nothing.
+public header, ``docs/``, the shipped packaging metadata and the generated
+package-metadata source strings, downloads nothing, builds nothing and writes
+nothing.
 
 A stale claim is reported as::
 
@@ -13,27 +14,67 @@ A stale claim is reported as::
 with the pattern quoted verbatim, so a surviving sentence names itself. The
 ``--self-test`` mode runs the same scanner over an in-memory bad document and
 asserts the exact message, which proves the fail-first direction without
-touching a real file. Historical release notes in ``docs/delivery.md`` are
-deliberately outside the scan: they are shipped records cited by frozen
-contracts, not present-tense availability claims.
+touching a real file.
+
+The historical release notes in ``docs/delivery.md`` (v0.4.0 through the
+published v0.8.0 section) are deliberately outside the scan: they are shipped
+records cited by frozen contracts, not present-tense availability claims. The
+current v0.9.0 section is scanned.
+
+Beyond the stale-claim sweep this contract asserts the REL-04 Deck row (a named
+human observation, never an automated pass) and the PRIV-01 state invariants
+(``.state`` is a private extension, nothing tracked, the golden pin is a digest
+only) plus the live API-12 header surface.
 """
 from __future__ import annotations
 
+import importlib.util
+import os
 import pathlib
+import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-#: Relative path -> forbidden substrings. Every match is a present-tense claim
-#: that the shipped core cannot serialize machine state, or that a capability
-#: the v0.9.0 release does not ship is promised for this milestone.
-FORBIDDEN = {
-    "docs/image.md": (
-        "reports no serialize size",
-        "refuses serialize/unserialize",
-        "deferred to v0.9",
-    ),
-}
+HEADER = "include/genewhip/genewhip.h"
+DELIVERY_DOC = "docs/delivery.md"
+STATE_DOC = "docs/state.md"
+GOLDEN_PIN = "tests/evidence/state_golden.txt"
+HYGIENE = "scripts/ci/public_hygiene.py"
+
+#: Present-tense claims that the shipped core cannot serialize machine state,
+#: or that a capability the v0.9.0 release does not ship is promised for it.
+#: These are regular expressions over normalized text: ``savestate snapshots``
+#: must also match a generated metadata string split across two adjacent Python
+#: literals, where a quote pair sits between the words.
+STALE_CLAIMS = (
+    r"reports no serialize size",
+    r"refuses serialize/unserialize",
+    r"deferred to v0\.9",
+    r"Machine snapshots and complete state serialization",
+    r"savestate[^A-Za-z]{0,12}snapshots",
+    r"Sega CD/32X, snapshots",
+)
+
+#: Every scanned file that is not a ``docs/*.md`` page.
+STATIC_TARGETS = (
+    "README.md",
+    HEADER,
+    "packaging/README.md",
+    "packaging/desktop/README.md",
+    "packaging/libretro/genewhip_libretro.info",
+    "scripts/package_desktop.py",
+    "scripts/package_sdk.py",
+)
+
+#: ``docs/delivery.md`` historical slice: v0.4.0 through the published v0.8.0
+#: section. The current v0.9.0 section begins at ``DELIVERY_CURRENT_START``.
+DELIVERY_HISTORY_START = "## v0.4.0 prerelease and downloaded adoption"
+DELIVERY_CURRENT_START = "## v0.9.0 prerelease documentation"
+
+DECK_ROUTE = "Steam Deck save/quit/relaunch/resume"
+DECK_HUMAN_MARKER = "human observation"
 
 
 def normalize_with_lines(text):
@@ -65,21 +106,120 @@ def normalize_with_lines(text):
     return "".join(chars), line_of
 
 
-def scan_text(text, patterns):
-    """Return sorted ``(line, pattern)`` hits for every forbidden substring."""
+def scan_text(text, patterns=STALE_CLAIMS):
+    """Return sorted ``(line, pattern)`` hits for every forbidden expression."""
     normalized, line_of = normalize_with_lines(text)
     hits = []
     for pattern in patterns:
-        start = normalized.find(pattern)
-        while start != -1:
-            hits.append((line_of[start], pattern))
-            start = normalized.find(pattern, start + 1)
+        for match in re.finditer(pattern, normalized):
+            hits.append((line_of[match.start()], pattern))
     hits.sort()
     return hits
 
 
 def failure_message(relative, line, pattern):
     return 'FAIL: %s:%d: stale claim "%s"' % (relative, line, pattern)
+
+
+def fail(reason):
+    print("FAIL: " + reason)
+    return 1
+
+
+def line_number(text, offset):
+    return text.count("\n", 0, offset) + 1
+
+
+def delivery_history_lines(text):
+    """Return the inclusive line span of the frozen v0.4.0-v0.8.0 sections."""
+    if DELIVERY_HISTORY_START not in text:
+        return None
+    if DELIVERY_CURRENT_START not in text:
+        return None
+    start = text.index(DELIVERY_HISTORY_START)
+    end = text.index(DELIVERY_CURRENT_START)
+    return line_number(text, start), line_number(text, end)
+
+
+def scan_delivery(text):
+    """Scan the current delivery sections and assert the Deck human row."""
+    problems = []
+    span = delivery_history_lines(text)
+    if span is None:
+        return ["docs/delivery.md: missing required section %r"
+                % DELIVERY_CURRENT_START], False
+    start_line, end_line = span
+    for line, pattern in scan_text(text):
+        if not start_line <= line < end_line:
+            problems.append(failure_message(DELIVERY_DOC, line, pattern))
+
+    deck_lines = [row for row in text.splitlines() if DECK_ROUTE in row]
+    if not deck_lines:
+        problems.append("docs/delivery.md: missing named human Deck observation")
+        return problems, False
+    for row in deck_lines:
+        if DECK_HUMAN_MARKER not in row:
+            problems.append("docs/delivery.md: Deck row is not marked %r: %s"
+                            % (DECK_HUMAN_MARKER, row.strip()))
+        if "pass" in row.lower():
+            problems.append("docs/delivery.md: Deck row claims a pass: %s"
+                            % row.strip())
+
+    current = text[text.index(DELIVERY_CURRENT_START):]
+    if "unsigned and unnotarized" not in " ".join(current.split()):
+        problems.append("docs/delivery.md: v0.9.0 section does not state the "
+                        "release is unsigned and unnotarized")
+    return problems, True
+
+
+def load_module(relative, name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / relative)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_priv():
+    """PRIV-01: state artifacts are digests only and ``.state`` stays private."""
+    problems = []
+    hygiene = load_module(HYGIENE, "public_hygiene")
+    if ".state" not in hygiene.PRIVATE:
+        problems.append("FAIL: %s: '.state' is not in PRIVATE" % HYGIENE)
+
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
+                             check=True, capture_output=True).stdout
+    for raw in tracked.split(b"\0"):
+        if raw.decode("utf-8", "replace").endswith(".state"):
+            problems.append("FAIL: tracked state file is not private: %s"
+                            % raw.decode("utf-8", "replace"))
+
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        dirnames[:] = [d for d in dirnames if d not in (".git", "build")]
+        for name in filenames:
+            if name.endswith(".state"):
+                relative = (pathlib.Path(dirpath) / name).relative_to(ROOT)
+                problems.append("FAIL: state file outside build/ and .git/: %s"
+                                % relative.as_posix())
+
+    golden = (ROOT / GOLDEN_PIN).read_text(encoding="utf-8")
+    if "state_sha256=" not in golden:
+        problems.append("FAIL: %s: missing state_sha256 digest pin" % GOLDEN_PIN)
+    if "bytes=" in golden:
+        problems.append("FAIL: %s: publishes state bytes" % GOLDEN_PIN)
+
+    state_doc = " ".join((ROOT / STATE_DOC).read_text(encoding="utf-8").split())
+    for token in ("537041 bytes", "## Bump procedure", "state_sha256",
+                  "trajectory_sha256", "unsigned and unnotarized"):
+        if token not in state_doc:
+            problems.append("FAIL: %s: missing required token %r"
+                            % (STATE_DOC, token))
+
+    header = (ROOT / HEADER).read_text(encoding="utf-8")
+    if "#define GW_API_VERSION UINT32_C(12)" not in header:
+        problems.append("FAIL: %s: live header is not API 12" % HEADER)
+    if "#define GW_API_VERSION UINT32_C(11)" in header:
+        problems.append("FAIL: %s: live header still names API 11" % HEADER)
+    return problems
 
 
 def self_test():
@@ -91,7 +231,7 @@ def self_test():
         "  size and refuses serialize/unserialize.\n"
     )
     messages = [failure_message("docs/image.md", line, pattern)
-                for line, pattern in scan_text(bad, FORBIDDEN["docs/image.md"])]
+                for line, pattern in scan_text(bad)]
     expected = 'FAIL: docs/image.md:3: stale claim "reports no serialize size"'
     if expected not in messages:
         print("FAIL: self-test did not produce the exact stale-claim message")
@@ -102,7 +242,7 @@ def self_test():
         "- Save states are implemented for the admitted MIT fixtures; rewind and\n"
         "  run-ahead remain deferred and unmodeled.\n"
     )
-    if scan_text(good, FORBIDDEN["docs/image.md"]):
+    if scan_text(good):
         print("FAIL: self-test flagged the truthful wording")
         return 1
     print("PASS: phase48_release_docs_contract --self-test")
@@ -113,17 +253,32 @@ def main(argv):
     if "--self-test" in argv:
         return self_test()
 
-    failed = False
-    for relative, patterns in FORBIDDEN.items():
+    problems = []
+    targets = list(STATIC_TARGETS) + sorted(
+        p.relative_to(ROOT).as_posix() for p in (ROOT / "docs").glob("*.md"))
+    for relative in targets:
+        if relative == DELIVERY_DOC:
+            continue
         path = ROOT / relative
         if not path.is_file():
-            print("FAIL: %s: missing required file" % relative)
-            failed = True
+            problems.append("FAIL: %s: missing required file" % relative)
             continue
-        for line, pattern in scan_text(path.read_text(encoding="utf-8"), patterns):
-            print(failure_message(relative, line, pattern))
-            failed = True
-    if failed:
+        for line, pattern in scan_text(path.read_text(encoding="utf-8")):
+            problems.append(failure_message(relative, line, pattern))
+
+    delivery_path = ROOT / DELIVERY_DOC
+    if not delivery_path.is_file():
+        problems.append("FAIL: %s: missing required file" % DELIVERY_DOC)
+    else:
+        delivery_problems, _ = scan_delivery(
+            delivery_path.read_text(encoding="utf-8"))
+        problems.extend(delivery_problems)
+
+    problems.extend(check_priv())
+
+    if problems:
+        for problem in problems:
+            print(problem)
         return 1
     print("PASS: phase48_release_docs_contract")
     return 0

@@ -12,8 +12,9 @@ consumer example, notices and metadata; it contains no admitted game corpus. The
 0.4.0 playable desktop archive contains the SDL3 and headless runners plus the
 admitted `genewhip-battery-save-v1` and `genewhip-sega-mapper-v1` fixtures with their
 notices and checkpoint records. Both archives are native macOS arm64, unsigned and
-unnotarized. Physical Steam Deck routes, Sega CD/32X, snapshots, whole-game and
-commercial compatibility, and unmeasured platforms remain unproven.
+unnotarized. Physical Steam Deck routes, Sega CD/32X, state snapshots for
+commercial titles, whole-game and commercial compatibility, and unmeasured
+platforms remain unproven.
 
 <a id="v02-embed"></a>
 

@@ -340,7 +340,7 @@ def _build_release_desktop(args, spec):
                 readme = readme.replace("0.2.0", version).replace("0.1.0", version)
                 readme += ("\nThis exact " + version + " local package includes the admitted battery-save "
                            "and Sega mapper fixtures with notices and checkpoint records. It is "
-                           "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, snapshots, "
+                           "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, "
                            "whole-game and commercial compatibility, and unmeasured platforms remain "
                            "unproven.\n")
                 target.write_text(readme)
@@ -384,8 +384,8 @@ def _build_release_desktop(args, spec):
             "sdl3_route": route, "sdl3_version": dependency["version"], "sdl3_sha256": dependency["sha256"],
             "fixtures": fixtures, "runtime_content_identity": runtime_identity,
             "required_members": required, "member_rights": rights,
-            "limitations": "Unproven: physical Steam Deck external routes; Sega CD/32X; savestate "
-                           "snapshots; whole-game and commercial compatibility; unmeasured "
+            "limitations": "Unproven: physical Steam Deck external routes; Sega CD/32X; "
+                           "whole-game and commercial compatibility; unmeasured "
                            "platforms and architectures; unsigned/unnotarized"}
         (stage / "metadata.json").write_text(json.dumps(metadata, sort_keys=True, indent=2) + "\n")
         checksums = {p.relative_to(stage).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
