@@ -289,7 +289,7 @@ def linux_record(outcome: str = "pass", state_outcome: str | None = None) -> dic
 
 
 def check_record(record, schema: str, *, require_sdk: bool = False,
-                 require_state: bool = False) -> None:
+                 state_shape: str | None = None) -> None:
     assert isinstance(record, dict), "record is not an object"
     assert record.get("schema") == schema, "record schema is unexpected"
     assert record.get("release_tag") == "v0.9.0", "record release tag is not v0.9.0"
@@ -304,10 +304,22 @@ def check_record(record, schema: str, *, require_sdk: bool = False,
     if require_sdk:
         assert isinstance(record.get("sdk"), dict), "macOS record has no sdk block"
         assert record["sdk"].get("outcome") == "pass", "macOS record sdk.outcome is not pass"
-    if require_state:
-        assert isinstance(record.get("state"), dict), "record has no state block"
-        assert record["state"].get("outcome") in {"pass", "fail", "failed", "unknown"}, \
-            "record state outcome is not an explicit pass/fail/unknown"
+    if state_shape is not None:
+        state = record.get("state")
+        assert isinstance(state, dict), "record has no state block"
+        if state_shape == "macos":
+            # The macOS lane is an explicit unknown and is never promoted to a
+            # pass; a record that says otherwise is rejected.
+            assert state.get("outcome") == "unknown", \
+                "macOS state lane must be recorded unknown, never promoted to pass"
+            assert "libretro_host" in str(state.get("reason", "")), \
+                "macOS state reason must name the missing libretro_host lane"
+        elif state_shape == "linux":
+            # The Linux adopter writes {"save_load": ...}, not {"outcome": ...}.
+            assert state.get("save_load") in {"pass", "fail", "failed", "unknown"}, \
+                "Linux state save_load is not an explicit pass/fail/unknown"
+        else:
+            raise AssertionError("unknown state shape: " + state_shape)
 
 
 def check_lane_outcomes(record) -> None:
@@ -501,13 +513,26 @@ def run_checks() -> int:
         assert combined["adoption_outcome"] == "unknown"
         assert adopt.validate_combined(combined) == []
 
-    @check("a failing state lane keeps the Linux lane from passing")
+    @check("a failing state lane makes the Linux record outcome fail")
     def _():
-        record = linux_record("pass", state_outcome="fail")
-        assert record["lanes"]["state"]["outcome"] == "fail"
-        # The combined roll-up reads the lane outcome, never a partial lane set.
+        # adopt_linux computes outcome = pass only when every lane passes, so a
+        # failing state lane must show up as a failing Linux outcome.
+        record = linux_record("fail", state_outcome="fail")
+        assert record["outcome"] == "fail"
         combined = adopt.combine_macos_linux(macos_record(), record)
-        assert combined["lanes"]["linux"]["outcome"] == "pass"
+        assert combined["adoption_outcome"] == "partial"
+        assert combined["lanes"]["linux"]["outcome"] == "fail"
+
+    @check("the combiner refuses a record whose outcome contradicts its lanes")
+    def _():
+        # A record that claims a pass while a lane failed is unreachable from
+        # adopt_linux, so the combiner must reject it rather than roll it up.
+        record = linux_record("pass", state_outcome="fail")
+        assert record["outcome"] == "pass"
+        assert record["lanes"]["state"]["outcome"] == "fail"
+        message = raises(adopt.AdoptionError, adopt.combine_macos_linux,
+                         macos_record(), record)
+        assert "outcome" in message and "lane" in message
 
     @check("validate refuses an adoption outcome the lanes do not support")
     def _():
@@ -550,12 +575,12 @@ def main() -> int:
         if args.check_macos:
             record = json.loads(args.check_macos.read_text(encoding="utf-8"))
             check_record(record, adopt.V09_ADOPT.macos_schema, require_sdk=True,
-                         require_state=True)
+                         state_shape="macos")
             print(f"PASS: v09_adoption_contract macos record {args.check_macos}")
             return 0
         if args.check_linux:
             record = json.loads(args.check_linux.read_text(encoding="utf-8"))
-            check_record(record, adopt.V09_ADOPT.linux_schema, require_state=True)
+            check_record(record, adopt.V09_ADOPT.linux_schema, state_shape="linux")
             check_lane_outcomes(record)
             print(f"PASS: v09_adoption_contract linux record {args.check_linux}")
             return 0

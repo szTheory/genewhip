@@ -296,6 +296,26 @@ def check_packagers() -> None:
           "SDK V09_SPEC schema is not the v0.9 roster schema")
     check(desktop is not None, "desktop packager failed to load")
 
+    # The shipped Desktop README must name no package version but the packaged
+    # one. Exercise the exact helper the packager uses, and prove it rejects a
+    # stale literal, so a v0.4.0-style regression fails here before a release.
+    readme = desktop._release_readme(ROOT, VERSION)
+    literals = re.findall(r"(?:genewhip-|v)(\d+\.\d+\.\d+)", readme)
+    check(bool(literals) and all(literal == VERSION for literal in literals),
+          "the derived Desktop README names a package version other than %s" % VERSION)
+    with tempfile.TemporaryDirectory(prefix="gw-v09-readme-") as directory:
+        source = pathlib.Path(directory)
+        (source / "packaging" / "desktop").mkdir(parents=True)
+        (source / "packaging" / "desktop" / "README.md").write_text(
+            "## v0.3.0 preview\n", encoding="utf-8")
+        try:
+            desktop._release_readme(source, VERSION)
+        except ValueError as error:
+            check("version-mismatch" in str(error),
+                  "a stale README literal was rejected for the wrong reason: %s" % error)
+        else:
+            raise SystemExit("FAIL: the Desktop README helper accepted a stale version")
+
     # The v0.9 SDK build must stage a consumer that asks for 0.9.0 exactly.
     with tempfile.TemporaryDirectory(prefix="gw-v09-consumer-") as directory:
         target = pathlib.Path(directory) / "CMakeLists.txt"

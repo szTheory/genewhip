@@ -848,6 +848,26 @@ if(BUILD_TESTING)
     set_tests_properties(phase48_regression_evidence_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
+  # The v0.9.0 release and combined adoption records are committed with the
+  # release, so register the record-binding modes guarded on their presence,
+  # mirroring the phase35 pattern. --check additionally needs downloaded bytes,
+  # so it runs in the adoption lane (libretro-adoption.yml), not here.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-release.json AND
+     EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-release-source-evidence.json)
+    add_test(NAME phase48_release_record_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase48_release_evidence_contract.py
+      --require-merge --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-release.json
+      --source-evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-release-source-evidence.json)
+    set_tests_properties(phase48_release_record_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-adoption.json)
+    add_test(NAME phase48_adoption_record_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase48_release_evidence_contract.py
+      --check-adoption --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-adoption.json)
+    set_tests_properties(phase48_adoption_record_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
   # The refreshed baseline identity is the only proof that the rebaseline record
   # binds the current measured-input set, so register the mode guarded on the
   # record's presence. A skipped host-busy record is accepted by the contract.

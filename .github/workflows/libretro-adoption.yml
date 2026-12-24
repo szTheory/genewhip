@@ -300,6 +300,12 @@ jobs:
             --fixtures-dir fixtures/battery-save-v1 \
             --platform linux \
             --out evidence/phase48-image-adoption-linux.json
+      - name: Reconcile the v0.9.0 release record against the downloaded bytes
+        if: inputs.release_tag == 'v0.9.0'
+        run: |
+          python3 -I tests/evidence/phase48_release_evidence_contract.py \
+            --check --evidence evidence/phase48-release.json \
+            --download-dir build/phase48/downloaded-release
       - name: Run downloaded module ABI smoke without credentials
         if: startsWith(inputs.release_tag, 'v0.3')
         env:

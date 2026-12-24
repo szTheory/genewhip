@@ -1,7 +1,6 @@
-## v0.4.0 playable preview
+## Playable desktop preview
 
-The v0.4.0 desktop archive is built from exact clean source as
-`genewhip-0.4.0-playable-preview-macos-arm64.tar.gz`. It contains the SDL3 and
+The desktop archive is built from exact clean source. It contains the SDL3 and
 headless runners plus the admitted `genewhip-battery-save-v1` and
 `genewhip-sega-mapper-v1` fixtures, their notices, source/build recipes and the
 Phase 10/11 checkpoint records. It is native macOS arm64, unsigned and
