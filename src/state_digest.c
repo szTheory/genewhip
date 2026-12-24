@@ -3,14 +3,18 @@
 #include "state_digest.h"
 
 #ifdef GW_TEST_HOOKS
-/* D-57 inclusion contract: hash CPU state, RAM, tick, pending events, I/O,
- * VDP registers/memory/latches/FIFO/DMA/interrupt and raster scheduling state,
- * and every PSG register/counter/phase field. Exclude the ROM (a fixed test
- * input), all PCM output state (queue, resampler integrator/deltas, frame
- * indices, loss/clipping and trace), rendered pixel buffers, diagnostics,
- * the VDP observation counters and copy-out snapshot (observation-only and
- * never read by execution; see docs/video.md), per-run video scratch and
- * test-hook state. sprite_flags stays hashed because it is execution-affecting,
+/* D-57 inclusion contract: hash CPU state including the terminal stop reason,
+ * RAM, tick, pending events, I/O, VDP registers/memory/latches/FIFO/DMA/
+ * interrupt and raster scheduling state, and every PSG register/counter/phase
+ * field. The stop reason is a terminal execution scalar that gates the run
+ * loop and gw_vdp_advance, so it is hashed unconditionally as a little-endian
+ * u32 immediately after fault_address rather than as one of the conditional
+ * tagged extensions below. Exclude the ROM (a fixed test input), all PCM
+ * output state (queue, resampler integrator/deltas, frame indices, loss/
+ * clipping and trace), rendered pixel buffers, diagnostics, the VDP
+ * observation counters and copy-out snapshot (observation-only and never read
+ * by execution; see docs/video.md), per-run video scratch and test-hook state.
+ * sprite_flags stays hashed because it is execution-affecting,
  * and the latched interlace mode 2 flag is hashed beside it because the field
  * keeps its latched mode across a mid-field LSM change. The sprite attribute
  * cache is execution-affecting (the renderer draws from it and a register-5
@@ -59,6 +63,7 @@ uint64_t gw_test_state_digest(const gw_machine *m)
     hash = digest_u32(hash, m->cpu.instruction_address);
     hash = digest_u32(hash, m->cpu.opcode);
     hash = digest_u32(hash, m->cpu.fault_address);
+    hash = digest_u32(hash, m->cpu.stop_reason);
     hash = digest_u32(hash, m->initial_ssp);
     hash = digest_u32(hash, m->initial_pc);
     hash = digest_u64(hash, m->tick);

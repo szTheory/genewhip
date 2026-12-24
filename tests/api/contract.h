@@ -2,6 +2,17 @@
 #ifndef GW_TEST_CONTRACT_H
 #define GW_TEST_CONTRACT_H
 #include "genewhip/genewhip.h"
+/* src/state.h declares the internal writer and the hooks-only validate cursor
+ * used by state_save_and_validate below; it pulls internal.h so the hooks-off
+ * scratch can read m->config, m->rom and m->rom_size. The relative include keeps
+ * every contract compiling without a CMake include directory.
+ *
+ * Deliberate decision: the include is unconditional, so every test that includes
+ * contract.h also sees the internal struct and roster macros. Splitting the
+ * helper into a saving-only header would restore public-API-only isolation, but
+ * these are test-only translation units and the shipped core never sees this
+ * header, so the widening is accepted rather than restructured. */
+#include "../../src/state.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +53,37 @@ static inline gw_run_result run_field(gw_machine *m, uint64_t target)
     gw_run_result r = {0}; r.struct_size = sizeof(r); r.version = GW_API_VERSION;
     /* Field-stop request: flags 0. */
     CHECK(gw_run_until(m, target, &r) == GW_OK, "run_field"); return r;
+}
+/* PROOF-07: every saving test validates the loader against the bytes the writer
+ * just produced. The caller owns the GW_STATE_SIZE buffer and receives the
+ * validated bytes in it, so the same buffer is what it hands to
+ * gw_set_state_data; this helper never allocates or frees it. The hooks build
+ * runs the validate-only cursor on the const source (it writes nothing); the
+ * hooks-off build creates a scratch machine from the same config and ROM and
+ * requires the public loader to accept the bytes. Returns GW_STATE_SIZE. */
+static inline size_t state_save_and_validate(gw_machine *m, uint8_t *buffer)
+{
+    CHECK(gw_state_write(m, buffer) == (size_t)GW_STATE_SIZE,
+          "save writes exactly GW_STATE_SIZE bytes");
+#ifdef GW_TEST_HOOKS
+    CHECK(gw_test_state_validate_cursor(m, buffer, GW_STATE_SIZE) ==
+          (size_t)GW_STATE_SIZE, "save validates against its own bytes");
+#else
+    {
+        gw_machine *scratch = NULL;
+        gw_state_load_result r;
+        CHECK(gw_create(&m->config, &scratch) == GW_OK, "scratch create");
+        CHECK(gw_load_rom(scratch, m->rom, m->rom_size) == GW_OK,
+              "scratch ROM load");
+        memset(&r, 0, sizeof r);
+        r.struct_size = sizeof r;
+        r.version = GW_API_VERSION;
+        CHECK(gw_set_state_data(scratch, buffer, GW_STATE_SIZE, &r) == GW_OK,
+              "save validates against its own bytes");
+        gw_destroy(scratch);
+    }
+#endif
+    return (size_t)GW_STATE_SIZE;
 }
 static inline void same(gw_machine *a, gw_machine *b)
 {

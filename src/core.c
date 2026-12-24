@@ -512,7 +512,20 @@ gw_status gw_cold_init(gw_machine *m)
     }
     memset(m->ram, 0, sizeof(m->ram));
     m->tick = 0;
+    /* Clear the whole queue, not just the count: a consumed or pending entry
+     * leaves stale bytes in the fixed-capacity array, and the serializer emits
+     * every slot, so a stale tail would travel in the body. */
+    memset(m->events, 0, sizeof(m->events));
     m->event_count = 0;
+    /* Normalise the gw_event scaffolding. GW_STATE_EVENT_FIELDS serializes only
+     * tick/type/port/mask, and gw_test_state_digest hashes only those four below
+     * event_count, so struct_size/version/reserved are not state. Seeding them
+     * here makes a whole-array comparison across a cold init hold without
+     * entering a state byte; the reserved field is already zero from the memset. */
+    for (uint32_t i = 0; i < GW_EVENT_CAPACITY; ++i) {
+        m->events[i].struct_size = (uint32_t)sizeof(gw_event);
+        m->events[i].version = GW_API_VERSION;
+    }
     /* Battery-backed save bytes and the ROM digest survive cold init; only the
      * bus enable latch clears. */
     m->save_enabled = 0;
@@ -537,6 +550,13 @@ static void console_reset(gw_machine *m)
     gw_z80_console_reset(&m->z80);
     m->z80.next_cycle_tick = m->tick;
     gw_cpu_reset(m);
+    /* The two long vector fetches advance tick by 112 without running a field,
+     * so the sound chips must be carried to the new tick to keep the documented
+     * invariant audio.finalised_frames == gw_audio_frames_at(tick, rate) that
+     * the state loader gates on. The ym reset line is held here, so the advance
+     * adds no FM output; the PSG steps are the same ones a later run would take,
+     * so this only pulls finalisation forward. */
+    gw_audio_sync(m, m->tick);
 }
 
 gw_status gw_console_reset(gw_machine *m)

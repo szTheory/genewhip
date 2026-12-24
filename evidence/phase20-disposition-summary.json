@@ -2,22 +2,22 @@
   "schema": "genewhip-v05-disposition-summary-v1",
   "denominators": {
     "named_cases": 43,
-    "authored_fixture_rows": 42,
-    "total": 85
+    "authored_fixture_rows": 43,
+    "total": 86
   },
   "counts": {
-    "fixed": 37,
+    "fixed": 38,
     "recorded-root-cause": 43,
     "typed-unsupported": 3,
     "out-of-scope": 2
   },
   "counts_by_row_class": {
     "named-case": 43,
-    "authored-control": 42
+    "authored-control": 43
   },
   "counts_by_scope": {
     "defect-fix": 5,
-    "regression-control": 32,
+    "regression-control": 33,
     "typed-rejection": 3,
     "recorded-observation": 43,
     "non-admitted": 2

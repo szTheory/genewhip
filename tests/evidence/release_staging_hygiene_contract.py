@@ -14,7 +14,7 @@ the gate can never pass by silently skipping the scan.
 
 The contract also checks the public denominator statement in
 ``docs/compatibility.md``: 43 of 43 named cases unknown with the separate
-42-row authored-fixture denominator, grounded against the public summary
+43-row authored-fixture denominator, grounded against the public summary
 artifact and the manifest, and naming no commercial title.
 
 Run isolated with ``-I``. Standard library only.
@@ -35,7 +35,7 @@ sys.dont_write_bytecode = True
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SENTENCE = ("43 of 43 named cases are unknown (reason: private-rom-not-available); "
-            "the authored-fixture denominator is 42 and is separate and public.")
+            "the authored-fixture denominator is 43 and is separate and public.")
 ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".tar")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n" + bytes(24)
 PUBLIC_TITLE_MARKERS = ("Tank Battle", "RECURSION94")
@@ -130,7 +130,7 @@ def _scan_staging(hygiene, staging):
 def _check_denominator(root):
     document = (root / "docs/compatibility.md").read_text()
     if SENTENCE not in document:
-        raise SystemExit("FAIL: docs/compatibility.md is missing the 43/43-and-42 denominator statement")
+        raise SystemExit("FAIL: docs/compatibility.md is missing the 43/43-and-43 denominator statement")
     summary = json.loads((root / "evidence/phase15-rebaseline-summary.json").read_text())
     if summary["denominator"]["named_cases"] != 43:
         raise SystemExit("FAIL: the public summary denominator is not 43 named cases")
@@ -140,15 +140,15 @@ def _check_denominator(root):
         if not re.fullmatch(r"case-\d{3}", row["case_id"]):
             raise SystemExit(f"FAIL: a public case id is not sanitized: {row['case_id']}")
     manifest = json.loads((root / "fixtures/manifest.json").read_text())
-    if len(manifest["fixtures"]) != 42:
-        raise SystemExit("FAIL: the authored-fixture denominator is not 42")
+    if len(manifest["fixtures"]) != 43:
+        raise SystemExit("FAIL: the authored-fixture denominator is not 43")
     paragraph = next((block for block in document.split("\n\n") if SENTENCE in block), "")
     for marker in PUBLIC_TITLE_MARKERS:
         if marker in paragraph:
             raise SystemExit(f"FAIL: the denominator statement names a title: {marker}")
     if "`genewhip-" in paragraph:
         raise SystemExit("FAIL: the denominator statement names a fixture identity")
-    print("PASS: the 43/43-and-42 denominator is grounded and names no title")
+    print("PASS: the 43/43-and-43 denominator is grounded and names no title")
 
 
 def main():

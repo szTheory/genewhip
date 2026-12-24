@@ -12,7 +12,7 @@ Every machine-checkable outcome is a `genewhip-bootcheck-v1` record validated by
 
 Phase 15 re-baselines the private 2026-12-10 smoke observations against the exact v0.5 candidate. The private commercial ROMs are absent from this workspace by an explicit decision, so every named row is recorded as `unknown` with reason `private-rom-not-available`; no row is fabricated as `reproduced`, `resolved`, `changed-cause` or `not-reproduced`. The per-title ledger stays private under `.planning/playtest/`; the public artifact [evidence/phase15-rebaseline-summary.json](../evidence/phase15-rebaseline-summary.json) carries only aggregate counts and sanitized case IDs.
 
-43 of 43 named cases are unknown (reason: private-rom-not-available); the authored-fixture denominator is 42 and is separate and public.
+43 of 43 named cases are unknown (reason: private-rom-not-available); the authored-fixture denominator is 43 and is separate and public.
 
 The private re-run is a named human-only handoff: an operator supplies a private ROM directory, runs the bounded harness, observes the named visible checkpoint, and assigns a disposition privately. A successful load is not a boot-check pass. No per-title compatibility claim exists, and no commercial ROM bytes, saves, screenshots or digests are committed. These limits follow the visibility and separation rules in [docs/policy/evidence-separation.md](policy/evidence-separation.md) ES-1 through ES-5.
 

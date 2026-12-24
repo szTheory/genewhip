@@ -19,8 +19,8 @@
   ],
   "denominators": {
     "named_cases": 43,
-    "authored_fixture_rows": 42,
-    "total": 85
+    "authored_fixture_rows": 43,
+    "total": 86
   },
   "rows": [
     {
@@ -638,6 +638,17 @@
       "evidence": [
         "fixtures/manifest.json",
         "fixtures/raster-toy/src/toy.s"
+      ]
+    },
+    {
+      "id": "genewhip-state-stress-v1",
+      "row_class": "authored-control",
+      "disposition": "fixed",
+      "reason": "pass",
+      "scope": "regression-control",
+      "evidence": [
+        "fixtures/manifest.json",
+        "fixtures/state-stress/src/state-stress.s"
       ]
     },
     {

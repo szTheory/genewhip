@@ -29,7 +29,6 @@ from scripts.release import promote  # noqa: E402
 LEDGER = "evidence/vdp_sources.json"
 DELTA_RECORD = "evidence/phase35-ledger-delta.json"
 REGRESSION_RECORD = "evidence/phase35-regression.json"
-RTF_REPORT = "evidence/phase27-rtf-report.json"
 REBASELINE_RECORD = "evidence/phase35-rtf-rebaseline.json"
 RELEASE_RECORD = "evidence/phase35-release.json"
 DELIVERY_DOC = "docs/delivery.md"
@@ -73,7 +72,6 @@ VECTOR_SENTENCE = (
     "The full 127-file vector lane is a release-source gate and the shipped "
     "archives contain no vector runner."
 )
-RTF_TITLES = ("Tank Battle", "RECURSION94", "independent-game-v2")
 SIXTY_FOUR_HEX = re.compile(r"\b[0-9a-f]{64}\b")
 
 
@@ -196,26 +194,42 @@ rebaseline = read_json(REBASELINE_RECORD)
 rtf_sentence = None
 identity_sentence = None
 if rebaseline.get("outcome") == "refreshed":
-    report = read_json(RTF_REPORT)
-    playable = [row for row in report["rows"] if row.get("role") == "playable"]
-    if report.get("playable_denominator") != 3 or len(playable) != 3:
-        fail("refreshed report playable denominator is not 3")
-    if {row["title"] for row in playable} != set(RTF_TITLES):
-        fail("refreshed report playable titles are %r"
-             % sorted(row["title"] for row in playable))
-    medians = {row["title"]: "%.3fx" % round(row["median_rtf"], 3) for row in playable}
+    # The v0.7.0 docs sentence is bound to the v0.7.0 measurement, whose history this record
+    # is -- not to the live report, which a later phase may re-measure for a new measured-input
+    # set (Phase 45 did). Reading the live report here made the v0.7.0 section's numbers change
+    # every time the baseline was legitimately refreshed, which is not a claim about v0.7.0.
+    if rebaseline.get("playable_denominator") != 3:
+        fail("rebaseline record playable denominator is not 3")
+    rows = rebaseline.get("rows") or {}
+    expected_rows = {"genewhip-phase5-a", "genewhip-phase5-b",
+                     "genewhip-independent-game-v2"}
+    if set(rows) != expected_rows:
+        fail("rebaseline record rows are %r" % sorted(rows))
+    medians = {key: "%.3fx" % round(row["new_median_rtf"], 3)
+               for key, row in rows.items()}
     rtf_sentence = (
         "The three RTF medians are %s for the Tank Battle route, %s for the "
         "RECURSION94 route and %s for the independent-game-v2 control"
-        % (medians["Tank Battle"], medians["RECURSION94"], medians["independent-game-v2"])
+        % (medians["genewhip-phase5-a"], medians["genewhip-phase5-b"],
+           medians["genewhip-independent-game-v2"])
     )
     identity = rebaseline.get("new_measurement_identity_sha256") or ""
     if not re.fullmatch(r"[0-9a-f]{12,64}", identity):
         fail("rebaseline record has no measured new identity")
+    # This record is the history of the v0.7.0 rebaseline event; the file it names is the live
+    # baseline, which a later phase may legitimately re-measure for a new measured-input set
+    # (Phase 45 did). The two identities therefore agree only until the next re-measurement, so
+    # the binding asserted here is that the record names the live baseline file and that the
+    # live baseline carries a well-formed identity -- never that the historical and live
+    # measurements are the same one. The v0.7.0 docs sentence is still bound to *this* record's
+    # identity below, which is what keeps the published claim honest about what was measured.
+    if rebaseline.get("new_baseline") != "evidence/phase27-rtf-baseline.json":
+        fail("rebaseline record names %r, expected evidence/phase27-rtf-baseline.json"
+             % rebaseline.get("new_baseline"))
     baseline_record = read_json("evidence/phase27-rtf-baseline.json")
-    if identity != baseline_record.get("measurement_identity_sha256"):
-        fail("rebaseline new identity %r does not match the committed baseline identity %r"
-             % (identity, baseline_record.get("measurement_identity_sha256")))
+    live_identity = baseline_record.get("measurement_identity_sha256") or ""
+    if not re.fullmatch(r"[0-9a-f]{64}", live_identity):
+        fail("live baseline has no 64-hex measurement identity: %r" % live_identity)
     identity_sentence = "measured at the refreshed baseline identity `%s`" % identity[:12]
 elif rebaseline.get("outcome") == "skipped":
     reason = rebaseline.get("reason") or "host-busy"

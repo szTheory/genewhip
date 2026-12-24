@@ -12,7 +12,7 @@ option(GENEWHIP_BUILD_LIBRETRO_INPUT_PROBE "Build the test-only Libretro keyboar
 set(GENEWHIP_INSTALL_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING
   "Version advertised by the installed Genewhip CMake package")
 
-add_library(genewhip_core STATIC src/core.c src/cpu68000.c src/z80.c src/z80_bus.c src/bus.c src/vdp.c src/io.c src/psg.c src/ym2612.c src/state_digest.c src/render.c src/diagnostic.c src/diagnostics.c src/audio_out.c src/image.c)
+add_library(genewhip_core STATIC src/core.c src/cpu68000.c src/z80.c src/z80_bus.c src/bus.c src/vdp.c src/io.c src/psg.c src/ym2612.c src/state_digest.c src/state.c src/render.c src/diagnostic.c src/diagnostics.c src/audio_out.c src/image.c)
 add_library(Genewhip::core ALIAS genewhip_core)
 set_target_properties(genewhip_core PROPERTIES EXPORT_NAME core C_STANDARD 17
   C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -171,6 +171,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_header_provenance_contract.py)
   set_tests_properties(libretro_header_provenance_contract PROPERTIES TIMEOUT 10
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME libretro_info_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_info_contract.py)
+  set_tests_properties(libretro_info_contract PROPERTIES TIMEOUT 10
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME ci_baseline_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ci_baseline_contract.py)
   set_tests_properties(ci_baseline_contract PROPERTIES TIMEOUT 30
@@ -326,6 +330,26 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.smd")
     set_tests_properties(libretro_save_memory_smd PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_state COMMAND libretro_host
+      state
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin")
+    set_tests_properties(libretro_state PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_state_save_ram COMMAND libretro_host
+      state-save-ram
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1/save.bin")
+    set_tests_properties(libretro_state_save_ram PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_state_audio COMMAND libretro_host
+      state-audio
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin")
+    set_tests_properties(libretro_state_audio PROPERTIES TIMEOUT 30)
+    add_test(NAME libretro_state_stop_frame COMMAND libretro_host
+      state-stop-frame
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin")
+    set_tests_properties(libretro_state_stop_frame PROPERTIES TIMEOUT 30)
     add_test(NAME libretro_mapper COMMAND libretro_host
       mapper
       "$<TARGET_FILE:genewhip_libretro>"
@@ -895,6 +919,23 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_inventory_contract.py --check)
   set_tests_properties(state_inventory_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME state_roster_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_roster_contract.py --check)
+  set_tests_properties(state_roster_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME state_format_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_format_contract.py --check)
+  set_tests_properties(state_format_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # PROOF-07: every saving test validates the loader against the bytes it saved.
+  # The scan refuses a bare gw_get_state_data/gw_state_write call in any tracked
+  # tests C source or header that is not on the documented exemption table, and
+  # proves the gate falsifiable by rewriting a saving test in a copied source
+  # mapping (both inside and outside tests/api).
+  add_test(NAME state_save_validate_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_save_validate_contract.py --check)
+  set_tests_properties(state_save_validate_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME libretro_package_v04_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_package_v04_contract.py)
   set_tests_properties(libretro_package_v04_contract PROPERTIES TIMEOUT 60
@@ -943,6 +984,86 @@ if(BUILD_TESTING)
   add_test(NAME save_twin_contract COMMAND save_twin_contract
     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
   set_tests_properties(save_twin_contract PROPERTIES TIMEOUT 30 LABELS triage-contract)
+  # The state serializer contract reads struct gw_machine internals in both lanes
+  # and registers unconditionally, so it runs in the hooks-off production lane too.
+  # It needs no GW_TEST_HOOKS define: "save allocates nothing" is proven by the
+  # static no-allocation scan in tests/evidence/state_format_contract.py, which has
+  # a real-malloc control that can fail. The hooks-only allocation counters cannot
+  # observe this path — the accounting wrappers need a non-const owner and both
+  # public state functions hold a const machine.
+  add_executable(state_contract tests/api/state_contract.c)
+  target_link_libraries(state_contract PRIVATE Genewhip::core)
+  set_target_properties(state_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  # The pin file carries the published size and the deterministic minimal
+  # machine's CRC-32; the size_pin leg binds both to the compiled constants in
+  # every lane, so a changed byte or body fails here rather than only in prose.
+  target_compile_definitions(state_contract PRIVATE
+    GW_STATE_SIZE_PIN="${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_size.txt")
+  add_test(NAME state_contract COMMAND state_contract)
+  set_tests_properties(state_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  # The state loader contract reads struct gw_machine internals and the private
+  # cursor accessors only in the hooks build, but the public load path is the
+  # same in both lanes, so it registers unconditionally. The fixture directory
+  # carries the raw/SMD twins the identity leg loads.
+  add_executable(state_load_contract tests/api/state_load_contract.c)
+  target_link_libraries(state_load_contract PRIVATE Genewhip::core)
+  set_target_properties(state_load_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME state_load_contract COMMAND state_load_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/battery-save-v1)
+  set_tests_properties(state_load_contract PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  if(GENEWHIP_TEST_HOOKS)
+    target_compile_definitions(state_load_contract PRIVATE GW_TEST_HOOKS)
+  endif()
+  # The bounded, body-aware mutation and fuzz lane. NDEBUG is defined explicitly
+  # so the mapper-bank assert in src/bus.c is compiled out and the real range gate
+  # is what protects; run under ASan/UBSan a missing gate is a memory error. It
+  # uses only the public loader and the internal serializer, so it registers
+  # unconditionally.
+  add_executable(state_load_fuzz tests/api/state_load_fuzz.c)
+  target_link_libraries(state_load_fuzz PRIVATE Genewhip::core)
+  set_target_properties(state_load_fuzz PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_compile_definitions(state_load_fuzz PRIVATE NDEBUG)
+  add_test(NAME state_load_fuzz COMMAND state_load_fuzz)
+  set_tests_properties(state_load_fuzz PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  # Public-API serialized replay equivalence (PROOF-01): a saved raster-toy state
+  # restored into a fresh same-config machine must deliver the same published
+  # pictures and PCM as the straight continuation. It reads the public API (and
+  # internal.h only for the mid-field predicate), so it registers unconditionally
+  # and runs in the hooks-off production lane too.
+  add_executable(state_replay_equivalence tests/api/state_replay_equivalence.c)
+  target_link_libraries(state_replay_equivalence PRIVATE Genewhip::core)
+  set_target_properties(state_replay_equivalence PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME state_replay_equivalence COMMAND state_replay_equivalence
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-a/game.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-b/game.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/independent-game-v2/game.bin)
+  set_tests_properties(state_replay_equivalence PROPERTIES TIMEOUT 120 LABELS triage-contract)
+  # Cross-process state replay (PROOF-02): the helper has no test hooks and writes
+  # only to a caller-supplied temporary path, so it registers unconditionally and
+  # the two-process driver runs in the hooks-off production lane too.
+  add_executable(state_replay_process tests/api/state_replay_process.c)
+  target_link_libraries(state_replay_process PRIVATE Genewhip::core)
+  set_target_properties(state_replay_process PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME state_replay_process_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_replay_process_contract.py
+    --helper $<TARGET_FILE:state_replay_process>
+    --fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
+  set_tests_properties(state_replay_process_contract PROPERTIES TIMEOUT 120
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract
+    SKIP_RETURN_CODE 77)
+  # PROOF-05 golden state pin: the helper is hooks-free, so the hashing contract
+  # registers unconditionally and runs in the hooks-off production lane too. It
+  # hashes the emitted state bytes and the continued trajectory against a
+  # committed digest pin and proves the pin fails for the right reason.
+  add_test(NAME state_golden_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_golden_contract.py
+    --helper $<TARGET_FILE:state_replay_process>
+    --fixture ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin
+    --pin ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/state_golden.txt --check)
+  set_tests_properties(state_golden_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Public-API-only bus-window contract: the authored serial/Z80 fixtures need no
   # test hooks, so it registers unconditionally.
   add_executable(bus_window_contract tests/api/bus_window_contract.c)
@@ -1022,6 +1143,45 @@ if(BUILD_TESTING)
     target_compile_definitions(observation_contract PRIVATE GW_TEST_HOOKS)
     add_test(NAME observation_contract COMMAND observation_contract)
     set_tests_properties(observation_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
+  endif()
+  # The state-roster differential replay copies struct gw_machine and applies the
+  # roster's load policy, so it reads hooks-only internals and only has a hooks
+  # build. The three tracked corpus fixtures are passed as argv[1..3]; the bounded
+  # first-90-field sampling window keeps the lane inside its timeout.
+  if(GENEWHIP_TEST_HOOKS)
+    add_executable(state_roster_replay tests/api/state_roster_replay.c)
+    target_link_libraries(state_roster_replay PRIVATE Genewhip::core)
+    set_target_properties(state_roster_replay PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(state_roster_replay PRIVATE src)
+    target_compile_definitions(state_roster_replay PRIVATE GW_TEST_HOOKS)
+    add_test(NAME state_roster_replay COMMAND state_roster_replay
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-a/game.bin
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/phase5-b/game.bin
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/independent-game-v2/game.bin)
+    set_tests_properties(state_roster_replay PROPERTIES TIMEOUT 120 LABELS triage-contract)
+    # Hooks companion to the serialized replay: restores the same bytes and names
+    # the diverging roster row, with five delivered-dimension controls. It reads
+    # struct gw_machine internals and the roster walker, so it is hooks-only.
+    add_executable(state_replay_roster tests/api/state_replay_roster.c)
+    target_link_libraries(state_replay_roster PRIVATE Genewhip::core)
+    set_target_properties(state_replay_roster PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(state_replay_roster PRIVATE src)
+    target_compile_definitions(state_replay_roster PRIVATE GW_TEST_HOOKS)
+    add_test(NAME state_replay_roster COMMAND state_replay_roster
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
+    set_tests_properties(state_replay_roster PROPERTIES TIMEOUT 120 LABELS triage-contract)
+    # PROOF-04 in-memory serialized-byte mutation gate: it reads struct
+    # gw_machine internals and walks the roster to name the diverging row, so it
+    # only has a hooks build. It mutates serialized bytes in memory and repairs
+    # the CRC, so it runs under ASan/UBSan with no tree copy or rebuild.
+    add_executable(state_mutation_gate tests/api/state_mutation_gate.c)
+    target_link_libraries(state_mutation_gate PRIVATE Genewhip::core)
+    set_target_properties(state_mutation_gate PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_include_directories(state_mutation_gate PRIVATE src)
+    target_compile_definitions(state_mutation_gate PRIVATE GW_TEST_HOOKS)
+    add_test(NAME state_mutation_gate COMMAND state_mutation_gate
+      ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/raster-toy/toy.bin)
+    set_tests_properties(state_mutation_gate PROPERTIES TIMEOUT 60 LABELS triage-contract)
   endif()
   # The ordered access trace and its accessors are private test surface, so this
   # contract body reads the hooks-only struct and only has a hooks build.

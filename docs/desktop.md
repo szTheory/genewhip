@@ -45,7 +45,7 @@ grep -q '^REJECT: cartridge/' "$ERROR_LOG"
 grep -q '^fields=30 ' "$ERROR_LOG"
 ```
 
-The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.4.0 and API 10; do not change an API version just because the package version changed.
+The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.4.0 and API 12; do not change an API version just because the package version changed.
 
 ## Build
 

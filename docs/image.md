@@ -84,7 +84,7 @@ The image path is exposed through `gw_load_rom_image_ex`, the pure
 `gw_image_info`, which is exactly 56 bytes and follows the shared
 exact-size/versioned copy-out contract: zero-initialize, set
 `struct_size = sizeof(struct)` and `version = GW_API_VERSION`. This release is
-`GW_API_VERSION` 10. `gw_image_info.header_flags` reports decoded SMD/MDX
+`GW_API_VERSION` 12. `gw_image_info.header_flags` reports decoded SMD/MDX
 header facts through the format's decoded view. The input bound is
 `GW_MAX_IMAGE_SIZE` (`GW_MAX_ROM_SIZE` plus a 512-byte copier header); an input
 above it is rejected at the cartridge stage with `input-too-large`, so the raw

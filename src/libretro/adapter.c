@@ -31,6 +31,11 @@ static bool have_last_frame;
 static uint8_t save_mirror[GW_SAVE_SIZE_8K];
 static gw_save_info save_identity;
 static bool save_available;
+/* The core's serialized-state length, learned from gw_get_state_size after a
+ * successful load and cleared on unload. GW_STATE_SIZE is deliberately not a
+ * public constant, so this cache is the adapter's only source for the size the
+ * Libretro ABI advertises. */
+static size_t cached_state_size;
 /* Host-side typed outcome of the latest load. Phase 14 stores it without adding
  * a second validation copy; a later phase surfaces it through the log. */
 static gw_load_result typed_load_result;
@@ -166,6 +171,125 @@ static void log_typed_rejection(const gw_load_result *result)
     log_load_rejection(load_stage_name(result->stage),
         load_reason_name(result->reason), result->observed_size,
         result->observed_stack_vector, result->observed_reset_vector);
+}
+
+/* One roster drives both the presentation switch and the compile-time line-size
+ * bound, so adding a longer name cannot silently bypass the assertion. */
+#define GW_STATE_REASON_ROSTER(X) \
+    X(GW_STATE_REASON_NONE, "none") \
+    X(GW_STATE_REASON_NOT_LOADED, "not-loaded") \
+    X(GW_STATE_REASON_CAPACITY, "capacity") \
+    X(GW_STATE_REASON_INPUT_TOO_SMALL, "input-too-small") \
+    X(GW_STATE_REASON_MAGIC, "magic") \
+    X(GW_STATE_REASON_HEADER_SIZE, "header-size") \
+    X(GW_STATE_REASON_FORMAT_VERSION, "format-version") \
+    X(GW_STATE_REASON_TOTAL_SIZE, "total-size") \
+    X(GW_STATE_REASON_CHECKSUM, "checksum") \
+    X(GW_STATE_REASON_BEHAVIOUR_REVISION, "behaviour-revision") \
+    X(GW_STATE_REASON_ROM_IDENTITY, "rom-identity") \
+    X(GW_STATE_REASON_CONFIG_IDENTITY, "config-identity") \
+    X(GW_STATE_REASON_FLAGS, "flags") \
+    X(GW_STATE_REASON_RESERVED, "reserved") \
+    X(GW_STATE_REASON_RANGE, "range")
+
+/* Presentation-only names for the typed state-load outcome. Mirrors
+ * load_reason_name over the closed GW_STATE_REASON_* set; the adapter never
+ * re-validates state bytes, so these strings only name a core result. */
+static const char *state_reason_name(uint32_t reason)
+{
+    switch (reason) {
+#define GW_STATE_REASON_CASE(enum_value, name) case enum_value: return name;
+    GW_STATE_REASON_ROSTER(GW_STATE_REASON_CASE)
+#undef GW_STATE_REASON_CASE
+    default: return "unknown";
+    }
+}
+
+/* The state-refusal line is closed-field: a fixed prefix, one typed name and two
+ * decimal integers. Each %llu field is at most 20 digits. The roster above
+ * generates one assertion per name, so a future longer name trips the
+ * compile-time bound instead of silently making the runtime truncation drop
+ * load-bearing. */
+#define STATE_REJECTION_LINE_SIZE 160
+#define STATE_REJECTION_PREFIX "genewhip state-rejected reason="
+#define STATE_REJECTION_DECIMAL_DIGITS 20
+#define STATE_REJECTION_MAX_REASON_LEN (STATE_REJECTION_LINE_SIZE - 1u \
+        - (sizeof(STATE_REJECTION_PREFIX) - 1u) \
+        - (sizeof(" size=") - 1u) - STATE_REJECTION_DECIMAL_DIGITS \
+        - (sizeof(" expected=") - 1u) - STATE_REJECTION_DECIMAL_DIGITS \
+        - 1u /* newline */)
+
+#define STATE_REASON_FITS(enum_value, name) \
+    _Static_assert(sizeof(name) - 1u <= STATE_REJECTION_MAX_REASON_LEN, \
+        "state reason name fits the bounded rejection line");
+GW_STATE_REASON_ROSTER(STATE_REASON_FITS)
+#undef STATE_REASON_FITS
+
+/* One bounded, closed-field line per failed restore. It carries only typed names
+ * and numbers, never state bytes, titles or paths. Truncated output is dropped
+ * rather than emitted partially; the static assertion above makes that drop
+ * branch unreachable for the closed reason set. */
+static void log_state_rejection(const char *reason, uint64_t size,
+    uint64_t expected)
+{
+    char line[STATE_REJECTION_LINE_SIZE];
+    int written;
+
+    written = snprintf(line, sizeof(line),
+        STATE_REJECTION_PREFIX "%s size=%llu expected=%llu",
+        reason, (unsigned long long)size, (unsigned long long)expected);
+    if (written < 0 || (size_t)written >= sizeof(line))
+        return;
+    fprintf(stderr, "%s\n", line);
+    if (log_printf != NULL)
+        log_printf(RETRO_LOG_ERROR, "%s\n", line);
+}
+
+/* One bounded, closed-field line per successful restore. It carries only the
+ * restored tick, never state bytes, titles or paths. There is no per-frame tick
+ * static: the value is consumed here so the helper reads result->emulated_tick
+ * exactly once per restore. */
+static void log_restore_info(uint64_t tick)
+{
+    char line[96];
+    int written;
+
+    written = snprintf(line, sizeof(line),
+        "genewhip state-restored tick=%llu", (unsigned long long)tick);
+    if (written < 0 || (size_t)written >= sizeof(line))
+        return;
+    if (log_printf != NULL)
+        log_printf(RETRO_LOG_INFO, "%s\n", line);
+}
+
+/* Repair adapter continuity after a successful restore: re-baseline the audio
+ * index from the restored machine, clear the frame cache, record the restored
+ * tick, and pull the save mirror so a frontend read sees the restored bytes and
+ * the next push is a no-op. Called only on the success branch, so a refused
+ * restore leaves every adapter static untouched.
+ *
+ * A failed mirror pull happens after the core has already applied the state, and
+ * that apply cannot be undone. The restore is therefore reported as successful
+ * (true keeps the ABI promise that false means "machine unchanged") but the
+ * adapter cannot continue on a stale mirror: freeze the next run and emit one
+ * bounded host-side rejection line so the outcome is typed and visible rather
+ * than a silent frozen run. Pull-on-restore is sufficient: a one-shot
+ * push-suppression flag would break the legitimate frontend-write-before-run
+ * path. */
+static bool repair_after_restore(const gw_state_load_result *result,
+    uint64_t caller_size)
+{
+    next_audio_index = result->audio_first_index;
+    clear_frame_state();
+    log_restore_info(result->emulated_tick);
+    if (!pull_save_mirror()) {
+        run_failed = true;
+        log_state_rejection("save-mirror-unavailable", caller_size,
+            (uint64_t)cached_state_size);
+    } else {
+        run_failed = false;
+    }
+    return true;
 }
 
 /* One bounded, closed-field line per successful load. It carries only typed
@@ -540,23 +664,67 @@ RETRO_API void retro_run(void)
         run_failed = true;
 }
 
+/* The Libretro ABI asks for the constant length a save state occupies so the
+ * frontend can allocate once. It is 0 before a load and after an unload (the
+ * "unsupported" answer), and the core's constant while a game is loaded. */
 RETRO_API size_t retro_serialize_size(void)
 {
-    return 0;
+    return cached_state_size;
 }
 
+/* Write exactly the core's state bytes and zero the caller's padded tail, so a
+ * save into any buffer at or above the advertised size is byte-identical over
+ * the state span. A short, NULL or pre-load call is refused before the core
+ * writes anything. */
 RETRO_API bool retro_serialize(void *data, size_t size)
 {
-    (void)data;
-    (void)size;
-    return false;
+    gw_state_result result = {0};
+
+    if (data == NULL || cached_state_size == 0u || size < cached_state_size)
+        return false;
+    result.struct_size = sizeof(result);
+    result.version = GW_API_VERSION;
+    if (gw_get_state_data(owned_machine, data, cached_state_size, &result) != GW_OK)
+        return false;
+    /* The tail is [cached, size), never [0, size): zeroing from the start would
+     * wipe the state the core just wrote. */
+    memset((uint8_t *)data + cached_state_size, 0, size - cached_state_size);
+    return true;
 }
 
+/* Load exactly the cached size from the frontend's buffer and ignore the tail.
+ * The core refuses any length other than its own constant, so passing the
+ * frontend's longer `size` would always fail; slicing to `cached_state_size` is
+ * mandatory. A NULL, short or pre-load call is refused before the core reads a
+ * partial header. The core validates every gate before applying anything, so a
+ * refusal leaves the machine byte-identical. A state the core accepts is applied
+ * and reported as loaded; a post-apply save-mirror pull failure freezes the next
+ * run and emits a typed line but still returns true, because the machine has
+ * already changed. */
 RETRO_API bool retro_unserialize(const void *data, size_t size)
 {
-    (void)data;
-    (void)size;
-    return false;
+    gw_state_load_result result = {0};
+
+    /* Every refusal emits exactly one typed line and leaves the machine and the
+     * adapter statics untouched; a refusal never sets run_failed. */
+    if (data == NULL) {
+        log_state_rejection("no-content", (uint64_t)size,
+            (uint64_t)cached_state_size);
+        return false;
+    }
+    if (cached_state_size == 0u || size < cached_state_size) {
+        log_state_rejection("input-too-small", (uint64_t)size,
+            (uint64_t)cached_state_size);
+        return false;
+    }
+    result.struct_size = sizeof(result);
+    result.version = GW_API_VERSION;
+    if (gw_set_state_data(owned_machine, data, cached_state_size, &result) != GW_OK) {
+        log_state_rejection(state_reason_name(result.reason), (uint64_t)size,
+            (uint64_t)cached_state_size);
+        return false;
+    }
+    return repair_after_restore(&result, (uint64_t)size);
 }
 
 RETRO_API void retro_cheat_reset(void)
@@ -578,6 +746,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     gw_image_info image = {0};
 
     clear_save_state();
+    /* A load attempt advertises no state until the success tail caches one, so
+     * every failure path leaves serialize_size at 0. */
+    cached_state_size = 0;
     if (game == NULL || game->data == NULL) {
         /* Host-only literal for the absent-content branch: the core never sees
          * a null content pointer, so this is not a typed GW_LOAD_REASON value. */
@@ -664,6 +835,24 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         save_available = true;
     }
 
+    /* Learn the core's serialized length before the machine is adopted. This is
+     * outside the save-profile branch, so no-SRAM content advertises a size too.
+     * A refusal here cannot happen after a successful load; treating one as a
+     * host-side load failure keeps the cache from ever being stale, and doing it
+     * before the transfer avoids destroying the same machine twice. */
+    {
+        uint32_t state_size = 0;
+
+        if (gw_get_state_size(candidate, &state_size) != GW_OK) {
+            log_load_rejection("host", "state-size-unavailable",
+                typed_load_result.observed_size,
+                typed_load_result.observed_stack_vector,
+                typed_load_result.observed_reset_vector);
+            return reject_game_load(candidate);
+        }
+        cached_state_size = (size_t)state_size;
+    }
+
     previous = owned_machine;
     owned_machine = candidate;
     run_failed = false;
@@ -693,6 +882,7 @@ RETRO_API void retro_unload_game(void)
      * could overwrite save bytes a frontend wrote after its final run. */
     gw_destroy(owned_machine);
     owned_machine = NULL;
+    cached_state_size = 0;
     clear_save_state();
     run_failed = false;
     next_audio_index = 0;

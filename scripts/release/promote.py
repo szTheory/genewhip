@@ -421,15 +421,27 @@ def validate_v03_libretro_inventory(directory: pathlib.Path, inventory: dict[str
                     if key in values:
                         return ["inventory-package-info-invalid"]
                     values[key] = value.strip().strip('"')
-            if (set(values) != {"display_name", "corename", "version", "supported_extensions",
-                                "need_fullpath", "block_extract", "supports_no_game"}
-                    or any(values.get(key) != value for key, value in {
-                        "display_name": "Genewhip", "corename": "genewhip_libretro",
-                        "version": expected_module_version,
-                        "supported_extensions": (extensions if extensions is not None
-                                                 else expected_libretro_extensions(version)),
-                        "need_fullpath": "false", "block_extract": "false",
-                        "supports_no_game": "false"}.items())):
+            # The savestate pair was added for the 0.8.0 core. Every published
+            # pre-0.8.0 archive carries the seven-key v3-schema `.info`, so gate
+            # the two keys by version exactly as the extension list is gated
+            # above: a historical archive still validates, while a current one
+            # missing the pair is refused.
+            historical = version in HISTORICAL_EXTENSION_VERSIONS
+            expected_keys = {"display_name", "corename", "version", "supported_extensions",
+                             "need_fullpath", "block_extract", "supports_no_game"}
+            expected_values = {
+                "display_name": "Genewhip", "corename": "genewhip_libretro",
+                "version": expected_module_version,
+                "supported_extensions": (extensions if extensions is not None
+                                         else expected_libretro_extensions(version)),
+                "need_fullpath": "false", "block_extract": "false",
+                "supports_no_game": "false"}
+            if not historical:
+                expected_keys |= {"savestate", "savestate_features"}
+                expected_values |= {"savestate": "true", "savestate_features": "basic"}
+            if (set(values) != expected_keys
+                    or any(values.get(key) != value
+                           for key, value in expected_values.items())):
                 return ["inventory-package-info-invalid"]
     except (OSError, ValueError, json.JSONDecodeError, tarfile.TarError):
         return ["inventory-package-archive-invalid"]

@@ -941,8 +941,8 @@ static void task3_post_load_and_rejections(void)
 
 int main(void)
 {
-    CHECK(GW_API_VERSION == 10, "API version 10");
-    CHECK(gw_api_version() == 10, "reported API version 10");
+    CHECK(GW_API_VERSION == 12, "API version 12");
+    CHECK(gw_api_version() == 12, "reported API version 12");
     CHECK(sizeof(gw_image_info) == 56, "image info is 56 bytes");
     CHECK(sizeof(gw_load_result) == 48, "load result stays 48 bytes");
 

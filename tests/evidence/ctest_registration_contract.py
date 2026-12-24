@@ -62,6 +62,15 @@ HOOKS_ROSTER = frozenset({
     "vector_baseline_mutation",
     # Registered only under `if(GENEWHIP_TEST_HOOKS)` beside the mutation gates.
     "ctest_properties_contract",
+    # Phase 43 differential replay: reads struct gw_machine internals and the
+    # hooks-only state digest, so it only has a hooks build.
+    "state_roster_replay",
+    # Phase 46 serialized-replay companion: reads struct gw_machine internals and
+    # walks the roster to name the diverging row, so it only has a hooks build.
+    "state_replay_roster",
+    # Phase 46 in-memory mutation gate: reads struct gw_machine internals and
+    # walks the roster to name the mutated row, so it only has a hooks build.
+    "state_mutation_gate",
 })
 
 PHASE36_CONTRACTS = (
@@ -106,12 +115,65 @@ PHASE42_CONTRACTS = (
     "v08_adoption_contract",
 )
 
+PHASE43_CONTRACTS = (
+    # Unconditional state-roster completeness contract; it reads only the
+    # struct headers and the roster header.
+    "state_roster_contract",
+)
+
+PHASE44_CONTRACTS = (
+    # Unconditional static format contract: the API 12 surface, the
+    # allocation-free writer, the pinned byte count and the corrected prose.
+    "state_format_contract",
+)
+
+PHASE45_CONTRACTS = (
+    # Unconditional loader contract: the public gw_set_state_data gate order, the
+    # refusal matrix, ROM/config identity and the twin/battery adoption legs. The
+    # hooks-only cursor accessors are compiled in only in the hooks build.
+    "state_load_contract",
+    # Unconditional body-aware mutation and fuzz lane: fixed seed, bounded case
+    # count, NDEBUG defined explicitly and run under ASan/UBSan.
+    "state_load_fuzz",
+)
+
+PHASE46_CONTRACTS = (
+    # Public-API serialized replay equivalence (PROOF-01). It reads the public
+    # API only, so it registers unconditionally and runs in the hooks-off
+    # production lane where the milestone acceptance gate must live.
+    "state_replay_equivalence",
+    # PROOF-07 validate-on-every-save scan: static over tests/api, so it needs no
+    # hooks and registers unconditionally.
+    "state_save_validate_contract",
+    # PROOF-02 cross-process replay: a hooks-free helper plus a two-process driver
+    # over a temporary directory, so it registers unconditionally and runs in the
+    # hooks-off production lane.
+    "state_replay_process_contract",
+    # PROOF-05 golden state pin: hashes the emitted state bytes and the continued
+    # trajectory against a committed digest pin using the same hooks-free helper,
+    # so it registers unconditionally and runs in the hooks-off production lane.
+    "state_golden_contract",
+)
+
+PHASE47_CONTRACTS = (
+    # Static core-info contract: the shipped `.info` must declare
+    # `savestate = "true"`/`savestate_features = "basic"` and the pinned minimum
+    # RetroArch version. It reads two tracked files, so it registers
+    # unconditionally beside the header-provenance contract.
+    "libretro_info_contract",
+)
+
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
                                      | set(PHASE36_CONTRACTS)
                                      | set(IMAGE_CONTRACTS)
                                      | set(BUS_CONTRACTS)
                                      | set(FIXTURE_CONTRACTS)
-                                     | set(PHASE42_CONTRACTS)))
+                                     | set(PHASE42_CONTRACTS)
+                                     | set(PHASE43_CONTRACTS)
+                                     | set(PHASE44_CONTRACTS)
+                                     | set(PHASE45_CONTRACTS)
+                                     | set(PHASE46_CONTRACTS)
+                                     | set(PHASE47_CONTRACTS)))
 
 FOREACH_KEYWORDS = frozenset({"IN", "ITEMS", "LISTS", "RANGE", "ZIP_LISTS"})
 TRUTHY = frozenset({"1", "ON", "TRUE", "YES"})
@@ -351,8 +413,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 34)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 34)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 46)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 46)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

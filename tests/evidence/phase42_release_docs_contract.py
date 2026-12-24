@@ -83,7 +83,7 @@ IMAGE_TOKENS = (
     "gw_classify_image",
     "gw_get_image_info",
     "gw_image_info",
-    "`GW_API_VERSION` 10",
+    "`GW_API_VERSION` 12",
     "GW_MAX_IMAGE_SIZE",
     "GW_LOAD_STAGE_IMAGE",
     "GW_LOAD_STAGE_CARTRIDGE",

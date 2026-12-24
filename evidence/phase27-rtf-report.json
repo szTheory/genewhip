@@ -3,7 +3,7 @@
   "rows": [
     {
       "build_identity": {
-        "build_configuration_sha256": "7fa9365ba4bfaa10f67c4d85d59835d18f216c34abc2caae88b509c7096da713",
+        "build_configuration_sha256": "abfea208be3a5dba91aa05335e550ae9d9700d3ee1a8d2ff2c05c55a279a028f",
         "cmake": {
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_C_COMPILER": "/usr/bin/cc",
@@ -50,29 +50,29 @@
         "measured_fields": 600,
         "warmup_fields": 120
       },
-      "max_rtf": 20.858576512995462,
+      "max_rtf": 23.291605513682956,
       "measured_fields": 600,
-      "measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
-      "median_rtf": 19.913245199261578,
+      "measurement_identity_sha256": "5aa1a04d6711b6f471848b9ddcca05e39ae08a1cce870583222f1135fc2fbb22",
+      "median_rtf": 22.785806823921227,
       "method": "control",
-      "min_rtf": 17.557201181487976,
+      "min_rtf": 22.431193916491527,
       "role": "playable",
       "sample_count": 5,
       "samples": [
         {
-          "elapsed_ns": 570137000
+          "elapsed_ns": 438069000
         },
         {
-          "elapsed_ns": 502681000
+          "elapsed_ns": 429769000
         },
         {
-          "elapsed_ns": 494864000
+          "elapsed_ns": 446254000
         },
         {
-          "elapsed_ns": 514983000
+          "elapsed_ns": 441886000
         },
         {
-          "elapsed_ns": 479899000
+          "elapsed_ns": 439309000
         }
       ],
       "schema": "genewhip-phase12-rtf-row-v1",
@@ -81,16 +81,16 @@
         "measured_fields": 600,
         "method": "control"
       },
-      "source_identity_sha256": "9f4a4d3802f473070f913d00d1696dc3dc448d1700c716569e817aa1942d9b7a",
-      "source_revision": "7edc7ca04cdee3119c41182dffa300cf486adf8b",
+      "source_identity_sha256": "2a20224818b5ecaab901c4e038c4f97f80b953f60ce9644a6ce3fab09ceddb5a",
+      "source_revision": "e8c325f9ffee0acb79b61d952477e7e3cfb0248d",
       "source_state": "clean",
-      "spread_rtf": 3.3013753315074865,
+      "spread_rtf": 0.8604115971914297,
       "status": "measured",
       "title": "independent-game-v2"
     },
     {
       "build_identity": {
-        "build_configuration_sha256": "7fa9365ba4bfaa10f67c4d85d59835d18f216c34abc2caae88b509c7096da713",
+        "build_configuration_sha256": "abfea208be3a5dba91aa05335e550ae9d9700d3ee1a8d2ff2c05c55a279a028f",
         "cmake": {
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_C_COMPILER": "/usr/bin/cc",
@@ -112,29 +112,29 @@
         "kind": "route-full-route",
         "measured_fields": 4196
       },
-      "max_rtf": 13.187733255391894,
+      "max_rtf": 15.719853378934456,
       "measured_fields": 4196,
-      "measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
-      "median_rtf": 12.952616714629771,
+      "measurement_identity_sha256": "5aa1a04d6711b6f471848b9ddcca05e39ae08a1cce870583222f1135fc2fbb22",
+      "median_rtf": 15.572554784974033,
       "method": "route",
-      "min_rtf": 12.370194107368404,
+      "min_rtf": 15.005849144815262,
       "role": "playable",
       "sample_count": 5,
       "samples": [
         {
-          "elapsed_ns": 5404571000
+          "elapsed_ns": 4665070000
         },
         {
-          "elapsed_ns": 5308216000
+          "elapsed_ns": 4495302000
         },
         {
-          "elapsed_ns": 5313458000
+          "elapsed_ns": 4453180000
         },
         {
-          "elapsed_ns": 5659033000
+          "elapsed_ns": 4495104000
         },
         {
-          "elapsed_ns": 5480092000
+          "elapsed_ns": 4633354000
         }
       ],
       "schema": "genewhip-phase12-rtf-row-v1",
@@ -143,16 +143,16 @@
         "measured_fields": 4196,
         "method": "route"
       },
-      "source_identity_sha256": "9f4a4d3802f473070f913d00d1696dc3dc448d1700c716569e817aa1942d9b7a",
-      "source_revision": "7edc7ca04cdee3119c41182dffa300cf486adf8b",
+      "source_identity_sha256": "2a20224818b5ecaab901c4e038c4f97f80b953f60ce9644a6ce3fab09ceddb5a",
+      "source_revision": "e8c325f9ffee0acb79b61d952477e7e3cfb0248d",
       "source_state": "clean",
-      "spread_rtf": 0.8175391480234904,
+      "spread_rtf": 0.7140042341191943,
       "status": "measured",
       "title": "Tank Battle"
     },
     {
       "build_identity": {
-        "build_configuration_sha256": "7fa9365ba4bfaa10f67c4d85d59835d18f216c34abc2caae88b509c7096da713",
+        "build_configuration_sha256": "abfea208be3a5dba91aa05335e550ae9d9700d3ee1a8d2ff2c05c55a279a028f",
         "cmake": {
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_C_COMPILER": "/usr/bin/cc",
@@ -174,29 +174,29 @@
         "kind": "route-full-route",
         "measured_fields": 3631
       },
-      "max_rtf": 12.541698471382954,
+      "max_rtf": 14.743200104014443,
       "measured_fields": 3631,
-      "measurement_identity_sha256": "a253eda6c5b6758b683bd080eed5d0ee432e994580e65a791aab194a92eeca31",
-      "median_rtf": 12.08451966249127,
+      "measurement_identity_sha256": "5aa1a04d6711b6f471848b9ddcca05e39ae08a1cce870583222f1135fc2fbb22",
+      "median_rtf": 14.444272902493205,
       "method": "route",
-      "min_rtf": 11.76560556014779,
+      "min_rtf": 13.558896345730712,
       "role": "playable",
       "sample_count": 5,
       "samples": [
         {
-          "elapsed_ns": 5012797000
+          "elapsed_ns": 4467712000
         },
         {
-          "elapsed_ns": 5045680000
+          "elapsed_ns": 4281997000
         },
         {
-          "elapsed_ns": 4830067000
+          "elapsed_ns": 4193859000
         },
         {
-          "elapsed_ns": 4868307000
+          "elapsed_ns": 4157413000
         },
         {
-          "elapsed_ns": 5148672000
+          "elapsed_ns": 4108826000
         }
       ],
       "schema": "genewhip-phase12-rtf-row-v1",
@@ -205,10 +205,10 @@
         "measured_fields": 3631,
         "method": "route"
       },
-      "source_identity_sha256": "9f4a4d3802f473070f913d00d1696dc3dc448d1700c716569e817aa1942d9b7a",
-      "source_revision": "7edc7ca04cdee3119c41182dffa300cf486adf8b",
+      "source_identity_sha256": "2a20224818b5ecaab901c4e038c4f97f80b953f60ce9644a6ce3fab09ceddb5a",
+      "source_revision": "e8c325f9ffee0acb79b61d952477e7e3cfb0248d",
       "source_state": "clean",
-      "spread_rtf": 0.776092911235164,
+      "spread_rtf": 1.1843037582837308,
       "status": "measured",
       "title": "RECURSION94"
     }

@@ -117,6 +117,7 @@ HOST_ONLY_PAIRS = frozenset({
     ("host", "init-failed"),
     ("host", "save-identity-unavailable"),
     ("host", "create-failed"),
+    ("host", "state-size-unavailable"),
 })
 HEADLESS_FIELDS = 1
 
@@ -133,6 +134,22 @@ STAGE_MAPPING = {
 }
 ADAPTER_LITERAL_RE = re.compile(
     r'log_load_rejection\(\s*"([a-z-]+)"\s*,\s*"([a-z-]+)"')
+# The adapter's save-state refusal form. A literal first argument is a host-only
+# or core state reason; the dynamic state_reason_name() call does not match.
+STATE_REJECTION_LITERAL_RE = re.compile(
+    r'log_state_rejection\(\s*"([a-z0-9-]+)"')
+# state_reason_name() may be written as explicit switch arms or, once driven by
+# one roster, as (enum, "name") entries. Accept either form so the contract is
+# independent of that implementation detail.
+STATE_CASE_RETURN_RE = re.compile(
+    r'case\s+(GW_STATE_REASON_[A-Z_]+)\s*:\s*return\s+"([a-z0-9-]+)"\s*;')
+STATE_ROSTER_RE = re.compile(
+    r'X\(\s*(GW_STATE_REASON_[A-Z_]+)\s*,\s*"([a-z0-9-]+)"\s*\)')
+STATE_ENUM_RE = re.compile(r"(GW_STATE_REASON_[A-Z_]+)\s*=\s*\d+")
+# Host-only state-refusal literals outside the core GW_STATE_REASON_* taxonomy.
+# Every literal emitted by log_state_rejection() must be a core state reason or
+# one of these, and each must be documented in docs/libretro.md.
+STATE_HOST_ONLY = frozenset({"no-content", "save-mirror-unavailable"})
 
 UNSAFE_PATTERNS = (
     (re.compile(r"(?:^|[\s(])(?:/(?:Users|home|root|var|tmp|etc|opt|usr))/"),
@@ -519,6 +536,46 @@ def check_adapter_pairs(root, data):
           "docs/libretro.md does not label the host-only stage/reason literals")
 
 
+def check_state_rejection_reasons(root):
+    """Cover the save-state refusal form the same way the load form is covered.
+
+    Every state_reason_name arm must mirror the core GW_STATE_REASON_* enum, and
+    every literal passed to log_state_rejection() must be a core state reason or
+    an explicitly documented host-only literal. This closes the gap that let the
+    state-refusal literals escape the "every literal pair" check.
+    """
+    adapter = (root / "src/libretro/adapter.c").read_text(encoding="utf-8")
+    header = (root / "include/genewhip/genewhip.h").read_text(encoding="utf-8")
+    enum_names = STATE_ENUM_RE.findall(header)
+    check(len(enum_names) == len(set(enum_names)),
+          "duplicate GW_STATE_REASON_* enum value")
+    expected = {name: name[len("GW_STATE_REASON_"):].lower().replace("_", "-")
+                for name in enum_names}
+    mapping = {}
+    for macro, returned in STATE_ROSTER_RE.findall(adapter) + \
+            STATE_CASE_RETURN_RE.findall(adapter):
+        check(macro not in mapping, f"duplicate state reason arm {macro}")
+        mapping[macro] = returned
+    check(mapping == expected,
+          f"adapter state reason mapping {mapping!r} differs from the core enum "
+          f"{expected!r}")
+    core_names = set(expected.values())
+    literals = set(STATE_REJECTION_LITERAL_RE.findall(adapter))
+    for literal in sorted(literals):
+        check(literal in core_names or literal in STATE_HOST_ONLY,
+              f"adapter emits undocumented state reason {literal!r}")
+    host_literals = literals - core_names
+    check(host_literals == STATE_HOST_ONLY,
+          f"adapter host-only state reasons {sorted(host_literals)} differ from "
+          f"the documented set {sorted(STATE_HOST_ONLY)}")
+    libretro = (root / "docs/libretro.md").read_text(encoding="utf-8")
+    for reason in sorted(STATE_HOST_ONLY):
+        check(f"reason={reason}" in libretro,
+              f"docs/libretro.md does not document state reason={reason}")
+    check("host-only" in libretro,
+          "docs/libretro.md does not label the host-only state reasons")
+
+
 def check_python38_compatibility(root):
     # CMakeLists.txt declares Python 3.8, so this contract must not call str
     # methods added in 3.9. Build the probe strings dynamically so this guard
@@ -608,6 +665,7 @@ def run_checks(root, headless):
     data = load_taxonomy(root)
     check_taxonomy(data, header_keys)
     check_adapter_pairs(root, data)
+    check_state_rejection_reasons(root)
     check_python38_compatibility(root)
 
     expected_mapping = {

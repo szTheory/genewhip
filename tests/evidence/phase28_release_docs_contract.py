@@ -48,7 +48,7 @@ RTF_DESCRIPTORS = {
 }
 COMPATIBILITY_SENTENCE = (
     "43 of 43 named cases are unknown (reason: private-rom-not-available); "
-    "the authored-fixture denominator is 42 and is separate and public."
+    "the authored-fixture denominator is 43 and is separate and public."
 )
 
 

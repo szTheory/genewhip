@@ -229,7 +229,9 @@ and is reported separately as `stage=host reason=save-identity-unavailable`. A
 content load that fails after the bytes were accepted but before the machine is
 ready (for example a cold-init failure) is reported as
 `stage=host reason=init-failed`, and a `gw_create` allocation failure is
-reported as `stage=host reason=create-failed`. These `stage=host` pairs are
+reported as `stage=host reason=create-failed`. A machine whose state size cannot
+be queried after a successful load is reported as
+`stage=host reason=state-size-unavailable`. These `stage=host` pairs are
 host-only presentation outcomes: they are not core rejection reasons and are
 not entries in the published rejection taxonomy.
 
@@ -250,6 +252,38 @@ A successful load emits one bounded `genewhip-image-v1` line through
 `input_digest` describe the exact bytes the frontend passed, and `rom_size` and
 `rom_digest` describe the decoded image and its machine identity. The line
 carries no path, ROM byte or free-form input, and truncated output is dropped.
+
+## Save-state log lines
+
+A restore the core refuses returns `false`, leaves the machine and the adapter
+statics untouched, and emits exactly one line through `RETRO_LOG_ERROR` and the
+same line to stderr:
+
+```
+genewhip state-rejected reason=<name> size=<n> expected=<n>
+```
+
+`reason` is one of the typed `GW_STATE_REASON_*` names (`not-loaded`,
+`capacity`, `input-too-small`, `magic`, `header-size`, `format-version`,
+`total-size`, `checksum`, `behaviour-revision`, `rom-identity`,
+`config-identity`, `flags`, `reserved`, `range` or `none`), or one of the
+host-only literals `no-content` and `save-mirror-unavailable`. `size` is the
+caller's buffer length and `expected` is the adapter's cached state size, both
+in decimal. `no-content` is the absent-content branch and
+`save-mirror-unavailable` is a post-restore host-side failure; neither is a core
+reason or a taxonomy entry.
+
+A restore the core accepts emits one bounded line through `RETRO_LOG_INFO`:
+
+```
+genewhip state-restored tick=<n>
+```
+
+`tick` is the restored emulated tick in decimal. Both lines contain only closed
+typed names and numeric fields; they never contain state bytes, cartridge
+titles, file paths or free-form input, and truncated output is dropped. The
+shipped `.info` declares `savestate_features = "basic"`, so a 1.10.1-or-later
+frontend reads save states as manual save and load only.
 
 ## Reported capabilities and limits
 
@@ -281,13 +315,31 @@ before unload; the frontend observes the same buffer it owns. The adapter select
 `GW_IMAGE_HEADER_SEGA_MAPPER` fact; no other decoded fact infers a mapper, an
 unsupported size declared by that header fails the load, and other mappers
 remain unsupported.
-The core does not support other memory regions, serialization, special or subsystem
+The core does not support other memory regions, special or subsystem
 loads, cheats, filesystem/VFS content, no-game operation, hardware rendering,
 analog/six-button input, other region timing profiles, or unsupported mappers.
-`retro_serialize_size` returns 0 and `retro_serialize`/`retro_unserialize` return
-false, so snapshots, rewind and netplay remain explicitly unsupported. The
-corresponding mandatory ABI entry points otherwise return null, zero, or false, or
-remain inert as appropriate.
+The core does support single-slot save and load of the whole machine state:
+`retro_serialize_size` returns the cached state size after a successful load and
+0 before one, `retro_serialize` writes exactly that state and zeroes any tail
+beyond it, and `retro_unserialize` loads exactly the cached size from a longer
+buffer and ignores the tail. A state the core accepts is applied and reported as
+loaded even if the post-restore save-mirror pull then fails; that host-side
+failure emits `genewhip state-rejected reason=save-mirror-unavailable size=<n>
+expected=<n>` and freezes the next run, because the applied state cannot be
+undone. Rewind, run-ahead and netplay remain explicitly
+unsupported — the `.info` declares `savestate_features = "basic"`, which a
+1.10.1-or-later frontend reads as manual save and load only. The corresponding
+mandatory ABI entry points otherwise return null, zero, or false, or remain
+inert as appropriate.
+
+The core-info savestate pair is gated from RetroArch 1.10.1: `core_info.h` at tag
+`v1.10.0` defines no `CORE_INFO_SAVESTATE_*` levels, while `core_info.c` at tag
+`v1.10.1` defaults an absent `savestate` key to `deterministic` and lowers the
+level for `savestate_features` values `basic` and `serialized` and for
+`savestate = "false"`, which maps to `CORE_INFO_SAVESTATE_DISABLED`. The shipped
+`.info` therefore declares `savestate = "true"` with `savestate_features =
+"basic"`, and 1.10.1 is the minimum RetroArch version for that pair to gate
+rewind, run-ahead and netplay off.
 
 The accepted content containers are raw `.bin`/`.gen`/`.md` and the SMD and MDX
 container forms `.smd`/`.mdx`; a zipped `.smd` is extracted by the frontend, and

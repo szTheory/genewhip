@@ -5,7 +5,7 @@
 ## v0.4.0 package scope
 
 Package version 0.4.0 is a distinct release label, not an API version: this source
-header reports API 10, and input logs keep the independent `genewhip-input-log 1`
+header reports API 12, and input logs keep the independent `genewhip-input-log 1`
 format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
 the installed C API, static core, CMake package files, diagnostic runner/validator,
 consumer example, notices and metadata; it contains no admitted game corpus. The
@@ -36,9 +36,9 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 10, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 12, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
-The C17 API 10 core executes original diagnostic and independent-game guests through
+The C17 API 12 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
 connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, and deterministic
 PCM. See [video](video.md), [input](input.md), and [audio](audio.md) for component
@@ -52,11 +52,11 @@ master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
 registers are deterministic Genewhip policies, not power-on hardware claims.
 No firmware, TMSS bypass, environment configuration or runtime dependency is used.
 
-## Integrator contract (API 10)
+## Integrator contract (API 12)
 
-`GW_API_VERSION` is 10 and is independent of the published 0.1.0 package and local
+`GW_API_VERSION` is 12 and is independent of the published 0.1.0 package and local
 v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
-API 4 and remains historical; this source tree is API 10. Input logs use the separate
+API 4 and remains historical; this source tree is API 12. Input logs use the separate
 format string
 `genewhip-input-log 1`; neither contract changed for package version 0.2.0.
 Configuration/event/result structures must be
@@ -208,7 +208,9 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 10 (API 10 adds
+The structure contract is exact-size at source API version 12 (API 12 adds the
+state load path; API 11 added the
+frozen state snapshot surface; API 10 adds
 decoded image header facts; API 9 adds the image entry point and classifier;
 API 8 adds the
 observation fields; API 7 adds the
@@ -287,7 +289,8 @@ order, and PSG period/attenuation/latch/counter/output state and next step tick.
 Audio resampler continuation is instance-owned. PCM queue state is output-only and
 is not part of the execution digest. Initial
 vectors and optional saturating counters support observation. Allocation counter
-exists only in test builds. There is no public snapshot serialization; native
+exists only in test builds. The public state serialization is a fixed byte
+layout derived from the state roster and documented in `state.md`; native
 structure layout must never be used as a file format.
 
 ## State inventory (Phase 3)
@@ -420,7 +423,7 @@ successful load the stage is `CARTRIDGE` and the reason is `GW_LOAD_REASON_NONE`
 `flags` is zero on input; on a successful load it carries
 `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` when the region declaration names
 Europe and zero otherwise, and every rejected load leaves it zero. The API stays
-at version 10 and the result layout is unchanged.
+at version 12 and the result layout is unchanged.
 
 The cartridge-stage reasons are reported in this fixed precedence: size below
 `GW_MIN_ROM_SIZE` is `INPUT_TOO_SMALL`; size above `GW_MAX_ROM_SIZE` is
@@ -466,8 +469,8 @@ selects no timing profile.
 ## API 7 observation additions
 
 API 7 adds `gw_get_observation(const gw_machine *, gw_vdp_observation *)`, a
-bounded copy-out VDP snapshot of exactly 440 bytes. The caller zero-initializes
-the output with `struct_size = sizeof(gw_vdp_observation)` and
+bounded copy-out VDP snapshot (440 bytes at API 7; API 8 grew the snapshot to 480 bytes).
+The caller zero-initializes the output with `struct_size = sizeof(gw_vdp_observation)` and
 `version = GW_API_VERSION`; the query validates both before writing any field, so
 a wrong size/version returns `GW_ERROR_VERSION` and NULL arguments return
 `GW_ERROR_ARGUMENT` with the output byte-unchanged (threat T-14-03). The snapshot
@@ -517,7 +520,7 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current source header records API 10 (it recorded API 8 when this note was written),
+  current source header records API 12 (it recorded API 8 when this note was written),
   while the already-published v0.2.0 SDK artifact remains API 4 and their package smokes
   reject other values.
 
@@ -771,7 +774,8 @@ Semantics were consulted in the manufacturer's
 
 The paragraph above lists the CPU-side inventory. Phase 2 adds the VDP, I/O and video output
 state below. "Affects execution" means a later run can differ if the item differs; there is
-still no public snapshot, so native layouts must not be serialized.
+now a public state serialization, a fixed byte layout derived from the roster and documented
+in `state.md`, so native layouts must not be serialized.
 
 | State | Cold init / load | Console reset | Affects execution |
 |---|---|---|---|
@@ -811,6 +815,8 @@ still no public snapshot, so native layouts must not be serialized.
 | HV position H/V | derived from tick | derived from tick | no |
 | Sprite overflow entry count | cleared at line 0 | kept (latched at publish) | no |
 | DMA bytes remaining | 0 | 0 | yes; mirror of hashed `dma.remaining` |
+
+See [State roster (v0.9)](#state-roster-v09) for the serialization class of every field; the Phase 2 columns above answer cold-init/reset semantics only and are not the serialization roster.
 
 The raw digest includes all 24 VDP registers, so writes to registers 6, 8, 9 and
 14 change it even though no execution or render path reads them; the inert-register
@@ -856,6 +862,71 @@ the default is308. Original IRQ/marker/stack-fault guests compare exact source,
 input, field and PCM observations in both clients. The first243 real RECURSION
 source samples match the measured unoptimized prefix exactly. This changes
 tool call frequency, not the core scheduler or emulated clock.
+
+## State roster (v0.9)
+
+The [Phase 2 plus PSG inventory](#state-inventory-phase-2-plus-psg) answers
+cold-init/reset semantics and whether an item affects execution; this section
+answers a different question — the serialization class of every `struct
+gw_machine` leaf. The exhaustive list is `src/state_roster.h`; the tables here
+are a grouped summary, and the roster contract derives every published count
+from that header.
+
+| Class | Rows | Serialized? | Load policy |
+|---|---|---|---|
+| execution | 147 | yes | restored byte for byte |
+| output-continuation | 9 | yes | restored byte for byte so delivered pictures and PCM continue; `video.buffers` is active-only |
+| identity | 3 | no | validated and refused on mismatch |
+| config | 10 | six canonical identity fields | validated and refused on mismatch, never restored |
+| excluded | 55 | no | disposition below |
+
+An excluded row carries one of five dispositions:
+
+| Disposition | Rows | Meaning |
+|---|---|---|
+| none | 10 | not in the state; the destination value is left unchanged — pure constants, host-configured capacities, image provenance and the C-ABI/host config values |
+| reset | 42 | zeroed on load: observation counters, diagnostics counters, `has_field`/`front_width`/`front_sequence`, sprite deltas, fast-forward count, and the derived `next_line_tick` |
+| clear-preserve-capacity | 2 | content cleared, host-configured capacity preserved: diagnostic records and audio trace |
+| per-run-scratch | 1 | zeroed; not machine state: `fields_this_run` |
+| test-only | 0 | the `GW_TEST_HOOKS` tail is not rostered |
+
+A serialized row carries `none`, or `active-only` for `video.buffers` alone.
+`active-only` means only the element selected by `video.back` is serialized and
+restored; the other element is neither written nor read, and the destination
+re-renders it after the load clears `has_field`.
+
+The roster reaches every subsystem: the VDP (`reg`, `vram`, `cram`, `vsram`,
+`sat_cache`, `sprite_eval`, `fifo`, DMA, interrupt scheduling, `advanced_tick`),
+the Z80 (register file, prefix/micro-op state, arbitration), the YM2612
+(registers, operators, channels, timers, DAC), the mapper (`mapper_bank`), the
+video buffers (`buffers[video.back]` only), and the PSG, I/O, save, audio and CPU
+state.
+
+Five points are worth stating explicitly. `video.buffers` is one roster row with
+the `active-only` disposition: only `buffers[video.back]` travels as
+output-continuation. `buffers[video.back^1]`
+is not serialized because a load clears `has_field`, so the destination
+re-renders it. `io.version` and `ym.waveform` are pure constants excluded with
+the `none` disposition because every machine already holds the identical value.
+The `GW_TEST_HOOKS` tail is not production state. Phase 44 freezes the serializer,
+the byte layout and the size constant and documents them in `state.md`.
+
+The Phase 2 plus PSG table is the historical cold-init/reset record and is not
+the serialization roster; where the two differ, the roster's class governs
+serialization. Two Phase 2 cells answer a different question than the roster
+answers: the `Field buffers (2 x 224 lines, XRGB8888), widths, has-field` row's
+`output only` answer and the `Per-run scratch (`fields_this_run`, next line
+tick)` row's `derived each run` answer. The resolution runs in one direction:
+`next_line` is execution state — the raster authority, hashed by the digest —
+while `next_line_tick` is derived on load as `next_line * GW_LINE_TICKS`, so it
+is excluded and reset rather than stored; `has_field`, `front_width` and
+`front_sequence` are reset on load (the header's `emulated_field_sequence`
+records the save-time value for inspection and cross-checking only, and a reader
+does not restore it into `front_sequence`), and `buffers[video.back]` is
+output-continuation. The execution digest still hashes `next_line_tick` as
+execution-affecting even though the format derives it from `next_line`, so the
+two classifications do not contradict: the digest answers "does execution
+differ", while the format answers "what must be stored".
 
 ## Consolidated limitations (Phase 2/4)
 

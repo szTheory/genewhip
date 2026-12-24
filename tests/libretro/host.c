@@ -96,6 +96,10 @@ typedef struct route_input_event {
 static void install_callbacks(libretro_api *api);
 static struct retro_game_info memory_game(const uint8_t *bytes, size_t size);
 static void begin_run_observation(void);
+static void reset_log_capture(void);
+static void check_rejection_line_is_safe(const char *text);
+static unsigned long long log_size_field(const char *text);
+static void check_restore_tick_field(const char *text);
 
 static void RETRO_CALLCONV log_callback(enum retro_log_level level,
     const char *fmt, ...)
@@ -530,9 +534,9 @@ static void check_system_contract(libretro_api *api)
     CHECK(av.timing.sample_rate == 48000.0, "reported sample rate");
     CHECK(api->get_region() == RETRO_REGION_NTSC,
         "NTSC region before any load");
-    CHECK(api->serialize_size() == 0u, "serialization is unavailable");
+    CHECK(api->serialize_size() == 0u, "no state size before load");
     CHECK(!api->serialize(NULL, 0u) && !api->unserialize(NULL, 0u),
-        "serialization operations reject");
+        "NULL state operations reject before load");
     CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
         api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
         "save RAM is unavailable");
@@ -1555,8 +1559,20 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
         CHECK(api->get_memory_data(id) == NULL && api->get_memory_size(id) == 0u,
             "only RETRO_MEMORY_SAVE_RAM is exposed");
     }
-    CHECK(api->serialize_size() == 0u && !api->serialize(NULL, 0u) &&
-        !api->unserialize(NULL, 0u), "save RAM is not advertised as serialization");
+    {
+        size_t state_size = api->serialize_size();
+        uint8_t *state;
+
+        CHECK(state_size > 0u,
+            "a loaded battery-save game advertises a positive state size");
+        state = (uint8_t *)malloc(state_size);
+        CHECK(state != NULL, "allocate the advertised state buffer");
+        CHECK(api->serialize(state, state_size),
+            "a loaded battery-save game serializes into the advertised size");
+        CHECK(!api->serialize(NULL, state_size),
+            "NULL state serialization is still refused after a load");
+        free(state);
+    }
 
     /* Guest-to-host: the boot-once fixture reads the zeroed save, writes word 1
      * and stays in its VBlank loop, so later fields keep the mirror stable. Read
@@ -1617,7 +1633,7 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
             "exported word 2 continues into the residue state and writes word 3");
     }
 
-    /* No-SRAM content: no save region, no serialization. */
+    /* No-SRAM content: no save region, but a loaded game still has state. */
     api->unload_game();
     CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
         api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
@@ -1631,8 +1647,20 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
         CHECK(api->get_memory_data(id) == NULL && api->get_memory_size(id) == 0u,
             "no-SRAM content exposes no other memory region");
     }
-    CHECK(api->serialize_size() == 0u && !api->serialize(NULL, 0u) &&
-        !api->unserialize(NULL, 0u), "no-SRAM content advertises no serialization");
+    {
+        size_t state_size = api->serialize_size();
+        uint8_t *state;
+
+        CHECK(state_size > 0u, "no-SRAM content advertises a positive state size");
+        state = (uint8_t *)malloc(state_size);
+        CHECK(state != NULL, "allocate the no-SRAM advertised state buffer");
+        CHECK(api->serialize(state, state_size),
+            "no-SRAM content serializes into the advertised size");
+        free(state);
+    }
+    api->unload_game();
+    CHECK(api->serialize_size() == 0u,
+        "unload clears the advertised state size");
 
     /* A failed replacement clears the exposed buffer; a later fresh load starts
      * from zero instead of the previous game's bytes. */
@@ -1659,6 +1687,608 @@ static void run_save_memory(libretro_api *api, const char *rom_path)
     api->deinit();
     free(rom);
     puts("PASS: actual Libretro save RAM size, stable mirror and bidirectional synchronization");
+}
+
+/* Read the frozen little-endian header total_size at offset 8 without pulling in
+ * src/state.h, which this host does not include. */
+static uint32_t read_header_total_size(const uint8_t *state)
+{
+    return (uint32_t)state[8] | ((uint32_t)state[9] << 8) |
+        ((uint32_t)state[10] << 16) | ((uint32_t)state[11] << 24);
+}
+
+/* Assert that one refused restore emits exactly one bounded, closed-field line
+ * with the expected typed reason and the caller's size, at RETRO_LOG_ERROR. */
+static void expect_state_rejection(libretro_api *api, const void *data,
+    size_t size, const char *reason, const char *label)
+{
+    char expected[64];
+    int written;
+
+    written = snprintf(expected, sizeof(expected), "reason=%s", reason);
+    CHECK(written > 0 && (size_t)written < sizeof(expected),
+        "bounded expected state reason");
+    reset_log_capture();
+    CHECK(!api->unserialize(data, size), label);
+    CHECK(log_calls == 1u, "exactly one log line per failed restore");
+    CHECK(last_log_level == RETRO_LOG_ERROR, "state rejection uses RETRO_LOG_ERROR");
+    CHECK(strncmp(last_log, "genewhip state-rejected ", 24u) == 0,
+        "structured state rejection prefix");
+    CHECK(strstr(last_log, expected) != NULL,
+        "typed state reason appears in the rejection line");
+    CHECK(log_size_field(last_log) == (unsigned long long)size,
+        "state rejection reports the caller size");
+    check_rejection_line_is_safe(last_log);
+}
+
+/* Mirror check_no_interface_fallback for a failed restore: with the log
+ * interface refused, the stderr fallback must write exactly one line identical
+ * field-for-field to the callback-path line. */
+static void check_state_no_interface_fallback(libretro_api *api,
+    const uint8_t *state, size_t state_size)
+{
+    FILE *captured;
+    int saved_stderr;
+    int capture_fd;
+    char fallback_line[2048];
+    size_t count;
+    size_t newlines = 0u;
+    size_t i;
+    size_t refused_size = state_size - 1u;
+
+    environment_accept_log = false;
+    reset_log_capture();
+    install_callbacks(api);
+    fflush(stderr);
+    saved_stderr = dup(STDERR_FILENO);
+    CHECK(saved_stderr >= 0, "duplicate stderr for state fallback capture");
+    captured = tmpfile();
+    CHECK(captured != NULL, "open bounded state stderr capture file");
+    capture_fd = fileno(captured);
+    CHECK(capture_fd >= 0 && dup2(capture_fd, STDERR_FILENO) >= 0,
+        "redirect stderr for state fallback capture");
+    CHECK(!api->unserialize(state, refused_size),
+        "no-interface failed restore returns false");
+    fflush(stderr);
+    CHECK(dup2(saved_stderr, STDERR_FILENO) >= 0, "restore stderr after state fallback");
+    CHECK(close(saved_stderr) == 0, "close saved state stderr descriptor");
+    CHECK(fseek(captured, 0, SEEK_SET) == 0, "rewind state stderr capture");
+    count = fread(fallback_line, 1u, sizeof(fallback_line) - 1u, captured);
+    fallback_line[count] = '\0';
+    CHECK(fclose(captured) == 0, "close state stderr capture file");
+    CHECK(log_calls == 0u, "no-interface state fallback never calls the log callback");
+    for (i = 0u; fallback_line[i] != '\0'; ++i) {
+        if (fallback_line[i] == '\n')
+            ++newlines;
+    }
+    CHECK(newlines == 1u, "no-interface state fallback writes exactly one line");
+    CHECK(strncmp(fallback_line, "genewhip state-rejected ", 24u) == 0,
+        "no-interface state fallback keeps the structured prefix");
+    CHECK(strstr(fallback_line, "reason=input-too-small") != NULL,
+        "no-interface state fallback keeps the typed reason");
+    check_rejection_line_is_safe(fallback_line);
+
+    /* The same refused restore through the restored callback must produce an
+     * identical line, field for field. */
+    environment_accept_log = true;
+    install_callbacks(api);
+    expect_state_rejection(api, state, refused_size, "input-too-small",
+        "callback path restored after state fallback");
+    CHECK(strcmp(fallback_line, last_log) == 0,
+        "state fallback line matches the callback line in every field");
+}
+
+/* Drive the serialize ABI exactly as a frontend would: learn the size, save into
+ * the exact buffer and two differently sized padded ones, restore from a longer
+ * buffer, and prove the short/NULL refusals and size stability across runs,
+ * reset, restore and unload. The restore proves the adapter sliced to the cached
+ * size, because the core refuses any other length with total-size. Every refused
+ * restore is checked for one typed, closed-field line with the expected reason,
+ * and must leave run_failed clear, so a field runs after the refusals. A
+ * successful-restore continuation is proved separately by state-audio and
+ * state-save-ram. */
+static void run_state(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+    uint8_t *exact = NULL;
+    uint8_t *padded = NULL;
+    uint8_t *padded_alt = NULL;
+    uint8_t *restore = NULL;
+    uint8_t *resaved = NULL;
+    uint8_t *before = NULL;
+    uint8_t *after = NULL;
+    size_t state_size;
+    size_t i;
+
+    install_callbacks(api);
+    CHECK(api->serialize_size() == 0u, "no state size before init and load");
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the state-stress fixture from memory");
+    state_size = api->serialize_size();
+    CHECK(state_size > 0u, "a loaded game advertises a positive state size");
+
+    for (i = 0u; i < 3u; ++i) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid,
+            "the state fixture completes a field before the save");
+    }
+    CHECK(api->serialize_size() == state_size,
+        "the advertised size is stable across runs");
+
+    exact = (uint8_t *)malloc(state_size);
+    padded = (uint8_t *)malloc(state_size + 64u);
+    padded_alt = (uint8_t *)malloc(state_size + 128u);
+    CHECK(exact != NULL && padded != NULL && padded_alt != NULL,
+        "allocate state save buffers");
+    memset(exact, 0, state_size);
+    memset(padded, 0xA5, state_size + 64u);
+    memset(padded_alt, 0x3C, state_size + 128u);
+    CHECK(api->serialize(exact, state_size),
+        "serialize into an exact-size buffer");
+    CHECK(api->serialize(padded, state_size + 64u),
+        "serialize into a padded buffer");
+    CHECK(api->serialize(padded_alt, state_size + 128u),
+        "serialize into a second, differently sized padded buffer");
+    for (i = state_size; i < state_size + 64u; ++i) {
+        CHECK(padded[i] == 0u, "the padded tail is zeroed");
+    }
+    for (i = state_size; i < state_size + 128u; ++i) {
+        CHECK(padded_alt[i] == 0u, "the second padded tail is zeroed");
+    }
+    CHECK(memcmp(padded, exact, state_size) == 0 &&
+        memcmp(padded_alt, exact, state_size) == 0,
+        "saves into differently sized buffers agree over the state bytes");
+    CHECK((size_t)read_header_total_size(exact) == state_size,
+        "the advertised size equals the state header total size");
+
+    CHECK(!api->serialize(NULL, state_size), "NULL serialize buffer is refused");
+    {
+        uint8_t *short_buffer = (uint8_t *)malloc(state_size);
+        size_t k;
+
+        CHECK(short_buffer != NULL, "allocate the short serialize buffer");
+        memset(short_buffer, 0x5A, state_size);
+        CHECK(!api->serialize(short_buffer, state_size - 1u),
+            "a short serialize buffer is refused");
+        for (k = 0u; k < state_size; ++k) {
+            CHECK(short_buffer[k] == 0x5Au,
+                "a refused serialize leaves the caller buffer untouched");
+        }
+        free(short_buffer);
+    }
+    resaved = (uint8_t *)malloc(state_size);
+    CHECK(resaved != NULL, "allocate the post-refusal save buffer");
+    CHECK(api->serialize(resaved, state_size) &&
+        memcmp(resaved, exact, state_size) == 0,
+        "a serialize refusal leaves the machine byte-identical");
+
+    /* Copy the saved bytes into a longer buffer with a non-zero tail, move the
+     * machine on, then restore from the longer buffer. */
+    restore = (uint8_t *)malloc(state_size + 64u);
+    CHECK(restore != NULL, "allocate the longer restore buffer");
+    memcpy(restore, exact, state_size);
+    memset(restore + state_size, 0x5A, 64u);
+    for (i = 0u; i < 2u; ++i) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid,
+            "the state fixture completes a field after the save");
+    }
+    reset_log_capture();
+    CHECK(api->unserialize(restore, state_size + 64u),
+        "a longer restore buffer is sliced to the advertised size");
+    CHECK(log_calls == 1u, "exactly one log line per successful restore");
+    CHECK(last_log_level == RETRO_LOG_INFO, "state restore uses RETRO_LOG_INFO");
+    CHECK(strncmp(last_log, "genewhip state-restored tick=", 29u) == 0,
+        "structured state restore prefix");
+    check_restore_tick_field(last_log);
+    CHECK(api->serialize_size() == state_size,
+        "the advertised size survives a restore");
+
+    /* A refused restore must be visible as exactly one bounded typed line, must
+     * leave the machine byte-identical, and must not set run_failed. */
+    before = (uint8_t *)malloc(state_size);
+    after = (uint8_t *)malloc(state_size);
+    CHECK(before != NULL && after != NULL, "allocate restore-refusal buffers");
+    CHECK(api->serialize(before, state_size),
+        "capture the restored machine before the refusals");
+
+    /* NULL content is a host-only branch: the core never sees it. */
+    expect_state_rejection(api, NULL, state_size, "no-content",
+        "a NULL restore buffer is refused");
+
+    /* A buffer one byte short is refused before the core reads a partial
+     * header. */
+    expect_state_rejection(api, before, state_size - 1u, "input-too-small",
+        "a short restore buffer is refused");
+    CHECK(api->serialize(after, state_size) &&
+        memcmp(before, after, state_size) == 0,
+        "a short restore refusal leaves the machine byte-identical");
+
+    /* A buffer shorter than the core header (8 bytes) is refused by the adapter
+     * before the core can read a partial header. */
+    expect_state_rejection(api, before, 8u, "input-too-small",
+        "a restore buffer shorter than the core header is refused");
+
+    /* One changed body byte trips the checksum gate. */
+    {
+        uint8_t *corrupt = (uint8_t *)malloc(state_size);
+        CHECK(corrupt != NULL, "allocate the corrupted-state buffer");
+        memcpy(corrupt, before, state_size);
+        corrupt[state_size - 1u] ^= 0xFFu;
+        expect_state_rejection(api, corrupt, state_size, "checksum",
+            "a corrupted state is refused at the checksum gate");
+        free(corrupt);
+    }
+
+    /* The stderr fallback writes the same line as the log callback. */
+    check_state_no_interface_fallback(api, before, state_size);
+
+    /* A refusal must not set run_failed: the next run still delivers a field and
+     * PCM. */
+    begin_run_observation();
+    api->run();
+    CHECK(video_calls == 1u && callback_geometry_valid,
+        "a refused restore leaves run_failed clear, so the next run delivers a field");
+    CHECK(audio_observed_frames > 0u,
+        "a refused restore leaves the next run delivering PCM");
+
+    /* A valid state saved from a different cartridge is refused at the ROM
+     * identity gate (the core checks the checksum before the identity). */
+    {
+        uint8_t no_sram_rom[1024];
+
+        build_no_sram_rom(no_sram_rom);
+        api->unload_game();
+        game = memory_game(no_sram_rom, sizeof(no_sram_rom));
+        CHECK(api->load_game(&game),
+            "load a distinct ROM for the wrong-ROM refusal");
+        CHECK(api->serialize_size() == state_size,
+            "the distinct ROM advertises the same core state size");
+        expect_state_rejection(api, before, state_size, "rom-identity",
+            "a state saved from another cartridge is refused");
+    }
+
+    api->reset();
+    CHECK(api->serialize_size() == state_size,
+        "the advertised size is stable across a console reset");
+
+    api->unload_game();
+    CHECK(api->serialize_size() == 0u,
+        "unload clears the advertised state size");
+    api->deinit();
+    free(after);
+    free(before);
+    free(resaved);
+    free(restore);
+    free(padded_alt);
+    free(padded);
+    free(exact);
+    free(rom);
+    puts("PASS: Libretro serialize size, zeroed tail and exact-size restore");
+}
+
+/* Restore continuity A/B for the save mirror across a fresh adapter session.
+ * The battery fixture reads its save word once at reset, writes 1 and holds in a
+ * VBlank loop, so a frontend write only reaches the guest across a reload. The
+ * fresh session (unload + load) zeroes the mirror; a same-session restore would
+ * pass without the fix and is deliberately not used. */
+static void run_state_save_ram(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+    uint8_t *mirror;
+    uint8_t *state = NULL;
+    size_t state_size;
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the battery-save fixture for the restore A/B");
+    mirror = (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(mirror != NULL, "the restore A/B fixture exposes a save buffer");
+    CHECK(save_word(mirror) == 0u, "a fresh load starts from zero save bytes");
+
+    begin_run_observation();
+    api->run();
+    CHECK(save_word(mirror) == 1u &&
+        callback_pixel(0u, callback_height - 1u) == UINT32_C(0x00ff0000),
+        "the guest boots from word 0, writes word 1 and draws red");
+
+    state_size = api->serialize_size();
+    CHECK(state_size > 0u, "the loaded fixture advertises a state size");
+    state = (uint8_t *)malloc(state_size);
+    CHECK(state != NULL, "allocate the state buffer for the restore A/B");
+    CHECK(api->serialize(state, state_size), "serialize the word-1 machine");
+
+    /* Force a fresh adapter session: unload then load the same bytes. This is the
+     * quit/relaunch equivalent; it zeroes the mirror. */
+    api->unload_game();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "reload the same bytes into a fresh session");
+    mirror = (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(mirror != NULL && save_word(mirror) == 0u,
+        "the fresh session zeroes the mirror, so the saved word differs (control)");
+
+    CHECK(api->unserialize(state, state_size),
+        "restore the word-1 state across a fresh session");
+    CHECK(save_word(mirror) == 1u,
+        "the mirror is re-pulled on restore, so an immediate read sees word 1");
+    CHECK(mirror == (uint8_t *)api->get_memory_data(RETRO_MEMORY_SAVE_RAM),
+        "the save pointer is unchanged by the restore");
+
+    /* No frontend write: the next push must be a no-op, so the restored word
+     * survives the field. Before the fix the push overwrites the core with the
+     * stale zeroed load value, so the post-run pull reads 0. */
+    begin_run_observation();
+    api->run();
+    CHECK(save_word(mirror) == 1u,
+        "the next run pushes the restored word back as a no-op, leaving word 1");
+
+    api->unload_game();
+    api->deinit();
+    free(state);
+    free(rom);
+    puts("PASS: restore re-pulls the save mirror across a fresh adapter session");
+}
+
+/* One captured post-restore field: packed XRGB bytes and the delivered stereo
+ * PCM, owned by the caller and freed after the comparison. */
+typedef struct state_capture {
+    unsigned width;
+    unsigned height;
+    size_t video_bytes;
+    uint8_t *video;
+    size_t audio_frames;
+    int16_t *pcm;
+} state_capture;
+
+static void capture_field(state_capture *capture)
+{
+    size_t pcm_bytes = audio_observed_frames * 2u * sizeof(int16_t);
+
+    CHECK(video_calls == 1u && callback_geometry_valid,
+        "the state fixture delivers one valid field");
+    CHECK(callback_audio_valid, "the state fixture delivers valid PCM");
+    capture->width = callback_width;
+    capture->height = callback_height;
+    capture->video_bytes = callback_video_bytes;
+    capture->video = (uint8_t *)malloc(callback_video_bytes);
+    CHECK(capture->video != NULL, "allocate a captured field");
+    memcpy(capture->video, callback_video, callback_video_bytes);
+    capture->audio_frames = audio_observed_frames;
+    capture->pcm = (int16_t *)malloc(pcm_bytes == 0u ? 1u : pcm_bytes);
+    CHECK(capture->pcm != NULL, "allocate captured PCM");
+    if (pcm_bytes > 0u)
+        memcpy(capture->pcm, callback_audio, pcm_bytes);
+}
+
+static void free_capture(state_capture *capture)
+{
+    free(capture->video);
+    free(capture->pcm);
+    capture->video = NULL;
+    capture->pcm = NULL;
+}
+
+#define STATE_AUDIO_LEAD_FIELDS 2u
+#define STATE_AUDIO_TAIL_FIELDS 3u
+
+/* Restore continuity A/B for the audio index across a fresh adapter session.
+ * Session A runs lead fields, serializes, then records M continuation fields.
+ * A fresh session (unload + load) resets next_audio_index to 0; the restore must
+ * re-baseline it from the restored first index so the first drain matches. Before
+ * the fix that drain fails, the first field delivers no PCM, and run_failed is
+ * sticky for every later field. */
+static void run_state_audio(libretro_api *api, const char *rom_path)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    struct retro_game_info game;
+    uint8_t *state = NULL;
+    size_t state_size;
+    state_capture expected[STATE_AUDIO_TAIL_FIELDS];
+    state_capture actual[STATE_AUDIO_TAIL_FIELDS];
+    unsigned field;
+
+    memset(expected, 0, sizeof(expected));
+    memset(actual, 0, sizeof(actual));
+
+    install_callbacks(api);
+    api->init();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "load the state-stress fixture for the audio A/B");
+
+    for (field = 0u; field < STATE_AUDIO_LEAD_FIELDS; ++field) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid,
+            "the state fixture completes a lead field");
+    }
+
+    state_size = api->serialize_size();
+    CHECK(state_size > 0u, "the loaded fixture advertises a state size");
+    state = (uint8_t *)malloc(state_size);
+    CHECK(state != NULL, "allocate the state buffer for the audio A/B");
+    CHECK(api->serialize(state, state_size), "serialize the mid-game state");
+
+    /* Session A continuation: the straight run of M fields from the saved state. */
+    for (field = 0u; field < STATE_AUDIO_TAIL_FIELDS; ++field) {
+        begin_run_observation();
+        api->run();
+        capture_field(&expected[field]);
+    }
+
+    /* Fresh session: unload + load resets next_audio_index to 0; the restore must
+     * re-baseline it from the restored first index. */
+    api->unload_game();
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "reload the same bytes into a fresh session");
+    CHECK(api->unserialize(state, state_size),
+        "restore the mid-game state across a fresh session");
+
+    for (field = 0u; field < STATE_AUDIO_TAIL_FIELDS; ++field) {
+        begin_run_observation();
+        api->run();
+        CHECK(audio_frames > 0u,
+            "each post-restore field delivers PCM after the audio re-baseline");
+        capture_field(&actual[field]);
+    }
+
+    for (field = 0u; field < STATE_AUDIO_TAIL_FIELDS; ++field) {
+        CHECK(actual[field].width == expected[field].width &&
+            actual[field].height == expected[field].height &&
+            actual[field].video_bytes == expected[field].video_bytes &&
+            memcmp(actual[field].video, expected[field].video,
+                expected[field].video_bytes) == 0,
+            "each post-restore field matches the continuation video");
+        CHECK(actual[field].audio_frames == expected[field].audio_frames &&
+            memcmp(actual[field].pcm, expected[field].pcm,
+                expected[field].audio_frames * 2u * sizeof(int16_t)) == 0,
+            "each post-restore field matches the continuation PCM");
+    }
+
+    api->unload_game();
+    api->deinit();
+    for (field = 0u; field < STATE_AUDIO_TAIL_FIELDS; ++field) {
+        free_capture(&expected[field]);
+        free_capture(&actual[field]);
+    }
+    free(state);
+    free(rom);
+    puts("PASS: restore re-baselines the audio index across a fresh adapter session");
+}
+
+/* Restore continuity A/B for the frame cache on the stopped-machine path. A
+ * successful restore must clear the cached frame, because retro_run re-emits
+ * that cache when the machine is already stopped. The sticky-stop fixture
+ * completes fields and then stops on the authored unsupported instruction, so a
+ * state saved one field before the stop lets a fresh session repopulate its own
+ * frame cache before the restore. Without clear_frame_state() the next run
+ * replays the fresh session's pre-restore image instead of the blank stop-path
+ * frame, so the assertion fails by name on that ablation. */
+static void run_state_stop_frame(libretro_api *api)
+{
+    uint8_t rom[1024];
+    struct retro_game_info game;
+    gw_machine *reference;
+    uint64_t reference_audio_total = 0u;
+    uint8_t *state = NULL;
+    size_t state_size;
+    unsigned lead_fields = 0u;
+    unsigned i;
+    size_t pixel;
+    bool non_blank = false;
+
+    build_sticky_stop_rom(rom, false);
+
+    /* Count the complete fields the public core delivers before the authored
+     * unsupported instruction, so the saved state is exactly one field before
+     * the terminal stop. The ROM never reads input, so the count is identical
+     * with or without the adapter's pad scheduling. */
+    reference = reference_machine(rom, sizeof(rom));
+    for (;;) {
+        gw_diagnostic_record before = {0};
+        gw_run_result result = {0};
+
+        before.struct_size = sizeof(before);
+        before.version = GW_API_VERSION;
+        CHECK(gw_get_diagnostics(reference, &before) == GW_OK,
+            "read the sticky-stop reference tick");
+        result.struct_size = sizeof(result);
+        result.version = GW_API_VERSION;
+        CHECK(gw_run_until(reference, before.tick + GW_FIELD_TICKS, &result) == GW_OK,
+            "step the sticky-stop reference one field");
+        if (result.stop_reason != GW_STOP_FIELD_COMPLETE) {
+            CHECK(result.stop_reason == GW_STOP_UNSUPPORTED_INSTRUCTION,
+                "the sticky-stop reference ends on the authored unsupported instruction");
+            break;
+        }
+        reference_discard_audio(reference, &reference_audio_total);
+        ++lead_fields;
+        CHECK(lead_fields < 64u,
+            "the sticky-stop reference stops within a bounded field count");
+    }
+    gw_destroy(reference);
+    CHECK(lead_fields >= 1u,
+        "the sticky-stop fixture completes at least one field before the stop");
+
+    install_callbacks(api);
+    api->set_controller_port_device(0u, RETRO_DEVICE_JOYPAD);
+    api->set_controller_port_device(1u, RETRO_DEVICE_JOYPAD);
+    api->init();
+    game = memory_game(rom, sizeof(rom));
+    CHECK(api->load_game(&game),
+        "load the sticky-stop fixture for the frame-cache A/B");
+
+    for (i = 0u; i < lead_fields; ++i) {
+        begin_run_observation();
+        api->run();
+        CHECK(video_calls == 1u && callback_geometry_valid &&
+            audio_observed_frames > 0u,
+            "each lead field completes with video and PCM before the save");
+    }
+
+    state_size = api->serialize_size();
+    CHECK(state_size > 0u, "the sticky-stop fixture advertises a state size");
+    state = (uint8_t *)malloc(state_size);
+    CHECK(state != NULL, "allocate the sticky-stop state buffer");
+    CHECK(api->serialize(state, state_size),
+        "serialize the machine one field before the terminal stop");
+
+    /* Force a fresh adapter session, then complete one field so its own frame
+     * cache holds a known non-blank image. The restore must discard it. */
+    api->unload_game();
+    game = memory_game(rom, sizeof(rom));
+    CHECK(api->load_game(&game),
+        "reload the sticky-stop fixture into a fresh session");
+    begin_run_observation();
+    api->run();
+    CHECK(video_calls == 1u && callback_geometry_valid &&
+        callback_pixel_bytes == sizeof(uint32_t),
+        "the fresh session completes one field before the restore");
+    for (pixel = 0u; pixel < (size_t)callback_width * callback_height; ++pixel) {
+        uint32_t value = 0u;
+
+        memcpy(&value, callback_video + pixel * sizeof(value), sizeof(value));
+        if (value != 0u) {
+            non_blank = true;
+            break;
+        }
+    }
+    CHECK(non_blank,
+        "the fresh session caches a non-blank frame, so the stop-path assertion is not vacuous");
+
+    CHECK(api->unserialize(state, state_size),
+        "restore the pre-stop state across a fresh session");
+
+    /* The restored machine is one field before the authored unsupported
+     * instruction, so this run stops mid-field and takes the replay path. With
+     * the cache cleared it emits the blank maximum-geometry frame; without the
+     * clear it replays the fresh session's pre-restore image. */
+    begin_run_observation();
+    api->run();
+    CHECK(video_calls == 1u && callback_geometry_valid,
+        "the post-restore stop path emits one bounded frame");
+    for (pixel = 0u; pixel < (size_t)callback_width * callback_height; ++pixel) {
+        uint32_t value = 0u;
+
+        memcpy(&value, callback_video + pixel * sizeof(value), sizeof(value));
+        CHECK(value == 0u,
+            "the post-restore stop path emits the blank frame, not the pre-restore image");
+    }
+    CHECK(callback_width == 320u && callback_height == 224u,
+        "the post-restore stop path emits the blank maximum geometry");
+
+    api->unload_game();
+    api->deinit();
+    free(state);
+    puts("PASS: restore clears the frame cache on the stopped-machine path");
 }
 
 /* One bounded load of the SMD battery-save twin through the real module. The
@@ -1835,6 +2465,20 @@ static unsigned long long log_size_field(const char *text)
     value = strtoull(field + 5, &end, 10);
     CHECK(end != field + 5, "rejection line size is decimal");
     return value;
+}
+
+/* Assert the successful-restore INFO line ends after one decimal tick, so a
+ * regression in the success observable cannot pass silently. */
+static void check_restore_tick_field(const char *text)
+{
+    const char *field = strstr(text, "tick=");
+    char *end = NULL;
+
+    CHECK(field != NULL, "state restore line reports the restored tick");
+    (void)strtoull(field + 5, &end, 10);
+    CHECK(end != field + 5, "state restore tick is decimal");
+    CHECK(*end == '\0' || (*end == '\n' && end[1] == '\0'),
+        "state restore line ends after the tick");
 }
 
 static void check_rejection_line_is_safe(const char *text)
@@ -2191,6 +2835,14 @@ int main(int argc, char **argv)
         run_save_memory(&api, argv[3]);
     else if (strcmp(argv[1], "save-memory-smd") == 0)
         run_save_memory_smd(&api, argv[3]);
+    else if (strcmp(argv[1], "state") == 0)
+        run_state(&api, argv[3]);
+    else if (strcmp(argv[1], "state-save-ram") == 0)
+        run_state_save_ram(&api, argv[3]);
+    else if (strcmp(argv[1], "state-audio") == 0)
+        run_state_audio(&api, argv[3]);
+    else if (strcmp(argv[1], "state-stop-frame") == 0)
+        run_state_stop_frame(&api);
     else if (strcmp(argv[1], "mapper") == 0)
         run_mapper(&api, argv[3]);
     else if (strcmp(argv[1], "log-rejection") == 0)
@@ -2200,7 +2852,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, mapper, log-rejection, region-notice or image-parity");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, state-audio, state-stop-frame, mapper, log-rejection, region-notice or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;
