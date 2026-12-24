@@ -139,6 +139,7 @@ successful load:
 - There is no ROM database, no automatic download and no per-title heuristic.
 - The MDX transform is `emulator-derived`/declared-approximate and is not
   proven against a real MDX file.
-- PAL/SECAM automatic region selection is deferred to v0.9.
-- Save states, rewind and run-ahead are deferred to v0.9; the Libretro adapter
-  reports no serialize size and refuses serialize/unserialize.
+- PAL/SECAM automatic region selection remains deferred and unmodeled; no
+  release ships it yet.
+- Save states are implemented for the admitted MIT fixtures; rewind and
+  run-ahead remain deferred and unmodeled.

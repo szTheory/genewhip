@@ -63,7 +63,7 @@ The following remain unproven or explicitly out of scope; no row above converts 
 
 - Physical Steam Deck, SteamOS, Flatpak, ES-DE, controls, display, audible output, latency and clean close/relaunch.
 - Sega CD and 32X, and the associated firmware and integration work.
-- Machine snapshots and complete state serialization; the core reports no serialize size.
+- Machine state snapshots and complete serialization were out of scope; the v0.4.0 core had no serialize size. v0.9.0 implements state serialization for the admitted MIT fixtures.
 - Whole-game completion and commercial-game compatibility beyond the named bounded routes and fixtures.
 - Host platforms and architectures that were not measured; the named runtime evidence is macOS 26.6.2 arm64 and hosted Ubuntu 24.04 x86_64.
 - The v0.4.0 prerelease is unsigned and unnotarized and should be treated as mutable unless GitHub reports otherwise.
@@ -72,7 +72,7 @@ These are explicit scope limits, not unfulfilled v0.4 requirements.
 
 ## Battery-backed save scope
 
-Genewhip supports exactly one battery-backed save profile: a linear 16-bit 8 KiB window at `0x00200000..0x00201fff` enabled by a `0xA130F1` byte of 1. The only admitted fixture is the authored `genewhip-battery-save-v1` ROM with its source-derived three-state oracle. Unproven cases include odd-lane boards, other save sizes, write-protect bit 1, EEPROM or FRAM, mapper banking beyond the one documented Sega profile, commercial saves and snapshots. A successful continuation on the authored fixture is not a retail-board or broad save-compatibility claim.
+Genewhip supports exactly one battery-backed save profile: a linear 16-bit 8 KiB window at `0x00200000..0x00201fff` enabled by a `0xA130F1` byte of 1. The only admitted fixture is the authored `genewhip-battery-save-v1` ROM with its source-derived three-state oracle. Unproven cases include odd-lane boards, other save sizes, write-protect bit 1, EEPROM or FRAM, mapper banking beyond the one documented Sega profile, and commercial saves. State snapshots are proven only for the admitted MIT fixtures, not for commercial boards. A successful continuation on the authored fixture is not a retail-board or broad save-compatibility claim.
 
 ## Cartridge mapper scope
 

@@ -349,7 +349,7 @@ release tooling from the tested binaries and the committed twins, served from a
 loopback endpoint, digest-verified and safely extracted, and the downloaded
 `.smd` must reach the same decoded identity, field-hash checkpoint and save word
 as its `.bin` twin. That archive is release-shaped, not a public release. The
-v0.8.0 `.info` version is `0.8.0`, and the Phase 42 downloaded-release lane is
+live `.info` version is `0.9.0`. The Phase 42 downloaded-release lane is
 the public v0.8.0 leg: it verifies the published archive and the downloaded
 `.smd` reached the same decoded identity, field-hash checkpoint and save word
 as its `.bin` twin on macOS arm64 and hosted Linux. The lanes are recorded

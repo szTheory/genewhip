@@ -5,7 +5,7 @@ The v0.4.0 desktop archive is built from exact clean source as
 headless runners plus the admitted `genewhip-battery-save-v1` and
 `genewhip-sega-mapper-v1` fixtures, their notices, source/build recipes and the
 Phase 10/11 checkpoint records. It is native macOS arm64, unsigned and
-unnotarized. Physical Steam Deck, Sega CD/32X, snapshots, whole-game and
+unnotarized. Physical Steam Deck, Sega CD/32X, whole-game and
 commercial compatibility, and unmeasured platforms remain unproven.
 
 # Playable v0.2.0 desktop preview

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Contract for the v0.8 required-lane roster, the v08 packaging lane and the
+"""Contract for the v0.9 required-lane roster, the v09 packaging lane and the
 release-source lane."""
 import importlib.util
 import re
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
 PULL_REQUEST = ("safety-linux", "libretro", "changes", "base-judge")
-PUSH_MAIN = ("safety", "performance", "product-smoke", "v08-package",
+PUSH_MAIN = ("safety", "performance", "product-smoke", "v09-package",
              "release-source", "libretro")
 DISPATCH = ("safety", "performance", "product-smoke", "gameplay", "desktop", "package",
             "phase7-fast", "v02-release-qualification")
@@ -42,7 +42,7 @@ class V06RequiredLaneContract(unittest.TestCase):
         self.assertIn("safety-linux", module.RUN_BOUND_LANES)
         self.assertIn("changes", module.RUN_BOUND_LANES)
         self.assertIn("base-judge", module.RUN_BOUND_LANES)
-        self.assertIn("v08-package", module.RUN_BOUND_LANES)
+        self.assertIn("v09-package", module.RUN_BOUND_LANES)
         self.assertIn("release-source", module.RUN_BOUND_LANES)
         self.assertNotIn("v05-package", module.required_lanes_for("pull_request",
                                                                   "refs/pull/7/merge"))
@@ -54,7 +54,7 @@ class V06RequiredLaneContract(unittest.TestCase):
             "run_id": "1", "run_attempt": "1", "event_name": "workflow_dispatch"}}
             for name in PUSH_MAIN + LEGACY + ("v02-release-qualification",)}
         base["safety-linux"] = {"result": "skipped", "outputs": {}}
-        base["v08-package"] = {"result": "skipped", "outputs": {}}
+        base["v09-package"] = {"result": "skipped", "outputs": {}}
         base["release-source"] = {"result": "skipped", "outputs": {}}
         base["libretro"] = {"result": "skipped", "outputs": {}}
         base["changes"] = {"result": "skipped", "outputs": {}}
@@ -66,8 +66,8 @@ class V06RequiredLaneContract(unittest.TestCase):
                                                "1" * 40, "1" * 40, "refs/heads/main",
                                                "1", "1"), [])
         active = {key: dict(value) for key, value in base.items()}
-        active["v08-package"] = dict(base["safety"])
-        self.assertIn("v08-lane-must-skip-unselected-event", module.validate_lanes(
+        active["v09-package"] = dict(base["safety"])
+        self.assertIn("v09-lane-must-skip-unselected-event", module.validate_lanes(
             active, "workflow_dispatch", "1" * 40, "1" * 40, "1" * 40,
             "refs/heads/main", "1", "1"))
         active = {key: dict(value) for key, value in base.items()}
@@ -89,28 +89,28 @@ class V06RequiredLaneContract(unittest.TestCase):
         text = WORKFLOW.read_text()
         libretro = job_body(text, "libretro")
         self.assertIsNotNone(libretro, "libretro-job-missing")
-        self.assertIn("Package tested Linux x86_64 core (v0.8.0)", libretro)
-        self.assertIn("--version 0.8.0", libretro)
-        self.assertIn("--output-dir build/libretro-release-v08", libretro)
-        self.assertIn("libretro-input-v08-${{ github.run_id }}-${{ github.run_attempt }}",
+        self.assertIn("Package tested Linux x86_64 core (v0.9.0)", libretro)
+        self.assertIn("--version 0.9.0", libretro)
+        self.assertIn("--output-dir build/libretro-release-v09", libretro)
+        self.assertIn("libretro-input-v09-${{ github.run_id }}-${{ github.run_attempt }}",
                       libretro)
         self.assertNotIn("--version 0.6.0", libretro)
 
     def test_v07_package_job_builds_scans_and_exports_the_exact_bundle(self):
         text = WORKFLOW.read_text()
-        job = job_body(text, "v08-package")
-        self.assertIsNotNone(job, "v08-package-job-missing")
-        for invocation in ("scripts/package_sdk.py --release-version 0.8.0",
-                           "scripts/package_desktop.py --release-version 0.8.0",
-                           "promote.py prepare --release-version 0.8.0"):
+        job = job_body(text, "v09-package")
+        self.assertIsNotNone(job, "v09-package-job-missing")
+        for invocation in ("scripts/package_sdk.py --release-version 0.9.0",
+                           "scripts/package_desktop.py --release-version 0.9.0",
+                           "promote.py prepare --release-version 0.9.0"):
             self.assertIn(invocation, job)
         self.assertIn("tests/evidence/v07_inventory_contract.py", job)
-        self.assertIn("tests/evidence/v08_package_contract.py", job)
+        self.assertIn("tests/evidence/v09_package_contract.py", job)
         self.assertIn("tests/evidence/release_staging_hygiene_contract.py --root . "
-                      "--staging build/v08-release-assets", job)
-        self.assertIn("name: v08-release-input-${{ github.run_id }}-${{ github.run_attempt }}",
+                      "--staging build/v09-release-assets", job)
+        self.assertIn("name: v09-release-input-${{ github.run_id }}-${{ github.run_attempt }}",
                       job)
-        self.assertIn("name: v08-release-identity-${{ github.run_id }}-${{ github.run_attempt }}",
+        self.assertIn("name: v09-release-identity-${{ github.run_id }}-${{ github.run_attempt }}",
                       job)
         self.assertNotIn("prepare_evidence_dependencies.sh", job)
 
@@ -136,13 +136,13 @@ class V06RequiredLaneContract(unittest.TestCase):
         text = WORKFLOW.read_text()
         attest = job_body(text, "attestation")
         self.assertIsNotNone(attest, "attestation-job-missing")
-        self.assertIn("needs.v08-package.result == 'success'", attest)
-        self.assertIn("needs: [package, v08-package, v02-package, "
+        self.assertIn("needs.v09-package.result == 'success'", attest)
+        self.assertIn("needs: [package, v09-package, v02-package, "
                       "v02-release-qualification, libretro]", attest)
-        self.assertIn("verify --version 0.8.0", attest)
-        self.assertIn("v08-release-input-${{ github.run_id }}-${{ github.run_attempt }}", attest)
-        self.assertIn("v08-release-identity-${{ github.run_id }}-${{ github.run_attempt }}", attest)
-        self.assertIn("build/v08-release-assets/*.tar.gz,build/v08-release-assets/inventory.json",
+        self.assertIn("verify --version 0.9.0", attest)
+        self.assertIn("v09-release-input-${{ github.run_id }}-${{ github.run_attempt }}", attest)
+        self.assertIn("v09-release-identity-${{ github.run_id }}-${{ github.run_attempt }}", attest)
+        self.assertIn("build/v09-release-assets/*.tar.gz,build/v09-release-assets/inventory.json",
                       attest)
         # No consumer of the retired per-lane libretro artifacts or older bundles remains.
         self.assertNotIn("libretro-identity-", text)

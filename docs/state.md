@@ -227,8 +227,10 @@ remains unproven. A big-endian host has not been exercised.
 
 Battery-backed SRAM travels in the body. Loading an older state performs the
 documented rollback: it rolls a newer in-game save back as intended behaviour.
-The load-path rollback is tested in Phase 45; cross-process replay and the
-adapter belong to later phases.
+The load-path rollback is tested in Phase 45; cross-process replay is exercised
+by the Phase 46 replay contract, and the libretro adapter's state lane is
+exercised by Phase 47. The v0.9.0 release that ships this document is unsigned
+and unnotarized.
 
 ## API 12 surface
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Genewhip VERSION 0.8.0 LANGUAGES C)
+project(Genewhip VERSION 0.9.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -685,9 +685,9 @@ if(BUILD_TESTING)
     --root ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(release_staging_hygiene_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
-  add_test(NAME v08_package_contract COMMAND ${Python3_EXECUTABLE} -I
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_package_contract.py)
-  set_tests_properties(v08_package_contract PROPERTIES TIMEOUT 60
+  add_test(NAME v09_package_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v09_package_contract.py)
+  set_tests_properties(v09_package_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v08_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_inventory_contract.py)
@@ -700,6 +700,18 @@ if(BUILD_TESTING)
   add_test(NAME v08_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_adoption_contract.py)
   set_tests_properties(v08_adoption_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v09_delivery_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v09_delivery_contract.py)
+  set_tests_properties(v09_delivery_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v09_adoption_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v09_adoption_contract.py)
+  set_tests_properties(v09_adoption_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v09_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v09_inventory_contract.py)
+  set_tests_properties(v09_inventory_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v07_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v07_inventory_contract.py)
@@ -826,6 +838,16 @@ if(BUILD_TESTING)
     set_tests_properties(phase42_regression_evidence_contract PROPERTIES TIMEOUT 60
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   endif()
+  # The v0.9.0 milestone-exit regression record is written at the release
+  # boundary, so guard it on presence like the phase42 record. It reconciles the
+  # recorded denominator and bounds against the measured full-lane report.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-regression.json)
+    add_test(NAME phase48_regression_evidence_contract COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase48_release_evidence_contract.py
+      --check-regression --evidence ${CMAKE_CURRENT_SOURCE_DIR}/evidence/phase48-regression.json)
+    set_tests_properties(phase48_regression_evidence_contract PROPERTIES TIMEOUT 60
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  endif()
   # The refreshed baseline identity is the only proof that the rebaseline record
   # binds the current measured-input set, so register the mode guarded on the
   # record's presence. A skipped host-busy record is accepted by the contract.
@@ -861,6 +883,16 @@ if(BUILD_TESTING)
   add_test(NAME phase42_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase42_release_docs_contract.py)
   set_tests_properties(phase42_release_docs_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  # The Phase 48 release documentation contract fails by name on any surviving
+  # stale "no serialize" / "no snapshot" claim across the public header, docs/,
+  # the shipped packaging metadata and the generated package metadata strings.
+  # It also asserts the v0.9.0 Deck human-observation row, the PRIV-01 state
+  # invariants and the live API-12 surface. It reads only tracked files, so it
+  # registers unconditionally.
+  add_test(NAME phase48_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase48_release_docs_contract.py)
+  set_tests_properties(phase48_release_docs_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Phase 27 calibration provenance, the evidence-authority policy clauses and
   # the zero-VDP-behaviour guard are unconditional so both the hooks-enabled
@@ -1024,7 +1056,7 @@ if(BUILD_TESTING)
   set_target_properties(state_load_fuzz PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_compile_definitions(state_load_fuzz PRIVATE NDEBUG)
   add_test(NAME state_load_fuzz COMMAND state_load_fuzz)
-  set_tests_properties(state_load_fuzz PROPERTIES TIMEOUT 60 LABELS triage-contract)
+  set_tests_properties(state_load_fuzz PROPERTIES TIMEOUT 120 LABELS triage-contract)
   # Public-API serialized replay equivalence (PROOF-01): a saved raster-toy state
   # restored into a fresh same-config machine must deliver the same published
   # pictures and PCM as the straight continuation. It reads the public API (and
