@@ -594,6 +594,20 @@ The release remains unsigned and unnotarized. The source-bound release record,
 the eleven asset digests and every remaining unproven claim and named unknown
 are in [`evidence/phase48-release.json`](../evidence/phase48-release.json).
 
+## v0.9.1 corrective release documentation
+
+v0.9.1 supersedes v0.9.0 to ship a corrected Desktop README. The published
+v0.9.0 Desktop archive carried a `share/genewhip/README.md` that still said
+"v0.4.0 playable preview"; the packager now derives that page from the release
+identity, and v0.9.0 itself remains exactly as published. v0.9.1 ships the same
+three package kinds and eleven assets under the `genewhip-0.9.1-` archive names
+and carries the identical limitation set: it is unsigned and unnotarized,
+PAL/SECAM automatic region selection remains deferred and unmodeled, save states
+are implemented for the admitted MIT fixtures while rewind and run-ahead remain
+deferred and unmodeled, every deferred VDP depth item remains unknown, and
+whole-game compatibility, physical display and audio quality, latency and
+unmeasured platforms remain unproven.
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation

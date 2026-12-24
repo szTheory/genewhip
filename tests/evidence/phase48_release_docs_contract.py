@@ -94,6 +94,11 @@ CURRENT_TOKENS = (
 )
 PUBLISHED_V09_HEADING = "### Published v0.9.0 release"
 PHASE48_RELEASE_RECORD = "evidence/phase48-release.json"
+PUBLISHED_V091_HEADING = "### Published v0.9.1 release"
+PHASE48_V091_RELEASE_RECORD = "evidence/phase48-v091-release.json"
+ADOPTION_SENTENCE_V091 = (
+    "Downloaded-byte adoption passed for v0.9.1 on macOS arm64 and hosted Linux."
+)
 MACOS_ADOPTION_RECORD = "evidence/phase48-adoption-macos.json"
 ADOPTION_SENTENCE = (
     "Downloaded-byte adoption passed for v0.9.0 on macOS arm64 and hosted Linux."
@@ -245,6 +250,52 @@ def check_published():
     return problems
 
 
+def check_published_v091():
+    """Assert the published v0.9.1 corrective section once its record exists."""
+    record_path = ROOT / PHASE48_V091_RELEASE_RECORD
+    if not record_path.is_file():
+        return []
+    problems = []
+    delivery_raw = (ROOT / DELIVERY_DOC).read_text(encoding="utf-8")
+    if PUBLISHED_V091_HEADING not in delivery_raw:
+        return ["FAIL: docs/delivery.md: missing %r section" % PUBLISHED_V091_HEADING]
+    body = delivery_raw.split(PUBLISHED_V091_HEADING, 1)[1]
+    for marker in ("\n## ", "\n### "):
+        body = body.split(marker, 1)[0]
+    published = " ".join(body.split())
+
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    source_sha = record["source_sha"]
+    if source_sha not in published:
+        problems.append("FAIL: docs/delivery.md: published v0.9.1 section omits "
+                        "the source commit %s" % source_sha)
+    digests = record["asset_digests"]
+    if len(digests) != 11:
+        problems.append("FAIL: docs/delivery.md: v0.9.1 release record carries %d "
+                        "asset digests, expected 11" % len(digests))
+    for name, sha256 in sorted(digests.items()):
+        row = "| `%s` | `%s` |" % (name, sha256)
+        if row not in published:
+            problems.append("FAIL: docs/delivery.md: published v0.9.1 table lacks "
+                            "the row %r" % row)
+    for label, run in (("qualification", record["qualification"]),
+                       ("publisher", record["publisher"])):
+        link = "actions/runs/%s/attempts/%s" % (run["run_id"], run["run_attempt"])
+        if link not in published:
+            problems.append("FAIL: docs/delivery.md: published v0.9.1 section omits "
+                            "the %s run link %s" % (label, link))
+    if "unsigned and unnotarized" not in published:
+        problems.append("FAIL: docs/delivery.md: published v0.9.1 section does not "
+                        "state the release is unsigned and unnotarized")
+    if "supersedes v0.9.0" not in published:
+        problems.append("FAIL: docs/delivery.md: published v0.9.1 section does not "
+                        "state that it supersedes v0.9.0")
+    if ADOPTION_SENTENCE_V091 not in published:
+        problems.append("FAIL: docs/delivery.md: published v0.9.1 section omits the "
+                        "adoption sentence")
+    return problems
+
+
 def check_adoption_claims(published):
     """Bind the visible-checkpoint prose to the macOS adoption record's keys.
 
@@ -384,6 +435,7 @@ def main(argv):
 
     problems.extend(check_priv())
     problems.extend(check_published())
+    problems.extend(check_published_v091())
 
     if problems:
         for problem in problems:

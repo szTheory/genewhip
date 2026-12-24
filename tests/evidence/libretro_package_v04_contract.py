@@ -2,11 +2,11 @@
 """Historical record for the published v0.4.0 Linux Libretro package.
 
 This is no longer a live 0.4.0 packaging contract. The repository has a single
-authoritative version literal, and that literal is now 0.9.0, so building a
+authoritative version literal, and that literal is now 0.9.1, so building a
 0.4.0 archive from the current tree would be a false label. Instead this record
 asserts the committed evidence for the published v0.4.0 release (its qualified
 outcome, downloaded-byte verification, unsigned/unnotarized signature status and
-recorded asset digests) and confirms the live tree has moved to 0.9.0.
+recorded asset digests) and confirms the live tree has moved to 0.9.1.
 """
 from __future__ import annotations
 
@@ -54,13 +54,13 @@ def main() -> int:
           "published v0.4.0 Linux libretro archive SHA-256 has changed")
 
     # The live tree has moved on: the 0.4.0 packaging path is retired rather
-    # than relabelling 0.9.0 source as 0.4.0.
+    # than relabelling 0.9.1 source as 0.4.0.
     cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
     adapter = (ROOT / "src/libretro/adapter.c").read_text(encoding="utf-8")
     info_text = (ROOT / "packaging/libretro/genewhip_libretro.info").read_text(encoding="utf-8")
-    check("project(Genewhip VERSION 0.9.0" in cmake, "live CMake project version is not 0.9.0")
-    check('library_version = "0.9.0"' in adapter, "live libretro library_version is not 0.9.0")
-    check('version = "0.9.0"' in info_text, "live .info version is not 0.9.0")
+    check("project(Genewhip VERSION 0.9.1" in cmake, "live CMake project version is not 0.9.1")
+    check('library_version = "0.9.1"' in adapter, "live libretro library_version is not 0.9.1")
+    check('version = "0.9.1"' in info_text, "live .info version is not 0.9.1")
 
     print("PASS: libretro_package_v04_contract (historical v0.4.0 release record)")
     return 0
