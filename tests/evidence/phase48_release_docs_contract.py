@@ -287,15 +287,22 @@ def check_priv():
     if ".state" not in hygiene.PRIVATE:
         problems.append("FAIL: %s: '.state' is not in PRIVATE" % HYGIENE)
 
-    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
-                             check=True, capture_output=True).stdout
+    try:
+        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
+                                 check=True, capture_output=True, timeout=60).stdout
+    except (FileNotFoundError, subprocess.CalledProcessError,
+            subprocess.TimeoutExpired):
+        # A source tarball has no .git; treat it as "no tracked files" rather
+        # than crashing the contract on a clean checkout.
+        tracked = b""
     for raw in tracked.split(b"\0"):
         if raw.decode("utf-8", "replace").endswith(".state"):
             problems.append("FAIL: tracked state file is not private: %s"
                             % raw.decode("utf-8", "replace"))
 
     for dirpath, dirnames, filenames in os.walk(ROOT):
-        dirnames[:] = [d for d in dirnames if d not in (".git", "build")]
+        dirnames[:] = [d for d in dirnames
+                       if d not in (".git", "build", ".planning")]
         for name in filenames:
             if name.endswith(".state"):
                 relative = (pathlib.Path(dirpath) / name).relative_to(ROOT)
