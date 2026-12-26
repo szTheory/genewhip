@@ -312,3 +312,28 @@ swap. A 48,000 Hz old state is refused on a 44,100 Hz machine with
 supports compatibility only for the tested authored E pre-run state and these
 rates; it does not establish that arbitrary audio-enabled PAL states from the
 earlier implementation have equivalent trajectories.
+
+### Phase 52 fresh-process replay and SRAM evidence
+
+`state_replay_process_contract` extends the independent-process check to the
+authored `independent-game-v2` image (SHA-256
+`7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb`). Each
+child selects PAL-E or NTSC-U explicitly at 48 kHz; the E selection overrides
+the image's JUE header. Both profiles are tested at the eighth completed field
+stop and at eight selected field periods plus 12,345 ticks, inside active line
+3. The process driver checks each child invocation, its exit status and the
+exact state file before comparing continuation results.
+
+The source seeds a nonzero 8 KiB SRAM pattern through `gw_set_save_data`. The
+fresh destination seeds a different pattern, restores the source state and
+checks every byte through `gw_get_save_data`, including after each continued
+field. The checkpoint retains an audible PCM queue and a positive first index.
+The restored queue and index, exact PCM bytes, field metadata, defined pixels,
+and canonical state are compared. A future Right+B event and a later release
+remain queued at save; the restored and uninterrupted guest positions and PSG
+action latch match, while a no-event control differs at both guest-visible
+words. The field and mid-field pairs each continue for eight stops, with the
+first-swap state difference restricted to the roster-derived active pixel
+buffer and CRC; state bytes match exactly after the next swap. These results
+cover this pinned authored image and the stated configuration only. Host-seeded
+SRAM evidence demonstrates state rollback; it does not imply guest SRAM writes.
