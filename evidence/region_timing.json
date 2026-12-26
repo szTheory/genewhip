@@ -1,0 +1,101 @@
+{
+  "schema": "genewhip-region-timing-v1",
+  "schema_version": 1,
+  "scope": "v0.10 source-bound region and V28 timing targets; API 12 observations are baseline evidence, not PAL acceptance",
+  "target_values": {
+    "a10001_upper_bits": {"NTSC-J": "0x00", "NTSC-U": "0x80", "PAL-Europe": "0xc0", "mask": "0xc0"},
+    "clock_hz": {"NTSC": 53693175, "PAL": 53203424},
+    "clock_ratio_pal_to_ntsc": {"numerator": 53203424, "denominator": 53693175},
+    "line_ticks": 3420,
+    "active_lines": 224,
+    "field_lines": {"NTSC-V28": 262, "PAL-V28": 313},
+    "field_ticks": {"NTSC-V28": 896040, "PAL-V28": 1070460},
+    "counter": {
+      "NTSC-V28": {"ranges": [[0, 234], [485, 511]], "counts": [235, 27], "total": 262},
+      "PAL-V28": {"ranges": [[0, 258], [458, 511]], "counts": [259, 54], "total": 313}
+    },
+    "counter_projection": "low byte; jump to second range and wrap to zero"
+  },
+  "sources": [
+    {"id": "sega-technical-overview-p72", "authority": "primary", "citation": "Sega Genesis Technical Overview, p.72, MODE/VMOD fields: https://segaretro.org/images/1/18/GenesisTechnicalOverview.pdf#page=72"},
+    {"id": "sega-software-manual-p143", "authority": "primary", "citation": "Sega Genesis Software Manual, p.143, region selection bits: https://nemesis.hacking-cult.org/MegaDrive/Documentation/GenesisSoftwareManual.pdf#page=143"},
+    {"id": "sega-32x-manual-p52", "authority": "primary", "citation": "Sega 32X Hardware Manual, printed p.52: https://consolemods.org/wiki/images/e/e9/32X_Hardware_Manual_1994_Sega_text.pdf#page=54"},
+    {"id": "gendev-t519", "authority": "measured-secondary", "citation": "gendev thread 519, measured line period of 3420 master ticks; retrieval identity evidence/vdp-sources/gendev-t519.json"},
+    {"id": "kabuto-v28", "authority": "measured-secondary", "citation": "Kabuto V28 HV counter model: https://plutiedev.com/mirror/kabuto-hardware-notes"},
+    {"id": "sega-software-manual-raster", "authority": "primary", "citation": "Sega Genesis Software Manual, p.6, reports PAL 312 lines: https://nemesis.hacking-cult.org/MegaDrive/Documentation/GenesisSoftwareManual.pdf#page=14"}
+  ],
+  "rows": [
+    {
+      "constant": "A10001.GUEST_REGION_MASK",
+      "authority_class": "primary",
+      "citation": "Sega Technical Overview p.72 and Software Manual p.143; J=00, U=10, E=11 in upper mask C0",
+      "fixture": "tests/devices/roms/region-U.bin",
+      "fixture_digest": "100eedc98ec40035c019713e5edd743dd4799152f13b3a851d0034a4fb856486",
+      "status": "modeled",
+      "control": {"failing_before": "E twin on API 12 reports 80, not independent expected C0", "passing_after": "U control reports 80 under mask C0; literal J/U/E target table is independently asserted"}
+    },
+    {
+      "constant": "GW_MASTER_HZ.NTSC",
+      "authority_class": "primary",
+      "citation": "Sega 32X Hardware Manual printed p.52 gives 53693175 Hz NTSC",
+      "fixture": "tests/devices/roms/region-U.bin",
+      "fixture_digest": "100eedc98ec40035c019713e5edd743dd4799152f13b3a851d0034a4fb856486",
+      "status": "modeled",
+      "control": {"failing_before": "independent literal changed to 53693176 is rejected", "passing_after": "U measured field period is 896040 ticks = 262 * 3420"}
+    },
+    {
+      "constant": "A10001.GUEST_REGION_MASK.PAL_E",
+      "authority_class": "primary",
+      "citation": "Sega Technical Overview p.72 and Software Manual p.143; Europe upper pair is C0 under mask C0",
+      "fixture": "tests/devices/roms/region-E.bin",
+      "fixture_digest": "b6652c2efcf74e0708d1087e2df7c064cf07fb7a75405426480d8fc00252b67c",
+      "status": "not-implemented",
+      "control": "Phase 50 E profile guest-bit control; API 12 E baseline currently reports 80 rather than independent C0 target"
+    },
+    {
+      "constant": "GW_LINE_TICKS",
+      "authority_class": "measured-secondary",
+      "citation": "gendev t=519 measured line period is 3420 master ticks",
+      "fixture": "tests/devices/roms/region-U.bin",
+      "fixture_digest": "100eedc98ec40035c019713e5edd743dd4799152f13b3a851d0034a4fb856486",
+      "status": "modeled",
+      "control": {"failing_before": "independent literal changed to 3421 is rejected", "passing_after": "262 * 3420 = 896040 and 313 * 3420 = 1070460"}
+    },
+    {
+      "constant": "GW_LINES_PER_FIELD.NTSC_V28",
+      "authority_class": "measured-secondary",
+      "citation": "Kabuto V28 NTSC counter ranges 000..0EA and 1E5..1FF",
+      "fixture": "tests/devices/roms/region-U.bin",
+      "fixture_digest": "100eedc98ec40035c019713e5edd743dd4799152f13b3a851d0034a4fb856486",
+      "status": "modeled",
+      "control": {"failing_before": "a 312-line substitution is rejected", "passing_after": "inclusive ranges sum 235 + 27 = 262 with jump and wrap to zero"}
+    },
+    {
+      "constant": "GW_MASTER_HZ.PAL",
+      "authority_class": "primary",
+      "citation": "Sega 32X Hardware Manual printed p.52 gives 53203424 Hz PAL",
+      "fixture": "",
+      "fixture_digest": "",
+      "status": "not-implemented",
+      "control": "Phase 51 PAL profile clock control; no PAL runtime observation exists"
+    },
+    {
+      "constant": "GW_LINES_PER_FIELD.PAL_V28",
+      "authority_class": "measured-secondary",
+      "citation": "Kabuto V28 PAL ranges 000..102 and 1CA..1FF; Sega manual p.6 instead reports 312, discrepancy cause unknown",
+      "fixture": "",
+      "fixture_digest": "",
+      "status": "not-implemented",
+      "control": "Phase 51 counter-jump and field-stop control; 313-line V28 target is not a runtime result"
+    },
+    {
+      "constant": "GW_LINES_PER_FIELD.PAL_MANUAL_CONFLICT",
+      "authority_class": "unknown",
+      "citation": "Sega manual p.6 reports 312 while measured-secondary V28 ranges total 313; exact mode/counting boundary remains unknown",
+      "fixture": "",
+      "fixture_digest": "",
+      "status": "declared-unknown",
+      "control": "Resolve only with a mode-specific independent raster control; do not silently replace the V28 target"
+    }
+  ]
+}

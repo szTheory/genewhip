@@ -80,8 +80,170 @@ static int run_image(const char *path, unsigned char expected_region, Observatio
     return 0;
 }
 
+static int state_mode(int argc, char **argv)
+{
+    int saving = strcmp(argv[1], "--save-two") == 0;
+    int consuming = strcmp(argv[1], "--consume-two") == 0;
+    int trajectory = strcmp(argv[1], "--trajectory") == 0;
+    int restored_trajectory = strcmp(argv[1], "--trajectory-restore") == 0;
+    if ((saving || consuming) ? argc != 4 :
+        (restored_trajectory ? (argc != 4 && argc != 5) :
+         (trajectory ? (argc != 3 && argc != 4) : 1))) return 2;
+    unsigned char rom[16384];
+    if (!read_image(argv[2], rom) || rom[0x1f0] != 'U') return 3;
+    gw_config cfg = INIT(gw_config);
+    cfg.profile = GW_PROFILE_VA3_NTSC_U;
+    cfg.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
+    cfg.port_device[0] = GW_DEVICE_PAD3;
+    cfg.audio_rate_hz = 48000;
+    gw_machine *m = NULL;
+    if (gw_create(&cfg, &m) != GW_OK) return 4;
+    gw_load_result loaded = INIT(gw_load_result);
+    if (gw_load_rom_ex(m, rom, sizeof(rom), &loaded) != GW_OK || loaded.flags != 0) return 5;
+    if (saving) {
+        for (unsigned i = 0; i < 2; ++i) {
+            gw_diagnostic_record info = INIT(gw_diagnostic_record);
+            gw_event pad = INIT(gw_event);
+            gw_run_result run = INIT(gw_run_result);
+            if (gw_get_diagnostics(m, &info) != GW_OK) return 6;
+            pad.tick = info.tick; pad.type = GW_EVENT_PAD_STATE;
+            if (gw_schedule_event(m, &pad) != GW_OK ||
+                gw_run_until(m, info.tick + GW_FIELD_TICKS, &run) != GW_OK ||
+                run.stop_reason != GW_STOP_FIELD_COMPLETE) return 7;
+        }
+        uint32_t size = 0;
+        if (gw_get_state_size(m, &size) != GW_OK || size != 537041) return 8;
+        unsigned char *bytes = malloc(size);
+        if (!bytes) return 9;
+        gw_state_result result = INIT(gw_state_result);
+        if (gw_get_state_data(m, bytes, size, &result) != GW_OK) return 10;
+        FILE *f = fopen(argv[3], "wb");
+        int ok = 0;
+        if (f) {
+            size_t wrote = fwrite(bytes, 1, size, f);
+            int closed = fclose(f);
+            ok = wrote == size && closed == 0;
+        }
+        free(bytes);
+        gw_destroy(m);
+        return ok ? 0 : 11;
+    }
+    if (consuming || restored_trajectory) {
+        FILE *f = fopen(argv[3], "rb");
+        uint32_t size = 0;
+        if (!f || gw_get_state_size(m, &size) != GW_OK) return 12;
+        unsigned char *bytes = malloc(size);
+        if (!bytes) return 13;
+        int ok = fread(bytes, 1, size, f) == size && fgetc(f) == EOF && !ferror(f);
+        fclose(f);
+        gw_state_load_result result = INIT(gw_state_load_result);
+        gw_status loaded_state = ok ? gw_set_state_data(m, bytes, size, &result) : GW_ERROR_UNSUPPORTED;
+        if (!ok || loaded_state != GW_OK || result.emulated_tick != 1662136u) {
+            fprintf(stderr, "state consume status=%u reason=%u tick=%llu\n", loaded_state,
+                result.reason, (unsigned long long)result.emulated_tick);
+            free(bytes); gw_destroy(m); return 14;
+        }
+        free(bytes);
+        if (consuming) { gw_destroy(m); return 0; }
+    }
+    if (saving) return 15;
+    if (!consuming && !restored_trajectory) {
+        for (unsigned i = 0; i < 2; ++i) {
+            gw_diagnostic_record info = INIT(gw_diagnostic_record);
+            gw_event pad = INIT(gw_event);
+            gw_run_result run = INIT(gw_run_result);
+            if (gw_get_diagnostics(m, &info) != GW_OK) return 16;
+            pad.tick = info.tick; pad.type = GW_EVENT_PAD_STATE;
+            if (gw_schedule_event(m, &pad) != GW_OK ||
+                gw_run_until(m, info.tick + GW_FIELD_TICKS, &run) != GW_OK ||
+                run.stop_reason != GW_STOP_FIELD_COMPLETE) return 17;
+        }
+    }
+    for (unsigned i = 0; i < 6; ++i) {
+        gw_diagnostic_record info = INIT(gw_diagnostic_record);
+        gw_event pad = INIT(gw_event);
+        gw_run_result run = INIT(gw_run_result);
+        if (gw_get_diagnostics(m, &info) != GW_OK) return 18;
+        pad.tick = info.tick; pad.type = GW_EVENT_PAD_STATE;
+        pad.mask = (i < 2) ? 16u : 0u;
+        if (gw_schedule_event(m, &pad) != GW_OK ||
+            gw_run_until(m, info.tick + GW_FIELD_TICKS, &run) != GW_OK ||
+            run.stop_reason != GW_STOP_FIELD_COMPLETE) return 19;
+        gw_video_field field = INIT(gw_video_field);
+        const uint32_t *pixels = NULL;
+        if (gw_get_video_field(m, &field, &pixels) != GW_OK) return 20;
+        uint64_t pixel_hash = UINT64_C(0xcbf29ce484222325);
+        for (unsigned y = 0; y < field.height; ++y)
+            for (unsigned x = 0; x < field.width; ++x) {
+                uint32_t pixel = pixels[(size_t)y * (field.pitch_bytes / 4u) + x];
+                for (unsigned shift = 0; shift < 32; shift += 8) {
+                    pixel_hash ^= (uint8_t)(pixel >> shift);
+                    pixel_hash *= UINT64_C(0x100000001b3);
+                }
+            }
+        int16_t samples[GW_AUDIO_QUEUE_FRAMES * 2];
+        gw_audio_read_result audio = INIT(gw_audio_read_result);
+        if (gw_audio_read(m, samples, GW_AUDIO_QUEUE_FRAMES, &audio) != GW_OK || audio.lost != 0) return 21;
+        uint64_t pcm_hash = UINT64_C(0xcbf29ce484222325);
+        for (uint32_t j = 0; j < audio.produced * 2u; ++j) {
+            uint16_t sample = (uint16_t)samples[j];
+            pcm_hash ^= (uint8_t)sample; pcm_hash *= UINT64_C(0x100000001b3);
+            pcm_hash ^= (uint8_t)(sample >> 8); pcm_hash *= UINT64_C(0x100000001b3);
+        }
+        uint32_t size = 0;
+        if (gw_get_state_size(m, &size) != GW_OK) return 22;
+        unsigned char *state = malloc(size);
+        if (!state) return 23;
+        gw_state_result saved = INIT(gw_state_result);
+        if (gw_get_state_data(m, state, size, &saved) != GW_OK) { free(state); return 24; }
+        const char *state_dir = trajectory ? (argc == 4 ? argv[3] : NULL) :
+            (restored_trajectory ? (argc == 5 ? argv[4] : NULL) : NULL);
+        if (state_dir) {
+            char state_path[4096];
+            int length = snprintf(state_path, sizeof(state_path), "%s/field-%u.state", state_dir, i);
+            if (length < 0 || (size_t)length >= sizeof(state_path)) { free(state); return 26; }
+            FILE *state_file = fopen(state_path, "wb");
+            int wrote_ok = 0;
+            if (state_file) {
+                size_t wrote = fwrite(state, 1, size, state_file);
+                int closed = fclose(state_file);
+                wrote_ok = wrote == size && closed == 0;
+            }
+            if (!wrote_ok) { free(state); return 27; }
+        }
+        uint64_t state_hash = UINT64_C(0xcbf29ce484222325);
+        uint64_t body_hash = UINT64_C(0xcbf29ce484222325);
+        for (uint32_t j = 0; j < size; ++j) {
+            state_hash ^= state[j]; state_hash *= UINT64_C(0x100000001b3);
+        }
+        for (uint32_t j = 64; j < size; ++j) {
+            body_hash ^= state[j]; body_hash *= UINT64_C(0x100000001b3);
+        }
+        uint32_t crc = (uint32_t)state[32] | ((uint32_t)state[33] << 8) |
+            ((uint32_t)state[34] << 16) | ((uint32_t)state[35] << 24);
+        uint64_t sequence = 0;
+        for (unsigned j = 0; j < 8; ++j) sequence |= (uint64_t)state[56 + j] << (j * 8);
+        free(state);
+        uint8_t ram[4];
+        if (gw_peek_memory(m, 0xff0000, ram, sizeof(ram)) != GW_OK) return 25;
+        printf("%u,%llu,%llu,%u,%02x%02x%02x%02x,%016llx,%u,%016llx,%016llx,%016llx,%llu,%08x\n",
+            i, (unsigned long long)run.actual_tick,
+            (unsigned long long)(field.end_tick - field.start_tick), run.stop_reason,
+            ram[0], ram[1], ram[2], ram[3], (unsigned long long)pixel_hash,
+            audio.produced, (unsigned long long)pcm_hash, (unsigned long long)state_hash,
+            (unsigned long long)body_hash, (unsigned long long)sequence, crc);
+    }
+    gw_destroy(m);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc > 1 && (strcmp(argv[1], "--save-two") == 0 ||
+                     strcmp(argv[1], "--consume-two") == 0 ||
+                     strcmp(argv[1], "--trajectory") == 0 ||
+                     strcmp(argv[1], "--trajectory-restore") == 0))
+        return state_mode(argc, argv);
     if (argc != 3 || gw_api_version() != 12) return 2;
     Observation e = {0}, u = {0};
     if (run_image(argv[1], 'E', &e) || run_image(argv[2], 'U', &u)) return 3;

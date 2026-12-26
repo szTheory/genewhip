@@ -247,3 +247,21 @@ over the machine, bounded and allocation-free. `gw_set_state_data` is const over
 the caller's bytes and allocation-free, and writes the machine only after every
 gate and the checksum pass, so a refusal leaves it byte-identical; it is not
 const over the machine, because it writes the machine on success.
+
+## Legacy timing compatibility policy (v0.10)
+
+A v0.9.1 legacy state may be restored only into a machine proven equivalent to
+its NTSC-U timing and only after the existing ROM, format, behaviour revision
+and configuration identity checks pass. A state made by running an E-declaring
+cartridge on the old NTSC-U core is still an NTSC-U state; the declaration alone
+does not make it a PAL state. Same-ROM identity does not authorize restore into
+Japan, PAL, or any profile whose equivalence has not been established. Explicit
+overrides do not bypass this rule. Refusal happens before execution state or
+battery SRAM changes.
+
+This policy is distinct from the existing API 12 wrong-ROM and incompatible-
+configuration refusal tests. Those prove identity gates and atomicity for the
+current fixed NTSC configuration. `evidence/region_legacy.json` records an
+archive-generated U save and continuation digests; the bytes themselves are
+temporary. Cross-profile refusal is a future profile integration control, not a
+claim made by the v0.9.1 fixture replay.

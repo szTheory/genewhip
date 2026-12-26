@@ -79,3 +79,76 @@ documented header span, emits a closed label vocabulary and asserts no load
 outcome. Agreement with the core is `one-directional` and the core's typed
 reason is `authoritative`; the classifier may add advisory region labels but
 never contradicts an accepted or rejected load.
+
+## v0.10 region and timing policy (REG-01..REG-03)
+
+This section records the accepted policy for region-profile selection and the
+evidence required before it is implemented. It does not describe API 12 runtime
+behavior: API 12 still classifies the declaration only, admits E with an
+unmodeled-PAL notice, and runs the built-in NTSC-U timing. RG-1..RG-9 remain the
+historical v0.5 admission contract.
+
+### Declaration matrix
+
+The decoder examines exactly bytes `[0x1f0, 0x1f3)` after raw, SMD, or MDX
+decoding. Explicit supported overrides take precedence over every declaration
+below. Otherwise a sole declaration selects its corresponding profile; mixed
+declarations use U, then J, then E. J means NTSC-J, U means NTSC-U, and E means
+PAL Europe. `E`, `e`, and the complete `EUR` alias declare Europe. Letter
+declarations can appear in any order and spaces or NUL bytes pad the field.
+Blank, all-NUL, and space/NUL-only fields retain NTSC-U.
+
+| Padded hexadecimal nibble | Policy result | Notes |
+|---|---|---|
+| `0` | unsupported | ASCII zero is not a blank/NUL declaration |
+| `1` | NTSC-J | bit 0 |
+| `2` | unsupported | reserved bit 1 only |
+| `3` | NTSC-J | bit 0 plus reserved bit 1 |
+| `4` | NTSC-U | bit 2 |
+| `5` | NTSC-U | U precedes J |
+| `6` | NTSC-U | U precedes reserved bit 1 |
+| `7` | NTSC-U | U precedes J and reserved bit 1 |
+| `8` | unsupported | Europe-only numeric mask remains unsupported |
+| `9` | NTSC-J | J bit is set |
+| `A` | unsupported | reserved bit 1 plus bit 3 |
+| `B` | NTSC-J | J precedes Europe |
+| `C` | NTSC-U | U precedes Europe |
+| `D` | NTSC-U | U precedes J |
+| `E` | PAL Europe | literal E/e takes letter precedence |
+| `F` | NTSC-U | U precedes J and Europe |
+
+The nibble bits are J=bit 0, U=bit 2, Europe=bit 3; bit 1 is unsupported.
+For numeric masks, unsupported-only forms `8`, `0`, `2`, and `A` remain
+unsupported, while combinations containing J or U retain admission and choose
+U before J, including lowercase `c` and `f`. Literal E/e is handled as a
+letter declaration before hex parsing.
+Current API 12 outcomes are separately pinned by `region_notice_contract` and
+do not select or configure a timing profile.
+
+Malformed content is rejected before override application: unknown bytes,
+ambiguous suffixes, partial aliases, and SECAM do not become supported because
+an override was supplied. Explicit J, U, and E overrides are the only supported
+override values. Existing API 12 typed admission and refusal outcomes remain
+unchanged until the profile implementation phase.
+
+### Independent timing evidence
+
+`evidence/region_timing.json` is the source-bound ledger. Its values are
+independent of Genewhip's compiled constants. Sega's Technical Overview p.72
+and Software Manual p.143 identify upper A10001 pairs J=`00`, U=`10`, and
+Europe=`11`. Sega's 32X manual printed p.52 gives 53,693,175 Hz NTSC and
+53,203,424 Hz PAL clocks. The gendev t=519 measurement records 3,420 ticks per
+line. The Kabuto V28 counter model is measured-secondary evidence: NTSC spans
+`0x000..0x0ea` then `0x1e5..0x1ff` (235+27=262); PAL spans
+`0x000..0x102` then `0x1ca..0x1ff` (259+54=313), including the documented
+jump and wrap to zero. The line-register projection and field tick totals are
+checked independently. Sega's 312-line PAL table remains cited; the origin of
+the 312/313 disagreement is unknown. The 224 active lines are distinct from
+262/313 total lines. PAL timing remains a future target until a runtime control
+exists.
+
+The authored E/U images are independent controls. The API 12 observation is
+that both report NTSC-U guest bits and 896,040 ticks per field, with E carrying
+the unmodeled-PAL notice. This is a failing-before record for the future E
+expectation, not a PAL timing pass. No unavailable hardware observation is
+implied.

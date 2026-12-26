@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Independent API-12 observation and source-bound region target contract."""
+import copy
+import csv
+import hashlib
+import importlib.util
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+from fractions import Fraction
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+LEDGER = ROOT / "evidence/region_timing.json"
+E_FIXTURE = "tests/devices/roms/region-E.bin"
+U_FIXTURE = "tests/devices/roms/region-U.bin"
+ASSEMBLY = "tests/devices/roms/pal.s"
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def validate_targets(doc):
+    values = doc["target_values"]
+    assert values["a10001_upper_bits"] == {
+        "NTSC-J": "0x00", "NTSC-U": "0x80", "PAL-Europe": "0xc0", "mask": "0xc0"}
+    assert values["clock_hz"] == {"NTSC": 53693175, "PAL": 53203424}
+    assert values["line_ticks"] == 3420 and values["active_lines"] == 224
+    assert values["field_lines"] == {"NTSC-V28": 262, "PAL-V28": 313}
+    assert values["field_ticks"] == {"NTSC-V28": 896040, "PAL-V28": 1070460}
+    assert 262 * values["line_ticks"] == values["field_ticks"]["NTSC-V28"]
+    assert 313 * values["line_ticks"] == values["field_ticks"]["PAL-V28"]
+    assert Fraction(values["clock_hz"]["PAL"], values["clock_hz"]["NTSC"]) == Fraction(53203424, 53693175)
+    assert values["counter"]["NTSC-V28"] == {
+        "ranges": [[0, 234], [485, 511]], "counts": [235, 27], "total": 262}
+    assert values["counter"]["PAL-V28"] == {
+        "ranges": [[0, 258], [458, 511]], "counts": [259, 54], "total": 313}
+    rows = {row["constant"]: row for row in doc["rows"]}
+    assert rows["GW_MASTER_HZ.PAL"]["status"] == "not-implemented"
+    assert rows["A10001.GUEST_REGION_MASK.PAL_E"]["status"] == "not-implemented"
+    assert rows["GW_LINES_PER_FIELD.PAL_V28"]["status"] == "not-implemented"
+    assert rows["GW_LINES_PER_FIELD.PAL_MANUAL_CONFLICT"]["status"] == "declared-unknown"
+    assert rows["A10001.GUEST_REGION_MASK.PAL_E"]["fixture"] == E_FIXTURE
+    assert "312" in rows["GW_LINES_PER_FIELD.PAL_MANUAL_CONFLICT"]["citation"]
+    assert "313" in rows["GW_LINES_PER_FIELD.PAL_MANUAL_CONFLICT"]["citation"]
+    return rows
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1] != "--helper":
+        print("usage: region_probe_contract.py --helper PATH", file=sys.stderr)
+        return 2
+    helper = pathlib.Path(sys.argv[2]).resolve()
+    e_path, u_path = ROOT / E_FIXTURE, ROOT / U_FIXTURE
+    doc = json.loads(LEDGER.read_text())
+    spec = importlib.util.spec_from_file_location(
+        "gw_region_evidence_authority", ROOT / "tests/evidence/evidence_authority.py")
+    authority = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(authority)
+    authority.validate_ledger(doc)
+    rows = validate_targets(doc)
+    legacy = json.loads((ROOT / "evidence/region_legacy.json").read_text())
+    assert rows["A10001.GUEST_REGION_MASK"]["fixture_digest"] == sha(u_path)
+    assert rows["A10001.GUEST_REGION_MASK"]["fixture"] == U_FIXTURE
+    assert rows["A10001.GUEST_REGION_MASK.PAL_E"]["fixture_digest"] == sha(e_path)
+    assert rows["GW_LINE_TICKS"]["fixture_digest"] == sha(u_path)
+    assert sha(ROOT / ASSEMBLY) == "d1a12373fd903c4994e060d4fbcc030ba1f57ba813e9cff69704b034db7ebb46"
+    policy = (ROOT / "docs/policy/region-timing-checklist.md").read_text()
+    expected_matrix = {
+        "0": "unsupported", "1": "NTSC-J", "2": "unsupported", "3": "NTSC-J",
+        "4": "NTSC-U", "5": "NTSC-U", "6": "NTSC-U", "7": "NTSC-U",
+        "8": "unsupported", "9": "NTSC-J", "A": "unsupported", "B": "NTSC-J",
+        "C": "NTSC-U", "D": "NTSC-U", "E": "PAL Europe", "F": "NTSC-U"}
+    for nibble, result in expected_matrix.items():
+        assert f"| `{nibble}` | {result} |" in policy, nibble
+    for term in ("U before J", "U, then J, then E", "lowercase `c` and `f`",
+                 "Malformed content is rejected before override"):
+        assert term in policy, term
+    e, u = e_path.read_bytes(), u_path.read_bytes()
+    assert len(e) == len(u) == 16384 and [i for i, pair in enumerate(zip(e, u)) if pair[0] != pair[1]] == [0x1f0]
+    assert e[0x1f0] == ord("E") and u[0x1f0] == ord("U")
+    result = subprocess.run([str(helper), str(e_path), str(u_path)], cwd=ROOT,
+                            check=False, capture_output=True, text=True, timeout=30)
+    if result.returncode:
+        raise AssertionError(f"region probe failed ({result.returncode}): {result.stderr}")
+    assert "expected C0/1070460" in result.stdout and "counter=1" in result.stdout
+
+    # Recreate the archive-pinned state and the canonical six-field transcript.
+    # State bytes and comparison captures live only under this temporary root.
+    with tempfile.TemporaryDirectory(prefix="genewhip-region-contract-") as temporary:
+        scratch = pathlib.Path(temporary)
+        state = scratch / "legacy-u.state"
+        uninterrupted_dir = scratch / "uninterrupted"
+        restored_dir = scratch / "restored"
+        uninterrupted_dir.mkdir()
+        restored_dir.mkdir()
+        subprocess.run([str(helper), "--save-two", str(u_path), str(state)],
+                       check=True, timeout=30, capture_output=True)
+        expected_state = legacy["baseline"]["state"]
+        assert state.stat().st_size == expected_state["size"] == 537041
+        assert sha(state) == expected_state["sha256"]
+        subprocess.run([str(helper), "--consume-two", str(u_path), str(state)],
+                       check=True, timeout=30, capture_output=True)
+        run = subprocess.run([str(helper), "--trajectory", str(u_path), str(uninterrupted_dir)],
+                             check=True, timeout=30, capture_output=True, text=True)
+        transcript = run.stdout.encode("utf-8")
+        expected_replay = legacy["continuation"]
+        assert hashlib.sha256(transcript).hexdigest() == expected_replay["canonical_transcript_sha256"]
+        rows_text = list(csv.reader(run.stdout.splitlines()))
+        assert len(rows_text) == expected_replay["fields"] == 6
+        assert [int(row[0]) for row in rows_text] == list(range(6))
+        assert [row[9] for row in rows_text] == expected_replay["field_state_body_fnv1a64"]
+        assert [int(row[10]) for row in rows_text] == expected_replay["inspection_sequence"]
+        assert [row[11] for row in rows_text] == expected_replay["crc32"]
+        restored = subprocess.run([str(helper), "--trajectory-restore", str(u_path),
+                                   str(state), str(restored_dir)], check=True,
+                                  timeout=30, capture_output=True, text=True)
+        restored_rows = list(csv.reader(restored.stdout.splitlines()))
+        assert len(restored_rows) == 6
+        for index, (straight, resumed) in enumerate(zip(rows_text, restored_rows)):
+            assert straight[:8] == resumed[:8], f"field {index}: output trajectory changed"
+            if index == 0:
+                assert straight[10] == resumed[10] and straight[8] != resumed[8]
+                uninterrupted = (uninterrupted_dir / "field-0.state").read_bytes()
+                restored_state = (restored_dir / "field-0.state").read_bytes()
+                expected_differences = {
+                    133395 + (y * 320 + x) * 4 + 2
+                    for y in range(224) for x in range(256)}
+                expected_differences.update(range(32, 36))  # CRC covers the expected body difference.
+                actual_differences = {i for i, (a, b) in enumerate(zip(uninterrupted, restored_state)) if a != b}
+                assert actual_differences == expected_differences
+                pixel_differences = expected_differences - set(range(32, 36))
+                assert all(uninterrupted[i] == 0xff and restored_state[i] == 0
+                           for i in pixel_differences)
+                assert uninterrupted[32:36] != restored_state[32:36]
+            else:
+                assert straight == resumed, f"field {index}: state body/header diverged after first swap"
+                assert ((uninterrupted_dir / f"field-{index}.state").read_bytes()[64:] ==
+                        (restored_dir / f"field-{index}.state").read_bytes()[64:])
+
+    golden = ROOT / "tests/evidence/state_golden.txt"
+    expected_golden = "777ac42090985b477575d16fc039c98b343ee80a1ad22fe9305ef510e638256d"
+    golden_bytes = golden.read_bytes()
+    def valid_golden_pin(data):
+        return hashlib.sha256(data).hexdigest() == expected_golden
+    assert valid_golden_pin(golden_bytes), "raster-toy golden pin identity changed"
+    assert not valid_golden_pin(golden_bytes + b"altered"), "altered raster-toy pin was accepted"
+
+    inventory = (ROOT / "docs/policy/region-timing-inventory.md").read_text()
+    required_inventory_rows = (
+        "Master tick scheduler", "68000 and Z80 timing", "VDP counters, FIFO and interrupts",
+        "Rendering and field publication", "Audio and PCM conversion", "State reconstruction",
+        "Libretro region and FPS", "Desktop pacing", "Diagnostic and evidence tools",
+        "Checked non-consumers")
+    def validate_inventory(text):
+        missing = [row for row in required_inventory_rows if f"| {row} |" not in text]
+        assert not missing, f"inventory rows missing: {missing}"
+        for path in ("include/genewhip/genewhip.h", "src/core.c", "src/vdp.c", "src/z80_bus.c",
+                     "src/audio_out.c", "src/state.c", "src/io.c", "src/libretro/adapter.c",
+                     "src/render.c", "tools/desktop/main_sdl.c", "tools/session/session.c",
+                     "tools/session/route_controller.c", "tools/evidence/core_benchmark.c"):
+            assert (ROOT / path).is_file(), path
+    validate_inventory(inventory)
+    try:
+        validate_inventory(inventory.replace("| Audio and PCM conversion |", "| Missing audio row |", 1))
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("missing inventory row was accepted")
+
+    # Negative controls are independent of the C implementation and constants.
+    changed = copy.deepcopy(doc)
+    changed["target_values"]["clock_hz"]["NTSC"] += 1
+    try:
+        validate_targets(changed)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("altered clock target was accepted")
+    changed = copy.deepcopy(doc)
+    changed["target_values"]["field_lines"]["PAL-V28"] = 312
+    try:
+        validate_targets(changed)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("312-line substitution was accepted")
+    changed = copy.deepcopy(doc)
+    changed["target_values"]["counter"]["PAL-V28"]["ranges"] = [[0, 258], [459, 511]]
+    try:
+        validate_targets(changed)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("missing counter jump entry was accepted")
+    changed = copy.deepcopy(doc)
+    changed["target_values"]["a10001_upper_bits"]["NTSC-U"] = "0xc0"
+    try:
+        validate_targets(changed)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("swapped guest bits were accepted")
+    missing_citation = copy.deepcopy(doc)
+    missing_citation["rows"][0]["citation"] = ""
+    try:
+        authority.validate_ledger(missing_citation)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("missing citation was accepted")
+    tampered = bytearray(u)
+    tampered[0x1f0] ^= 1
+    assert hashlib.sha256(tampered).hexdigest() != rows["A10001.GUEST_REGION_MASK"]["fixture_digest"]
+    assert "control" in rows["GW_LINES_PER_FIELD.NTSC_V28"]
+    print("region_probe_contract: source literals, fixture twins, API 12 observations and negative controls pass")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

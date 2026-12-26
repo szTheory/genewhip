@@ -1028,6 +1028,15 @@ if(BUILD_TESTING)
     add_test(NAME ${contract} COMMAND ${contract})
     set_tests_properties(${contract} PROPERTIES TIMEOUT 15)
   endforeach()
+  # Independent API-12 E/U observations and source-bound region/timing targets.
+  add_executable(region_probe tests/api/region_probe.c)
+  target_link_libraries(region_probe PRIVATE Genewhip::core)
+  set_target_properties(region_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME region_probe_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/region_probe_contract.py
+    --helper $<TARGET_FILE:region_probe>)
+  set_tests_properties(region_probe_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Public-API-only twin contract: the committed raw/SMD twins and the save API,
   # so it needs no test hooks and registers unconditionally.
   add_executable(save_twin_contract tests/api/save_twin_contract.c)
