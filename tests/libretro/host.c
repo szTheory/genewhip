@@ -1905,6 +1905,11 @@ static void run_state(libretro_api *api, const char *rom_path)
         CHECK(video_calls == 1u && callback_geometry_valid,
             "the state fixture completes a field after the save");
     }
+    /* A metadata probe can re-register the environment while queries are
+     * suppressed. The first restore must recover the live logging interface. */
+    environment_accept_log = false;
+    api->set_environment(environment_callback);
+    environment_accept_log = true;
     reset_log_capture();
     CHECK(api->unserialize(restore, state_size + 64u),
         "a longer restore buffer is sliced to the advertised size");

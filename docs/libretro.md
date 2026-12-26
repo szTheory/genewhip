@@ -284,7 +284,9 @@ in decimal. `no-content` is the absent-content branch and
 `save-mirror-unavailable` is a post-restore host-side failure; neither is a core
 reason or a taxonomy entry.
 
-A restore the core accepts emits one bounded line through `RETRO_LOG_INFO`:
+When the frontend supplies a logging interface, a successful restore emits one
+bounded line through `RETRO_LOG_INFO`. If a metadata probe temporarily suppressed
+the interface query, the adapter asks the current environment again at restore:
 
 ```
 genewhip state-restored tick=<n>

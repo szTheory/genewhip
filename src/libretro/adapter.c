@@ -224,6 +224,17 @@ static const char *state_reason_name(uint32_t reason)
 GW_STATE_REASON_ROSTER(STATE_REASON_FITS)
 #undef STATE_REASON_FITS
 
+/* A frontend may temporarily suppress environment queries during a metadata
+ * probe. Retry a missing interface at restore time, using only the current
+ * environment. A callback from a previous frontend must never be retained. */
+static void request_log_interface(void)
+{
+    struct retro_log_callback log = {0};
+    if (environment_callback != NULL &&
+        environment_callback(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
+        log_printf = log.log;
+}
+
 /* One bounded, closed-field line per failed restore. It carries only typed names
  * and numbers, never state bytes, titles or paths. Truncated output is dropped
  * rather than emitted partially; the static assertion above makes that drop
@@ -494,13 +505,9 @@ static void fail_run(void)
 
 RETRO_API void retro_set_environment(retro_environment_t callback)
 {
-    struct retro_log_callback log = {0};
-
     environment_callback = callback;
     log_printf = NULL;
-    if (callback != NULL &&
-        callback(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
-        log_printf = log.log;
+    request_log_interface();
 }
 
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t callback)
@@ -712,6 +719,8 @@ RETRO_API bool retro_unserialize(const void *data, size_t size)
 {
     gw_state_load_result result = {0};
 
+    if (log_printf == NULL)
+        request_log_interface();
     /* Every refusal emits exactly one typed line and leaves the machine and the
      * adapter statics untouched; a refusal never sets run_failed. */
     if (data == NULL) {
