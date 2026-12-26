@@ -34,7 +34,8 @@ typedef struct gw_audio {
     uint64_t trace_dropped;
 } gw_audio;
 
-uint64_t gw_audio_frames_at(uint64_t tick, uint32_t rate_hz);
+uint64_t gw_audio_frames_at_clock(uint64_t tick, uint32_t rate_hz,
+    uint64_t master_hz);
 void gw_audio_cold_init(gw_audio *audio, uint32_t rate_hz);
 void gw_audio_add_step(gw_machine *machine, uint64_t step_tick,
     int32_t delta_left, int32_t delta_right);
@@ -47,6 +48,10 @@ void gw_audio_trace_record_at(gw_machine *machine, uint64_t tick, uint32_t chip,
 
 #ifdef GW_TEST_HOOKS
 uint64_t gw_test_audio_frames_at(uint64_t tick, uint32_t rate_hz);
+uint64_t gw_test_audio_frames_at_clock(uint64_t tick, uint32_t rate_hz,
+    uint64_t master_hz);
+uint32_t gw_test_audio_phase_at_clock(uint64_t tick, uint32_t rate_hz,
+    uint64_t master_hz);
 #endif
 
 #endif

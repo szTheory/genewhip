@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../api/contract.h"
-
-#ifdef GW_TEST_HOOKS
-extern uint64_t gw_test_audio_frames_at(uint64_t tick, uint32_t rate_hz);
-#endif
+#include "../../src/audio_out.h"
 
 typedef struct u128_pair { uint64_t hi, lo; } u128_pair;
 
@@ -39,6 +36,11 @@ static uint64_t expected_frames(uint64_t tick, uint32_t rate)
     return divide_u128_u64(multiply_u64_u32(tick, rate), GW_MASTER_HZ);
 }
 
+static uint64_t expected_clock_frames(uint64_t tick, uint32_t rate, uint64_t hz)
+{
+    return divide_u128_u64(multiply_u64_u32(tick, rate), hz);
+}
+
 static gw_machine *create_rate(uint32_t rate)
 {
     gw_config config = {0};
@@ -49,6 +51,19 @@ static gw_machine *create_rate(uint32_t rate)
     config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
     config.audio_rate_hz = rate;
     CHECK(gw_create(&config, &m) == GW_OK, "create rate");
+    return m;
+}
+
+static gw_machine *create_profile_rate(uint32_t rate, uint32_t profile)
+{
+    gw_config config = {0};
+    gw_machine *m = NULL;
+    config.struct_size = sizeof(config);
+    config.version = GW_API_VERSION;
+    config.profile = profile;
+    config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
+    config.audio_rate_hz = rate;
+    CHECK(gw_create(&config, &m) == GW_OK, "create profile rate");
     return m;
 }
 
@@ -193,26 +208,124 @@ static void api_contract(void)
 static void count_contract(void)
 {
 #ifdef GW_TEST_HOOKS
-    const uint32_t rates[] = {8000, 44100, 48000, 192000};
+    const uint32_t rates[] = {0, 8000, 22050, 44100, 48000, 192000};
+    const uint32_t profiles[] = {GW_PROFILE_VA3_NTSC_U,
+        GW_PROFILE_VA3_NTSC_J, GW_PROFILE_VA3_PAL_E};
+    const uint64_t clocks[] = {UINT64_C(53693175), UINT64_C(53693175),
+        UINT64_C(53203424)};
+    const uint64_t fields[] = {UINT64_C(896040), UINT64_C(896040),
+        UINT64_C(1070460)};
     uint64_t seed = UINT64_C(0x9e3779b97f4a7c15);
-    size_t r, i;
-    for (r = 0; r < sizeof(rates) / sizeof(rates[0]); ++r) {
-        uint64_t ticks[] = {0, GW_MASTER_HZ - 1, GW_MASTER_HZ,
-            GW_MASTER_HZ + 1, 2u * GW_MASTER_HZ - 1, 2u * GW_MASTER_HZ,
-            2u * GW_MASTER_HZ + 1, GW_MAX_TARGET_TICK};
-        for (i = 0; i < sizeof(ticks) / sizeof(ticks[0]); ++i)
-            CHECK(gw_test_audio_frames_at(ticks[i], rates[r]) ==
-                expected_frames(ticks[i], rates[r]), "boundary frame count exact");
+    size_t p, r, i;
+    CHECK(gw_test_audio_frames_at(UINT64_C(1234567), 22050) == 506u &&
+        gw_test_audio_frames_at_clock(UINT64_C(1234567), 22050,
+            UINT64_C(53203424)) == 511u,
+        "failing-before NTSC grid differs from independent PAL grid");
+    CHECK(gw_test_audio_phase_at_clock(38u, 22050, UINT64_C(53693175)) == 0u &&
+        gw_test_audio_phase_at_clock(38u, 22050, UINT64_C(53203424)) == 1u,
+        "same-frame PAL phase differs from old NTSC placement");
+    for (p = 0; p < sizeof(profiles) / sizeof(profiles[0]); ++p) {
+        for (r = 0; r < sizeof(rates) / sizeof(rates[0]); ++r) {
+            uint64_t ticks[] = {0, 1, clocks[p] / (rates[r] ? rates[r] : 1u) -
+                    (rates[r] ? 1u : 0u), clocks[p] / (rates[r] ? rates[r] : 1u),
+                clocks[p] - 1u, clocks[p], clocks[p] + 1u,
+                fields[p] - 1u, fields[p], fields[p] + 1u,
+                2u * fields[p] - 1u, 2u * fields[p], 2u * fields[p] + 1u,
+                GW_MAX_TARGET_TICK};
+            for (i = 0; i < sizeof(ticks) / sizeof(ticks[0]); ++i) {
+                uint64_t want = expected_clock_frames(ticks[i], rates[r], clocks[p]);
+                CHECK(gw_test_audio_frames_at_clock(ticks[i], rates[r], clocks[p]) == want,
+                    "independent profile frame count exact");
+                {
+                    uint64_t rem = (ticks[i] % clocks[p]) * rates[r];
+                    uint32_t want_phase = (uint32_t)((rem % clocks[p]) * 64u /
+                        clocks[p]);
+                    CHECK(gw_test_audio_phase_at_clock(ticks[i], rates[r], clocks[p]) ==
+                        want_phase, "independent profile phase exact");
+                }
+                if (p != 2u)
+                    CHECK(gw_test_audio_frames_at(ticks[i], rates[r]) ==
+                        expected_clock_frames(ticks[i], rates[r], UINT64_C(53693175)),
+                        "original NTSC count pin retained");
+            }
+        }
     }
     for (i = 0; i < 10000; ++i) {
         uint64_t tick;
         uint32_t rate;
+        size_t profile;
         seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
         tick = seed & GW_MAX_TARGET_TICK;
         seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
-        rate = 8000u + (uint32_t)(seed % (192000u - 8000u + 1u));
-        CHECK(gw_test_audio_frames_at(tick, rate) == expected_frames(tick, rate),
-            "random frame count exact");
+        rate = (uint32_t)(seed % (192000u + 1u));
+        profile = i % 3u;
+        CHECK(gw_test_audio_frames_at_clock(tick, rate, clocks[profile]) ==
+            expected_clock_frames(tick, rate, clocks[profile]),
+            "random profile frame count exact");
+    }
+
+    /* The pinned cumulative kernel is differenced into the ring at the
+     * independently derived index and phase. Signed residuals must sum exactly
+     * to each channel delta, including wrapped slots. */
+    {
+        const uint32_t rate = 48000;
+        const uint64_t hz = UINT64_C(53203424);
+        const uint32_t ring_frames = GW_AUDIO_QUEUE_FRAMES + GW_BLEP_TAPS;
+        uint64_t ticks[] = {0, (UINT64_C(63) * hz + rate * 64u - 1u) /
+                (rate * 64u), (uint64_t)(ring_frames - 4u) * hz / rate};
+        size_t t;
+        for (t = 0; t < sizeof(ticks) / sizeof(ticks[0]); ++t) {
+            gw_machine *m = create_profile_rate(rate, GW_PROFILE_VA3_PAL_E);
+            int32_t expected[GW_AUDIO_QUEUE_FRAMES + GW_BLEP_TAPS][2] = {{0}};
+            uint64_t frame = expected_clock_frames(ticks[t], rate, hz);
+            uint64_t rem = (ticks[t] % hz) * rate;
+            uint32_t phase = (uint32_t)((rem % hz) * 64u / hz);
+            int64_t added_l = 0, added_r = 0;
+            uint32_t j;
+            load_spin_rom(m);
+            gw_audio_add_step(m, ticks[t], -12345, 23456);
+            if (t == 0u || t == 1u)
+                CHECK(phase == (t == 0u ? 0u : 63u),
+                    "phase 0 and 63 controls selected");
+            for (j = 0; j < GW_BLEP_TAPS; ++j) {
+                int32_t prior = j ? gw_blep_kernel[phase][j - 1u] : 0;
+                int32_t impulse = gw_blep_kernel[phase][j] - prior;
+                uint32_t slot = (uint32_t)((frame + j) % ring_frames);
+                int32_t left, right;
+                if (j + 1u == GW_BLEP_TAPS) {
+                    left = (int32_t)(-12345 - added_l);
+                    right = (int32_t)(23456 - added_r);
+                } else {
+                    left = (int32_t)((int64_t)-12345 * impulse / GW_BLEP_SCALE);
+                    right = (int32_t)((int64_t)23456 * impulse / GW_BLEP_SCALE);
+                    added_l += left; added_r += right;
+                }
+                expected[slot][0] += left; expected[slot][1] += right;
+            }
+            for (j = 0; j < ring_frames; ++j)
+                CHECK(m->audio.delta_ring[j][0] == expected[j][0] &&
+                    m->audio.delta_ring[j][1] == expected[j][1],
+                    "step ring matches indexed kernel and residual");
+            CHECK(added_l + (-12345 - added_l) == -12345 &&
+                added_r + (23456 - added_r) == 23456,
+                "signed tap residual preserves both deltas");
+            gw_destroy(m);
+        }
+    }
+    {
+        gw_machine *pal = create_profile_rate(48000, GW_PROFILE_VA3_PAL_E);
+        gw_machine *disabled = create_profile_rate(0, GW_PROFILE_VA3_PAL_E);
+        const uint64_t tick = UINT64_C(1234567);
+        load_spin_rom(pal);
+        load_spin_rom(disabled);
+        gw_audio_finalise(pal, tick);
+        gw_audio_finalise(disabled, tick);
+        CHECK(pal->audio.finalised_frames == expected_clock_frames(tick, 48000,
+            UINT64_C(53203424)), "direct PAL finalise uses selected clock");
+        CHECK(disabled->audio.finalised_frames == 0 && disabled->audio.queue_count == 0,
+            "zero rate remains disabled");
+        gw_destroy(disabled);
+        gw_destroy(pal);
     }
 #endif
     {

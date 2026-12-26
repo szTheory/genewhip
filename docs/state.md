@@ -186,7 +186,7 @@ cannot fail, because every value was range-checked first. The order is:
 13. Every bounded value is range-checked: the tick bound and the `next_line`
     bound first (so the cross-field equality is reachable and the `next_line_tick`
     multiply cannot overflow), then the cross-field equality
-    `audio.finalised_frames == gw_audio_frames_at(tick, config.audio_rate_hz)`,
+    `audio.finalised_frames == gw_audio_frames_at_clock(tick, rate, resolved master clock)`,
     then `video.back`, `back_width` (0 before the first rendered field, otherwise
     256 or 320), the FIFO count, the event count,
     the sprite-evaluation count, `cpu.stop_reason` in its five known values,

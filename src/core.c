@@ -271,6 +271,12 @@ uint64_t gw_field_ticks(const gw_machine *m)
     return timing ? timing->field_ticks : GW_FIELD_TICKS;
 }
 
+uint64_t gw_master_hz(const gw_machine *m)
+{
+    const profile_timing *timing = m ? timing_for_profile(m->config.profile) : NULL;
+    return timing ? timing->hz : GW_MASTER_HZ;
+}
+
 static int timing_ready_for_machine(const gw_machine *m, const profile_timing *timing)
 {
     return timing && (timing->profile != GW_PROFILE_VA3_PAL_E ||
@@ -629,8 +635,9 @@ static void console_reset(gw_machine *m)
     gw_cpu_reset(m);
     /* The two long vector fetches advance tick by 112 without running a field,
      * so the sound chips must be carried to the new tick to keep the documented
-     * invariant audio.finalised_frames == gw_audio_frames_at(tick, rate) that
-     * the state loader gates on. The ym reset line is held here, so the advance
+     * invariant audio.finalised_frames == gw_audio_frames_at_clock(tick, rate,
+     * gw_master_hz(m)) that the state loader gates on. The ym reset line is held
+     * here, so the advance
      * adds no FM output; the PSG steps are the same ones a later run would take,
      * so this only pulls finalisation forward. */
     gw_audio_sync(m, m->tick);

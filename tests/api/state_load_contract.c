@@ -551,6 +551,57 @@ static int oracle_unchanged(gw_machine *m, const machine_snapshot *before,
     return !snapshot_differs(m, before);
 }
 
+static gw_machine *make_profile_machine(uint32_t profile)
+{
+    gw_config c = load_config();
+    uint8_t rom[2048];
+    gw_machine *m = NULL;
+    c.profile = profile;
+    rom_init(rom, sizeof(rom));
+    CHECK(gw_create(&c, &m) == GW_OK, "profile create");
+    CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "profile ROM load");
+    m->video.back_width = 320u;
+    return m;
+}
+
+static void pal_audio_grid_range(void)
+{
+    const uint64_t pal_hz = UINT64_C(53203424);
+    const uint64_t ntsc_hz = UINT64_C(53693175);
+    gw_machine *source = make_profile_machine(GW_PROFILE_VA3_PAL_E);
+    gw_machine *dest = make_profile_machine(GW_PROFILE_VA3_PAL_E);
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+    CHECK(buffer != NULL, "PAL range buffer");
+    source->tick = UINT64_C(1234567);
+    source->audio.finalised_frames = gw_audio_frames_at_clock(source->tick,
+        source->config.audio_rate_hz, pal_hz);
+    CHECK(source->audio.finalised_frames != gw_audio_frames_at_clock(source->tick,
+        source->config.audio_rate_hz, ntsc_hz), "PAL and NTSC counts differ");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+        "PAL state write");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+        "PAL grid state accepted");
+    source->audio.finalised_frames = gw_audio_frames_at_clock(source->tick,
+        source->config.audio_rate_hz, ntsc_hz);
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+        "wrong-grid state write repairs checksum");
+    {
+        machine_snapshot before;
+        snapshot_capture(dest, &before);
+        init_load_result(&r);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_ERROR_STATE &&
+            r.reason == GW_STATE_REASON_RANGE, "NTSC count refused for PAL state");
+        CHECK(!snapshot_differs(dest, &before), "wrong-grid refusal preserves destination");
+        snapshot_free(&before);
+    }
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("PAL audio grid range: PASS");
+}
+
 /* A test-local loader that writes before validating: it copies the header tick
  * into the machine, then reports the refusal the real loader gives for the same
  * checksum-invalid input. The oracle must see the early write. */
@@ -697,19 +748,22 @@ static void save_after_console_reset(void)
 
     CHECK(buffer != NULL, "post-reset buffer");
     run(source, (uint64_t)2 * GW_FIELD_TICKS);
-    prev = gw_audio_frames_at(source->tick, source->config.audio_rate_hz);
+    prev = gw_audio_frames_at_clock(source->tick, source->config.audio_rate_hz,
+        gw_master_hz(source));
     /* Each reset adds 112 ticks and the frame period at 22050 Hz is ~2435, so a
      * crossing lands well within 64 resets. Stop at the first crossing: that is
      * the reset after which the pre-fix finalised_frames lagged frames_at. */
     for (i = 0; i < 64 && !crossed; ++i) {
         CHECK(gw_console_reset(source) == GW_OK, "console reset");
-        now = gw_audio_frames_at(source->tick, source->config.audio_rate_hz);
+        now = gw_audio_frames_at_clock(source->tick, source->config.audio_rate_hz,
+            gw_master_hz(source));
         if (now > prev) crossed = 1;
         prev = now;
     }
     CHECK(crossed, "a console reset crossed a frame boundary");
     CHECK(source->audio.finalised_frames ==
-          gw_audio_frames_at(source->tick, source->config.audio_rate_hz),
+          gw_audio_frames_at_clock(source->tick, source->config.audio_rate_hz,
+              gw_master_hz(source)),
           "finalised_frames tracks frames_at after console resets");
     CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
           "post-reset save");
@@ -934,7 +988,8 @@ static void range_refusals(void)
     RANGE_CASE(src->audio.queue_head = GW_AUDIO_QUEUE_FRAMES);
     RANGE_CASE(src->audio.queue_count = GW_AUDIO_QUEUE_FRAMES + 1u);
     RANGE_CASE(src->audio.finalised_frames =
-        gw_audio_frames_at(src->tick, src->config.audio_rate_hz) + 1u);
+        gw_audio_frames_at_clock(src->tick, src->config.audio_rate_hz,
+            gw_master_hz(src)) + 1u);
     RANGE_CASE(src->video.next_line =
         GW_MAX_TARGET_TICK / (uint64_t)GW_LINE_TICKS + 1u);
 #undef RANGE_CASE
@@ -945,8 +1000,8 @@ static void range_refusals(void)
 }
 
 /* The tick bound on a rate-0 machine: finalised_frames is 0 and
- * gw_audio_frames_at(tick, 0) is 0, so the cross-field equality holds and the
- * tick gate is the one that fires. The companion positive at the bound proves
+ * gw_audio_frames_at_clock(tick, 0) is 0, so the cross-field equality holds and
+ * the tick gate is the one that fires. The companion positive at the bound proves
  * the refusal is isolated to the tick value. */
 static gw_machine *make_rate0_machine(void)
 {
@@ -1754,6 +1809,7 @@ int main(int argc, char **argv)
     save_after_load_round_trip();
     repeated_load_is_idempotent();
     save_after_console_reset();
+    pal_audio_grid_range();
     result_reset_equivalence();
     header_and_body_refusals();
     range_refusals();

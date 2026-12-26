@@ -765,7 +765,8 @@ static gw_status state_validate(const gw_machine *m, const uint8_t *bytes,
         return GW_ERROR_STATE;
     }
     if (v->finalised_frames !=
-        gw_audio_frames_at(v->tick, m->config.audio_rate_hz)) {
+        gw_audio_frames_at_clock(v->tick, m->config.audio_rate_hz,
+            gw_master_hz(m))) {
         *reason = GW_STATE_REASON_RANGE;
         return GW_ERROR_STATE;
     }
