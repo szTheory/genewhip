@@ -1,4 +1,4 @@
-# Region timing consumer inventory (v0.11)
+# Region timing consumer inventory (v0.10)
 
 This inventory records profile-aware timing consumers and remaining fixed
 assumptions. U/J select 53,693,175 Hz, 262 lines and 896,040 ticks; E selects

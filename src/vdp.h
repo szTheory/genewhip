@@ -341,7 +341,7 @@ typedef struct gw_vdp_region_span {
  *
  * - ACTIVE_LINES: starts at 0 and ends at GW_ACTIVE_LINES * GW_LINE_TICKS - 1.
  * - VBLANK: starts at GW_ACTIVE_LINES * GW_LINE_TICKS and ends at
- *   GW_FIELD_TICKS - 1.
+ *   gw_field_ticks(m) - 1 for the selected profile.
  * - ACTIVE_DOTS for `field_line`: starts at field_line * GW_LINE_TICKS and ends
  *   at the last offset whose offset * total is less than active *
  *   GW_LINE_TICKS.

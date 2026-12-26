@@ -289,7 +289,7 @@ frontend reads save states as manual save and load only.
 
 The adapter creates each machine with an explicit `GW_PROFILE_VA3_NTSC_U`
 request; it does not use AUTO. API 13's `gw_get_timing` can expose a resolved E
-tuple to other callers, and the core can execute the selected PAL V28 profile.
+tuple to other callers, and the core can execute the selected PAL V28 profile with audio disabled.
 `retro_get_region` reports
 `RETRO_REGION_NTSC` before any load, after `retro_unload_game`, and for content
 without the Europe notice. After a successful load whose typed result carries
@@ -318,10 +318,10 @@ before unload; the frontend observes the same buffer it owns. The adapter select
 `GW_IMAGE_HEADER_SEGA_MAPPER` fact; no other decoded fact infers a mapper, an
 unsupported size declared by that header fails the load, and other mappers
 remain unsupported.
-The core does not support other memory regions, special or subsystem
+The adapter does not support other memory regions, special or subsystem
 loads, cheats, filesystem/VFS content, no-game operation, hardware rendering,
 analog/six-button input, other region timing profiles, or unsupported mappers.
-The core does support single-slot save and load of the whole machine state:
+The adapter supports single-slot save and load of the whole machine state:
 `retro_serialize_size` returns the cached state size after a successful load and
 0 before one, `retro_serialize` writes exactly that state and zeroes any tail
 beyond it, and `retro_unserialize` loads exactly the cached size from a longer

@@ -580,7 +580,7 @@
     "src/state_digest.c": "9a245acaf881fffe07cb9b25f822faff67b112e3f7a1a565bae7059c31d45993",
     "src/state_digest.h": "6ec915654439ac66c81ffc29db6f65da15f453ccf59cfab33733e7782d3516ff",
     "src/vdp.c": "6e973078dbbe6c23e679a4833900f2c43b560191c791a215b93bf6d74d63ce0e",
-    "src/vdp.h": "ec40843fa8b92598624c6f838482df0193081ba166609ae52679823ba82d8030",
+    "src/vdp.h": "58ef9ad36c46f03f45453fc5393bc57f5eb4db46949eae2c0970b29cb9ebd7b4",
     "tests/api/observation_contract.c": "c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547",
     "tests/devices/backdrop_field.c": "856069e5ed52b4affad6977dab8aeea60ad9c167b9652ed7b698a89741a3ad54",
     "tests/devices/cram_expansion.c": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",

@@ -23,10 +23,10 @@ PAL_CONTROLS = {
         "The API 12 silent-E control failed: E observed NTSC-U bits 0x80 instead of independently expected PAL-E 0xC0.",
         "API 13 silent-E observations report guest bits 0xC0 under mask 0xC0 for four fields; explicit-U E remains U."),
     "GW_MASTER_HZ.PAL": (
-        "The API 12 timing query substituted the NTSC 53,693,175 Hz rate for selected E.",
+        "The API 12 E baseline ran at the NTSC 53,693,175 Hz rate. Substituting that rate fails the independent PAL clock control.",
         "API 13 timing query reports the nominal PAL value 53,203,424 Hz; this is a sourced nominal query value, not a measured oscillator."),
     "GW_LINES_PER_FIELD.PAL_V28": (
-        "The API 12 E trajectory refused execution and had no 313-line V28 wrap control.",
+        "API 12 E followed the 262-line NTSC cadence. The pre-scheduler API 13 build refused silent E execution before the 313-line wrap control.",
         "API 13 E probe crosses the V28 0x102 to 0x1CA jump, wraps at 313 lines, and field-stops at 1,070,460 ticks; 312-line manual discrepancy remains unknown.")}
 
 

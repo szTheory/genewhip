@@ -83,9 +83,8 @@ never contradicts an accepted or rejected load.
 ## v0.10 region and timing policy (REG-01..REG-03)
 
 This section records the accepted policy for region-profile selection and the
-evidence required before it is implemented. It does not describe API 12 runtime
-behavior: API 12 still classifies the declaration only, admits E with an
-unmodeled-PAL notice, and runs the built-in NTSC-U timing. RG-1..RG-9 remain the
+evidence for API 13. The historical API 12 baseline classified declarations, admitted E with an
+unmodeled-PAL notice, and ran the built-in NTSC-U timing. RG-1..RG-9 remain the
 historical v0.5 admission contract.
 
 ### Declaration matrix
@@ -122,14 +121,13 @@ For numeric masks, unsupported-only forms `8`, `0`, `2`, and `A` remain
 unsupported, while combinations containing J or U retain admission and choose
 U before J, including lowercase `c` and `f`. Literal E/e is handled as a
 letter declaration before hex parsing.
-Current API 12 outcomes are separately pinned by `region_notice_contract` and
+The historical API 12 outcomes are separately pinned by `region_notice_contract` and
 do not select or configure a timing profile.
 
 Malformed content is rejected before override application: unknown bytes,
 ambiguous suffixes, partial aliases, and SECAM do not become supported because
 an override was supplied. Explicit J, U, and E overrides are the only supported
-override values. Existing API 12 typed admission and refusal outcomes remain
-unchanged until the profile implementation phase.
+override values. API 13 applies the declaration matrix before selecting timing.
 
 ### Independent timing evidence
 
@@ -144,8 +142,7 @@ line. The Kabuto V28 counter model is measured-secondary evidence: NTSC spans
 jump and wrap to zero. The line-register projection and field tick totals are
 checked independently. Sega's 312-line PAL table remains cited; the origin of
 the 312/313 disagreement is unknown. The 224 active lines are distinct from
-262/313 total lines. PAL timing remains a future target until a runtime control
-exists.
+262/313 total lines. The API 13 runtime controls exercise both field periods.
 
 The authored E/U images are independent controls. API 12 observations are
 historical failing-before evidence: E and U both reported NTSC-U guest bits and
@@ -157,9 +154,9 @@ DMA, interrupt and parity controls; their declared approximations and unknowns
 remain in force. This is source and model evidence, not unavailable hardware
 observation.
 
-### v0.11 PAL-E executable model
+### v0.10 PAL-E executable model
 
-Selected E runs the 313-line V28 profile at 1,070,460 ticks per field and
+With audio disabled, selected E runs the 313-line V28 profile at 1,070,460 ticks per field and
 53,203,424 nominal master ticks per second. It publishes the same 224-line
 display geometry at line 224; line-end and field-stop timestamps use the
 selected profile. The 312-line manual statement remains `declared-unknown` as to

@@ -389,9 +389,8 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     if (status == GW_OK) {
         finish_load_result(result, GW_OK, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_NONE, size, sp, pc);
-        /* Output-only notice: the flag does not select a timing profile and PAL
-         * timing remains unmodeled. Rejections keep the zero finish_load_result
-         * writes. */
+        /* This admission notice describes the declaration or selected PAL profile.
+         * Readiness comes from gw_get_timing. Rejections leave the flag clear. */
         if (result && (region == REGION_CLASS_E || selected_profile == GW_PROFILE_VA3_PAL_E))
             result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
     }
