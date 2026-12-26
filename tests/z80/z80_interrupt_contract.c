@@ -109,6 +109,45 @@ int main(void)
     CHECK(!gw_z80_int_asserted(m, pulse + GW_Z80_INT_PULSE_TICKS),
           "INT deasserts after the declared pulse width");
 
+    /* The VBlank pulse repeats on the selected raster, not the NTSC default.
+     * Test both sides of its edge on three consecutive PAL fields and reject the
+     * second NTSC field boundary as a spurious PAL pulse. */
+    m->config.profile = GW_PROFILE_VA3_PAL_E;
+    {
+        const uint64_t pal_field = UINT64_C(1070460);
+        unsigned field;
+        for (field = 0; field < 3; ++field) {
+            uint64_t start = (uint64_t)field * pal_field + UINT64_C(224) * GW_LINE_TICKS;
+            CHECK(!gw_z80_int_asserted(m, start - 1u), "PAL Z80 pulse is low immediately before line 224");
+            CHECK(gw_z80_int_asserted(m, start), "PAL Z80 pulse starts at line 224");
+            CHECK(gw_z80_int_asserted(m, start + GW_Z80_INT_PULSE_TICKS - 1u),
+                  "PAL Z80 pulse includes its last declared tick");
+            CHECK(!gw_z80_int_asserted(m, start + GW_Z80_INT_PULSE_TICKS),
+                  "PAL Z80 pulse ends after 480 ticks");
+        }
+        CHECK(!gw_z80_int_asserted(m, UINT64_C(896040) + UINT64_C(224) * GW_LINE_TICKS),
+              "PAL has no pulse at the second NTSC field boundary");
+        for (field = 0; field < 3; ++field) {
+            uint64_t start = (uint64_t)field * pal_field + UINT64_C(224) * GW_LINE_TICKS;
+            state = (gw_test_z80_state){0};
+            state.pc = 0x0200; state.sp = 0x9000; state.iff1 = 1; state.iff2 = 1; state.im = 1;
+            CHECK(gw_test_z80_overlay_set(m, 0x0200u, 0x00u), "PAL sampling NOP is supplied");
+            CHECK(gw_test_z80_set_state(m, &state), "PAL live INT sampling state");
+            m->z80.next_cycle_tick = start;
+            CHECK(gw_test_z80_step_instruction(m), "PAL live INT sampling retires an instruction");
+            gw_z80_sample_interrupt(m, start);
+            CHECK(gw_test_z80_get_state(m, &got) && got.pc == 0x0038 && got.iff1 == 0,
+                  "PAL pulse is sampled by the running Z80 on each selected field");
+        }
+        state = (gw_test_z80_state){0};
+        state.pc = 0x2345; state.sp = 0x9000; state.iff1 = 0; state.im = 1;
+        CHECK(gw_test_z80_set_state(m, &state), "masked PAL live INT state");
+        gw_z80_sample_interrupt(m, UINT64_C(3) * UINT64_C(1070460) +
+                                UINT64_C(224) * GW_LINE_TICKS);
+        CHECK(gw_test_z80_get_state(m, &got) && got.pc == 0x2345,
+              "IFF1 masks the PAL pulse at field wrap");
+    }
+
     /* A released RESET level is not a new reset edge. Real audio clients
      * write $0100 on every BUSREQ poll and bus release. */
     state = (gw_test_z80_state){0};

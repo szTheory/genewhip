@@ -125,11 +125,62 @@ static void fields_share_horizontal_spans(void)
     gw_destroy(m);
 }
 
+static unsigned read_status(gw_machine *m)
+{
+    uint32_t value = 0;
+    CHECK(gw_vdp_read(m, 0x4u, 2u, &value) == 1, "status port read succeeds");
+    return value;
+}
+
+/* PAL VBlank follows the selected 313-line field while the active picture stays
+ * 224 lines. Status reads straddle the exact independently authored transitions. */
+static void pal_vblank_status_and_spans(void)
+{
+    gw_machine *m = machine();
+    gw_vdp_region_span active, blank;
+    m->config.profile = GW_PROFILE_VA3_PAL_E;
+    m->vdp.reg[1] = 0x44u;
+    CHECK((read_status(m) & 0x01u) != 0u,
+          "guest status PAL bit follows the selected PAL profile");
+    active = gw_vdp_region(m, GW_VDP_REGION_ACTIVE_LINES, 0);
+    blank = gw_vdp_region(m, GW_VDP_REGION_VBLANK, 0);
+    CHECK(active.start == 0u && active.end == UINT64_C(766079),
+          "PAL active span stays at 224 lines");
+    CHECK(blank.start == UINT64_C(766080) && blank.end == UINT64_C(1070459),
+          "PAL VBlank spans from line 224 through line 312");
+    m->vdp.reg[12] = 0u;
+    m->tick = UINT64_C(2559);
+    CHECK((read_status(m) & 0x04u) == 0u, "PAL H32 HBlank is clear before tick 2560");
+    m->tick = UINT64_C(2560);
+    CHECK((read_status(m) & 0x04u) != 0u, "PAL H32 HBlank sets at tick 2560");
+    m->vdp.reg[12] = 1u;
+    m->tick = UINT64_C(2605);
+    CHECK((read_status(m) & 0x04u) == 0u, "PAL H40 HBlank is clear before tick 2606");
+    m->tick = UINT64_C(2606);
+    CHECK((read_status(m) & 0x04u) != 0u, "PAL H40 HBlank sets at tick 2606");
+    m->vdp.reg[12] = 0u;
+    m->tick = UINT64_C(766079);
+    CHECK((read_status(m) & 0x08u) == 0u, "PAL VBlank is clear before line 224");
+    m->tick = UINT64_C(766080);
+    CHECK((read_status(m) & 0x08u) != 0u, "PAL VBlank sets at tick 766080");
+    m->tick = UINT64_C(1070459);
+    CHECK((read_status(m) & 0x08u) != 0u, "PAL VBlank holds through tick 1070459");
+    m->tick = UINT64_C(1070460);
+    CHECK((read_status(m) & 0x08u) == 0u, "PAL VBlank clears at field wrap");
+    m->vdp.reg[1] = 0x04u;
+    CHECK((read_status(m) & 0x08u) != 0u,
+          "disabled display keeps VBlank asserted in the next PAL field");
+    CHECK((read_status(m) & 0x01u) != 0u,
+          "disabled display does not clear selected-profile PAL status");
+    gw_destroy(m);
+}
+
 int main(void)
 {
     spans_are_pinned();
     boundaries_classify();
     fields_share_horizontal_spans();
+    pal_vblank_status_and_spans();
     puts("display_region_contract: PASS");
     return 0;
 }

@@ -194,7 +194,7 @@ void gw_destroy(gw_machine *m)
  * legacy J/U may appear in any of the three bytes; new-style uses 0x1F0 as a
  * space-padded ASCII hex nibble where bit 0 = 60 Hz Japan and bit 2 = 60 Hz
  * Americas. A blank/all-zero field is unspecified and accepted (user decision
- * 2026-12-14). Selected PAL timing remains non-executable in this phase.
+ * 2026-12-14). PAL execution readiness is checked after profile selection.
  * GW_MIN_ROM_SIZE (514) exceeds the field's exclusive end (499), and
  * the size and vector gates return first, so this read is always in bounds. No
  * allocation and no machine write precedes it. */
@@ -815,7 +815,8 @@ gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
         (v->sprite_flags & 0x40u ? GW_OBSERVATION_STATUS_SPRITE_OVERFLOW : 0u) |
         (v->sprite_flags & 0x20u ? GW_OBSERVATION_STATUS_SPRITE_COLLISION : 0u) |
         (v->vint_pending ? GW_OBSERVATION_STATUS_VINT_PENDING : 0u) |
-        (v->hint_pending ? GW_OBSERVATION_STATUS_HINT_PENDING : 0u);
+        (v->hint_pending ? GW_OBSERVATION_STATUS_HINT_PENDING : 0u) |
+        (m->config.profile == GW_PROFILE_VA3_PAL_E ? GW_OBSERVATION_STATUS_PAL : 0u);
     o->field_sequence = m->video.front_sequence;
     for (i = 0; i < GW_OBSERVATION_VDP_REGISTERS; ++i) o->registers[i] = v->reg[i];
     o->sprite_visited = m->observation.last.sprite_visited;

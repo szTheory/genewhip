@@ -576,19 +576,19 @@
   "protected": {
     "include/genewhip/genewhip.h": "91c02013c0d5e6a57f3e5ffe911b74c15070444520a5e820989d55946c2588e3",
     "src/internal.h": "826dda188d3c85ed930f734bf118f9096d7e344ea5ae6d4c99dc242c02c5fe9f",
-    "src/render.c": "9e7f7b40bc4c0b7d3f0fa8c9808ec37918707e1a87bf246c363680d05f259abf",
+    "src/render.c": "bc882664c868469f53fe1459bea7ccf48a37307af6ff145e7481f739ed03eeef",
     "src/state_digest.c": "9a245acaf881fffe07cb9b25f822faff67b112e3f7a1a565bae7059c31d45993",
     "src/state_digest.h": "6ec915654439ac66c81ffc29db6f65da15f453ccf59cfab33733e7782d3516ff",
-    "src/vdp.c": "3a602ecd43a7da5af7e197f9062ff699e93527387007d4191dae95c072594695",
+    "src/vdp.c": "e6180bb795c238a3481d7641c6c1d868d20f23a4216dde9aa50cd10987f69218",
     "src/vdp.h": "317911658e368aebe985457a90adc429ca23b0cc227c7df0849348517a6a716b",
-    "tests/api/observation_contract.c": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
+    "tests/api/observation_contract.c": "c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547",
     "tests/devices/backdrop_field.c": "856069e5ed52b4affad6977dab8aeea60ad9c167b9652ed7b698a89741a3ad54",
     "tests/devices/cram_expansion.c": "912b5c1322426a6006eeb43ea342437af63976e8273dde09a8b2729c3a85fed2",
-    "tests/devices/vdp_modes_contract.c": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
+    "tests/devices/vdp_modes_contract.c": "7eaea8dda3d114f7caa26b83636ddea30f75c6bab4a67b0a3a90c4b61b572f80",
     "tests/devices/vdp_timing_contract.c": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
-    "tests/devices/video_contract.c": "fddf48c1985c8816c763bf5724f7922728a8a72b7d8a24378f62020f9c6b4704",
+    "tests/devices/video_contract.c": "9ea2004f49be56456286abfc949910d11b9961b46f1ab2aea4ba9077b5e083f8",
     "tests/vectors/vector_pass_baseline.json": "a553328df6d1ca6d3198b54ac04dd03ebb53c1af6ef537a48fe298ab54cf35b8"
   },
-  "recorded_from_commit": "f91689b6e8064f7e26eaa571a6fa64cd208ee9ed",
+  "recorded_from_commit": "154a1b27e5db4822984f6b70caf13a90b5ee05ec",
   "schema": "genewhip-vdp-free-a-digest-manifest-v1"
 }

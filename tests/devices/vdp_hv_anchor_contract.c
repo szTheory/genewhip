@@ -104,6 +104,33 @@ static void v_anchors_are_pinned(void)
     gw_destroy(m);
 }
 
+/* PAL V28 has two inclusive counter spans before the byte projection. Exercise every
+ * raster line through the guest HV port for both widths, in both parities. */
+static void pal_v_counter_is_projected_after_span_selection(void)
+{
+    gw_machine *m = machine();
+    unsigned width, field, line;
+    m->config.profile = GW_PROFILE_VA3_PAL_E;
+    for (width = 0; width < 2; ++width) {
+        m->vdp.reg[12] = width ? 1u : 0u;
+        for (field = 0; field < 2; ++field) {
+            for (line = 0; line < 313; ++line) {
+                unsigned raw = line <= 258 ? line : 0x1CAu + line - 259u;
+                uint32_t value = 0;
+                m->tick = (uint64_t)field * UINT64_C(1070460) +
+                          (uint64_t)line * UINT64_C(3420);
+                CHECK(gw_vdp_read(m, 0x8u, 2u, &value) == 1,
+                      "PAL HV counter is available through the VDP port");
+                CHECK(((value >> 8) & 0xffu) == (raw & 0xffu),
+                      "PAL V byte projects the independently selected full counter");
+                CHECK((value & 0xffu) == 0u,
+                      "H anchor remains at line start for either field and width");
+            }
+        }
+    }
+    gw_destroy(m);
+}
+
 /* With interlace bits in register 12 the V low bit is the current field parity; the
  * upper V bits and the H map do not move. No other interlace V byte is asserted: the
  * exact external interlace sequence is unknown (Phase 32). */
@@ -161,6 +188,7 @@ int main(void)
     h32_anchors_are_pinned();
     h40_anchors_are_pinned();
     v_anchors_are_pinned();
+    pal_v_counter_is_projected_after_span_selection();
     interlace_field_bit();
     width_controls();
     puts("vdp_hv_anchor_contract: PASS (measured-secondary anchors; between-anchor values "

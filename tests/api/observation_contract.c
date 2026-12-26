@@ -572,6 +572,39 @@ int main(void)
     }
 
     gw_destroy(m);
+    {
+        gw_machine *pal = machine();
+        uint32_t status = 0;
+        uint8_t rom[1024];
+        gw_load_result load = {0};
+        gw_machine *override = machine();
+        pal->config.profile = GW_PROFILE_VA3_PAL_E;
+        obs_init(&o);
+        CHECK(gw_get_observation(pal, &o) == GW_OK,
+              "unloaded selected profile observation succeeds");
+        CHECK((o.status_flags & GW_OBSERVATION_STATUS_PAL) != 0u,
+              "observation PAL status follows the resolved E profile before execution");
+        CHECK(gw_vdp_read(pal, 0x4u, 2u, &status) == 1 && (status & 1u) != 0u,
+              "guest status port reports PAL for the resolved E profile");
+        rom_init(rom, sizeof(rom));
+        memcpy(rom + 0x1f0, "E  ", 3);
+        load.struct_size = sizeof(load); load.version = GW_API_VERSION;
+        CHECK(gw_load_rom_ex(override, rom, sizeof(rom), &load) == GW_OK,
+              "E declaration loads under an explicit U override");
+        CHECK(load.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+              "the E declaration still carries the historical admission notice");
+        CHECK(override->config.profile == GW_PROFILE_VA3_NTSC_U,
+              "the explicit U override remains selected");
+        status = 0;
+        CHECK(gw_vdp_read(override, 0x4u, 2u, &status) == 1 && (status & 1u) == 0u,
+              "guest PAL status follows selected U, not the E load notice");
+        obs_init(&o);
+        query(override, &o);
+        CHECK((o.status_flags & GW_OBSERVATION_STATUS_PAL) == 0u,
+              "observation PAL status follows selected U, not the E load notice");
+        gw_destroy(pal);
+        gw_destroy(override);
+    }
     puts("observation_contract: PASS");
     return 0;
 }

@@ -407,6 +407,98 @@ static void hint_widths_differ(void)
     CHECK(GW_VDP_HINT_OFFSET_TICKS_H40 < GW_LINE_TICKS, "the H40 HINT offset is inside its line");
 }
 
+static void pal_interrupts_follow_selected_field(void)
+{
+    uint8_t rom[1024];
+    unsigned width;
+    rom_init(rom, sizeof(rom));
+    for (width = 0; width < 2; ++width) {
+        gw_machine *m = load(rom);
+        uint64_t line224 = UINT64_C(224) * UINT64_C(3420);
+        uint64_t offset = width ? UINT64_C(788) : UINT64_C(770);
+        uint64_t due = line224 + offset;
+        configure_width(m, (int)width);
+        m->config.profile = GW_PROFILE_VA3_PAL_E;
+        m->vdp.reg[10] = 255u;
+        m->vdp.hint_counter = 255u;
+        m->tick = line224;
+        gw_vdp_advance(m, line224);
+        CHECK(m->vdp.vint_scheduled == 1u && m->vdp.vint_tick == due,
+              "PAL VINT keeps the independently pinned width offset");
+        m->tick = due - 1u;
+        gw_vdp_advance(m, due - 1u);
+        CHECK(m->vdp.vint_pending == 0u, "PAL VINT stays clear one tick before due");
+        m->tick = due;
+        gw_vdp_advance(m, due);
+        CHECK(m->vdp.vint_pending == 1u, "PAL VINT asserts at its due tick");
+        m->tick = UINT64_C(312) * UINT64_C(3420);
+        gw_vdp_advance(m, m->tick);
+        CHECK(m->vdp.vint_scheduled == 0u,
+              "PAL does not schedule a second VINT in its long blank interval");
+        m->tick = UINT64_C(313 + 224) * UINT64_C(3420);
+        gw_vdp_advance(m, m->tick);
+        CHECK(m->vdp.vint_scheduled == 1u &&
+              m->vdp.vint_tick == m->tick + offset,
+              "the next PAL VINT begins only at next field line 224");
+        gw_destroy(m);
+    }
+    {
+        gw_machine *m = machine();
+        m->config.profile = GW_PROFILE_VA3_PAL_E;
+        m->vdp.reg[1] = 0x04u;
+        m->vdp.reg[10] = 5u;
+        m->vdp.hint_counter = 2u;
+        m->video.next_line = 312u;
+        m->video.next_line_tick = UINT64_C(312) * UINT64_C(3420);
+        m->tick = m->video.next_line_tick;
+        gw_vdp_advance(m, m->tick);
+        CHECK(m->vdp.hint_counter == 5u,
+              "PAL HINT reload range includes the final blank line 312");
+        m->tick = UINT64_C(313) * UINT64_C(3420);
+        gw_vdp_advance(m, m->tick);
+        CHECK(m->vdp.hint_counter == 4u,
+              "PAL HINT leaves the blank reload range at wrapped line zero");
+        gw_destroy(m);
+    }
+}
+
+static void pal_vint_wakes_and_mask_preserves_stop(void)
+{
+    uint8_t rom[1024];
+    uint64_t field2_line224 = (UINT64_C(2) * UINT64_C(1070460)) +
+                              UINT64_C(224) * UINT64_C(3420);
+    unsigned masked;
+    rom_init(rom, sizeof(rom));
+    for (masked = 0; masked < 2; ++masked) {
+        gw_machine *m = load(rom);
+        gw_run_result r = {0};
+        configure_width(m, 0);
+        m->config.profile = GW_PROFILE_VA3_PAL_E;
+        m->vdp.reg[1] |= 0x20u; /* VINT enable. */
+        m->vdp.reg[10] = 255u;
+        m->vdp.hint_counter = 255u;
+        m->tick = field2_line224 + UINT64_C(770);
+        gw_vdp_advance(m, m->tick);
+        CHECK(m->vdp.vint_pending == 1u,
+              "PAL VINT is pending at the third field's selected line-224 edge");
+        m->cpu.stop_reason = GW_STOP_CPU_STOPPED;
+        m->cpu.sr = masked ? 0x2700u : 0x2000u;
+        r.struct_size = sizeof(r); r.version = GW_API_VERSION;
+        r.flags = GW_RUN_CONTINUE_PAST_FIELD;
+        CHECK(gw_run_until(m, m->tick + GW_INTERRUPT_TICKS, &r) == GW_OK,
+              "PAL STOP wait advances across selected field boundary");
+        if (masked) {
+            CHECK(r.stop_reason == GW_STOP_CPU_STOPPED && m->vdp.vint_pending == 1u,
+                  "masked PAL VINT leaves STOP sticky and the request pending");
+        } else {
+            CHECK(r.stop_reason == GW_STOP_TARGET && m->vdp.vint_pending == 0u &&
+                  ((m->cpu.sr >> 8) & 7u) == 6u,
+                  "enabled PAL VINT wakes STOP and is acknowledged at level 6");
+        }
+        gw_destroy(m);
+    }
+}
+
 int main(void)
 {
     vint_due_tick_is_pinned();
@@ -420,6 +512,8 @@ int main(void)
     line_start_flush();
     stop_wake_at_hint();
     hint_widths_differ();
+    pal_interrupts_follow_selected_field();
+    pal_vint_wakes_and_mask_preserves_stop();
     puts("vdp_timing_spine_contract: PASS (Genewhip model conformance, not hardware evidence; "
          "exact VINT tick and the line-224 hardware race unknown)");
     return 0;
