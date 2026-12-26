@@ -276,7 +276,7 @@ static void log_restore_info(uint64_t tick)
  * index from the restored machine, clear the frame cache, record the restored
  * tick, and pull the save mirror so a frontend read sees the restored bytes and
  * the next push is a no-op. Called only on the success branch, so a refused
- * restore leaves every adapter static untouched.
+ * restore leaves the adapter's emulation state untouched.
  *
  * A failed mirror pull happens after the core has already applied the state, and
  * that apply cannot be undone. The restore is therefore reported as successful
@@ -721,8 +721,8 @@ RETRO_API bool retro_unserialize(const void *data, size_t size)
 
     if (log_printf == NULL)
         request_log_interface();
-    /* Every refusal emits exactly one typed line and leaves the machine and the
-     * adapter statics untouched; a refusal never sets run_failed. */
+    /* Every refusal emits exactly one typed line and leaves the machine and
+     * adapter emulation state untouched; a refusal never sets run_failed. */
     if (data == NULL) {
         log_state_rejection("no-content", (uint64_t)size,
             (uint64_t)cached_state_size);

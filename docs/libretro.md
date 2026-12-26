@@ -242,7 +242,9 @@ ready (for example a cold-init failure) is reported as
 `stage=host reason=init-failed`, and a `gw_create` allocation failure is
 reported as `stage=host reason=create-failed`. A machine whose state size cannot
 be queried after a successful load is reported as
-`stage=host reason=state-size-unavailable`. These `stage=host` pairs are
+`stage=host reason=state-size-unavailable`. A candidate without a usable
+selected timing tuple reports `stage=host reason=timing-unavailable` before
+the adapter publishes the machine. These `stage=host` pairs are
 host-only presentation outcomes: they are not core rejection reasons and are
 not entries in the published rejection taxonomy.
 
@@ -266,8 +268,8 @@ carries no path, ROM byte or free-form input, and truncated output is dropped.
 
 ## Save-state log lines
 
-A restore the core refuses returns `false`, leaves the machine and the adapter
-statics untouched, and emits exactly one line through `RETRO_LOG_ERROR` and the
+A restore the core refuses returns `false`, leaves the machine and adapter
+emulation state untouched, and emits exactly one line through `RETRO_LOG_ERROR` and the
 same line to stderr:
 
 ```
