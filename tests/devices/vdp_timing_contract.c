@@ -84,6 +84,112 @@ static void slot_table_is_pinned(void)
     }
 }
 
+/* Field-edge slot transitions are pinned independently for both profiles. PAL adds
+ * blank lines after the 224-line active picture; line 312 wraps to line 0 at the next
+ * 313-line field boundary. The edge itself uses the existing slot authority. */
+static void field_edge_slots_are_pinned(void)
+{
+    static const struct {
+        uint32_t profile;
+        uint32_t line;
+        int h40;
+        uint64_t first, last;
+        unsigned count;
+        const char *name;
+    } cases[] = {
+        {GW_PROFILE_VA3_NTSC_U, 223, 0, 762660, 765866, 16, "NTSC H32 last active line"},
+        {GW_PROFILE_VA3_NTSC_U, 224, 0, 766080, 769479, 166, "NTSC H32 first blank line"},
+        {GW_PROFILE_VA3_NTSC_U, 261, 0, 892620, 896019, 166, "NTSC H32 last blank line"},
+        {GW_PROFILE_VA3_NTSC_U, 262, 0, 896040, 899246, 16, "NTSC H32 field wrap"},
+        {GW_PROFILE_VA3_NTSC_U, 223, 1, 762660, 765890, 18, "NTSC H40 last active line"},
+        {GW_PROFILE_VA3_NTSC_U, 224, 1, 766080, 769483, 204, "NTSC H40 first blank line"},
+        {GW_PROFILE_VA3_NTSC_U, 261, 1, 892620, 896023, 204, "NTSC H40 last blank line"},
+        {GW_PROFILE_VA3_NTSC_U, 262, 1, 896040, 899270, 18, "NTSC H40 field wrap"},
+        {GW_PROFILE_VA3_PAL_E, 223, 0, 762660, 765866, 16, "PAL H32 last active line"},
+        {GW_PROFILE_VA3_PAL_E, 224, 0, 766080, 769479, 166, "PAL H32 first blank line"},
+        {GW_PROFILE_VA3_PAL_E, 261, 0, 892620, 896019, 166, "PAL H32 blank line 261"},
+        {GW_PROFILE_VA3_PAL_E, 262, 0, 896040, 899439, 166, "PAL H32 blank line 262"},
+        {GW_PROFILE_VA3_PAL_E, 312, 0, 1067040, 1070439, 166, "PAL H32 last blank line"},
+        {GW_PROFILE_VA3_PAL_E, 313, 0, 1070460, 1073666, 16, "PAL H32 field wrap"},
+        {GW_PROFILE_VA3_PAL_E, 223, 1, 762660, 765890, 18, "PAL H40 last active line"},
+        {GW_PROFILE_VA3_PAL_E, 224, 1, 766080, 769483, 204, "PAL H40 first blank line"},
+        {GW_PROFILE_VA3_PAL_E, 261, 1, 892620, 896023, 204, "PAL H40 blank line 261"},
+        {GW_PROFILE_VA3_PAL_E, 262, 1, 896040, 899443, 204, "PAL H40 blank line 262"},
+        {GW_PROFILE_VA3_PAL_E, 312, 1, 1067040, 1070443, 204, "PAL H40 last blank line"},
+        {GW_PROFILE_VA3_PAL_E, 313, 1, 1070460, 1073690, 18, "PAL H40 field wrap"},
+    };
+    uint8_t rom[1024];
+    unsigned i;
+    rom_init(rom, sizeof(rom));
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        gw_machine *m = machine();
+        uint64_t at = cases[i].first;
+        unsigned k;
+        CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "edge slot ROM loads");
+        m->config.profile = cases[i].profile;
+        m->vdp.reg[1] = 0x44;
+        m->vdp.reg[12] = cases[i].h40 ? 0x81u : 0x00u;
+        CHECK(gw_vdp_next_slot(m, at) == cases[i].first, cases[i].name);
+        for (k = 1; k < cases[i].count; ++k)
+            at = gw_vdp_next_slot(m, at + 1u);
+        if (at != cases[i].last) fprintf(stderr, "edge %s got %llu expected %llu\n",
+                                         cases[i].name, (unsigned long long)at,
+                                         (unsigned long long)cases[i].last);
+        CHECK(at == cases[i].last, cases[i].name);
+        CHECK(gw_vdp_next_slot(m, at + 1u) == cases[i].first + GW_LINE_TICKS,
+              cases[i].name);
+        gw_destroy(m);
+    }
+}
+
+static void fifo_catches_up_across_field_edges(void)
+{
+    static const struct {
+        uint32_t profile;
+        uint64_t before, first_after;
+        const char *name;
+    } cases[] = {
+        {GW_PROFILE_VA3_NTSC_U, 765866, 766080, "NTSC active-to-blank FIFO catch-up"},
+        {GW_PROFILE_VA3_NTSC_U, 896019, 896040, "NTSC field-wrap FIFO catch-up"},
+        {GW_PROFILE_VA3_PAL_E, 765866, 766080, "PAL active-to-blank FIFO catch-up"},
+        {GW_PROFILE_VA3_PAL_E, 1070439, 1070460, "PAL field-wrap FIFO catch-up"},
+    };
+    uint8_t rom[1024];
+    unsigned i;
+    rom_init(rom, sizeof(rom));
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        gw_machine *one = machine(), *stepped = machine();
+        unsigned path;
+        gw_machine *machines[] = {one, stepped};
+        CHECK(gw_load_rom(one, rom, sizeof(rom)) == GW_OK, "one-shot FIFO ROM loads");
+        CHECK(gw_load_rom(stepped, rom, sizeof(rom)) == GW_OK, "stepped FIFO ROM loads");
+        for (path = 0; path < 2; ++path) {
+            gw_machine *m = machines[path];
+            unsigned n;
+            m->config.profile = cases[i].profile;
+            m->vdp.reg[1] = 0x44;
+            m->vdp.fifo_count = 2;
+            for (n = 0; n < 2; ++n) {
+                m->vdp.fifo[n].commit_tick = n ? cases[i].first_after : cases[i].before;
+                m->vdp.fifo[n].address = (uint16_t)(0x4000u + 2u * n);
+                m->vdp.fifo[n].data = (uint16_t)(0x1100u + n);
+                m->vdp.fifo[n].code = 1;
+            }
+        }
+        gw_vdp_advance(one, cases[i].first_after);
+        gw_vdp_advance(stepped, cases[i].before);
+        CHECK(stepped->vdp.fifo_count == 1u, cases[i].name);
+        gw_vdp_advance(stepped, cases[i].first_after);
+        CHECK(one->vdp.fifo_count == 0u && stepped->vdp.fifo_count == 0u, cases[i].name);
+        CHECK(memcmp(one->vdp.vram + 0x4000, stepped->vdp.vram + 0x4000, 4) == 0,
+              cases[i].name);
+        CHECK(one->vdp.vram[0x4000] == 0x11u && one->vdp.vram[0x4002] == 0x11u,
+              cases[i].name);
+        gw_destroy(one);
+        gw_destroy(stepped);
+    }
+}
+
 /* Stores marker `n` (a word to work RAM 0xFF0000 + 2n); each marker is one UNIT long. */
 static void marker(rom_emit *e, unsigned n) { emit_move_w(e, n, 0x00ff0000u + 2u * n); }
 static void data_word(rom_emit *e, unsigned w) { emit_move_w(e, w, VDP_DATA); }
@@ -330,6 +436,8 @@ static void dma_near_maximum_target_terminates(void)
 int main(void)
 {
     slot_table_is_pinned();
+    field_edge_slots_are_pinned();
+    fifo_catches_up_across_field_edges();
     dma_near_maximum_target_terminates();
     fifo_burst(1);
     fifo_burst(0);

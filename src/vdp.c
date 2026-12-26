@@ -122,7 +122,7 @@ uint64_t gw_vdp_next_slot(const gw_machine *m, uint64_t tick)
  * decision: on lines 0..224 an expired counter (0) schedules the HINT at the measured
  * H-code anchor (HC 0x86/0xA6, 2680/2690 ticks in) and latches register 10 into
  * hint_reload; otherwise it decrements; from line 225 through the selected field's last
- * line it reloads. The pending flag is
+ * line (261 NTSC-U/J, 312 PAL-E) it reloads. The pending flag is
  * raised only when the stored due tick is reached. Register 10 therefore takes effect at
  * the expiry latch, and a write between expiry and the due tick is deferred to the next
  * reload. HINT pends regardless of IE1 (enable gates only the level). The counter reads 0
@@ -157,7 +157,7 @@ static void hint_line(gw_machine *m, uint32_t phase, uint64_t line_tick)
     }
 }
 
-/* VINT is raised once per field at the start of line 224 plus the per-width
+/* VINT is raised once per field at the start of active line 224 plus the per-width
  * GW_VDP_VINT_OFFSET_TICKS_H32/H40 schedule. */
 static void vint_due(gw_vdp *v, uint64_t tick)
 {
@@ -169,7 +169,7 @@ static void vint_due(gw_vdp *v, uint64_t tick)
 
 /* Phase 2 (fetch) tap: line N's live pattern/X are read from the current SAT base
  * at the head of line N, after the selection made at the tail of line N-1. Lines
- * 224 through the selected field's final line never render, so they are never
+ * 224 through the selected field's final line (261 NTSC-U/J, 312 PAL-E) never render, so they are never
  * fetched (and cannot inflate the traversal counters). */
 static void sprite_fetch_line(gw_machine *m, uint32_t phase)
 {
@@ -179,7 +179,7 @@ static void sprite_fetch_line(gw_machine *m, uint32_t phase)
 
 /* Phase 1 (select) tap: select the entries for the next line from cached
  * Y/size/link at the tail of `phase`. Vblank lines never render, so only the
- * wrap from the selected field's last line to line 0 is selected. */
+ * wrap from the selected field's last line (261 NTSC-U/J, 312 PAL-E) to line 0 is selected. */
 static void evaluate_line(gw_machine *m, uint32_t phase)
 {
     uint32_t target = (phase + 1u) % gw_field_lines(m);

@@ -147,8 +147,23 @@ the 312/313 disagreement is unknown. The 224 active lines are distinct from
 262/313 total lines. PAL timing remains a future target until a runtime control
 exists.
 
-The authored E/U images are independent controls. The API 12 observation is
-that both report NTSC-U guest bits and 896,040 ticks per field, with E carrying
-the unmodeled-PAL notice. This is a failing-before record for the future E
-expectation, not a PAL timing pass. No unavailable hardware observation is
-implied.
+The authored E/U images are independent controls. API 12 observations are
+historical failing-before evidence: E and U both reported NTSC-U guest bits and
+896,040 ticks per field, with E carrying the admission notice. API 13 binds the
+PAL-E guest bits, nominal clock query, V28 counter trajectory and field stop to
+the E fixture and independent probe literals. The PAL clock is a nominal query
+value, not an oscillator measurement. Existing VDP ledger rows bind H, blanking,
+DMA, interrupt and parity controls; their declared approximations and unknowns
+remain in force. This is source and model evidence, not unavailable hardware
+observation.
+
+### v0.11 PAL-E executable model
+
+Selected E runs the 313-line V28 profile at 1,070,460 ticks per field and
+53,203,424 nominal master ticks per second. It publishes the same 224-line
+display geometry at line 224; line-end and field-stop timestamps use the
+selected profile. The 312-line manual statement remains `declared-unknown` as to
+mode and counting boundary. The typed `REGION_PAL_TIMING_UNMODELED` notice is
+an admission notice for E-declared content. It remains present under explicit U
+but does not select E or report readiness. Other supported display modes and
+the explicit-U adapter policy are unchanged.

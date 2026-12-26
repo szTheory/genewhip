@@ -18,6 +18,16 @@ LEDGER = ROOT / "evidence/region_timing.json"
 E_FIXTURE = "tests/devices/roms/region-E.bin"
 U_FIXTURE = "tests/devices/roms/region-U.bin"
 ASSEMBLY = "tests/devices/roms/pal.s"
+PAL_CONTROLS = {
+    "A10001.GUEST_REGION_MASK.PAL_E": (
+        "The API 12 silent-E control failed: E observed NTSC-U bits 0x80 instead of independently expected PAL-E 0xC0.",
+        "API 13 silent-E observations report guest bits 0xC0 under mask 0xC0 for four fields; explicit-U E remains U."),
+    "GW_MASTER_HZ.PAL": (
+        "The API 12 timing query substituted the NTSC 53,693,175 Hz rate for selected E.",
+        "API 13 timing query reports the nominal PAL value 53,203,424 Hz; this is a sourced nominal query value, not a measured oscillator."),
+    "GW_LINES_PER_FIELD.PAL_V28": (
+        "The API 12 E trajectory refused execution and had no 313-line V28 wrap control.",
+        "API 13 E probe crosses the V28 0x102 to 0x1CA jump, wraps at 313 lines, and field-stops at 1,070,460 ticks; 312-line manual discrepancy remains unknown.")}
 
 
 def sha(path):
@@ -40,11 +50,18 @@ def validate_targets(doc):
     assert values["counter"]["PAL-V28"] == {
         "ranges": [[0, 258], [458, 511]], "counts": [259, 54], "total": 313}
     rows = {row["constant"]: row for row in doc["rows"]}
-    assert rows["GW_MASTER_HZ.PAL"]["status"] == "not-implemented"
-    assert rows["A10001.GUEST_REGION_MASK.PAL_E"]["status"] == "not-implemented"
-    assert rows["GW_LINES_PER_FIELD.PAL_V28"]["status"] == "not-implemented"
+    assert rows["GW_MASTER_HZ.PAL"]["status"] == "modeled"
+    assert rows["A10001.GUEST_REGION_MASK.PAL_E"]["status"] == "modeled"
+    assert rows["GW_LINES_PER_FIELD.PAL_V28"]["status"] == "modeled"
     assert rows["GW_LINES_PER_FIELD.PAL_MANUAL_CONFLICT"]["status"] == "declared-unknown"
     assert rows["A10001.GUEST_REGION_MASK.PAL_E"]["fixture"] == E_FIXTURE
+    for name in ("GW_MASTER_HZ.PAL", "A10001.GUEST_REGION_MASK.PAL_E",
+                 "GW_LINES_PER_FIELD.PAL_V28"):
+        row = rows[name]
+        assert row["fixture"] == E_FIXTURE
+        assert row["fixture_digest"] == hashlib.sha256((ROOT / E_FIXTURE).read_bytes()).hexdigest()
+        assert set(row["control"]) == {"failing_before", "passing_after"}
+        assert (row["control"]["failing_before"], row["control"]["passing_after"]) == PAL_CONTROLS[name]
     assert "312" in rows["GW_LINES_PER_FIELD.PAL_MANUAL_CONFLICT"]["citation"]
     assert "313" in rows["GW_LINES_PER_FIELD.PAL_MANUAL_CONFLICT"]["citation"]
     return rows
@@ -68,6 +85,20 @@ def project_api12(data):
     projected[16:20] = (12).to_bytes(4, "little")
     projected[32:36] = state_crc(projected).to_bytes(4, "little")
     return bytes(projected)
+
+
+def validate_observation(row):
+    profile, index, start, end, actual, overshoot, sequence, pad, pixel, counter = row
+    index = int(index)
+    period = 1070460 if profile == "silent-E" else 896040
+    base_color = "00ff00" if profile == "silent-E" else "ff0000"
+    expected_pixel = "0000ff" if index == 1 else base_color
+    assert int(start) == index * period
+    assert int(end) == index * period + 766080
+    assert int(actual) >= int(end) and int(overshoot) == int(actual) - int(end)
+    assert int(sequence) == index and int(counter) == index
+    assert pad == ("6f" if index == 1 else ("00" if index == 0 else "7f"))
+    assert pixel == expected_pixel
 
 
 def main():
@@ -113,17 +144,15 @@ def main():
                 if line.startswith(("silent-E,", "silent-U,"))]
     assert len(observed) == 8, f"four E and four U field records required, got {len(observed)}"
     for row in observed:
-        profile, index, start, end, actual, overshoot, sequence, pad, pixel, counter = row
-        index = int(index)
-        period = 1070460 if profile == "silent-E" else 896040
-        base_color = "00ff00" if profile == "silent-E" else "ff0000"
-        expected_pixel = "0000ff" if index == 1 else base_color
-        assert int(start) == index * period
-        assert int(end) == index * period + 766080
-        assert int(actual) >= int(end) and int(overshoot) == int(actual) - int(end)
-        assert int(sequence) == index and int(counter) == index
-        assert pad == ("6f" if index == 1 else ("00" if index == 0 else "7f"))
-        assert pixel == expected_pixel
+        validate_observation(row)
+    tampered_observation = observed[0].copy()
+    tampered_observation[3] = str(int(tampered_observation[3]) + 3420)
+    try:
+        validate_observation(tampered_observation)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("mismatched runtime field-end observation was accepted")
 
     # Preserve the independent explicit-U audio route and refuse audio-enabled
     # E before mutating its state. Its notice remains distinct from readiness.
@@ -271,6 +300,43 @@ def main():
     else:
         raise AssertionError("altered clock target was accepted")
     changed = copy.deepcopy(doc)
+    changed["rows"] = [row for row in changed["rows"]
+                       if row["constant"] != "GW_MASTER_HZ.PAL"]
+    try:
+        validate_targets(changed)
+    except (AssertionError, KeyError):
+        pass
+    else:
+        raise AssertionError("missing PAL clock row was accepted")
+    for name, field in (("GW_MASTER_HZ.PAL", "citation"),
+                        ("A10001.GUEST_REGION_MASK.PAL_E", "fixture_digest"),
+                        ("GW_LINES_PER_FIELD.PAL_V28", "status")):
+        changed = copy.deepcopy(doc)
+        row = next(row for row in changed["rows"] if row["constant"] == name)
+        row[field] = "" if field == "citation" else "tampered"
+        try:
+            if field == "citation":
+                authority.validate_ledger(changed)
+            elif field == "fixture_digest":
+                validate_targets(changed)
+            else:
+                validate_targets(changed)
+        except (AssertionError, ValueError):
+            pass
+        else:
+            raise AssertionError(f"mutated PAL {field} for {name} was accepted")
+    for name in PAL_CONTROLS:
+        for side in ("failing_before", "passing_after"):
+            changed = copy.deepcopy(doc)
+            row = next(row for row in changed["rows"] if row["constant"] == name)
+            row["control"][side] += " tampered"
+            try:
+                validate_targets(changed)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError(f"mutated {side} control for {name} was accepted")
+    changed = copy.deepcopy(doc)
     changed["target_values"]["field_lines"]["PAL-V28"] = 312
     try:
         validate_targets(changed)
@@ -306,7 +372,7 @@ def main():
     tampered[0x1f0] ^= 1
     assert hashlib.sha256(tampered).hexdigest() != rows["A10001.GUEST_REGION_MASK"]["fixture_digest"]
     assert "control" in rows["GW_LINES_PER_FIELD.NTSC_V28"]
-    print("region_probe_contract: source literals, fixture twins, API 13 observations, legacy projection and negative controls pass")
+    print("region_probe_contract: API 13 PAL/NTSC observations, source literals, fixture twins, legacy projection and negative controls pass")
     return 0
 
 

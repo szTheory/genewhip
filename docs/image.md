@@ -141,7 +141,9 @@ successful load:
 - The MDX transform is `emulator-derived`/declared-approximate and is not
   proven against a real MDX file.
 - The published v0.9.1 PAL/SECAM limitation remains in the release record.
-  The current core resolves Europe in AUTO mode and reports PAL timing before
-  execution. PAL runs are blocked pending the scheduler. SECAM remains unsupported.
+  The API 12 observation admitted E with the typed notice but still ran the
+  NTSC-U profile. The current source checkout runs selected E on the 313-line
+  PAL V28 profile when audio is disabled; the notice remains distinct from
+  timing selection. SECAM remains unsupported.
 - Save states are implemented for the admitted MIT fixtures; rewind and
   run-ahead remain deferred and unmodeled.

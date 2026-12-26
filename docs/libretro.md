@@ -289,13 +289,13 @@ frontend reads save states as manual save and load only.
 
 The adapter creates each machine with an explicit `GW_PROFILE_VA3_NTSC_U`
 request; it does not use AUTO. API 13's `gw_get_timing` can expose a resolved E
-tuple to other callers, but E is not ready and cannot execute. `retro_get_region` reports
+tuple to other callers, and the core can execute the selected PAL V28 profile.
+`retro_get_region` reports
 `RETRO_REGION_NTSC` before any load, after `retro_unload_game`, and for content
 without the Europe notice. After a successful load whose typed result carries
 `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`, it reports `RETRO_REGION_PAL` as a
-frontend hint that a Europe declaration was admitted. This is only the adapter's
-region hint: its explicit U request keeps the running core on NTSC-U, and PAL
-execution remains unavailable. `valid_extensions` is
+frontend hint that a Europe declaration was admitted. The notice describes the
+header; the adapter's explicit U request keeps execution on NTSC-U. `valid_extensions` is
 `bin|gen|md|smd|mdx`: the adapter loads through the core image path with
 `GW_IMAGE_FORMAT_AUTO`, and `need_fullpath = false` plus
 `block_extract = false` delegate archive extraction to the frontend, so the core

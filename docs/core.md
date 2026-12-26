@@ -171,10 +171,12 @@ profile, selection reason, readiness, master rate and raster tuple. Initialize
 and `NOT_LOADED` failures leave it unchanged. U and J are ready with 262 lines,
 896040 ticks per field, 3420 ticks per line and a 53693175 Hz master clock. E
 reports 313 lines, 1070460 ticks per field, 3420 ticks per line and 53203424 Hz,
-but readiness is false: every run request returns `GW_ERROR_UNSUPPORTED` without
-touching its result or machine. The E tuple is query data, not an executable PAL
-scheduler or a PAL timing claim. An E-only declaration retains the typed
-unmodeled-PAL notice even under explicit U. A successful replacement copies bytes
+and is ready for the implemented PAL V28 raster when `audio_rate_hz = 0` (PCM
+output is not supported in the PAL profile). This is a bounded model contract,
+not a claim of whole-console hardware accuracy. An E-only declaration retains the
+typed `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` admission notice, including under
+explicit U; the notice describes the header declaration and does not override the
+selected profile. A successful replacement copies bytes
 and cold-initializes; a failed replacement retains ROM, RAM, CPU, time, counters
 and queued events.
 
@@ -432,8 +434,9 @@ them, zero otherwise), and a zero two-word reserved tail. `stage` is
 `GW_LOAD_STAGE_NONE`, `GW_LOAD_STAGE_CONFIG` or `GW_LOAD_STAGE_CARTRIDGE`. On a
 successful load the stage is `CARTRIDGE` and the reason is `GW_LOAD_REASON_NONE`.
 `flags` is zero on input; on a successful load it carries
-`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` for an E-only declaration or selected
-PAL profile, and zero otherwise. Every rejected load leaves it zero. API 13 keeps
+`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` for an E-only declaration, independent
+of the selected profile, and zero otherwise. It is a typed admission notice, not
+the timing selector or a readiness result. Every rejected load leaves it zero. API 13 keeps
 the result layout unchanged.
 
 The cartridge-stage reasons are reported in this fixed precedence: size below
@@ -443,8 +446,7 @@ checked (`INVALID_STACK_VECTOR`), then the reset PC (`INVALID_RESET_VECTOR`), th
 the Sega mapper size gate (`MAPPER_SIZE_UNSUPPORTED`), then the documented region
 declaration, and finally an allocation failure is `MEMORY` with `GW_ERROR_MEMORY`.
 A Europe declaration is admitted with `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`;
-selected E reports the PAL tuple but is not executable until the later raster
-phase. A blank or all-zero region field falls back to U; malformed declarations
+selected E reports the executable PAL V28 tuple. A blank or all-zero region field falls back to U; malformed declarations
 reject with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage, before explicit
 override. The check reads `[0x1F0,0x1F3)`. Length and
 oddness are checked before the vectors are read and before any allocation, so

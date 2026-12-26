@@ -838,7 +838,7 @@
       "page": "quote:1",
       "source_sha256": "65c4470db8df1fd3aceea536a94f9fee527146ea8b55f3abfbb2423ca8d5120f",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "fixture_digest": "ab4f5ffc1b7d5b6f60bbdd88bfbebf5b9ef689416865093433c760012f21dd85",
       "control": {
         "failing_before": "A timing fixture that expects a line longer or shorter than 3420 master ticks fails the slot cadence.",
         "passing_after": "tests/devices/vdp_timing_contract.c consumes slots from a 3420-tick line through gw_vdp_next_slot."
@@ -887,10 +887,10 @@
       "page": "quote:1",
       "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "fixture_digest": "ab4f5ffc1b7d5b6f60bbdd88bfbebf5b9ef689416865093433c760012f21dd85",
       "control": {
-        "failing_before": "A timing fixture that expects 167 blank H32 slots fails the literal slot table because the model pins 166.",
-        "passing_after": "tests/devices/vdp_timing_contract.c pins the 16/166/18/204 counts and even spacing against literal expected ticks."
+        "failing_before": "A timing fixture that expects 167 blank H32 slots fails the literal slot table because the model pins 166. The independent region target contract rejects a 312-line substitution.",
+        "passing_after": "tests/devices/vdp_timing_contract.c pins the 16/166/18/204 counts and even spacing against literal expected ticks. The same independent literal table checks PAL lines 224, 261, 262, 312 and wrap on H32/H40."
       },
       "note": "The model uses 166/204 external-access slots (vdp.h) as a model-scoped one-slot reservation; no retrieved source states 166/204. The measured record reports 16/18 active and 167+4/205+5 VBlank external slots, and Technical Overview p.45 reports memory-to-VRAM 167/205 transfer bytes. The difference is definitional: transfer-byte capacity versus external-access slots. The row stays declared-approximate."
     },
@@ -955,7 +955,7 @@
       "page": "quote:2",
       "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "fixture_digest": "ab4f5ffc1b7d5b6f60bbdd88bfbebf5b9ef689416865093433c760012f21dd85",
       "control": {
         "failing_before": "A timing fixture that expects a 68k DMA word to land without waiting for an access slot fails before the slot cadence.",
         "passing_after": "tests/devices/vdp_timing_contract.c drives 68k DMA through the accessor's slots and observes the halt."
@@ -978,10 +978,10 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
+      "fixture_digest": "7e35fd2a2b724a1c289133f56bf3d6f57e02d81f9b03daf7197afa99888dbab3",
       "control": {
         "failing_before": "A contract that expects the model's active fill rate to equal the manual's 15/17 bytes fails before the one-byte active difference is declared.",
-        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 16/18 active and 166/204 VBlank fill bytes per line and records the active one-byte gap as declared-approximate."
+        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 16/18 active and 166/204 VBlank fill bytes per line and records the active one-byte gap as declared-approximate. PAL profile controls carry H32/H40 fill through active-to-blank and line-312-to-0 edges."
       },
       "note": "One slot per fill byte. Technical Overview p.45 records fill 15/166 H32 and 17/204 H40; the model's 166/204 blank slots give 166/204 bytes, matching VBlank exactly, while active 16/18 is one above the manual's 15/17. The gendev t=851 measurement (167+4 H32 / 205+5 H40 VBlank external slots) is retained as corroboration, not the sole basis. The active difference is declared-approximate; no slot count changes."
     },
@@ -1001,10 +1001,10 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
+      "fixture_digest": "7e35fd2a2b724a1c289133f56bf3d6f57e02d81f9b03daf7197afa99888dbab3",
       "control": {
         "failing_before": "A contract that expects a copy byte to cost one slot fails before the two-slot read-plus-write cost is proved.",
-        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 8/9 active and 83/102 VBlank copy bytes per line, exactly the manual's p.45 values."
+        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 8/9 active and 83/102 VBlank copy bytes per line, exactly the manual's p.45 values. PAL profile controls carry H32/H40 copy through active-to-blank and line-312-to-0 edges. The eight width/profile edge controls compare one-shot and stepped two-byte data, slot ticks and busy release."
       },
       "note": "Two slots per copy byte. Technical Overview p.45 records copy 8/83 H32 and 9/102 H40; the model's 16/166 and 18/204 slots divided by two give exactly those values. The gendev t=851 measurement (167+4 H32 / 205+5 H40 VBlank external slots) is retained as corroboration, not the sole basis."
     },
@@ -1034,7 +1034,7 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
+      "fixture_digest": "7e35fd2a2b724a1c289133f56bf3d6f57e02d81f9b03daf7197afa99888dbab3",
       "control": {
         "failing_before": "A contract that expects the manual's 167/205 memory VBlank or 15/17 fill active values to be the model's pacing values fails before the capacity block records both definitions.",
         "passing_after": "tests/devices/vdp_dma_timing_contract.c asserts the p.45 values verbatim, derives the model values from the 16/166/18/204 slot table and requires exactly the memory-VBlank plus-one and fill-active minus-one differences."
@@ -1219,8 +1219,8 @@
       "fixture": "tests/devices/vdp_hv_anchor_contract.c",
       "fixture_digest": "3ce8bd64167b683ad2021c7a6ab4f9bcad91e133e8575c7d877f459fb71fc284",
       "control": {
-        "failing_before": "A contract that expects the V counter to skip a value in the documented NTSC sequence fails the V-anchor case. The PAL every-line guest-port control failed against the prior behavior at the 0x102 to 0x1CA span transition.",
-        "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts both PAL spans, all 313 projected line values on H32/H40 over two fields, the line-258/259 jump, wrap, and H retention; SHA-256: 3ce8bd64167b683ad2021c7a6ab4f9bcad91e133e8575c7d877f459fb71fc284."
+        "failing_before": "A contract that expects the V counter to skip a value in the documented NTSC sequence fails the V-anchor case. The PAL every-line guest-port control failed against the prior behavior at the 0x102 to 0x1CA span transition. The API 12 PAL trajectory control failed before it could reach the 313-line field wrap.",
+        "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts both PAL spans, all 313 projected line values on H32/H40 over two fields, the line-258/259 jump, wrap, and H retention; SHA-256: 3ce8bd64167b683ad2021c7a6ab4f9bcad91e133e8575c7d877f459fb71fc284. The PAL H32/H40 VDP scheduler edge table also pins line 312 and line-0 slot wrap in tests/devices/vdp_timing_contract.c."
       },
       "note": "NTSC line-based V sequence: 0x00..0xEA then 0xE5..0xFF. PAL full-counter sequence: 0x000..0x102 then 0x1CA..0x1FF, projected to the low byte after span selection. The measured mid-line V increment at H 0x85/0xA5 remains recorded but unimplemented."
     },
@@ -1385,7 +1385,7 @@
         "failing_before": "A ports fixture that expects a status bit to ignore the documented condition fails. The registered PAL status controls failed on the previous candidate. tests/devices/display_region_contract.c SHA-256: 74c8ff9888e58d0617237d0bf8001a33f5c9f2c45cff7c32b5f6a18d8e6c1d9d; tests/api/observation_contract.c SHA-256: c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547.",
         "passing_after": "tests/devices/roms/ports.expect.json reads the documented status bits across the seam phases. PAL bit follows resolved E and remains clear for E-under-U override. tests/devices/display_region_contract.c SHA-256: 74c8ff9888e58d0617237d0bf8001a33f5c9f2c45cff7c32b5f6a18d8e6c1d9d; tests/api/observation_contract.c SHA-256: c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547."
       },
-      "note": "VBLANK, HBLANK, FIFO, DMA, VINT, SOVR, SCOL and PAL. The PAL status bit follows the resolved E profile; an E declaration under explicit U retains the admission notice but reports NTSC-U status."
+      "note": "VBLANK, HBLANK, FIFO, DMA, VINT, SOVR, SCOL and PAL. The PAL status bit follows selected E when audio_rate_hz is zero; an E declaration under explicit U retains the typed admission notice but reports NTSC-U status."
     },
     {
       "behavior": "mode5-stop",

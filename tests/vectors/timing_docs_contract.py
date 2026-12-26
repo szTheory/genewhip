@@ -59,11 +59,19 @@ LIVE_API_DOCUMENTS = {
                      "## API 8 observation additions"),
     "docs/input.md": ("# Input contract (API 13)",),
     "docs/video.md": ("# Video contract (API 13)", "## Observation contract (API 8)",
-                       "313-line E tuple is query data only"),
+                       "313 lines (PAL-E)", "audio_rate_hz = 0",
+                       "selected_field_ticks"),
     "docs/audio.md": ("# Audio contract (API 13)",),
     "docs/desktop.md": ("API 13",),
 }
 STALE_LIVE_SENTENCE = ("docs/core.md", "The API stays at version 8")
+STALE_RASTER_CLAIMS = (
+    ("docs/core.md", "but readiness is false: every run request"),
+    ("docs/video.md", "ready = 0 and all run calls are rejected"),
+    ("docs/video.md", "API 13's 313-line E tuple is query data only"),
+    ("docs/image.md", "PAL runs are blocked pending the scheduler"),
+    ("docs/libretro.md", "PAL execution remains unavailable"),
+)
 
 
 def extract_section(document):
@@ -108,6 +116,9 @@ def check_live_api_docs(documents):
     relative, stale = STALE_LIVE_SENTENCE
     if stale in documents.get(relative, ""):
         failures.append("%s still says %r" % (relative, stale))
+    for relative, stale in STALE_RASTER_CLAIMS:
+        if stale in documents.get(relative, ""):
+            failures.append("%s still says %r" % (relative, stale))
     return failures
 
 
@@ -280,6 +291,12 @@ def mutation_controls(root):
     stale["docs/core.md"] += "\nThe API stays at version 8.\n"
     if not check_live_api_docs(stale):
         print("vector_timing_docs: FAIL (mutation accepted: stale version sentence)",
+              file=sys.stderr)
+        return 2
+    stale_raster = dict(documents)
+    stale_raster["docs/video.md"] += "\nready = 0 and all run calls are rejected\n"
+    if not check_live_api_docs(stale_raster):
+        print("vector_timing_docs: FAIL (mutation accepted: superseded PAL readiness)",
               file=sys.stderr)
         return 2
     return len(mutations) + 2
