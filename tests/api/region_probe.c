@@ -267,21 +267,13 @@ static int create_e_machine(const char *rom_path, uint32_t rate, gw_machine **ou
     return 1;
 }
 
-static int get_state_bytes(gw_machine *machine, unsigned char **bytes, uint32_t *size,
-    gw_state_result *result)
+static int get_state_bytes(gw_machine *machine, unsigned char **bytes, uint32_t *size)
 {
     *bytes = NULL;
-    if (gw_get_state_size(machine, size) != GW_OK || *size == 0u) return 0;
+    if (gw_get_state_size(machine, size) != GW_OK || *size != GW_STATE_SIZE) return 0;
     *bytes = malloc(*size);
     if (!*bytes) return 0;
-    *result = (gw_state_result)INIT(gw_state_result);
-    if (gw_get_state_data(machine, *bytes, *size, result) != GW_OK ||
-        result->state_size != *size) {
-        free(*bytes);
-        *bytes = NULL;
-        return 0;
-    }
-    return 1;
+    return state_save_and_validate(machine, *bytes) == *size;
 }
 
 static int save_prerun(const char *rom_path, uint32_t rate, const char *state_path)
@@ -290,7 +282,6 @@ static int save_prerun(const char *rom_path, uint32_t rate, const char *state_pa
     gw_timing_info timing = INIT(gw_timing_info);
     gw_diagnostic_record diagnostics = INIT(gw_diagnostic_record);
     gw_audio_read_result audio = INIT(gw_audio_read_result);
-    gw_state_result saved;
     unsigned char *bytes = NULL;
     int16_t samples[2];
     uint32_t size = 0;
@@ -305,23 +296,20 @@ static int save_prerun(const char *rom_path, uint32_t rate, const char *state_pa
         gw_machine *guard = NULL;
         gw_timing_info guard_timing = INIT(gw_timing_info);
         unsigned char *before = NULL, *after = NULL;
-        gw_state_result before_result, after_result;
         uint32_t guard_size = 0;
         gw_diagnostic_record guard_diagnostics = INIT(gw_diagnostic_record);
         gw_run_result run = INIT(gw_run_result);
         REQUIRE(create_e_machine(rom_path, rate, &guard, &guard_timing));
         REQUIRE(gw_get_diagnostics(guard, &guard_diagnostics) == GW_OK);
-        REQUIRE(get_state_bytes(guard, &before, &guard_size, &before_result));
+        REQUIRE(get_state_bytes(guard, &before, &guard_size));
         run.flags = GW_RUN_CONTINUE_PAST_FIELD;
         REQUIRE(gw_run_until(guard, guard_diagnostics.tick + 1u, &run) ==
                 GW_ERROR_UNSUPPORTED);
-        REQUIRE(get_state_bytes(guard, &after, &guard_size, &after_result));
+        REQUIRE(get_state_bytes(guard, &after, &guard_size));
         REQUIRE(memcmp(before, after, guard_size) == 0);
         free(before); free(after); gw_destroy(guard);
     }
-    REQUIRE(get_state_bytes(machine, &bytes, &size, &saved));
-    REQUIRE(saved.emulated_tick == diagnostics.tick && saved.behaviour_revision ==
-            GW_STATE_BEHAVIOUR_REVISION_PAL_E);
+    REQUIRE(get_state_bytes(machine, &bytes, &size));
     {
         gw_machine *validator = NULL;
         gw_timing_info validate_timing = INIT(gw_timing_info);
@@ -329,12 +317,12 @@ static int save_prerun(const char *rom_path, uint32_t rate, const char *state_pa
         REQUIRE(create_e_machine(rom_path, rate, &validator, &validate_timing));
         REQUIRE(gw_set_state_data(validator, bytes, size, &load) == GW_OK);
         REQUIRE(load.behaviour_revision == GW_STATE_BEHAVIOUR_REVISION_PAL_E &&
-                load.emulated_tick == saved.emulated_tick);
+                load.emulated_tick == diagnostics.tick);
         gw_destroy(validator);
     }
     REQUIRE(write_state_file(state_path, bytes, size));
     printf("prerun,%u,%u,%llu,%u,%u,%llu,%u,%u\n", rate, timing.profile,
-        (unsigned long long)saved.emulated_tick, saved.behaviour_revision, 0u,
+        (unsigned long long)diagnostics.tick, GW_STATE_BEHAVIOUR_REVISION_PAL_E, 0u,
         (unsigned long long)audio.first_index, audio.produced, timing.ready);
     free(bytes);
     gw_destroy(machine);
@@ -398,12 +386,9 @@ static int compare_prerun_execution(gw_machine *restored, gw_machine *fresh,
         if (field_index == 1u) {
             unsigned char *fresh_bytes = malloc(state_size);
             unsigned char *restored_bytes = malloc(state_size);
-            gw_state_result fresh_result = INIT(gw_state_result);
-            gw_state_result restored_result = INIT(gw_state_result);
             REQUIRE(fresh_bytes != NULL && restored_bytes != NULL);
-            REQUIRE(gw_get_state_data(fresh, fresh_bytes, state_size, &fresh_result) == GW_OK &&
-                    gw_get_state_data(restored, restored_bytes, state_size,
-                                      &restored_result) == GW_OK);
+            REQUIRE(state_save_and_validate(fresh, fresh_bytes) == state_size &&
+                    state_save_and_validate(restored, restored_bytes) == state_size);
             REQUIRE(memcmp(fresh_bytes, restored_bytes, state_size) == 0);
             free(fresh_bytes); free(restored_bytes);
         }
@@ -411,11 +396,9 @@ static int compare_prerun_execution(gw_machine *restored, gw_machine *fresh,
     {
         unsigned char *fresh_bytes = malloc(state_size);
         unsigned char *restored_bytes = malloc(state_size);
-        gw_state_result fresh_result = INIT(gw_state_result);
-        gw_state_result restored_result = INIT(gw_state_result);
         REQUIRE(fresh_bytes != NULL && restored_bytes != NULL);
-        REQUIRE(gw_get_state_data(fresh, fresh_bytes, state_size, &fresh_result) == GW_OK &&
-                gw_get_state_data(restored, restored_bytes, state_size, &restored_result) == GW_OK);
+        REQUIRE(state_save_and_validate(fresh, fresh_bytes) == state_size &&
+                state_save_and_validate(restored, restored_bytes) == state_size);
         REQUIRE(memcmp(fresh_bytes, restored_bytes, state_size) == 0);
         free(fresh_bytes); free(restored_bytes);
     }
@@ -427,22 +410,20 @@ static int restore_prerun(const char *rom_path, uint32_t rate, const char *state
 {
     gw_machine *restored = NULL, *fresh = NULL;
     gw_timing_info timing = INIT(gw_timing_info), fresh_timing = INIT(gw_timing_info);
-    gw_state_result saved;
     gw_state_load_result loaded = INIT(gw_state_load_result);
     unsigned char *bytes = NULL;
     uint32_t size = 0;
     REQUIRE(create_e_machine(rom_path, rate, &restored, &timing));
     REQUIRE(create_e_machine(rom_path, rate, &fresh, &fresh_timing));
-    REQUIRE(get_state_bytes(restored, &bytes, &size, &saved));
+    REQUIRE(get_state_bytes(restored, &bytes, &size));
     REQUIRE(read_state_file(state_path, bytes, size));
     if (expect_rate_refusal) {
         unsigned char *before = malloc(size), *after = malloc(size);
-        gw_state_result before_result = INIT(gw_state_result), after_result = INIT(gw_state_result);
         REQUIRE(before != NULL && after != NULL);
-        REQUIRE(gw_get_state_data(restored, before, size, &before_result) == GW_OK);
+        REQUIRE(state_save_and_validate(restored, before) == size);
         REQUIRE(gw_set_state_data(restored, bytes, size, &loaded) == GW_ERROR_STATE &&
                 loaded.reason == GW_STATE_REASON_CONFIG_IDENTITY);
-        REQUIRE(gw_get_state_data(restored, after, size, &after_result) == GW_OK &&
+        REQUIRE(state_save_and_validate(restored, after) == size &&
                 memcmp(before, after, size) == 0);
         printf("prerun-refusal,%u,%u,%llu\n", rate, loaded.reason,
                (unsigned long long)loaded.emulated_tick);
@@ -451,7 +432,7 @@ static int restore_prerun(const char *rom_path, uint32_t rate, const char *state
     }
     REQUIRE(gw_set_state_data(restored, bytes, size, &loaded) == GW_OK &&
             loaded.behaviour_revision == GW_STATE_BEHAVIOUR_REVISION_PAL_E &&
-            loaded.emulated_tick == saved.emulated_tick);
+            loaded.emulated_tick == fresh->tick);
     REQUIRE(memcmp(&timing, &fresh_timing, sizeof(timing)) == 0);
     REQUIRE(compare_prerun_execution(restored, fresh, &timing) == 0);
     printf("prerun-continue,%u,%u,%llu\n", rate, loaded.behaviour_revision,
