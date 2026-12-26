@@ -37,6 +37,10 @@ static int run_image(const char *path, unsigned char expected_region, Observatio
     uint32_t expected_notice = expected_region == 'E' ?
         GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED : 0;
     REQUIRE(result.flags == expected_notice);
+    gw_timing_info timing = INIT(gw_timing_info);
+    REQUIRE(gw_get_timing(m, &timing) == GW_OK);
+    REQUIRE(timing.profile == GW_PROFILE_VA3_NTSC_U && timing.ready == 1 &&
+            timing.field_ticks == GW_FIELD_TICKS);
     uint64_t first_start = 0;
     uint32_t color = 0, pcm = 0;
     uint64_t period = 0;
@@ -80,28 +84,57 @@ static int run_image(const char *path, unsigned char expected_region, Observatio
     return 0;
 }
 
+static int check_auto_e_is_blocked(const char *path)
+{
+    unsigned char rom[16384];
+    REQUIRE(read_image(path, rom) && rom[0x1f0] == 'E');
+    gw_config cfg = INIT(gw_config);
+    cfg.profile = GW_PROFILE_AUTO;
+    cfg.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
+    gw_machine *m = NULL;
+    REQUIRE(gw_create(&cfg, &m) == GW_OK);
+    gw_load_result loaded = INIT(gw_load_result);
+    REQUIRE(gw_load_rom_ex(m, rom, sizeof(rom), &loaded) == GW_OK);
+    gw_timing_info timing = INIT(gw_timing_info);
+    REQUIRE(gw_get_timing(m, &timing) == GW_OK);
+    REQUIRE(timing.profile == GW_PROFILE_VA3_PAL_E && timing.ready == 0 &&
+            timing.lines_per_field == 313 && timing.field_ticks == UINT64_C(1070460));
+    gw_run_result run = INIT(gw_run_result);
+    REQUIRE(gw_run_until(m, UINT64_C(1070460), &run) == GW_ERROR_UNSUPPORTED);
+    gw_destroy(m);
+    return 0;
+}
+
 static int state_mode(int argc, char **argv)
 {
     int saving = strcmp(argv[1], "--save-two") == 0;
     int wrong_rom = strcmp(argv[1], "--reject-wrong-rom") == 0;
-    int consuming = wrong_rom || strcmp(argv[1], "--consume-two") == 0;
-    int trajectory = strcmp(argv[1], "--trajectory") == 0;
-    int restored_trajectory = strcmp(argv[1], "--trajectory-restore") == 0;
-    if ((saving || consuming) ? argc != 4 :
+    int reject_profile = strcmp(argv[1], "--reject-profile") == 0;
+    int auto_profile = strstr(argv[1], "-auto") != NULL;
+    int consuming = wrong_rom || reject_profile || strcmp(argv[1], "--consume-two") == 0 ||
+        strcmp(argv[1], "--consume-two-auto") == 0;
+    int trajectory = strcmp(argv[1], "--trajectory") == 0 || strcmp(argv[1], "--trajectory-auto") == 0;
+    int restored_trajectory = strcmp(argv[1], "--trajectory-restore") == 0 ||
+        strcmp(argv[1], "--trajectory-restore-auto") == 0;
+    if (reject_profile ? argc != 5 : (saving || consuming) ? argc != 4 :
         (restored_trajectory ? (argc != 4 && argc != 5) :
          (trajectory ? (argc != 3 && argc != 4) : 1))) return 2;
     unsigned char rom[16384];
     if (!read_image(argv[2], rom) || rom[0x1f0] != (wrong_rom ? 'E' : 'U')) return 3;
     gw_config cfg = INIT(gw_config);
-    cfg.profile = GW_PROFILE_VA3_NTSC_U;
+    cfg.profile = auto_profile ? GW_PROFILE_AUTO :
+        (reject_profile ? (uint32_t)strtoul(argv[4], NULL, 0) : GW_PROFILE_VA3_NTSC_U);
     cfg.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
     cfg.port_device[0] = GW_DEVICE_PAD3;
     cfg.audio_rate_hz = 48000;
     gw_machine *m = NULL;
     if (gw_create(&cfg, &m) != GW_OK) return 4;
     gw_load_result loaded = INIT(gw_load_result);
+    uint32_t expected_flags = (wrong_rom ||
+        (reject_profile && cfg.profile == GW_PROFILE_VA3_PAL_E)) ?
+        GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED : 0;
     if (gw_load_rom_ex(m, rom, sizeof(rom), &loaded) != GW_OK ||
-        loaded.flags != (wrong_rom ? GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED : 0)) return 5;
+        loaded.flags != expected_flags) return 5;
     if (saving) {
         for (unsigned i = 0; i < 2; ++i) {
             gw_diagnostic_record info = INIT(gw_diagnostic_record);
@@ -137,7 +170,7 @@ static int state_mode(int argc, char **argv)
         if (!bytes) return 13;
         int ok = fread(bytes, 1, size, f) == size && fgetc(f) == EOF && !ferror(f);
         fclose(f);
-        if (wrong_rom) {
+        if (wrong_rom || reject_profile) {
             REQUIRE(ok && size == GW_STATE_SIZE);
             unsigned char *before = malloc(size);
             unsigned char *after = malloc(size);
@@ -145,7 +178,8 @@ static int state_mode(int argc, char **argv)
             state_save_and_validate(m, before);
             gw_state_load_result refusal = INIT(gw_state_load_result);
             REQUIRE(gw_set_state_data(m, bytes, size, &refusal) == GW_ERROR_STATE);
-            REQUIRE(refusal.reason == GW_STATE_REASON_ROM_IDENTITY);
+            REQUIRE(refusal.reason == (wrong_rom ? GW_STATE_REASON_ROM_IDENTITY :
+                                       GW_STATE_REASON_CONFIG_IDENTITY));
             state_save_and_validate(m, after);
             REQUIRE(memcmp(before, after, size) == 0);
             free(before);
@@ -257,14 +291,19 @@ static int state_mode(int argc, char **argv)
 int main(int argc, char **argv)
 {
     if (argc > 1 && (strcmp(argv[1], "--reject-wrong-rom") == 0 ||
+                     strcmp(argv[1], "--reject-profile") == 0 ||
                      strcmp(argv[1], "--save-two") == 0 ||
                      strcmp(argv[1], "--consume-two") == 0 ||
+                     strcmp(argv[1], "--consume-two-auto") == 0 ||
                      strcmp(argv[1], "--trajectory") == 0 ||
-                     strcmp(argv[1], "--trajectory-restore") == 0))
+                     strcmp(argv[1], "--trajectory-auto") == 0 ||
+                     strcmp(argv[1], "--trajectory-restore") == 0 ||
+                     strcmp(argv[1], "--trajectory-restore-auto") == 0))
         return state_mode(argc, argv);
-    if (argc != 3 || gw_api_version() != 12) return 2;
+    if (argc != 3 || gw_api_version() != 13) return 2;
     Observation e = {0}, u = {0};
-    if (run_image(argv[1], 'E', &e) || run_image(argv[2], 'U', &u)) return 3;
+    if (run_image(argv[1], 'E', &e) || run_image(argv[2], 'U', &u) ||
+        check_auto_e_is_blocked(argv[1])) return 3;
     if (e.bits != 0x80 || e.ticks != 896040 || e.notice != GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED ||
         u.bits != 0x80 || u.ticks != 896040 || u.notice != 0) return 4;
     if (e.counter != 1 || u.counter != 1 || e.color != 0xff0000 || u.color != 0xff0000 || e.pcm != 801 || u.pcm != 801) {
@@ -272,6 +311,7 @@ int main(int argc, char **argv)
             e.counter, e.color, e.pcm, u.counter, u.color, u.pcm);
         return 5;
     }
+    puts("Explicit U keeps E override notice; AUTO E selects PAL but refuses execution until scheduling is modeled");
     puts("E observed bits=80 ticks=896040 (expected C0/1070460); U observed bits=80 ticks=896040 (expected 80/896040)");
     puts("Both reach field two with counter=1, red=ff0000, PCM=801, zero loss and field-complete stop");
     return 0;

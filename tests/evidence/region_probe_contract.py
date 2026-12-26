@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent API-12 observation and source-bound region target contract."""
+"""Independent API-13 observation and source-bound region target contract."""
 import copy
 import csv
 import hashlib
@@ -9,6 +9,8 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import argparse
+import zlib
 from fractions import Fraction
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -48,11 +50,32 @@ def validate_targets(doc):
     return rows
 
 
+def state_crc(data):
+    return zlib.crc32(data[:32] + data[36:]) & 0xffffffff
+
+
+def fnv64(data):
+    value = 0xcbf29ce484222325
+    for byte in data:
+        value = ((value ^ byte) * 0x100000001b3) & 0xffffffffffffffff
+    return value
+
+
+def project_api12(data):
+    projected = bytearray(data)
+    assert int.from_bytes(projected[16:20], "little") == 13
+    assert int.from_bytes(projected[32:36], "little") == state_crc(projected)
+    projected[16:20] = (12).to_bytes(4, "little")
+    projected[32:36] = state_crc(projected).to_bytes(4, "little")
+    return bytes(projected)
+
+
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] != "--helper":
-        print("usage: region_probe_contract.py --helper PATH", file=sys.stderr)
-        return 2
-    helper = pathlib.Path(sys.argv[2]).resolve()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--helper", required=True)
+    parser.add_argument("--archive-state")
+    args = parser.parse_args()
+    helper = pathlib.Path(args.helper).resolve()
     e_path, u_path = ROOT / E_FIXTURE, ROOT / U_FIXTURE
     doc = json.loads(LEDGER.read_text())
     spec = importlib.util.spec_from_file_location(
@@ -96,29 +119,65 @@ def main():
         restored_dir = scratch / "restored"
         uninterrupted_dir.mkdir()
         restored_dir.mkdir()
-        subprocess.run([str(helper), "--save-two", str(u_path), str(state)],
-                       check=True, timeout=30, capture_output=True)
         expected_state = legacy["baseline"]["state"]
-        assert state.stat().st_size == expected_state["size"] == 537041
-        assert sha(state) == expected_state["sha256"]
+        live_state = scratch / "live-u-api13.state"
+        subprocess.run([str(helper), "--save-two", str(u_path), str(live_state)],
+                       check=True, timeout=30, capture_output=True)
+        live_bytes = live_state.read_bytes()
+        assert len(live_bytes) == expected_state["size"] == 537041
+        assert int.from_bytes(live_bytes[16:20], "little") == 13
+        assert int.from_bytes(live_bytes[32:36], "little") == state_crc(live_bytes)
+        projected_live = project_api12(live_bytes)
+        assert hashlib.sha256(projected_live).hexdigest() == expected_state["sha256"]
+        if args.archive_state:
+            state = pathlib.Path(args.archive_state).resolve()
+            assert state.stat().st_size == expected_state["size"] == 537041
+            assert sha(state) == expected_state["sha256"]
+            assert state.read_bytes() == projected_live, "API 13 projection differs from archived bytes"
+        else:
+            state = live_state
         subprocess.run([str(helper), "--consume-two", str(u_path), str(state)],
+                       check=True, timeout=30, capture_output=True)
+        subprocess.run([str(helper), "--consume-two-auto", str(u_path), str(state)],
                        check=True, timeout=30, capture_output=True)
         subprocess.run([str(helper), "--reject-wrong-rom", str(e_path), str(state)],
                        check=True, timeout=30, capture_output=True)
+        for profile in ("3", "4"):
+            subprocess.run([str(helper), "--reject-profile", str(u_path), str(state), profile],
+                           check=True, timeout=30, capture_output=True)
         run = subprocess.run([str(helper), "--trajectory", str(u_path), str(uninterrupted_dir)],
                              check=True, timeout=30, capture_output=True, text=True)
+        auto_dir = scratch / "auto-uninterrupted"
+        auto_dir.mkdir()
+        auto_run = subprocess.run([str(helper), "--trajectory-auto", str(u_path), str(auto_dir)],
+                                  check=True, timeout=30, capture_output=True, text=True)
+        assert auto_run.stdout == run.stdout, "AUTO U trajectory differs from explicit U"
         transcript = run.stdout.encode("utf-8")
         expected_replay = legacy["continuation"]
-        assert hashlib.sha256(transcript).hexdigest() == expected_replay["canonical_transcript_sha256"]
         rows_text = list(csv.reader(run.stdout.splitlines()))
         assert len(rows_text) == expected_replay["fields"] == 6
         assert [int(row[0]) for row in rows_text] == list(range(6))
         assert [row[9] for row in rows_text] == expected_replay["field_state_body_fnv1a64"]
         assert [int(row[10]) for row in rows_text] == expected_replay["inspection_sequence"]
-        assert [row[11] for row in rows_text] == expected_replay["crc32"]
+        projected_rows = []
+        for index, row in enumerate(rows_text):
+            projected = project_api12((uninterrupted_dir / f"field-{index}.state").read_bytes())
+            legacy_row = list(row)
+            legacy_row[8] = f"{fnv64(projected):016x}"
+            legacy_row[11] = f"{int.from_bytes(projected[32:36], 'little'):08x}"
+            projected_rows.append(legacy_row)
+        assert [row[11] for row in projected_rows] == expected_replay["crc32"]
+        projected_transcript = "".join(",".join(row) + "\n" for row in projected_rows).encode()
+        assert hashlib.sha256(projected_transcript).hexdigest() == expected_replay["canonical_transcript_sha256"]
         restored = subprocess.run([str(helper), "--trajectory-restore", str(u_path),
                                    str(state), str(restored_dir)], check=True,
                                   timeout=30, capture_output=True, text=True)
+        auto_restored_dir = scratch / "auto-restored"
+        auto_restored_dir.mkdir()
+        auto_restored = subprocess.run([str(helper), "--trajectory-restore-auto", str(u_path),
+                                        str(state), str(auto_restored_dir)], check=True,
+                                       timeout=30, capture_output=True, text=True)
+        assert auto_restored.stdout == restored.stdout, "AUTO U restore differs from explicit U"
         restored_rows = list(csv.reader(restored.stdout.splitlines()))
         assert len(restored_rows) == 6
         for index, (straight, resumed) in enumerate(zip(rows_text, restored_rows)):
@@ -217,7 +276,7 @@ def main():
     tampered[0x1f0] ^= 1
     assert hashlib.sha256(tampered).hexdigest() != rows["A10001.GUEST_REGION_MASK"]["fixture_digest"]
     assert "control" in rows["GW_LINES_PER_FIELD.NTSC_V28"]
-    print("region_probe_contract: source literals, fixture twins, API 12 observations and negative controls pass")
+    print("region_probe_contract: source literals, fixture twins, API 13 observations, legacy projection and negative controls pass")
     return 0
 
 
