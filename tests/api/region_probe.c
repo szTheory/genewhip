@@ -83,14 +83,15 @@ static int run_image(const char *path, unsigned char expected_region, Observatio
 static int state_mode(int argc, char **argv)
 {
     int saving = strcmp(argv[1], "--save-two") == 0;
-    int consuming = strcmp(argv[1], "--consume-two") == 0;
+    int wrong_rom = strcmp(argv[1], "--reject-wrong-rom") == 0;
+    int consuming = wrong_rom || strcmp(argv[1], "--consume-two") == 0;
     int trajectory = strcmp(argv[1], "--trajectory") == 0;
     int restored_trajectory = strcmp(argv[1], "--trajectory-restore") == 0;
     if ((saving || consuming) ? argc != 4 :
         (restored_trajectory ? (argc != 4 && argc != 5) :
          (trajectory ? (argc != 3 && argc != 4) : 1))) return 2;
     unsigned char rom[16384];
-    if (!read_image(argv[2], rom) || rom[0x1f0] != 'U') return 3;
+    if (!read_image(argv[2], rom) || rom[0x1f0] != (wrong_rom ? 'E' : 'U')) return 3;
     gw_config cfg = INIT(gw_config);
     cfg.profile = GW_PROFILE_VA3_NTSC_U;
     cfg.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
@@ -99,7 +100,8 @@ static int state_mode(int argc, char **argv)
     gw_machine *m = NULL;
     if (gw_create(&cfg, &m) != GW_OK) return 4;
     gw_load_result loaded = INIT(gw_load_result);
-    if (gw_load_rom_ex(m, rom, sizeof(rom), &loaded) != GW_OK || loaded.flags != 0) return 5;
+    if (gw_load_rom_ex(m, rom, sizeof(rom), &loaded) != GW_OK ||
+        loaded.flags != (wrong_rom ? GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED : 0)) return 5;
     if (saving) {
         for (unsigned i = 0; i < 2; ++i) {
             gw_diagnostic_record info = INIT(gw_diagnostic_record);
@@ -135,6 +137,23 @@ static int state_mode(int argc, char **argv)
         if (!bytes) return 13;
         int ok = fread(bytes, 1, size, f) == size && fgetc(f) == EOF && !ferror(f);
         fclose(f);
+        if (wrong_rom) {
+            REQUIRE(ok && size == GW_STATE_SIZE);
+            unsigned char *before = malloc(size);
+            unsigned char *after = malloc(size);
+            REQUIRE(before && after);
+            state_save_and_validate(m, before);
+            gw_state_load_result refusal = INIT(gw_state_load_result);
+            REQUIRE(gw_set_state_data(m, bytes, size, &refusal) == GW_ERROR_STATE);
+            REQUIRE(refusal.reason == GW_STATE_REASON_ROM_IDENTITY);
+            state_save_and_validate(m, after);
+            REQUIRE(memcmp(before, after, size) == 0);
+            free(before);
+            free(after);
+            free(bytes);
+            gw_destroy(m);
+            return 0;
+        }
         gw_state_load_result result = INIT(gw_state_load_result);
         gw_status loaded_state = ok ? gw_set_state_data(m, bytes, size, &result) : GW_ERROR_UNSUPPORTED;
         if (!ok || loaded_state != GW_OK || result.emulated_tick != 1662136u) {
@@ -237,7 +256,8 @@ static int state_mode(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
-    if (argc > 1 && (strcmp(argv[1], "--save-two") == 0 ||
+    if (argc > 1 && (strcmp(argv[1], "--reject-wrong-rom") == 0 ||
+                     strcmp(argv[1], "--save-two") == 0 ||
                      strcmp(argv[1], "--consume-two") == 0 ||
                      strcmp(argv[1], "--trajectory") == 0 ||
                      strcmp(argv[1], "--trajectory-restore") == 0))

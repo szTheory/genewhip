@@ -35,7 +35,7 @@
     }
   },
   "refusal_controls": {
-    "wrong_rom": "existing state replay contract rejects the E twin with ROM_IDENTITY before changing destination state",
+    "wrong_rom": "region_probe_contract rejects a U state on the E twin with ROM_IDENTITY and checks the complete destination state byte for byte",
     "config_identity": "existing state load contract preserves destination and SRAM on incompatible configuration"
   },
   "scope": "digest-only state and per-field records; generated state bytes are disposable and are never committed"

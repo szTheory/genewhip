@@ -103,6 +103,8 @@ def main():
         assert sha(state) == expected_state["sha256"]
         subprocess.run([str(helper), "--consume-two", str(u_path), str(state)],
                        check=True, timeout=30, capture_output=True)
+        subprocess.run([str(helper), "--reject-wrong-rom", str(e_path), str(state)],
+                       check=True, timeout=30, capture_output=True)
         run = subprocess.run([str(helper), "--trajectory", str(u_path), str(uninterrupted_dir)],
                              check=True, timeout=30, capture_output=True, text=True)
         transcript = run.stdout.encode("utf-8")
