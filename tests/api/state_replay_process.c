@@ -38,6 +38,7 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -93,8 +94,10 @@ static uint64_t get_le64(const uint8_t *p)
 
 static gw_config replay_config(void)
 {
-    gw_config c = { sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
-        GW_RESET_DETERMINISTIC_ZERO, 1, { GW_DEVICE_PAD3, GW_DEVICE_PAD3 }, 22050 };
+    gw_config c = { .struct_size = sizeof(c), .version = GW_API_VERSION,
+        .profile = GW_PROFILE_VA3_NTSC_U, .reset_policy = GW_RESET_DETERMINISTIC_ZERO,
+        .diagnostics = 1, .port_device = { GW_DEVICE_PAD3, GW_DEVICE_PAD3 },
+        .audio_rate_hz = 22050 };
     return c;
 }
 
@@ -127,8 +130,9 @@ static gw_machine *load_title(const char *path)
 
 static gw_machine *load_profile_title(const char *path, uint32_t profile)
 {
-    gw_config c = { sizeof(c), GW_API_VERSION, profile,
-        GW_RESET_DETERMINISTIC_ZERO, 1, { GW_DEVICE_PAD3, GW_DEVICE_PAD3 }, 48000 };
+    gw_config c = replay_config();
+    c.profile = profile;
+    c.audio_rate_hz = 48000;
     gw_machine *m = NULL;
     FILE *file = fopen(path, "rb");
     uint8_t *bytes;
@@ -259,7 +263,7 @@ static uint8_t *read_state_file(const char *path, size_t *size)
     CHECK(file != NULL, "state file open");
     CHECK(fseek(file, 0, SEEK_END) == 0, "state file seek");
     length = ftell(file);
-    CHECK(length > 0, "state file size");
+    CHECK(length == (long)GW_STATE_SIZE, "state file size");
     CHECK(fseek(file, 0, SEEK_SET) == 0, "state file rewind");
     bytes = malloc((size_t)length);
     CHECK(bytes != NULL, "state file buffer");
@@ -477,6 +481,15 @@ static size_t profile_pixel_state_offset(void)
     return pixel_offset;
 }
 
+static void artifact_path(char *path, size_t capacity, const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    int written = vsnprintf(path, capacity, format, args);
+    va_end(args);
+    CHECK(written >= 0 && (size_t)written < capacity, "profile artifact path fits");
+}
+
 static int mode_profile(const char *mode, const char *rom, const char *profile_name,
                         const char *checkpoint, const char *state_path,
                         const char *artifact_dir)
@@ -485,8 +498,8 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
     const int emit = strcmp(mode, "emit") == 0;
     const int mid = strcmp(checkpoint, "mid") == 0;
     gw_machine *m = load_profile_title(rom, profile);
-    gw_timing_info timing = { sizeof(timing), GW_API_VERSION };
-    gw_save_info save_info = { sizeof(save_info), GW_API_VERSION };
+    gw_timing_info timing = { .struct_size = sizeof(timing), .version = GW_API_VERSION };
+    gw_save_info save_info = { .struct_size = sizeof(save_info), .version = GW_API_VERSION };
     uint8_t source_sram[GW_SAVE_SIZE_8K], destination_sram[GW_SAVE_SIZE_8K];
     uint8_t readback[GW_SAVE_SIZE_8K];
     uint8_t *state = malloc(GW_STATE_SIZE);
@@ -495,6 +508,8 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
     uint64_t saved_first_index = 0;
     unsigned drained = 0;
     char path[1024];
+    CHECK(strlen(artifact_dir) < sizeof(path) - sizeof("/destination-inactive.bin"),
+          "profile artifact directory fits");
 
     CHECK(state != NULL, "profile state allocation");
     CHECK(gw_get_timing(m, &timing) == GW_OK && timing.ready == 1u &&
@@ -529,7 +544,7 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
                                sizeof(destination_sram)) == GW_OK,
               "seed distinct destination SRAM through public API");
         {
-            gw_video_field empty = { sizeof(empty), GW_API_VERSION };
+            gw_video_field empty = { .struct_size = sizeof(empty), .version = GW_API_VERSION };
             const uint32_t *pixels = NULL;
             CHECK(gw_get_video_field(m, &empty, &pixels) == GW_ERROR_EMPTY,
                   "fresh destination exposes no stale picture before load");
@@ -571,12 +586,12 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
         CHECK(state_save_and_validate(m, state) == GW_STATE_SIZE,
               "profile checkpoint validates");
         write_state_file(state_path, state);
-        snprintf(path, sizeof(path), "%s/prior-front.bin", artifact_dir);
+        artifact_path(path, sizeof(path), "%s/prior-front.bin", artifact_dir);
         write_bytes(path, m->video.buffers[m->video.back ^ 1u],
                     sizeof(m->video.buffers[0]));
         saved_queue_count = m->audio.queue_count;
         saved_first_index = m->audio.first_index;
-        snprintf(path, sizeof(path), "%s/checkpoint.pcm", artifact_dir);
+        artifact_path(path, sizeof(path), "%s/checkpoint.pcm", artifact_dir);
         (void)read_audio(m, path);
         printf("{\"checkpoint\":1,\"profile\":\"%s\",\"kind\":\"%s\","
                "\"tick\":%" PRIu64 ",\"pending_tick\":%" PRIu64
@@ -592,8 +607,8 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
         {
             gw_machine *probe = load_profile_title(rom, profile);
             gw_machine *control = load_profile_title(rom, profile);
-            gw_state_load_result probe_result = { sizeof(probe_result), GW_API_VERSION };
-            gw_state_load_result control_result = { sizeof(control_result), GW_API_VERSION };
+            gw_state_load_result probe_result = { .struct_size = sizeof(probe_result), .version = GW_API_VERSION };
+            gw_state_load_result control_result = { .struct_size = sizeof(control_result), .version = GW_API_VERSION };
             uint16_t with_position, with_latch, without_position, without_latch;
             CHECK(gw_set_state_data(probe, state, GW_STATE_SIZE, &probe_result) == GW_OK &&
                   gw_set_state_data(control, state, GW_STATE_SIZE, &control_result) == GW_OK,
@@ -620,7 +635,7 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
     } else {
         size_t state_size = 0;
         uint8_t *loaded = read_state_file(state_path, &state_size);
-        gw_state_load_result result = { sizeof(result), GW_API_VERSION };
+        gw_state_load_result result = { .struct_size = sizeof(result), .version = GW_API_VERSION };
         CHECK(state_size == GW_STATE_SIZE, "consume exact state byte count");
         memcpy(state, loaded, GW_STATE_SIZE);
         CHECK(gw_set_state_data(m, loaded, state_size, &result) == GW_OK &&
@@ -637,12 +652,12 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
         CHECK(gw_get_save_data(m, readback, sizeof(readback)) == GW_OK &&
               memcmp(readback, source_sram, sizeof(readback)) == 0,
               "state load adopts full host-seeded SRAM over destination seed");
-        snprintf(path, sizeof(path), "%s/destination-inactive.bin", artifact_dir);
+        artifact_path(path, sizeof(path), "%s/destination-inactive.bin", artifact_dir);
         write_bytes(path, m->video.buffers[m->video.back ^ 1u],
                     sizeof(m->video.buffers[0]));
         saved_queue_count = m->audio.queue_count;
         saved_first_index = m->audio.first_index;
-        snprintf(path, sizeof(path), "%s/checkpoint.pcm", artifact_dir);
+        artifact_path(path, sizeof(path), "%s/checkpoint.pcm", artifact_dir);
         (void)read_audio(m, path);
         printf("{\"restored\":1,\"profile\":\"%s\",\"kind\":\"%s\","
                "\"tick\":%" PRIu64 ",\"pending_tick\":%" PRIu64
@@ -657,7 +672,7 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
      * same state bytes. Each field writes exact PCM and state bytes to scratch. */
     for (unsigned i = 0; i < REPLAY_FIELDS; ++i) {
         gw_run_result r = profile_run(m, m->tick + period, 1);
-        gw_video_field field = { sizeof(field), GW_API_VERSION };
+        gw_video_field field = { .struct_size = sizeof(field), .version = GW_API_VERSION };
         const uint32_t *pixels = NULL;
         uint8_t *canonical = malloc(GW_STATE_SIZE);
         CHECK(canonical != NULL, "canonical state allocation");
@@ -667,12 +682,12 @@ static int mode_profile(const char *mode, const char *rom, const char *profile_n
               "continuation publishes video field");
         CHECK(state_save_and_validate(m, canonical) == GW_STATE_SIZE,
               "canonical continuation state validates and writes");
-        snprintf(path, sizeof(path), "%s/field-%u.state", artifact_dir, i);
+        artifact_path(path, sizeof(path), "%s/field-%u.state", artifact_dir, i);
         write_bytes(path, canonical, GW_STATE_SIZE);
         free(canonical);
-        snprintf(path, sizeof(path), "%s/field-%u.pixels", artifact_dir, i);
+        artifact_path(path, sizeof(path), "%s/field-%u.pixels", artifact_dir, i);
         write_pixels(path, &field, pixels);
-        snprintf(path, sizeof(path), "%s/field-%u.pcm", artifact_dir, i);
+        artifact_path(path, sizeof(path), "%s/field-%u.pcm", artifact_dir, i);
         gw_audio_read_result ar = read_audio(m, path);
         CHECK(ar.lost == 0u, "continuation PCM has no loss");
         CHECK(gw_get_save_data(m, readback, sizeof(readback)) == GW_OK &&

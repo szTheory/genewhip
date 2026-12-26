@@ -83,8 +83,8 @@ def run_profile(helper, mode, fixture, profile, checkpoint, state, artifacts):
     except subprocess.TimeoutExpired:
         raise ContractError("profile helper timed out: %s %s %s" %
                             (mode, profile, checkpoint))
-    check(result.returncode == 0, "profile helper exited zero (%s %s %s): %s" %
-          (mode, profile, checkpoint, result.stderr[-1000:]))
+    check(result.returncode == 0, "profile helper exited zero (%s %s %s)" %
+          (mode, profile, checkpoint))
     records = []
     for line in result.stdout.splitlines():
         if line.strip().startswith("{"):
@@ -94,6 +94,26 @@ def run_profile(helper, mode, fixture, profile, checkpoint, state, artifacts):
 
 def file_digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_profile_bounds(helper, game, root):
+    state = root / "bounds.state"
+    artifacts = root / "bounds"
+    artifacts.mkdir()
+    state.write_bytes(bytes(537042))
+    bad_inputs = [
+        ("--consume-profile", str(artifacts), "state file size"),
+        ("--emit-profile", str(artifacts) + "/" + "a" * 1024,
+         "profile artifact directory fits"),
+    ]
+    for mode, directory, expected in bad_inputs:
+        result = subprocess.run(
+            [str(helper), mode, str(game), "E", "field", str(state), directory],
+            capture_output=True, text=True, timeout=30)
+        check(result.returncode != 0 and expected in result.stderr,
+              "profile helper refuses oversized state or artifact path")
+        check(state.stat().st_size == 537042 and not any(artifacts.iterdir()),
+              "invalid input leaves the target and artifact directory untouched")
 
 
 def profile_pair(helper, fixture, root, profile, checkpoint):
@@ -316,9 +336,7 @@ def main(argv):
                   "disabled on this host; the pointer-capture refusal is the "
                   "proof)", file=sys.stderr)
             return 77
-        print("addresses: A machine=%s rom=%s; B machine=%s rom=%s"
-              % (a_summary["machine"], a_summary["rom"],
-                 b_summary["machine"], b_summary["rom"]))
+        print("address control: independent process addresses differ")
 
         # Phase 52 profile-specific evidence uses only the pinned authored game.
         # Its bytes and all state/PCM/pixel artifacts remain inside this task's
@@ -331,6 +349,7 @@ def main(argv):
               "authored profile fixture digest is pinned before each run")
         profile_root = root / "profiles"
         profile_root.mkdir()
+        check_profile_bounds(helper, game, profile_root)
         for profile in ("E", "U"):
             for checkpoint in ("field", "mid"):
                 profile_pair(helper, game, profile_root, profile, checkpoint)
