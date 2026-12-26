@@ -31,7 +31,11 @@ static inline void rom_init(uint8_t *rom, size_t size)
 static inline gw_machine *machine(void)
 {
     gw_machine *m = NULL;
-    gw_config c = {sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U, GW_RESET_DETERMINISTIC_ZERO, 1, {0, 0}, 0};
+    gw_config c = {
+        .struct_size = sizeof(c), .version = GW_API_VERSION,
+        .profile = GW_PROFILE_VA3_NTSC_U, .reset_policy = GW_RESET_DETERMINISTIC_ZERO,
+        .diagnostics = 1
+    };
     CHECK(gw_create(&c, &m) == GW_OK, "create");
     return m;
 }

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include <genewhip/genewhip.h>
+#include "contract.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,8 +115,7 @@ static int state_mode(int argc, char **argv)
         if (gw_get_state_size(m, &size) != GW_OK || size != 537041) return 8;
         unsigned char *bytes = malloc(size);
         if (!bytes) return 9;
-        gw_state_result result = INIT(gw_state_result);
-        if (gw_get_state_data(m, bytes, size, &result) != GW_OK) return 10;
+        if (state_save_and_validate(m, bytes) != size) { free(bytes); return 10; }
         FILE *f = fopen(argv[3], "wb");
         int ok = 0;
         if (f) {
@@ -194,8 +193,7 @@ static int state_mode(int argc, char **argv)
         if (gw_get_state_size(m, &size) != GW_OK) return 22;
         unsigned char *state = malloc(size);
         if (!state) return 23;
-        gw_state_result saved = INIT(gw_state_result);
-        if (gw_get_state_data(m, state, size, &saved) != GW_OK) { free(state); return 24; }
+        if (state_save_and_validate(m, state) != size) { free(state); return 24; }
         const char *state_dir = trajectory ? (argc == 4 ? argv[3] : NULL) :
             (restored_trajectory ? (argc == 5 ? argv[4] : NULL) : NULL);
         if (state_dir) {

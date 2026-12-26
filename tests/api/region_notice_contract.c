@@ -69,7 +69,8 @@ int main(void)
     {
         static const char *const sixty[] = {
             "JUE", "JU ", "UE ", " J ", "U  ", "J  ",
-            "1  ", "4  ", "5  ", "7  ", "C  ", "D  ", "F  ", "c  ", "f  ",
+            "1  ", "3  ", "4  ", "5  ", "6  ", "7  ", "9  ", "B  ",
+            "C  ", "D  ", "F  ", "b  ", "c  ", "d  ", "f  ",
             "\0\0", "   ",
         };
         for (size_t i = 0; i < sizeof(sixty) / sizeof(sixty[0]); ++i)
