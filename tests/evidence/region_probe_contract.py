@@ -124,6 +124,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--helper", required=True)
     parser.add_argument("--archive-state")
+    parser.add_argument("--phase51-helper")
     args = parser.parse_args()
     helper = pathlib.Path(args.helper).resolve()
     e_path, u_path = ROOT / E_FIXTURE, ROOT / U_FIXTURE
@@ -254,6 +255,58 @@ def main():
                        check=True, timeout=30, capture_output=True)
         subprocess.run([str(helper), "--reject-profile", str(u_path), str(state), "4"],
                        check=True, timeout=30, capture_output=True)
+
+        # Preserve the silent E trajectory above as its own control. Separately
+        # save before any run at every supported fixture rate and compare a
+        # fresh current execution with a restore of those exact bytes.
+        prerun_states = {}
+        for rate in (0, 8000, 22050, 44100, 48000, 192000):
+            current_state = scratch / f"current-e-prerun-{rate}.state"
+            current_save = subprocess.run(
+                [str(helper), "--save-prerun", str(e_path), str(rate), str(current_state)],
+                check=True, timeout=30, capture_output=True, text=True)
+            current_row = current_save.stdout.strip().split(",")
+            assert len(current_row) == 9 and current_row[0] == "prerun"
+            assert tuple(map(int, current_row[1:8])) == (rate, 4, 112, 2, 0, 0, 0)
+            assert int(current_row[8]) == 1, "current E profile must be ready at every tested rate"
+
+            admitted_state = current_state
+            if args.phase51_helper:
+                old_state = scratch / f"phase51-e-prerun-{rate}.state"
+                old_save = subprocess.run(
+                    [str(pathlib.Path(args.phase51_helper).resolve()), "--save-prerun",
+                     str(e_path), str(rate), str(old_state)], check=True, timeout=30,
+                    capture_output=True, text=True)
+                old_row = old_save.stdout.strip().split(",")
+                assert len(old_row) == 9 and old_row[0] == "prerun"
+                assert tuple(map(int, old_row[1:8])) == (rate, 4, 112, 2, 0, 0, 0)
+                assert int(old_row[8]) == (1 if rate == 0 else 0), \
+                    "Phase 51 E readiness guard changed"
+                old_bytes = old_state.read_bytes()
+                current_bytes = current_state.read_bytes()
+                assert old_bytes == current_bytes, \
+                    f"Phase 51 E pre-run bytes differ at {rate} Hz"
+                admitted_state = old_state
+                prerun_states[rate] = old_state
+            else:
+                prerun_states[rate] = current_state
+
+            restored = subprocess.run(
+                [str(helper), "--restore-prerun", str(e_path), str(rate), str(admitted_state)],
+                check=True, timeout=30, capture_output=True, text=True)
+            restored_row = restored.stdout.strip().split(",")
+            assert len(restored_row) == 4 and restored_row[:3] == [
+                "prerun-continue", str(rate), "2"]
+            assert int(restored_row[3]) == 112
+
+        mismatched_source = prerun_states[48000]
+        refusal = subprocess.run(
+            [str(helper), "--reject-prerun-rate", str(e_path), "44100",
+             str(mismatched_source)], check=True, timeout=30, capture_output=True, text=True)
+        refusal_row = refusal.stdout.strip().split(",")
+        assert refusal_row == ["prerun-refusal", "44100", "11", "0"], \
+            "pre-run E state at a different rate must refuse atomically as config identity"
+
         run = subprocess.run([str(helper), "--trajectory", str(u_path), str(uninterrupted_dir)],
                              check=True, timeout=30, capture_output=True, text=True)
         auto_dir = scratch / "auto-uninterrupted"
@@ -422,7 +475,7 @@ def main():
     tampered[0x1f0] ^= 1
     assert hashlib.sha256(tampered).hexdigest() != rows["A10001.GUEST_REGION_MASK"]["fixture_digest"]
     assert "control" in rows["GW_LINES_PER_FIELD.NTSC_V28"]
-    print("region_probe_contract: API 13 PAL/NTSC observations, source literals, fixture twins, legacy projection and negative controls pass")
+    print("region_probe_contract: API 13 PAL/NTSC, archived U replay, pre-run E restore, identity refusal and negative controls pass")
     return 0
 
 

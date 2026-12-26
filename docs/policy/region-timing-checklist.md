@@ -156,11 +156,24 @@ observation.
 
 ### v0.10 PAL-E executable model
 
-With audio disabled, selected E runs the 313-line V28 profile at 1,070,460 ticks per field and
-53,203,424 nominal master ticks per second. It publishes the same 224-line
-display geometry at line 224; line-end and field-stop timestamps use the
-selected profile. The 312-line manual statement remains `declared-unknown` as to
-mode and counting boundary. The typed `REGION_PAL_TIMING_UNMODELED` notice is
-an admission notice for E-declared content. It remains present under explicit U
-but does not select E or report readiness. Other supported display modes and
-the explicit-U adapter policy are unchanged.
+Selected E runs the 313-line V28 profile at 1,070,460 ticks per field and
+53,203,424 nominal master ticks per second. The same selected clock drives PCM
+position and state-grid validation; the timing query reports ready at rate zero
+and supported nonzero rates, including 48,000 Hz. It publishes the same
+224-line display geometry at line 224; line-end and field-stop timestamps use
+the selected profile. The 312-line manual statement remains `declared-unknown`
+as to mode and counting boundary. The typed
+`REGION_PAL_TIMING_UNMODELED` notice is an admission notice for E-declared
+content; it remains present under explicit U but does not select E or report
+readiness. Other supported display modes and the explicit-U adapter policy are
+unchanged.
+
+State evidence preserves PAL-E behaviour revision 2. The exact archived U
+revision 1 save and six-field transcript remain pinned by
+`evidence/region_legacy.json`. The separate Phase 51 E pre-run state is
+byte-identical across the tested 0, 8,000, 22,050, 44,100, 48,000 and 192,000
+Hz configurations and continues equivalently after restore in the current
+probe. The old nonzero-rate E execution guard remains recorded as historical
+behavior; its pre-run states are accepted only with matching ROM, profile,
+revision and rate identity. These are fixture and model controls, not a claim
+of general PAL hardware or arbitrary-state equivalence.

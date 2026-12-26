@@ -277,9 +277,38 @@ Japan, PAL, or any profile whose equivalence has not been established. Explicit
 overrides do not bypass this rule. Refusal happens before execution state or
 battery SRAM changes.
 
-This policy is distinct from the existing API 13 wrong-ROM and incompatible-
-configuration refusal tests. Those prove identity gates and atomicity for the
-current fixed NTSC configuration. `evidence/region_legacy.json` records an
+This policy is distinct from the current API 13 wrong-ROM and incompatible-
+configuration controls, which prove typed identity gates and atomicity across
+the resolved profiles and audio rates. `evidence/region_legacy.json` records an
 archive-generated U save and continuation digests; the bytes themselves are
-temporary. Cross-profile refusal is a future profile integration control, not a
-claim made by the v0.9.1 fixture replay.
+temporary. The exact v0.9.1 input was recreated from source revision
+`079aabf344f2ee8124144ca47478fea3ab577e04`: 537,041 bytes, revision 1,
+save tick 1,662,136, SHA-256
+`db7e8a09df9646c1ced806946ae497efe45201f01c430d5ca65e856dcab1c5d7`. The
+current loader accepts those bytes under matching AUTO and explicit U, rejects
+wrong ROM and J/E identities, and reproduces the pinned six-field continuation
+with transcript SHA-256
+`9c0303022cee8056f4367386f9d9f5c220662cce1a848ba49a4d85bc9d9eb88b`. The
+documented first-swap back-buffer and CRC exception remains unchanged; later
+continuation fields match.
+
+### Phase 52 pre-run PAL-E compatibility evidence
+
+The Phase 51 pre-run control used the authored E twin and the Phase 51 source
+revision `b1e16809fd3092333be0b64a7288d60d3ffbaa70`. Immediately after ROM load,
+the deterministic reset leaves the machine at tick 112 with PAL-E behaviour
+revision 2, audio first index 0, and an empty PCM queue. The public state API
+can save these bytes and the old loader accepts them. At nonzero rates the old
+PAL-E timing query reports `ready=0`; a separate disposable instance refuses
+execution as unsupported without changing its serialized state. Rate zero is
+ready and produces zero queued frames.
+
+For rates 0, 8,000, 22,050, 44,100, 48,000 and 192,000 Hz, Phase 51 pre-run
+bytes are byte-identical to current pre-run bytes. A current fresh E machine and
+a current machine restored from each old state produce matching field timing,
+defined pixels, PCM bytes and indices, and canonical state after the second
+swap. A 48,000 Hz old state is refused on a 44,100 Hz machine with
+`GW_STATE_REASON_CONFIG_IDENTITY` before any destination bytes change. This
+supports compatibility only for the tested authored E pre-run state and these
+rates; it does not establish that arbitrary audio-enabled PAL states from the
+earlier implementation have equivalent trajectories.

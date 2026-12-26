@@ -223,6 +223,243 @@ static int run_audio_enabled_auto_e(const char *path)
     return 0;
 }
 
+static int read_state_file(const char *path, unsigned char *bytes, uint32_t size)
+{
+    FILE *file = fopen(path, "rb");
+    int ok;
+    if (!file) return 0;
+    ok = fread(bytes, 1, size, file) == size && fgetc(file) == EOF && !ferror(file);
+    fclose(file);
+    return ok;
+}
+
+static int write_state_file(const char *path, const unsigned char *bytes, uint32_t size)
+{
+    FILE *file = fopen(path, "wb");
+    size_t wrote;
+    int closed;
+    if (!file) return 0;
+    wrote = fwrite(bytes, 1, size, file);
+    closed = fclose(file);
+    return wrote == size && closed == 0;
+}
+
+static int create_e_machine(const char *rom_path, uint32_t rate, gw_machine **out,
+    gw_timing_info *timing)
+{
+    unsigned char rom[16384];
+    gw_config config = INIT(gw_config);
+    gw_load_result loaded = INIT(gw_load_result);
+    if (!read_image(rom_path, rom) || rom[0x1f0] != 'E') return 0;
+    config.profile = GW_PROFILE_AUTO;
+    config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
+    config.port_device[0] = GW_DEVICE_PAD3;
+    config.audio_rate_hz = rate;
+    if (gw_create(&config, out) != GW_OK) return 0;
+    if (gw_load_rom_ex(*out, rom, sizeof(rom), &loaded) != GW_OK ||
+        loaded.flags != GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED ||
+        gw_get_timing(*out, timing) != GW_OK ||
+        timing->profile != GW_PROFILE_VA3_PAL_E || timing->field_ticks != UINT64_C(1070460)) {
+        gw_destroy(*out);
+        *out = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static int get_state_bytes(gw_machine *machine, unsigned char **bytes, uint32_t *size,
+    gw_state_result *result)
+{
+    *bytes = NULL;
+    if (gw_get_state_size(machine, size) != GW_OK || *size == 0u) return 0;
+    *bytes = malloc(*size);
+    if (!*bytes) return 0;
+    *result = (gw_state_result)INIT(gw_state_result);
+    if (gw_get_state_data(machine, *bytes, *size, result) != GW_OK ||
+        result->state_size != *size) {
+        free(*bytes);
+        *bytes = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static int save_prerun(const char *rom_path, uint32_t rate, const char *state_path)
+{
+    gw_machine *machine = NULL;
+    gw_timing_info timing = INIT(gw_timing_info);
+    gw_diagnostic_record diagnostics = INIT(gw_diagnostic_record);
+    gw_audio_read_result audio = INIT(gw_audio_read_result);
+    gw_state_result saved;
+    unsigned char *bytes = NULL;
+    int16_t samples[2];
+    uint32_t size = 0;
+    REQUIRE(create_e_machine(rom_path, rate, &machine, &timing));
+    REQUIRE(gw_get_diagnostics(machine, &diagnostics) == GW_OK);
+    REQUIRE(gw_audio_read(machine, samples, 1u, &audio) == GW_OK &&
+            audio.produced == 0u && audio.first_index == 0u && audio.lost == 0u);
+
+    /* The Phase 51 unready guard must reject a run before changing any state.
+     * Use a disposable instance so the actual saved state remains pre-run. */
+    if (!timing.ready) {
+        gw_machine *guard = NULL;
+        gw_timing_info guard_timing = INIT(gw_timing_info);
+        unsigned char *before = NULL, *after = NULL;
+        gw_state_result before_result, after_result;
+        uint32_t guard_size = 0;
+        gw_diagnostic_record guard_diagnostics = INIT(gw_diagnostic_record);
+        gw_run_result run = INIT(gw_run_result);
+        REQUIRE(create_e_machine(rom_path, rate, &guard, &guard_timing));
+        REQUIRE(gw_get_diagnostics(guard, &guard_diagnostics) == GW_OK);
+        REQUIRE(get_state_bytes(guard, &before, &guard_size, &before_result));
+        run.flags = GW_RUN_CONTINUE_PAST_FIELD;
+        REQUIRE(gw_run_until(guard, guard_diagnostics.tick + 1u, &run) ==
+                GW_ERROR_UNSUPPORTED);
+        REQUIRE(get_state_bytes(guard, &after, &guard_size, &after_result));
+        REQUIRE(memcmp(before, after, guard_size) == 0);
+        free(before); free(after); gw_destroy(guard);
+    }
+    REQUIRE(get_state_bytes(machine, &bytes, &size, &saved));
+    REQUIRE(saved.emulated_tick == diagnostics.tick && saved.behaviour_revision ==
+            GW_STATE_BEHAVIOUR_REVISION_PAL_E);
+    {
+        gw_machine *validator = NULL;
+        gw_timing_info validate_timing = INIT(gw_timing_info);
+        gw_state_load_result load = INIT(gw_state_load_result);
+        REQUIRE(create_e_machine(rom_path, rate, &validator, &validate_timing));
+        REQUIRE(gw_set_state_data(validator, bytes, size, &load) == GW_OK);
+        REQUIRE(load.behaviour_revision == GW_STATE_BEHAVIOUR_REVISION_PAL_E &&
+                load.emulated_tick == saved.emulated_tick);
+        gw_destroy(validator);
+    }
+    REQUIRE(write_state_file(state_path, bytes, size));
+    printf("prerun,%u,%u,%llu,%u,%u,%llu,%u,%u\n", rate, timing.profile,
+        (unsigned long long)saved.emulated_tick, saved.behaviour_revision, 0u,
+        (unsigned long long)audio.first_index, audio.produced, timing.ready);
+    free(bytes);
+    gw_destroy(machine);
+    return 0;
+}
+
+static int compare_prerun_execution(gw_machine *restored, gw_machine *fresh,
+    const gw_timing_info *timing)
+{
+    uint32_t state_size = 0;
+    REQUIRE(gw_get_state_size(fresh, &state_size) == GW_OK);
+    for (unsigned field_index = 0; field_index < 3u; ++field_index) {
+        gw_diagnostic_record fresh_diag = INIT(gw_diagnostic_record);
+        gw_diagnostic_record restored_diag = INIT(gw_diagnostic_record);
+        gw_event fresh_event = INIT(gw_event);
+        gw_event restored_event = INIT(gw_event);
+        gw_run_result fresh_run = INIT(gw_run_result);
+        gw_run_result restored_run = INIT(gw_run_result);
+        gw_video_field fresh_field = INIT(gw_video_field);
+        gw_video_field restored_field = INIT(gw_video_field);
+        const uint32_t *fresh_pixels = NULL, *restored_pixels = NULL;
+        int16_t *fresh_pcm = malloc((size_t)GW_AUDIO_QUEUE_FRAMES * 2u * sizeof(int16_t));
+        int16_t *restored_pcm = malloc((size_t)GW_AUDIO_QUEUE_FRAMES * 2u * sizeof(int16_t));
+        gw_audio_read_result fresh_audio = INIT(gw_audio_read_result);
+        gw_audio_read_result restored_audio = INIT(gw_audio_read_result);
+        REQUIRE(fresh_pcm != NULL && restored_pcm != NULL);
+        REQUIRE(gw_get_diagnostics(fresh, &fresh_diag) == GW_OK &&
+                gw_get_diagnostics(restored, &restored_diag) == GW_OK &&
+                fresh_diag.tick == restored_diag.tick);
+        fresh_event.tick = restored_event.tick = fresh_diag.tick;
+        fresh_event.type = restored_event.type = GW_EVENT_PAD_STATE;
+        fresh_event.mask = restored_event.mask = field_index == 0u ? 0u : GW_BUTTON_B;
+        REQUIRE(gw_schedule_event(fresh, &fresh_event) == GW_OK &&
+                gw_schedule_event(restored, &restored_event) == GW_OK);
+        REQUIRE(gw_run_until(fresh, fresh_diag.tick + timing->field_ticks, &fresh_run) == GW_OK &&
+                gw_run_until(restored, restored_diag.tick + timing->field_ticks,
+                             &restored_run) == GW_OK);
+        REQUIRE(fresh_run.actual_tick == restored_run.actual_tick &&
+                fresh_run.stop_reason == restored_run.stop_reason &&
+                fresh_run.stop_reason == GW_STOP_FIELD_COMPLETE);
+        REQUIRE(gw_get_video_field(fresh, &fresh_field, &fresh_pixels) == GW_OK &&
+                gw_get_video_field(restored, &restored_field, &restored_pixels) == GW_OK);
+        REQUIRE(fresh_field.width == restored_field.width &&
+                fresh_field.height == restored_field.height &&
+                fresh_field.pitch_bytes == restored_field.pitch_bytes &&
+                fresh_field.start_tick == restored_field.start_tick &&
+                fresh_field.end_tick == restored_field.end_tick &&
+                fresh_field.sequence == restored_field.sequence);
+        for (uint32_t y = 0; y < fresh_field.height; ++y)
+            REQUIRE(memcmp((const uint8_t *)fresh_pixels + (size_t)y * fresh_field.pitch_bytes,
+                           (const uint8_t *)restored_pixels +
+                               (size_t)y * restored_field.pitch_bytes,
+                           (size_t)fresh_field.width * sizeof(*fresh_pixels)) == 0);
+        REQUIRE(gw_audio_read(fresh, fresh_pcm, GW_AUDIO_QUEUE_FRAMES, &fresh_audio) == GW_OK &&
+                gw_audio_read(restored, restored_pcm, GW_AUDIO_QUEUE_FRAMES,
+                              &restored_audio) == GW_OK);
+        REQUIRE(memcmp(&fresh_audio, &restored_audio, sizeof(fresh_audio)) == 0 &&
+                memcmp(fresh_pcm, restored_pcm,
+                       (size_t)fresh_audio.produced * 2u * sizeof(int16_t)) == 0);
+        free(fresh_pcm); free(restored_pcm);
+        if (field_index == 1u) {
+            unsigned char *fresh_bytes = malloc(state_size);
+            unsigned char *restored_bytes = malloc(state_size);
+            gw_state_result fresh_result = INIT(gw_state_result);
+            gw_state_result restored_result = INIT(gw_state_result);
+            REQUIRE(fresh_bytes != NULL && restored_bytes != NULL);
+            REQUIRE(gw_get_state_data(fresh, fresh_bytes, state_size, &fresh_result) == GW_OK &&
+                    gw_get_state_data(restored, restored_bytes, state_size,
+                                      &restored_result) == GW_OK);
+            REQUIRE(memcmp(fresh_bytes, restored_bytes, state_size) == 0);
+            free(fresh_bytes); free(restored_bytes);
+        }
+    }
+    {
+        unsigned char *fresh_bytes = malloc(state_size);
+        unsigned char *restored_bytes = malloc(state_size);
+        gw_state_result fresh_result = INIT(gw_state_result);
+        gw_state_result restored_result = INIT(gw_state_result);
+        REQUIRE(fresh_bytes != NULL && restored_bytes != NULL);
+        REQUIRE(gw_get_state_data(fresh, fresh_bytes, state_size, &fresh_result) == GW_OK &&
+                gw_get_state_data(restored, restored_bytes, state_size, &restored_result) == GW_OK);
+        REQUIRE(memcmp(fresh_bytes, restored_bytes, state_size) == 0);
+        free(fresh_bytes); free(restored_bytes);
+    }
+    return 0;
+}
+
+static int restore_prerun(const char *rom_path, uint32_t rate, const char *state_path,
+    int expect_rate_refusal)
+{
+    gw_machine *restored = NULL, *fresh = NULL;
+    gw_timing_info timing = INIT(gw_timing_info), fresh_timing = INIT(gw_timing_info);
+    gw_state_result saved;
+    gw_state_load_result loaded = INIT(gw_state_load_result);
+    unsigned char *bytes = NULL;
+    uint32_t size = 0;
+    REQUIRE(create_e_machine(rom_path, rate, &restored, &timing));
+    REQUIRE(create_e_machine(rom_path, rate, &fresh, &fresh_timing));
+    REQUIRE(get_state_bytes(restored, &bytes, &size, &saved));
+    REQUIRE(read_state_file(state_path, bytes, size));
+    if (expect_rate_refusal) {
+        unsigned char *before = malloc(size), *after = malloc(size);
+        gw_state_result before_result = INIT(gw_state_result), after_result = INIT(gw_state_result);
+        REQUIRE(before != NULL && after != NULL);
+        REQUIRE(gw_get_state_data(restored, before, size, &before_result) == GW_OK);
+        REQUIRE(gw_set_state_data(restored, bytes, size, &loaded) == GW_ERROR_STATE &&
+                loaded.reason == GW_STATE_REASON_CONFIG_IDENTITY);
+        REQUIRE(gw_get_state_data(restored, after, size, &after_result) == GW_OK &&
+                memcmp(before, after, size) == 0);
+        printf("prerun-refusal,%u,%u,%llu\n", rate, loaded.reason,
+               (unsigned long long)loaded.emulated_tick);
+        free(before); free(after); free(bytes); gw_destroy(fresh); gw_destroy(restored);
+        return 0;
+    }
+    REQUIRE(gw_set_state_data(restored, bytes, size, &loaded) == GW_OK &&
+            loaded.behaviour_revision == GW_STATE_BEHAVIOUR_REVISION_PAL_E &&
+            loaded.emulated_tick == saved.emulated_tick);
+    REQUIRE(memcmp(&timing, &fresh_timing, sizeof(timing)) == 0);
+    REQUIRE(compare_prerun_execution(restored, fresh, &timing) == 0);
+    printf("prerun-continue,%u,%u,%llu\n", rate, loaded.behaviour_revision,
+           (unsigned long long)loaded.emulated_tick);
+    free(bytes); gw_destroy(fresh); gw_destroy(restored);
+    return 0;
+}
+
 static int state_mode(int argc, char **argv)
 {
     int saving = strcmp(argv[1], "--save-two") == 0;
@@ -416,6 +653,17 @@ static int state_mode(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
+    if (argc == 5 && (strcmp(argv[1], "--save-prerun") == 0 ||
+                      strcmp(argv[1], "--restore-prerun") == 0 ||
+                      strcmp(argv[1], "--reject-prerun-rate") == 0)) {
+        char *end = NULL;
+        unsigned long parsed = strtoul(argv[3], &end, 10);
+        if (!end || *end != '\0' || parsed > UINT32_MAX) return 2;
+        if (strcmp(argv[1], "--save-prerun") == 0)
+            return save_prerun(argv[2], (uint32_t)parsed, argv[4]);
+        return restore_prerun(argv[2], (uint32_t)parsed, argv[4],
+                              strcmp(argv[1], "--reject-prerun-rate") == 0);
+    }
     if (argc > 1 && (strcmp(argv[1], "--reject-wrong-rom") == 0 ||
                      strcmp(argv[1], "--reject-profile") == 0 ||
                      strcmp(argv[1], "--save-two") == 0 ||

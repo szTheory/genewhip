@@ -1190,13 +1190,87 @@ static gw_machine *make_with_config(gw_config c)
     return m;
 }
 
-static gw_machine *make_region_machine(uint32_t requested_profile)
+static gw_machine *make_region_machine(uint32_t requested_profile, uint32_t rate)
 {
     gw_config c = load_config();
     c.profile = requested_profile;
-    if (requested_profile == GW_PROFILE_VA3_PAL_E) c.audio_rate_hz = 0;
+    c.audio_rate_hz = rate;
     c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
     return make_with_config(c);
+}
+
+static void seed_public_save(gw_machine *m, uint8_t fill)
+{
+    gw_save_info info = {0};
+    uint8_t bytes[GW_SAVE_SIZE_8K];
+    info.struct_size = sizeof(info);
+    info.version = GW_API_VERSION;
+    memset(bytes, fill, sizeof(bytes));
+    CHECK(gw_get_save_info(m, &info) == GW_OK, "get public save identity");
+    CHECK(gw_set_save_data(m, &info, bytes, sizeof(bytes)) == GW_OK,
+          "seed SRAM through public save API");
+}
+
+static void profile_state_refusal(uint32_t source_profile, uint32_t source_rate,
+    uint32_t dest_profile, uint32_t dest_rate, uint32_t expected_reason,
+    int repair_revision)
+{
+    gw_machine *source = make_region_machine(source_profile, source_rate);
+    gw_machine *dest = make_region_machine(dest_profile, dest_rate);
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    machine_snapshot before;
+    gw_state_load_result result;
+    gw_event pending = {0};
+    CHECK(buffer != NULL, "profile mismatch state buffer");
+    seed_public_save(source, 0x35u);
+    seed_public_save(dest, 0x9au);
+    CHECK(gw_run_until(source, 4096u, &(gw_run_result){
+              .struct_size = sizeof(gw_run_result), .version = GW_API_VERSION,
+              .flags = GW_RUN_CONTINUE_PAST_FIELD }) == GW_OK,
+          "advance audio source before save");
+    CHECK(gw_run_until(dest, 4096u, &(gw_run_result){
+              .struct_size = sizeof(gw_run_result), .version = GW_API_VERSION,
+              .flags = GW_RUN_CONTINUE_PAST_FIELD }) == GW_OK,
+          "advance audio destination before snapshot");
+    pending.struct_size = sizeof(pending);
+    pending.version = GW_API_VERSION;
+    pending.tick = 5000u;
+    pending.type = GW_EVENT_PAD_STATE;
+    pending.port = 0u;
+    pending.mask = GW_BUTTON_B;
+    CHECK(gw_schedule_event(source, &pending) == GW_OK &&
+          gw_schedule_event(dest, &pending) == GW_OK,
+          "leave a future input event queued on both machines");
+    CHECK((source_rate == 0u ? source->audio.queue_count == 0u :
+           source->audio.queue_count != 0u) &&
+          (dest_rate == 0u ? dest->audio.queue_count == 0u :
+           dest->audio.queue_count != 0u),
+          "rate-zero leaves PCM empty and enabled audio leaves queued PCM");
+    CHECK((source_rate == 0u ? source->audio.finalised_frames == 0u :
+           source->audio.finalised_frames != 0u) &&
+          (dest_rate == 0u ? dest->audio.finalised_frames == 0u :
+           dest->audio.finalised_frames != 0u),
+          "rate-zero produces zero frames and enabled audio advances its index");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "write post-run mismatch state");
+    snapshot_capture(dest, &before);
+    if (repair_revision) {
+        put_le32(buffer + GW_STATE_OFF_BEHAVIOUR_REVISION,
+                 dest_profile == GW_PROFILE_VA3_PAL_E ?
+                 GW_STATE_BEHAVIOUR_REVISION_PAL_E : GW_STATE_BEHAVIOUR_REVISION);
+        patch_crc(buffer);
+        expected_reason = GW_STATE_REASON_CONFIG_IDENTITY;
+    }
+    init_load_result(&result);
+    CHECK(oracle_unchanged(dest, &before, gw_set_state_data, buffer,
+              GW_STATE_SIZE, &result),
+          "profile and rate refusal preserves canonical bytes and observations");
+    CHECK(result.status == GW_ERROR_STATE && result.reason == expected_reason,
+          "profile and rate refusal reports the first typed reason");
+    snapshot_free(&before);
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
 }
 
 static void resolved_profile_state_identity(void)
@@ -1208,49 +1282,43 @@ static void resolved_profile_state_identity(void)
     gw_state_load_result result;
     CHECK(buffer != NULL, "profile state buffer");
 
-    /* All six directed same-ROM mismatches refuse before applying either the
-     * execution body or battery SRAM. E uses its own trajectory revision. */
+    /* All six directed same-ROM profile mismatches at 48 kHz refuse before
+     * applying the execution body or battery SRAM. E has its own revision. */
     for (size_t from = 0; from < 3; ++from) {
         for (size_t to = 0; to < 3; ++to) {
-            gw_machine *source, *dest;
-            machine_snapshot before;
             if (from == to) continue;
-            source = make_region_machine(profiles[from]);
-            dest = make_region_machine(profiles[to]);
-            memset(source->save, (int)(0x30u + from), GW_SAVE_SIZE_8K);
-            memset(dest->save, (int)(0x90u + to), GW_SAVE_SIZE_8K);
-            CHECK(gw_run_until(source, 4096, &(gw_run_result){
-                    .struct_size = sizeof(gw_run_result), .version = GW_API_VERSION,
-                    .flags = GW_RUN_CONTINUE_PAST_FIELD }) == GW_OK,
-                    "advance profile source before state save");
-            CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
-                  "write cross-profile source state");
-            CHECK(get_le32(buffer + 12u) ==
-                  (profiles[from] == GW_PROFILE_VA3_PAL_E ?
-                   GW_STATE_BEHAVIOUR_REVISION_PAL_E : GW_STATE_BEHAVIOUR_REVISION),
-                  "state header carries source profile trajectory revision");
-            snapshot_capture(dest, &before);
-            init_load_result(&result);
-            CHECK(oracle_unchanged(dest, &before, gw_set_state_data, buffer,
-                  GW_STATE_SIZE, &result), "cross-profile refusal preserves destination");
-            CHECK(result.status == GW_ERROR_STATE &&
-                  result.reason == ((profiles[from] == GW_PROFILE_VA3_PAL_E ||
-                                     profiles[to] == GW_PROFILE_VA3_PAL_E)
-                      ? GW_STATE_REASON_BEHAVIOUR_REVISION
-                      : GW_STATE_REASON_CONFIG_IDENTITY),
-                  "cross-profile mismatch uses the profile revision gate");
-            snapshot_free(&before);
-            gw_destroy(dest);
-            gw_destroy(source);
+            profile_state_refusal(profiles[from], 48000u, profiles[to], 48000u,
+                (profiles[from] == GW_PROFILE_VA3_PAL_E ||
+                 profiles[to] == GW_PROFILE_VA3_PAL_E) ?
+                 GW_STATE_REASON_BEHAVIOUR_REVISION : GW_STATE_REASON_CONFIG_IDENTITY,
+                0);
         }
     }
+
+    /* Rate identity is checked in both directions for every profile, including
+     * the silent and audible boundaries, and between two distinct audible rates. */
+    for (size_t profile = 0; profile < 3; ++profile) {
+        profile_state_refusal(profiles[profile], 0u, profiles[profile], 48000u,
+            GW_STATE_REASON_CONFIG_IDENTITY, 0);
+        profile_state_refusal(profiles[profile], 48000u, profiles[profile], 0u,
+            GW_STATE_REASON_CONFIG_IDENTITY, 0);
+        profile_state_refusal(profiles[profile], 22050u, profiles[profile], 48000u,
+            GW_STATE_REASON_CONFIG_IDENTITY, 0);
+        profile_state_refusal(profiles[profile], 48000u, profiles[profile], 22050u,
+            GW_STATE_REASON_CONFIG_IDENTITY, 0);
+    }
+
+    /* When a crafted E revision is repaired to the U revision and its CRC is
+     * recomputed, the remaining profile difference is reported as config identity. */
+    profile_state_refusal(GW_PROFILE_VA3_PAL_E, 48000u,
+        GW_PROFILE_VA3_NTSC_U, 48000u, GW_STATE_REASON_CONFIG_IDENTITY, 1);
 
     /* A PAL state restores its absolute line cursor, derives the excluded tick
      * horizon at the shared 3420-tick stride, and publishes after the next PAL
      * blank boundary. The completed field is invalidated by a successful load. */
     {
-        gw_machine *source = make_region_machine(GW_PROFILE_VA3_PAL_E);
-        gw_machine *dest = make_region_machine(GW_PROFILE_VA3_PAL_E);
+        gw_machine *source = make_region_machine(GW_PROFILE_VA3_PAL_E, 0u);
+        gw_machine *dest = make_region_machine(GW_PROFILE_VA3_PAL_E, 0u);
         gw_video_field field = { sizeof(field), GW_API_VERSION };
         const uint32_t *pixels = NULL;
         source->tick = UINT64_C(1070460);
@@ -1284,9 +1352,9 @@ static void resolved_profile_state_identity(void)
      * destination keeps its own selection reason after a successful restore. */
     for (unsigned direction = 0; direction < 2; ++direction) {
         gw_machine *source = make_region_machine(direction == 0 ? GW_PROFILE_AUTO :
-                                                  GW_PROFILE_VA3_NTSC_U);
+                                                  GW_PROFILE_VA3_NTSC_U, 48000u);
         gw_machine *dest = make_region_machine(direction == 0 ? GW_PROFILE_VA3_NTSC_U :
-                                                GW_PROFILE_AUTO);
+                                                GW_PROFILE_AUTO, 48000u);
         uint32_t dest_reason = dest->selection_reason;
         memset(source->save, 0x5a, GW_SAVE_SIZE_8K);
         memset(dest->save, 0xa5, GW_SAVE_SIZE_8K);
@@ -1306,8 +1374,8 @@ static void resolved_profile_state_identity(void)
     /* A checksummed unknown canonical profile is still stopped at the same
      * config identity gate; API version is informational even when changed. */
     {
-        gw_machine *source = make_region_machine(GW_PROFILE_VA3_NTSC_U);
-        gw_machine *dest = make_region_machine(GW_PROFILE_VA3_NTSC_U);
+        gw_machine *source = make_region_machine(GW_PROFILE_VA3_NTSC_U, 48000u);
+        gw_machine *dest = make_region_machine(GW_PROFILE_VA3_NTSC_U, 48000u);
         CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
               "write source for unknown profile");
         put_le32(buffer + GW_STATE_HEADER_SIZE, UINT32_C(99));
