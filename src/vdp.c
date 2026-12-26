@@ -64,6 +64,7 @@ void gw_vdp_console_reset(gw_machine *m)
 gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
                                  uint32_t field_line)
 {
+    uint64_t field_ticks = gw_field_ticks(m);
     uint64_t line_start = (uint64_t)field_line * GW_LINE_TICKS;
     uint64_t total = gw_vdp_h40(&m->vdp) ? 420u : 342u;
     uint64_t active = gw_vdp_h40(&m->vdp) ? 320u : 256u;
@@ -77,7 +78,7 @@ gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
         break;
     case GW_VDP_REGION_VBLANK:
         span.start = (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
-        span.end = (uint64_t)GW_FIELD_TICKS - 1u;
+        span.end = field_ticks - 1u;
         break;
     case GW_VDP_REGION_ACTIVE_DOTS:
         span.start = line_start;
@@ -94,7 +95,7 @@ gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
 static unsigned slots_for_line(const gw_machine *m, uint64_t line_index)
 {
     gw_vdp_region_span active_lines = gw_vdp_region(m, GW_VDP_REGION_ACTIVE_LINES, 0);
-    uint32_t field_line = (uint32_t)(line_index % GW_LINES_PER_FIELD);
+    uint32_t field_line = (uint32_t)(line_index % gw_field_lines(m));
     uint64_t line_tick = (uint64_t)field_line * GW_LINE_TICKS;
     int h40 = m->vdp.reg[12] & 1u;
     int active = line_tick >= active_lines.start && line_tick <= active_lines.end &&
@@ -179,7 +180,7 @@ static void sprite_fetch_line(gw_machine *m, uint32_t phase)
  * the wrap from line 261 to line 0 is selected. */
 static void evaluate_line(gw_machine *m, uint32_t phase)
 {
-    uint32_t target = (phase + 1u) % GW_LINES_PER_FIELD;
+    uint32_t target = (phase + 1u) % gw_field_lines(m);
     if (target >= GW_ACTIVE_LINES && target != 0u) return;
     gw_render_sprite_select(m, target);
 }
@@ -350,7 +351,7 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
     }
     evaluate_line(m, phase);
     if (field_tick == vblank.start)
-        gw_render_publish(m, o->next_line / GW_LINES_PER_FIELD);
+        gw_render_publish(m, o->next_line / gw_field_lines(m));
     return 1;
 }
 
@@ -358,8 +359,9 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
 {
     gw_vdp *v = &m->vdp;
     gw_video_out *o = &m->video;
+    uint32_t lines = gw_field_lines(m);
     while (tick >= o->next_line_tick) {
-        uint32_t phase = (uint32_t)(o->next_line % GW_LINES_PER_FIELD);
+        uint32_t phase = (uint32_t)(o->next_line % lines);
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) return;
         if (phase == 0 && v->fifo_count == 0 && v->dma.mode == GW_VDP_DMA_IDLE &&
             v->hint_counter == v->reg[10] && v->vint_scheduled == 0 &&
@@ -368,7 +370,7 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
              * (VINT or HINT) and no guest access possible inside this call, skipped
              * fields are unobservable. They are never published, so no observation
              * sample, interlace latch or counter is taken from them; the mandatory
-             * trailing field (the skip always leaves at least GW_LINES_PER_FIELD, 262,
+             * trailing field (the skip always leaves at least `lines` line boundaries,
              * line boundaries) is processed line by line and re-derives hint_tick,
              * hint_reload, hint_counter and the latched interlace mode. The line-0
              * selection made at the pre-skip field's line 261 is discarded below, so
@@ -382,17 +384,17 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
              * source rows, so this equivalence rests on the skipped fields being
              * unobservable, not on their pixels matching. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
-            if (pending >= 3u * GW_LINES_PER_FIELD) {
+            if (pending >= 3u * lines) {
                 uint64_t skip;
                 if (!mode_ok(m)) return; /* Same stop point as line-by-line advance. */
-                skip = pending / GW_LINES_PER_FIELD - 1;
+                skip = pending / lines - 1;
                 /* Each skipped field raises VINT and, when the HINT period fits in lines
                  * 0..224, HINT; the counter is back at its reload value at phase 0. */
                 v->vint_pending = 1;
                 v->vint_scheduled = 0;
                 if (v->reg[10] <= GW_ACTIVE_LINES) v->hint_pending = 1;
                 v->fast_forward_fields += skip;
-                o->next_line += skip * GW_LINES_PER_FIELD;
+                o->next_line += skip * lines;
                 o->next_line_tick = o->next_line * GW_LINE_TICKS;
                 o->fields_this_run = o->fields_this_run > UINT64_MAX - skip
                     ? UINT64_MAX : o->fields_this_run + skip;
@@ -481,7 +483,7 @@ static int read_data(gw_machine *m, uint32_t address, uint32_t *value)
 /* Position of bus time inside the NTSC raster. */
 static uint32_t raster_line(const gw_machine *m)
 {
-    return (uint32_t)((m->tick / GW_LINE_TICKS) % GW_LINES_PER_FIELD);
+    return (uint32_t)((m->tick / GW_LINE_TICKS) % gw_field_lines(m));
 }
 
 /* Model-scoped horizontal timing: pixels per line and active pixels per line are
@@ -506,7 +508,7 @@ static unsigned status_word(gw_machine *m)
      * status word answers at the current read time; render parity uses the line
      * index instead. ODD is not set in non-interlaced mode and is not exposed in
      * the observation struct. */
-    if (v->interlace2 && ((m->tick / GW_FIELD_TICKS) & 1u)) status |= STATUS_ODD;
+    if (v->interlace2 && ((m->tick / gw_field_ticks(m)) & 1u)) status |= STATUS_ODD;
     if ((uint64_t)field_line * GW_LINE_TICKS >= vblank.start || !(v->reg[1] & 0x40u))
         status |= STATUS_VBLANK;
     if (field_tick >= hblank.start && field_tick <= hblank.end) status |= STATUS_HBLANK;
@@ -572,7 +574,7 @@ unsigned gw_vdp_hv_word(const gw_machine *m)
         ? h_anchor_value(h40_anchors, sizeof(h40_anchors) / sizeof(h40_anchors[0]), offset)
         : h_anchor_value(h32_anchors, sizeof(h32_anchors) / sizeof(h32_anchors[0]), offset);
     if ((m->vdp.reg[12] & 0x06u) != 0u)
-        vcount = (vcount & ~1u) | (unsigned)((m->tick / GW_FIELD_TICKS) & 1u);
+        vcount = (vcount & ~1u) | (unsigned)((m->tick / gw_field_ticks(m)) & 1u);
     return (vcount << 8) | hcount;
 }
 

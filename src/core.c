@@ -244,12 +244,12 @@ static int region_declaration_class_field(const uint8_t field[3])
     return REGION_CLASS_MALFORMED;
 }
 
-typedef struct { uint32_t profile, ready, lines, field_ticks; uint64_t hz;
+typedef struct { uint32_t profile, lines, field_ticks; uint64_t hz;
     uint8_t guest_region_bits; } profile_timing;
 static const profile_timing profile_timings[] = {
-    { GW_PROFILE_VA3_NTSC_U, 1, 262, 896040, UINT64_C(53693175), 0x80u },
-    { GW_PROFILE_VA3_NTSC_J, 1, 262, 896040, UINT64_C(53693175), 0x00u },
-    { GW_PROFILE_VA3_PAL_E, 0, 313, 1070460, UINT64_C(53203424), 0xc0u },
+    { GW_PROFILE_VA3_NTSC_U, 262, 896040, UINT64_C(53693175), 0x80u },
+    { GW_PROFILE_VA3_NTSC_J, 262, 896040, UINT64_C(53693175), 0x00u },
+    { GW_PROFILE_VA3_PAL_E, 313, 1070460, UINT64_C(53203424), 0xc0u },
 };
 
 static const profile_timing *timing_for_profile(uint32_t profile)
@@ -257,6 +257,24 @@ static const profile_timing *timing_for_profile(uint32_t profile)
     for (size_t i = 0; i < sizeof(profile_timings) / sizeof(profile_timings[0]); ++i)
         if (profile_timings[i].profile == profile) return &profile_timings[i];
     return NULL;
+}
+
+uint32_t gw_field_lines(const gw_machine *m)
+{
+    const profile_timing *timing = m ? timing_for_profile(m->config.profile) : NULL;
+    return timing ? timing->lines : GW_LINES_PER_FIELD;
+}
+
+uint64_t gw_field_ticks(const gw_machine *m)
+{
+    const profile_timing *timing = m ? timing_for_profile(m->config.profile) : NULL;
+    return timing ? timing->field_ticks : GW_FIELD_TICKS;
+}
+
+static int timing_ready_for_machine(const gw_machine *m, const profile_timing *timing)
+{
+    return timing && (timing->profile != GW_PROFILE_VA3_PAL_E ||
+                      m->config.audio_rate_hz == 0);
 }
 
 uint8_t gw_profile_guest_version(uint32_t profile)
@@ -679,7 +697,8 @@ gw_status gw_run_until(gw_machine *m, uint64_t target, gw_run_result *result)
     if (!m->rom) return GW_ERROR_NOT_LOADED;
     if (target < m->tick || target > GW_MAX_TARGET_TICK) return GW_ERROR_TIME;
     if (result->flags & ~GW_RUN_CONTINUE_PAST_FIELD) return GW_ERROR_ARGUMENT;
-    if (!timing_for_profile(m->config.profile)->ready) return GW_ERROR_UNSUPPORTED;
+    if (!timing_ready_for_machine(m, timing_for_profile(m->config.profile)))
+        return GW_ERROR_UNSUPPORTED;
     m->video.fields_this_run = 0;
     for (;;) {
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) break;
@@ -739,7 +758,7 @@ gw_status gw_run_until(gw_machine *m, uint64_t target, gw_run_result *result)
     result->actual_tick = m->tick;
     result->overshoot_ticks = m->tick > target ? m->tick - target : 0;
     if (field_stop) {
-        uint64_t end = m->video.front_sequence * GW_FIELD_TICKS +
+        uint64_t end = m->video.front_sequence * gw_field_ticks(m) +
                        (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
         result->overshoot_ticks = m->tick - end;
     }
@@ -764,7 +783,7 @@ gw_status gw_get_video_field(const gw_machine *m, gw_video_field *field, const u
     field->width = o->front_width;
     field->height = GW_ACTIVE_LINES;
     field->pitch_bytes = GW_VDP_MAX_WIDTH * (uint32_t)sizeof(uint32_t);
-    field->start_tick = o->front_sequence * GW_FIELD_TICKS;
+    field->start_tick = o->front_sequence * gw_field_ticks(m);
     field->end_tick = field->start_tick + (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
     field->sequence = o->front_sequence;
     field->dropped = o->dropped;
@@ -877,7 +896,7 @@ gw_status gw_get_timing(const gw_machine *m, gw_timing_info *info)
     if (!timing) return GW_ERROR_UNSUPPORTED;
     info->profile = timing->profile;
     info->reason = m->selection_reason;
-    info->ready = timing->ready;
+    info->ready = timing_ready_for_machine(m, timing) ? 1u : 0u;
     info->lines_per_field = timing->lines;
     info->field_ticks = timing->field_ticks;
     info->line_ticks = GW_LINE_TICKS;

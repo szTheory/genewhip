@@ -115,6 +115,11 @@ struct gw_machine {
 #endif
 };
 
+/* Resolved per-machine raster timing. These accessors deliberately stay
+ * internal so the public API layout and NTSC default constants remain stable. */
+uint32_t gw_field_lines(const gw_machine *m);
+uint64_t gw_field_ticks(const gw_machine *m);
+
 static inline uint32_t gw_be32(const uint8_t *p)
 {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |

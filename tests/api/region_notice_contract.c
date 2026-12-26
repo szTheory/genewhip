@@ -150,28 +150,115 @@ int main(int argc, char **argv)
             CHECK(t.profile == cases[i].profile && t.reason == cases[i].reason,
                   "AUTO profile and reason");
             CHECK(t.line_ticks == 3420, "common line timing");
-            CHECK(t.ready == (cases[i].profile == GW_PROFILE_VA3_PAL_E ? 0u : 1u),
-                  "profile readiness");
-            CHECK(t.lines_per_field == (t.ready ? 262u : 313u) &&
-                  t.field_ticks == (t.ready ? 896040u : 1070460u) &&
-                  t.master_hz == (t.ready ? UINT64_C(53693175) : UINT64_C(53203424)),
+            CHECK(t.ready == 1u, "silent AUTO profile is executable");
+            CHECK(t.lines_per_field == (cases[i].profile == GW_PROFILE_VA3_PAL_E ? 313u : 262u) &&
+                  t.field_ticks == (cases[i].profile == GW_PROFILE_VA3_PAL_E ? 1070460u : 896040u) &&
+                  t.master_hz == (cases[i].profile == GW_PROFILE_VA3_PAL_E ?
+                      UINT64_C(53203424) : UINT64_C(53693175)),
                   "profile timing tuple");
-            if (cases[i].profile == GW_PROFILE_VA3_PAL_E) {
-                gw_run_result run_result = {0};
-                uint64_t tick = m->tick;
-                run_result.struct_size = sizeof(run_result);
-                run_result.version = GW_API_VERSION;
-                run_result.requested_tick = UINT64_C(0x1234);
-                run_result.actual_tick = UINT64_C(0x5678);
-                CHECK(gw_run_until(m, tick, &run_result) == GW_ERROR_UNSUPPORTED,
-                      "PAL zero-distance run blocked");
-                CHECK(m->tick == tick && m->event_count == 0,
-                      "PAL rejection leaves tick and events unchanged");
-                CHECK(run_result.requested_tick == UINT64_C(0x1234) &&
-                      run_result.actual_tick == UINT64_C(0x5678),
-                      "PAL rejection leaves run result unchanged");
-            }
         }
+    }
+
+    /* Readiness follows the executable configuration, while the selected PAL
+     * tuple remains stable for AUTO and explicit PAL at both supported rates. */
+    for (unsigned explicit_profile = 0; explicit_profile < 2; ++explicit_profile) {
+        for (unsigned rate_case = 0; rate_case < 2; ++rate_case) {
+            gw_config config = c;
+            gw_machine *selected = NULL;
+            gw_timing_info timing = { sizeof(timing), GW_API_VERSION };
+            gw_run_result run = { sizeof(run), GW_API_VERSION };
+            config.profile = explicit_profile ? GW_PROFILE_VA3_PAL_E : GW_PROFILE_AUTO;
+            config.audio_rate_hz = rate_case ? 48000u : 0u;
+            CHECK(gw_create(&config, &selected) == GW_OK,
+                  "create PAL readiness matrix machine");
+            CHECK(load_region(selected, "E  ", &r) == GW_OK &&
+                  r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+                  "load E under PAL readiness matrix");
+            CHECK(gw_get_timing(selected, &timing) == GW_OK &&
+                  timing.profile == GW_PROFILE_VA3_PAL_E && timing.lines_per_field == 313u &&
+                  timing.field_ticks == 1070460u && timing.master_hz == UINT64_C(53203424) &&
+                  timing.ready == (rate_case ? 0u : 1u),
+                  "readiness matrix preserves the PAL tuple");
+            if (rate_case) {
+                CHECK(gw_run_until(selected, selected->tick, &run) == GW_ERROR_UNSUPPORTED,
+                      "audio PAL zero-distance refusal");
+                CHECK(gw_run_until(selected, 1070460u, &run) == GW_ERROR_UNSUPPORTED,
+                      "audio PAL positive refusal");
+            } else {
+                gw_status silent_status = gw_run_until(selected, selected->tick, &run);
+                CHECK(silent_status == GW_OK,
+                      "silent PAL zero-distance run succeeds");
+            }
+            gw_destroy(selected);
+        }
+    }
+    {
+        gw_config explicit_e_config = c;
+        gw_machine *explicit_e = NULL;
+        gw_timing_info timing = { sizeof(timing), GW_API_VERSION };
+        explicit_e_config.profile = GW_PROFILE_VA3_PAL_E;
+        CHECK(gw_create(&explicit_e_config, &explicit_e) == GW_OK,
+              "create explicit E override machine");
+        CHECK(load_region(explicit_e, "U  ", &r) == GW_OK &&
+              r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+              "valid U bytes under explicit E keep selected-profile notice");
+        CHECK(gw_get_timing(explicit_e, &timing) == GW_OK &&
+              timing.profile == GW_PROFILE_VA3_PAL_E && timing.ready == 1 &&
+              timing.lines_per_field == 313u && timing.field_ticks == 1070460u,
+              "valid U bytes under explicit E report selected PAL tuple");
+        gw_destroy(explicit_e);
+    }
+
+    /* Readiness is configuration-dependent; the selected timing tuple is not.
+     * Audio-enabled E preserves a queued input, tick and caller result on both
+     * zero-distance and positive refusals. */
+    {
+        gw_machine *blocked = NULL;
+        gw_config audio_config = c;
+        uint8_t rom[1024];
+        gw_timing_info timing = { sizeof(timing), GW_API_VERSION };
+        gw_run_result run_result = {0};
+        gw_event queued = { sizeof(queued), GW_API_VERSION };
+        uint64_t tick;
+        audio_config.audio_rate_hz = 48000;
+        audio_config.port_device[0] = GW_DEVICE_PAD3;
+        CHECK(gw_create(&audio_config, &blocked) == GW_OK,
+              "create audio-enabled AUTO machine");
+        rom_init(rom, sizeof(rom));
+        memcpy(rom + 0x1f0, "E  ", 3);
+        CHECK(gw_load_rom_ex(blocked, rom, sizeof(rom), &r) == GW_OK,
+              "audio-enabled E admission");
+        CHECK(r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+              "audio-enabled E retains admission notice");
+        CHECK(gw_get_timing(blocked, &timing) == GW_OK && timing.ready == 0 &&
+              timing.profile == GW_PROFILE_VA3_PAL_E && timing.lines_per_field == 313u &&
+              timing.field_ticks == 1070460u && timing.master_hz == UINT64_C(53203424),
+              "blocked E reports the same selected timing tuple");
+        queued.tick = blocked->tick;
+        queued.type = GW_EVENT_PAD_STATE;
+        queued.mask = GW_BUTTON_B;
+        CHECK(gw_schedule_event(blocked, &queued) == GW_OK,
+              "queue input before PAL refusal");
+        tick = blocked->tick;
+        run_result.struct_size = sizeof(run_result);
+        run_result.version = GW_API_VERSION;
+        run_result.requested_tick = UINT64_C(0x1234);
+        run_result.actual_tick = UINT64_C(0x5678);
+        CHECK(gw_run_until(blocked, tick, &run_result) == GW_ERROR_UNSUPPORTED,
+              "audio-enabled PAL zero-distance run blocked");
+        CHECK(blocked->tick == tick && blocked->event_count == 1 &&
+              blocked->events[0].mask == GW_BUTTON_B,
+              "zero-distance refusal preserves tick and queued input");
+        CHECK(run_result.requested_tick == UINT64_C(0x1234) &&
+              run_result.actual_tick == UINT64_C(0x5678),
+              "zero-distance refusal preserves result");
+        CHECK(gw_run_until(blocked, UINT64_C(1070460), &run_result) == GW_ERROR_UNSUPPORTED,
+              "audio-enabled PAL positive run blocked");
+        CHECK(blocked->tick == tick && blocked->event_count == 1 &&
+              run_result.requested_tick == UINT64_C(0x1234) &&
+              run_result.actual_tick == UINT64_C(0x5678),
+              "positive refusal preserves machine and result");
+        gw_destroy(blocked);
     }
 
     /* Malformed declarations still fail closed with a zero flag. */

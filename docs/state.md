@@ -94,6 +94,11 @@ To verify the committed pin:
 
     python3 -I tests/evidence/state_golden_contract.py --check
 
+Trajectory revisions may be profile-specific when a profile's execution model
+changes without altering the pinned NTSC-U trajectory. Revision 1 is retained
+for NTSC-U/J; PAL-E uses revision 2. A future trajectory change to either
+profile must update that profile's revision and its applicable golden evidence.
+
 `tests/evidence/state_size.txt` moves only if the body size changes, and a
 body-size change additionally requires a new `format_version` and is a separate,
 larger change. `tests/evidence/vdp_free_a_manifest.json` does not move: it is
@@ -124,9 +129,11 @@ because two serialized copies could disagree.
 API 13 resolves AUTO and explicit U/J/E selection at successful cartridge
 admission. `config.profile` stores the resolved profile and is the sole profile
 compatibility key; the original request and selection reason are excluded host
-provenance. Each profile ID has a fixed timing tuple for behavior revision 1, so
-the existing canonical config gate refuses every same-ROM cross-profile state
-before application, including SRAM. AUTO U and explicit U remain compatible.
+provenance. NTSC-U/J use trajectory revision 1. PAL-E uses revision 2 because
+its raster changes continuation. The existing canonical config gate refuses
+same-revision cross-profile states before application, including SRAM; differing
+profile revisions refuse at the earlier trajectory gate. AUTO U and explicit U
+remain compatible.
 The state API word stays informational and is not a compatibility key. Legacy
 API 12 bytes remain accepted only for matching NTSC-U identity and execution
 configuration; J and E do not inherit that exception.
@@ -170,7 +177,8 @@ cannot fail, because every value was range-checked first. The order is:
    makes every later offset provably in bounds.
 8. The CRC-32 over `[0, 32)` and `[36, size)` must match; the caller's buffer is
    never patched.
-9. `behaviour_revision` must equal the compiled revision.
+9. `behaviour_revision` must equal the revision selected by the loaded profile
+   (revision 1 for NTSC-U/J, revision 2 for PAL-E).
 10. `rom_size` and `rom_digest` must equal the loaded ROM's, in both directions.
 11. The six canonical config fields are compared and must equal the instance;
     they are never restored.

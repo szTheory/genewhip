@@ -444,7 +444,9 @@ typedef struct gw_event {
 
 /* Completed-field description. start_tick is the start tick of line 0 of the
  * field; end_tick is the start tick of line 224 of the same field (the publish
- * tick, field_index * GW_FIELD_TICKS + GW_ACTIVE_LINES * GW_LINE_TICKS).
+ * tick, field_index * the selected profile's field_ticks +
+ * GW_ACTIVE_LINES * GW_LINE_TICKS). NTSC public defaults remain
+ * GW_LINES_PER_FIELD=262 and GW_FIELD_TICKS=896040.
  * sequence counts fields from zero since cold init. dropped counts fields
  * superseded inside one run call (host observation only, excluded from machine
  * equivalence). Only width * 4 bytes of each pitch_bytes row are defined. */
@@ -536,7 +538,8 @@ void gw_destroy(gw_machine *machine); /* NULL is permitted; otherwise exactly on
  * accepts the documented three-byte matrix; malformed content refuses before an
  * override. AUTO chooses U, J, then E, with blank falling back to U. E is
  * admitted with GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED; selected PAL reports
- * timing but remains not ready for execution in this API. 60 Hz and blank fields
+ * timing and is executable with audio_rate_hz zero. A nonzero audio rate keeps
+ * selected PAL unready until its audio path is modeled. 60 Hz and blank fields
  * carry no notice unless PAL was explicitly selected.
  * Caller can release bytes after
  * return. Validate size/vectors before replacing ROM. Failure leaves machine
@@ -621,7 +624,8 @@ gw_status gw_get_image_info(const gw_machine *machine, gw_image_info *info);
 /* Returns the selected profile, reason and fixed timing tuple after a successful
  * load, including before the first run. ARGUMENT covers NULL; VERSION covers a
  * wrong exact size/version; NOT_LOADED follows those checks. All failures leave
- * info unchanged. ready is zero for the currently non-executable PAL profile. */
+ * info unchanged. The selected timing tuple is independent of readiness. PAL is
+ * ready only when audio_rate_hz is zero; NTSC is ready at supported rates. */
 gw_status gw_get_timing(const gw_machine *machine, gw_timing_info *info);
 /* Classify a configuration without allocating or mutating anything. Applies
  * exactly the gw_create validation order and status values: VERSION,
@@ -653,7 +657,9 @@ gw_status gw_console_reset(gw_machine *machine);
  * resets may add further overshoot. The 2^32-tick integer headroom
  * (see GW_MAX_TARGET_TICK) is an overflow guard, NOT a promised maximum overshoot
  * or hardware timing bound.
- * An unready profile returns GW_ERROR_UNSUPPORTED before mutation.
+ * An unready profile returns GW_ERROR_UNSUPPORTED before mutation. PAL E is
+ * currently executable only with audio_rate_hz zero; the timing query still
+ * reports its selected PAL tuple when a nonzero rate makes it unready.
  * GW_OK means the request was valid: ALWAYS inspect stop_reason. Unsupported
  * opcode/address/state stops are sticky until reset/load; partial instruction
  * effects and elapsed bus cycles are retained, with no rollback guarantee.

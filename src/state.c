@@ -2,6 +2,12 @@
 #include "internal.h"
 #include "state.h"
 
+static uint32_t state_behaviour_revision(const gw_machine *m)
+{
+    return m->config.profile == GW_PROFILE_VA3_PAL_E
+        ? GW_STATE_BEHAVIOUR_REVISION_PAL_E : GW_STATE_BEHAVIOUR_REVISION;
+}
+
 /*
  * The roster-derived state serializer. The body is expanded from
  * `GW_STATE_ROSTER(X)` so a serialized row cannot be omitted; the header and the
@@ -64,7 +70,7 @@ static void write_header(state_writer *w, const gw_machine *m)
     state_put_u16(w, (uint16_t)GW_STATE_FORMAT_VERSION);
     state_put_u16(w, (uint16_t)GW_STATE_HEADER_SIZE);
     state_put_u32(w, (uint32_t)GW_STATE_SIZE);
-    state_put_u32(w, GW_STATE_BEHAVIOUR_REVISION);
+    state_put_u32(w, state_behaviour_revision(m));
     state_put_u32(w, GW_API_VERSION);
     state_put_u32(w, (uint32_t)m->rom_size);
     state_put_u64(w, m->rom_digest);
@@ -264,7 +270,7 @@ gw_status gw_get_state_data(const gw_machine *machine, void *buffer,
     result->flags = 0;
     result->state_size = (uint32_t)GW_STATE_SIZE;
     result->format_version = GW_STATE_FORMAT_VERSION;
-    result->behaviour_revision = GW_STATE_BEHAVIOUR_REVISION;
+    result->behaviour_revision = state_behaviour_revision(machine);
     result->emulated_tick = machine->tick;
     result->emulated_field_sequence = machine->video.front_sequence;
     result->rom_digest = machine->rom_digest;
@@ -720,7 +726,7 @@ static gw_status state_validate(const gw_machine *m, const uint8_t *bytes,
         return GW_ERROR_STATE;
     }
     /* 10-11: trajectory identity, then ROM identity in both directions. */
-    if (h.behaviour_revision != GW_STATE_BEHAVIOUR_REVISION) {
+    if (h.behaviour_revision != state_behaviour_revision(m)) {
         *reason = GW_STATE_REASON_BEHAVIOUR_REVISION;
         return GW_ERROR_STATE;
     }
@@ -860,7 +866,7 @@ gw_status gw_set_state_data(gw_machine *machine, const void *bytes, size_t size,
     result->flags = 0u;
     result->state_size = (uint32_t)GW_STATE_SIZE;
     result->format_version = GW_STATE_FORMAT_VERSION;
-    result->behaviour_revision = GW_STATE_BEHAVIOUR_REVISION;
+    result->behaviour_revision = state_behaviour_revision(machine);
     result->emulated_tick = machine->tick;
     result->emulated_field_sequence = validated.field_sequence;
     result->rom_digest = machine->rom_digest;

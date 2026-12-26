@@ -108,7 +108,27 @@ def main():
                             check=False, capture_output=True, text=True, timeout=30)
     if result.returncode:
         raise AssertionError(f"region probe failed ({result.returncode}): {result.stderr}")
-    assert "expected C0/1070460" in result.stdout and "counter=1" in result.stdout
+    assert "silent AUTO E runs PAL cadence" in result.stdout
+    observed = [line.split(",") for line in result.stdout.splitlines()
+                if line.startswith(("silent-E,", "silent-U,"))]
+    assert len(observed) == 8, f"four E and four U field records required, got {len(observed)}"
+    for row in observed:
+        profile, index, start, end, actual, overshoot, sequence, pad, pixel, counter = row
+        index = int(index)
+        period = 1070460 if profile == "silent-E" else 896040
+        base_color = "00ff00" if profile == "silent-E" else "ff0000"
+        expected_pixel = "0000ff" if index == 1 else base_color
+        assert int(start) == index * period
+        assert int(end) == index * period + 766080
+        assert int(actual) >= int(end) and int(overshoot) == int(actual) - int(end)
+        assert int(sequence) == index and int(counter) == index
+        assert pad == ("6f" if index == 1 else ("00" if index == 0 else "7f"))
+        assert pixel == expected_pixel
+
+    # Preserve the independent explicit-U audio route and refuse audio-enabled
+    # E before mutating its state. Its notice remains distinct from readiness.
+    assert "Audio-enabled explicit-U E/U stay 80/896040" in result.stdout
+    assert "PCM=801" in result.stdout
 
     # Recreate the archive-pinned state and the canonical six-field transcript.
     # State bytes and comparison captures live only under this temporary root.
@@ -145,6 +165,16 @@ def main():
         for profile in ("3", "4"):
             subprocess.run([str(helper), "--reject-profile", str(u_path), str(state), profile],
                            check=True, timeout=30, capture_output=True)
+        e_state = scratch / "silent-e.state"
+        subprocess.run([str(helper), "--save-two-e", str(e_path), str(e_state)],
+                       check=True, timeout=30, capture_output=True, text=True)
+        e_bytes = e_state.read_bytes()
+        assert len(e_bytes) == 537041
+        assert int.from_bytes(e_bytes[12:16], "little") == 2
+        subprocess.run([str(helper), "--consume-two-e", str(e_path), str(e_state)],
+                       check=True, timeout=30, capture_output=True)
+        subprocess.run([str(helper), "--reject-profile", str(u_path), str(state), "4"],
+                       check=True, timeout=30, capture_output=True)
         run = subprocess.run([str(helper), "--trajectory", str(u_path), str(uninterrupted_dir)],
                              check=True, timeout=30, capture_output=True, text=True)
         auto_dir = scratch / "auto-uninterrupted"

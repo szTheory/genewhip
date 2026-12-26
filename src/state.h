@@ -181,7 +181,10 @@
 #define GW_STATE_OFF_FIELD_SEQUENCE 56u
 
 #define GW_STATE_FORMAT_VERSION UINT32_C(1)
+/* NTSC-U/J keep trajectory revision 1 and its historical golden bytes. PAL-E
+ * is revision 2 because the selected raster changes its continuation. */
 #define GW_STATE_BEHAVIOUR_REVISION UINT32_C(1)
+#define GW_STATE_BEHAVIOUR_REVISION_PAL_E UINT32_C(2)
 /* "GWST" written little-endian: bytes 47 57 53 54. */
 #define GW_STATE_MAGIC UINT32_C(0x54535747)
 

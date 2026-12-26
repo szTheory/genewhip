@@ -360,6 +360,12 @@ static void put_le32(uint8_t *p, uint32_t value)
     for (unsigned i = 0; i < 4u; ++i) p[i] = (uint8_t)(value >> (i * 8u));
 }
 
+static uint32_t get_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 static void put_le64(uint8_t *p, uint64_t value)
 {
     for (unsigned i = 0; i < 8u; ++i) p[i] = (uint8_t)(value >> (i * 8u));
@@ -1061,6 +1067,7 @@ static gw_machine *make_region_machine(uint32_t requested_profile)
 {
     gw_config c = load_config();
     c.profile = requested_profile;
+    if (requested_profile == GW_PROFILE_VA3_PAL_E) c.audio_rate_hz = 0;
     c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
     return make_with_config(c);
 }
@@ -1075,7 +1082,7 @@ static void resolved_profile_state_identity(void)
     CHECK(buffer != NULL, "profile state buffer");
 
     /* All six directed same-ROM mismatches refuse before applying either the
-     * execution body or battery SRAM. E remains cold because its run is gated. */
+     * execution body or battery SRAM. E uses its own trajectory revision. */
     for (size_t from = 0; from < 3; ++from) {
         for (size_t to = 0; to < 3; ++to) {
             gw_machine *source, *dest;
@@ -1085,24 +1092,65 @@ static void resolved_profile_state_identity(void)
             dest = make_region_machine(profiles[to]);
             memset(source->save, (int)(0x30u + from), GW_SAVE_SIZE_8K);
             memset(dest->save, (int)(0x90u + to), GW_SAVE_SIZE_8K);
-            if (profiles[from] != GW_PROFILE_VA3_PAL_E)
-                CHECK(gw_run_until(source, 4096, &(gw_run_result){
+            CHECK(gw_run_until(source, 4096, &(gw_run_result){
                     .struct_size = sizeof(gw_run_result), .version = GW_API_VERSION,
                     .flags = GW_RUN_CONTINUE_PAST_FIELD }) == GW_OK,
-                    "advance NTSC source before profile state save");
+                    "advance profile source before state save");
             CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
                   "write cross-profile source state");
+            CHECK(get_le32(buffer + 12u) ==
+                  (profiles[from] == GW_PROFILE_VA3_PAL_E ?
+                   GW_STATE_BEHAVIOUR_REVISION_PAL_E : GW_STATE_BEHAVIOUR_REVISION),
+                  "state header carries source profile trajectory revision");
             snapshot_capture(dest, &before);
             init_load_result(&result);
             CHECK(oracle_unchanged(dest, &before, gw_set_state_data, buffer,
                   GW_STATE_SIZE, &result), "cross-profile refusal preserves destination");
             CHECK(result.status == GW_ERROR_STATE &&
-                  result.reason == GW_STATE_REASON_CONFIG_IDENTITY,
-                  "cross-profile mismatch is a typed config refusal");
+                  result.reason == ((profiles[from] == GW_PROFILE_VA3_PAL_E ||
+                                     profiles[to] == GW_PROFILE_VA3_PAL_E)
+                      ? GW_STATE_REASON_BEHAVIOUR_REVISION
+                      : GW_STATE_REASON_CONFIG_IDENTITY),
+                  "cross-profile mismatch uses the profile revision gate");
             snapshot_free(&before);
             gw_destroy(dest);
             gw_destroy(source);
         }
+    }
+
+    /* A PAL state restores its absolute line cursor, derives the excluded tick
+     * horizon at the shared 3420-tick stride, and publishes after the next PAL
+     * blank boundary. The completed field is invalidated by a successful load. */
+    {
+        gw_machine *source = make_region_machine(GW_PROFILE_VA3_PAL_E);
+        gw_machine *dest = make_region_machine(GW_PROFILE_VA3_PAL_E);
+        gw_video_field field = { sizeof(field), GW_API_VERSION };
+        const uint32_t *pixels = NULL;
+        source->tick = UINT64_C(1070460);
+        source->video.next_line = 313u;
+        CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+              "write PAL next-field state");
+        init_load_result(&result);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_OK,
+              "restore same-profile PAL state");
+        CHECK(result.behaviour_revision == GW_STATE_BEHAVIOUR_REVISION_PAL_E,
+              "PAL restore result carries revision 2");
+        CHECK(dest->video.next_line == 313u &&
+              dest->video.next_line_tick == UINT64_C(1070460),
+              "PAL next-line horizon derives at field boundary");
+        CHECK(gw_get_video_field(dest, &field, &pixels) == GW_ERROR_EMPTY,
+              "restore invalidates prior completed field");
+        CHECK(gw_run_until(dest, UINT64_C(1836540), &(gw_run_result){
+                  .struct_size = sizeof(gw_run_result), .version = GW_API_VERSION }) == GW_OK,
+              "PAL restore reaches next field stop");
+        field.struct_size = sizeof(field);
+        field.version = GW_API_VERSION;
+        CHECK(gw_get_video_field(dest, &field, &pixels) == GW_OK &&
+              field.start_tick == UINT64_C(1070460) &&
+              field.end_tick == UINT64_C(1836540),
+              "PAL restored field publishes at next PAL boundary");
+        gw_destroy(dest);
+        gw_destroy(source);
     }
 
     /* AUTO and explicit U share the resolved identity in both directions; the
