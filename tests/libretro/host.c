@@ -2,7 +2,7 @@
 /* SPDX-License-Identifier: MIT
  * Actual-library Libretro lifecycle and ABI host. */
 #include "libretro.h"
-#include "genewhip/genewhip.h"
+#include "../api/contract.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -14,13 +14,6 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-
-#define CHECK(condition, name) do { \
-    if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s (line %d)\n", name, __LINE__); \
-        exit(1); \
-    } \
-} while (0)
 
 typedef struct libretro_api {
     void (RETRO_CALLCONV *set_environment)(retro_environment_t);
@@ -2734,7 +2727,6 @@ static void check_e_save_memory_refusal(libretro_api *api,
     void *active_memory;
     size_t state_size;
     uint32_t wrong_size = 0u;
-    gw_state_result state_result = {0};
     size_t i;
 
     CHECK(save_rom != NULL && wrong_rom != NULL,
@@ -2771,10 +2763,7 @@ static void check_e_save_memory_refusal(libretro_api *api,
         "same-profile wrong-ROM control has the frozen state size");
     wrong_state = (uint8_t *)malloc(wrong_size);
     CHECK(wrong_state != NULL, "allocate same-profile wrong-ROM state");
-    state_result.struct_size = sizeof(state_result);
-    state_result.version = GW_API_VERSION;
-    CHECK(gw_get_state_data(wrong_machine, wrong_state, wrong_size,
-        &state_result) == GW_OK,
+    CHECK(state_save_and_validate(wrong_machine, wrong_state) == wrong_size,
         "serialize same-profile state from the different E ROM identity");
     CHECK(!api->unserialize(wrong_state, wrong_size),
         "same-profile wrong-ROM restore is refused on active E");
@@ -2960,7 +2949,6 @@ static void check_profile_delivery(libretro_api *api, const char *path,
         gw_machine *wrong_rom_machine;
         uint32_t wrong_size = 0u;
         uint8_t *wrong_state;
-        gw_state_result state_result = {0};
         void *active_memory;
         size_t active_memory_size;
 
@@ -2973,10 +2961,7 @@ static void check_profile_delivery(libretro_api *api, const char *path,
             "wrong-profile control has the same frozen state size");
         wrong_state = (uint8_t *)malloc(wrong_size);
         CHECK(wrong_state != NULL, "allocate wrong-profile state control");
-        state_result.struct_size = sizeof(state_result);
-        state_result.version = GW_API_VERSION;
-        CHECK(gw_get_state_data(wrong_profile, wrong_state, wrong_size,
-            &state_result) == GW_OK,
+        CHECK(state_save_and_validate(wrong_profile, wrong_state) == wrong_size,
             "serialize same-ROM NTSC control for E refusal");
         CHECK(!api->unserialize(wrong_state, wrong_size),
             "wrong-profile state is refused against active E");
@@ -2999,10 +2984,7 @@ static void check_profile_delivery(libretro_api *api, const char *path,
         CHECK(gw_get_state_size(wrong_rom_machine, &wrong_size) == GW_OK &&
             wrong_size == state_size,
             "wrong-ROM control has the same frozen state size");
-        state_result.struct_size = sizeof(state_result);
-        state_result.version = GW_API_VERSION;
-        CHECK(gw_get_state_data(wrong_rom_machine, wrong_state, wrong_size,
-            &state_result) == GW_OK,
+        CHECK(state_save_and_validate(wrong_rom_machine, wrong_state) == wrong_size,
             "serialize same-profile state from a different ROM identity");
         CHECK(!api->unserialize(wrong_state, wrong_size),
             "same-profile wrong-ROM state is refused against active E");
