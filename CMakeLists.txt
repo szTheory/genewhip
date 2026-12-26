@@ -1021,14 +1021,21 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME diagnostics_contract COMMAND diagnostics_contract ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
   set_tests_properties(diagnostics_contract PROPERTIES TIMEOUT 15)
-  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract region_notice_contract cpu_timing_scaffold_contract cpu_helpers_contract cpu_register_families_contract cpu_exception_path_contract image_contract)
+  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract cpu_timing_scaffold_contract cpu_helpers_contract cpu_register_families_contract cpu_exception_path_contract image_contract)
     add_executable(${contract} tests/api/${contract}.c)
     target_link_libraries(${contract} PRIVATE Genewhip::core)
     set_target_properties(${contract} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
     add_test(NAME ${contract} COMMAND ${contract})
     set_tests_properties(${contract} PROPERTIES TIMEOUT 15)
   endforeach()
-  # Independent API-12 E/U observations and source-bound region/timing targets.
+  add_executable(region_notice_contract tests/api/region_notice_contract.c)
+  target_link_libraries(region_notice_contract PRIVATE Genewhip::core)
+  set_target_properties(region_notice_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME region_notice_contract COMMAND region_notice_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin)
+  set_tests_properties(region_notice_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
+  # Independent API-13 E/U observations and source-bound region/timing targets.
   add_executable(region_probe tests/api/region_probe.c)
   target_link_libraries(region_probe PRIVATE Genewhip::core)
   set_target_properties(region_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

@@ -34,8 +34,16 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(12)
+#define GW_API_VERSION UINT32_C(13)
+/* Resolved/requested cartridge region profiles. AUTO is a request only and is
+ * replaced with the resolved U/J/E identity after a successful load. */
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
+#define GW_PROFILE_VA3_NTSC_J UINT32_C(3)
+#define GW_PROFILE_VA3_PAL_E UINT32_C(4)
+#define GW_PROFILE_AUTO UINT32_C(5)
+#define GW_TIMING_REASON_EXPLICIT UINT32_C(1)
+#define GW_TIMING_REASON_DECLARATION UINT32_C(2)
+#define GW_TIMING_REASON_BLANK_FALLBACK UINT32_C(3)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
 #define GW_CPU_DIVIDER UINT32_C(7)
@@ -224,6 +232,20 @@ typedef struct gw_config {
      * append-only API field. */
     uint32_t mapper_profile;
 } gw_config;
+
+/* Resolved, instance-owned timing identity. Initialize struct_size and version
+ * before calling gw_get_timing; every failure leaves this record unchanged. */
+typedef struct gw_timing_info {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t profile;
+    uint32_t reason;
+    uint32_t ready;
+    uint32_t lines_per_field;
+    uint32_t field_ticks;
+    uint32_t line_ticks;
+    uint64_t master_hz;
+} gw_timing_info;
 
 /* Save identity and geometry. Zero-initialize, set struct_size = sizeof(struct)
  * and version = GW_API_VERSION before passing to gw_get_save_info or
@@ -497,8 +519,9 @@ gw_status gw_get_audio_writes(const gw_machine *machine, gw_audio_write *writes,
 
 uint32_t gw_api_version(void);
 /* On failure *out is unchanged. Success transfers ownership to caller.
- * PROFILE rejects any profile other than VA3_NTSC_U (including other regions);
- * region is part of profile, not an independent inferred setting. PROFILE also
+ * PROFILE accepts U/J/E and AUTO requests; a successful load resolves AUTO
+ * through the decoded declaration, while explicit profiles override valid
+ * declarations. Malformed declarations refuse before override. PROFILE also
  * rejects any mapper_profile other than NONE or SEGA_512K_8BANK. UNSUPPORTED
  * rejects any reset_policy other than DETERMINISTIC_ZERO. ARGUMENT rejects
  * NULL pointers or diagnostics > 1; VERSION rejects wrong structure size/version.
@@ -512,11 +535,12 @@ void gw_destroy(gw_machine *machine); /* NULL is permitted; otherwise exactly on
  * Reset PC must be even, >= 512, and <= size-2; initial SSP must be even and
  * within 0xe00006..0xfffffe. All other bytes are copied unchanged; checksums
  * and instruction support are not validated as cartridge identity, while the
- * documented region declaration is the one header field consulted, and only to
- * reject malformed or ambiguous content. A Europe declaration ('E'/'e' first
- * byte, including the first three bytes of EUROPE, "EUR") is admitted and
- * reports GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED in a typed result; PAL timing
- * remains unmodeled. 60 Hz, blank and all-zero fields load with no notice.
+ * documented region declaration is consulted for profile selection. The field
+ * accepts the documented three-byte matrix; malformed content refuses before an
+ * override. AUTO chooses U, J, then E, with blank falling back to U. E is
+ * admitted with GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED; selected PAL reports
+ * timing but remains not ready for execution in this API. 60 Hz and blank fields
+ * carry no notice unless PAL was explicitly selected.
  * Caller can release bytes after
  * return. Validate size/vectors before replacing ROM. Failure leaves machine
  * unchanged. Header metadata is advisory, never a profile override. Successful
@@ -541,8 +565,8 @@ gw_status gw_load_rom(gw_machine *machine, const void *bytes, size_t size);
  * Precedence is size-too-small, size-too-large, odd size, stack vector, reset
  * vector, mapper size, region declaration, memory. A malformed or ambiguous
  * region declaration rejects at the cartridge stage with
- * REGION_PROFILE_UNSUPPORTED; a Europe declaration is admitted with
- * GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED, and 60 Hz, blank or all-zero
+ * REGION_PROFILE_UNSUPPORTED; a valid region declaration resolves or is
+ * overridden, and E carries GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED. 60 Hz, blank or all-zero
  * declarations load with no notice. The gate rejects only and selects no timing
  * or region profile; PAL timing is not modeled. A failed load leaves
  * the machine unchanged. */
@@ -599,6 +623,11 @@ gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint
  * header_flags reports the advisory header facts read through the decoded view
  * for every loaded format. On failure *info is unchanged. */
 gw_status gw_get_image_info(const gw_machine *machine, gw_image_info *info);
+/* Returns the selected profile, reason and fixed timing tuple after a successful
+ * load, including before the first run. ARGUMENT covers NULL; VERSION covers a
+ * wrong exact size/version; NOT_LOADED follows those checks. All failures leave
+ * info unchanged. ready is zero for the currently non-executable PAL profile. */
+gw_status gw_get_timing(const gw_machine *machine, gw_timing_info *info);
 /* Classify a configuration without allocating or mutating anything. Applies
  * exactly the gw_create validation order and status values: VERSION,
  * PROFILE with REGION_PROFILE_UNSUPPORTED for an unknown profile or save

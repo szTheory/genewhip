@@ -109,6 +109,8 @@
 #define GW_STATE_ROSTER(X) \
     X(config.struct_size, EXCLUDED, NONE, SCALAR) \
     X(config.version, EXCLUDED, NONE, SCALAR) \
+    X(requested_profile, EXCLUDED, NONE, SCALAR) \
+    X(selection_reason, EXCLUDED, NONE, SCALAR) \
     X(config.profile, CONFIG, NONE, U32) \
     X(config.reset_policy, CONFIG, NONE, U32) \
     X(config.diagnostics, EXCLUDED, NONE, SCALAR) \

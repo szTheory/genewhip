@@ -35,14 +35,15 @@
 /* Assumption A6: bit 7 overseas, bit 6 NTSC (0), bit 5 no expansion unit (1),
  * bits 3-0 hardware version 0. plutiedev io-ports documents this layout; the
  * value is the profile's documented choice, not measured from a console. */
-#define IO_VERSION_VALUE 0xa0u
+#define IO_VERSION_LOW_VALUE 0x20u
 #define PIN_ALL_HIGH 0x7fu /* Assumption A7: an empty port reads pull-ups. */
 
 void gw_io_cold_init(gw_machine *m)
 {
     gw_io *io = &m->io;
     memset(io, 0, sizeof(*io));
-    io->version = IO_VERSION_VALUE;
+    io->version = (uint8_t)(gw_profile_guest_version(m->config.profile) |
+        IO_VERSION_LOW_VALUE);
     for (unsigned i = 0; i < GW_IO_PORTS; ++i) io->device[i] = (uint8_t)m->config.port_device[i];
 }
 

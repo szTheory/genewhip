@@ -5,7 +5,7 @@
 ## v0.4.0 package scope
 
 Package version 0.4.0 is a distinct release label, not an API version: this source
-header reports API 12, and input logs keep the independent `genewhip-input-log 1`
+header reports API 13, and input logs keep the independent `genewhip-input-log 1`
 format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
 the installed C API, static core, CMake package files, diagnostic runner/validator,
 consumer example, notices and metadata; it contains no admitted game corpus. The
@@ -37,9 +37,9 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 12, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 13, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
-The C17 API 12 core executes original diagnostic and independent-game guests through
+The C17 API 13 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
 connected Z80 sound path, PSG, discrete YM2612 FM/timers/status/DAC, and deterministic
 PCM. See [video](video.md), [input](input.md), and [audio](audio.md) for component
@@ -53,11 +53,11 @@ master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
 registers are deterministic Genewhip policies, not power-on hardware claims.
 No firmware, TMSS bypass, environment configuration or runtime dependency is used.
 
-## Integrator contract (API 12)
+## Integrator contract (API 13)
 
-`GW_API_VERSION` is 12 and is independent of the published 0.1.0 package and local
+`GW_API_VERSION` is 13 and is independent of the published 0.1.0 package and local
 v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
-API 4 and remains historical; this source tree is API 12. Input logs use the separate
+API 4 and remains historical; this source tree is API 13. Input logs use the separate
 format string
 `genewhip-input-log 1`; neither contract changed for package version 0.2.0.
 Configuration/event/result structures must be
@@ -129,8 +129,8 @@ The core has no open-bus approximation or mapper fallback, with one bounded
 exception: the unmodeled serial register window returns the measured reset values
 (`TxDATA 0xFF`, `RxDATA 0x00`, `S-CTRL 0x00`) recorded `declared-approximate`,
 and every other undecoded address stays fail-closed.
-Header strings and region
-hints never override the caller's explicit profile. Loader validation initially
+Header strings do not override an explicit profile. AUTO uses the decoded region
+declaration after all malformed-input checks; Loader validation initially
 requires even size 514–4,194,304, an even reset PC in loaded ROM at/after 0x200,
 and an even 32-bit reset A7 whose first six-byte exception-frame span after
 predecrement maps contiguously to work RAM on the 24-bit bus. The 68000 address
@@ -161,11 +161,14 @@ sections 2.1 and 2.3.2.
 The two bytes at the reset PC must exist. A 512-byte header alone is therefore
 not executable input. An unsupported configuration profile or save profile
 returns `GW_ERROR_PROFILE`; a malformed or ambiguous cartridge region declaration
-returns `GW_ERROR_ROM` with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage,
-while a Europe declaration is admitted with
-`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` and PAL timing remains unmodeled; an
-unsupported initialization policy returns `GW_ERROR_UNSUPPORTED`. No profile is
-selected implicitly. A successful replacement copies bytes and cold-initializes;
+returns `GW_ERROR_ROM` with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage.
+API 13 accepts U, J, E and AUTO requests. AUTO chooses U, then J, then E for mixed
+declarations; valid explicit requests override declarations, while malformed
+declarations reject before override. Blank declarations fall back to U. The
+`gw_get_timing` query reports the resolved profile, reason, rate and raster before
+execution. E readiness is false and every run request returns `GW_ERROR_UNSUPPORTED`
+without touching the result or machine. An E-only declaration retains the typed
+unmodeled-PAL notice even under explicit U. A successful replacement copies bytes and cold-initializes;
 a failed replacement retains ROM, RAM, CPU, time, counters and queued events.
 
 ## Time and state
@@ -209,8 +212,8 @@ tests verify that all duplicates execute and consume their vector-fetch time.
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
-The structure contract is exact-size at source API version 12 (API 12 adds the
-state load path; API 11 added the
+The structure contract is exact-size at source API version 13 (API 13 adds
+profile selection and the timing query; API 12 added the state load path; API 11 added the
 frozen state snapshot surface; API 10 adds
 decoded image header facts; API 9 adds the image entry point and classifier;
 API 8 adds the
@@ -422,9 +425,9 @@ them, zero otherwise), and a zero two-word reserved tail. `stage` is
 `GW_LOAD_STAGE_NONE`, `GW_LOAD_STAGE_CONFIG` or `GW_LOAD_STAGE_CARTRIDGE`. On a
 successful load the stage is `CARTRIDGE` and the reason is `GW_LOAD_REASON_NONE`.
 `flags` is zero on input; on a successful load it carries
-`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` when the region declaration names
-Europe and zero otherwise, and every rejected load leaves it zero. The API stays
-at version 12 and the result layout is unchanged.
+`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` for an E-only declaration or selected
+PAL profile, and zero otherwise. Every rejected load leaves it zero. API 13 keeps
+the result layout unchanged.
 
 The cartridge-stage reasons are reported in this fixed precedence: size below
 `GW_MIN_ROM_SIZE` is `INPUT_TOO_SMALL`; size above `GW_MAX_ROM_SIZE` is
@@ -432,14 +435,11 @@ The cartridge-stage reasons are reported in this fixed precedence: size below
 checked (`INVALID_STACK_VECTOR`), then the reset PC (`INVALID_RESET_VECTOR`), then
 the Sega mapper size gate (`MAPPER_SIZE_UNSUPPORTED`), then the documented region
 declaration, and finally an allocation failure is `MEMORY` with `GW_ERROR_MEMORY`.
-A Europe declaration (`E`/`e` first byte, including the first three bytes of
-`EUROPE`, `EUR`) is admitted with `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; this
-is an admission change, not a PAL-timing fix, and an `E`-only cartridge such as
-Aladdin Europe now loads with the typed notice instead of being refused. PAL
-timing remains unmodeled, so Europe content still runs on the only NTSC profile.
-A blank or all-zero region field is unspecified and accepted; only a malformed or
-ambiguous declaration rejects with `REGION_PROFILE_UNSUPPORTED` at the cartridge
-stage. The check reads `[0x1F0,0x1F3)` and selects no profile. Length and
+A Europe declaration is admitted with `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`;
+selected E reports the PAL tuple but is not executable until the later raster
+phase. A blank or all-zero region field falls back to U; malformed declarations
+reject with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage, before explicit
+override. The check reads `[0x1F0,0x1F3)`. Length and
 oddness are checked before the vectors are read and before any allocation, so
 every rejection leaves the machine (CPU, time, RAM, ROM, video and PCM)
 unchanged. `gw_load_rom` keeps its exact prior status codes.
@@ -521,7 +521,7 @@ Statements from the Phase 1 contract that API 3 changed, with the plan that chan
   STOP cases still pass because idle whole fields are fast-forwarded in O(1);
   `tests/evidence/integration.py` is unchanged because it drives the diagnostic client (02-01, 02-04).
 - At the time of Phase 2, `scripts/package_sdk.py` metadata recorded `api_version` 3; the
-  current source header records API 12 (it recorded API 8 when this note was written),
+  current source header records API 13 (it recorded API 8 when this note was written),
   while the already-published v0.2.0 SDK artifact remains API 4 and their package smokes
   reject other values.
 
@@ -879,13 +879,13 @@ from that header.
 | output-continuation | 9 | yes | restored byte for byte so delivered pictures and PCM continue; `video.buffers` is active-only |
 | identity | 3 | no | validated and refused on mismatch |
 | config | 10 | six canonical identity fields | validated and refused on mismatch, never restored |
-| excluded | 55 | no | disposition below |
+| excluded | 57 | no | disposition below |
 
 An excluded row carries one of five dispositions:
 
 | Disposition | Rows | Meaning |
 |---|---|---|
-| none | 10 | not in the state; the destination value is left unchanged — pure constants, host-configured capacities, image provenance and the C-ABI/host config values |
+| none | 12 | not in the state; the destination value is left unchanged — pure constants, host-configured capacities, image provenance, request profile and selection reason |
 | reset | 42 | zeroed on load: observation counters, diagnostics counters, `has_field`/`front_width`/`front_sequence`, sprite deltas, fast-forward count, and the derived `next_line_tick` |
 | clear-preserve-capacity | 2 | content cleared, host-configured capacity preserved: diagnostic records and audio trace |
 | per-run-scratch | 1 | zeroed; not machine state: `fields_this_run` |

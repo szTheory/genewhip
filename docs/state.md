@@ -1,4 +1,4 @@
-# State format (API 12)
+# State format (API 13)
 
 This document is the published, frozen on-disk format for a Genewhip machine
 state. Phase 44 writes the bytes and Phase 45 reads them. The byte
@@ -121,6 +121,16 @@ four config-derived live duplicates (`save_profile`, `audio.rate_hz`, `io.device
 and `mapper_profile`) are validated through those six and are never written,
 because two serialized copies could disagree.
 
+API 13 resolves AUTO and explicit U/J/E selection at successful cartridge
+admission. `config.profile` stores the resolved profile and is the sole profile
+compatibility key; the original request and selection reason are excluded host
+provenance. Each profile ID has a fixed timing tuple for behavior revision 1, so
+the existing canonical config gate refuses every same-ROM cross-profile state
+before application, including SRAM. AUTO U and explicit U remain compatible.
+The state API word stays informational and is not a compatibility key. Legacy
+API 12 bytes remain accepted only for matching NTSC-U identity and execution
+configuration; J and E do not inherit that exception.
+
 One derived field is excluded: `video.next_line_tick` is not stored. It is a pure
 function of `video.next_line`, and the format rule is that no two serialized
 fields may disagree. A reader recomputes `next_line_tick` as
@@ -232,7 +242,7 @@ by the Phase 46 replay contract, and the libretro adapter's state lane is
 exercised by Phase 47. The v0.9.0 release that ships this document is unsigned
 and unnotarized.
 
-## API 12 surface
+## API 13 surface
 
 `gw_get_state_size` reports the fixed byte capacity. `gw_get_state_data` copies
 exactly that many bytes into a caller buffer and fills a 64-byte
@@ -259,7 +269,7 @@ Japan, PAL, or any profile whose equivalence has not been established. Explicit
 overrides do not bypass this rule. Refusal happens before execution state or
 battery SRAM changes.
 
-This policy is distinct from the existing API 12 wrong-ROM and incompatible-
+This policy is distinct from the existing API 13 wrong-ROM and incompatible-
 configuration refusal tests. Those prove identity gates and atomicity for the
 current fixed NTSC configuration. `evidence/region_legacy.json` records an
 archive-generated U save and continuation digests; the bytes themselves are
