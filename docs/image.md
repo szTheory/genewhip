@@ -143,7 +143,7 @@ successful load:
 - The published v0.9.1 PAL/SECAM limitation remains in the release record.
   The API 12 observation admitted E with the typed notice but still ran the
   NTSC-U profile. The current source checkout runs selected E on the 313-line
-  PAL V28 profile when audio is disabled; the notice remains distinct from
+  PAL V28 profile at supported audio rates; the notice remains distinct from
   timing selection. SECAM remains unsupported.
 - Save states are implemented for the admitted MIT fixtures; rewind and
   run-ahead remain deferred and unmodeled.

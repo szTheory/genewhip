@@ -289,7 +289,8 @@ frontend reads save states as manual save and load only.
 
 The adapter creates each machine with an explicit `GW_PROFILE_VA3_NTSC_U`
 request; it does not use AUTO. API 13's `gw_get_timing` can expose a resolved E
-tuple to other callers, and the core can execute the selected PAL V28 profile with audio disabled.
+tuple to other callers, and the core can execute the selected PAL V28 profile at
+all supported audio rates. The adapter continues to request explicit NTSC-U.
 `retro_get_region` reports
 `RETRO_REGION_NTSC` before any load, after `retro_unload_game`, and for content
 without the Europe notice. After a successful load whose typed result carries

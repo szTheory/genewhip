@@ -234,8 +234,8 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 
 The desktop host continues to request explicit NTSC-U. API 13 exposes the decoded
 selection through `gw_get_timing`: AUTO can select E and report the PAL tuple.
-Selected E is ready only when `audio_rate_hz = 0`; audio-enabled PAL remains
-unsupported. A Europe declaration loaded under explicit U still carries
+Selected E is ready at every supported audio rate (`8000..192000 Hz`); rate zero
+also remains a ready, silent configuration. A Europe declaration loaded under explicit U still carries
 `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; the PAL status bit
 (`GW_OBSERVATION_STATUS_PAL`) remains clear on the running NTSC-U profile. The
 typed notice records declaration admission only; it is not a timing selector or

@@ -51,15 +51,16 @@ FORBIDDEN_KEY = "prefetch_clocks"
 LIVE_API_DOCUMENTS = {
     "README.md": ("API 13",),
     "packaging/README.md": ("API 13",),
-    "docs/image.md": ("source checkout is API 13",),
-    "docs/libretro.md": ("API 13's `gw_get_timing`", "explicit `GW_PROFILE_VA3_NTSC_U`"),
+    "docs/image.md": ("source checkout is API 13", "PAL V28 profile at supported audio rates"),
+    "docs/libretro.md": ("API 13's `gw_get_timing`", "explicit `GW_PROFILE_VA3_NTSC_U`",
+                         "all supported audio rates"),
     "docs/core.md": ("API 13", "## API 10 decoded header facts",
                      "API 10 changes `gw_image_info.header_flags`",
                      "### Field descriptor contract (API 8)",
                      "## API 8 observation additions"),
     "docs/input.md": ("# Input contract (API 13)",),
     "docs/video.md": ("# Video contract (API 13)", "## Observation contract (API 8)",
-                       "313 lines (PAL-E)", "audio_rate_hz = 0",
+                       "313 lines (PAL-E)", "8000..192000 Hz",
                        "selected_field_ticks"),
     "docs/audio.md": ("# Audio contract (API 13)",),
     "docs/desktop.md": ("API 13",),
@@ -69,8 +70,11 @@ STALE_RASTER_CLAIMS = (
     ("docs/core.md", "but readiness is false: every run request"),
     ("docs/video.md", "ready = 0 and all run calls are rejected"),
     ("docs/video.md", "API 13's 313-line E tuple is query data only"),
+    ("docs/video.md", "Selected E is ready only when `audio_rate_hz = 0`; audio-enabled PAL remains\nunsupported."),
     ("docs/image.md", "PAL runs are blocked pending the scheduler"),
+    ("docs/image.md", "PAL V28 profile when audio is disabled"),
     ("docs/libretro.md", "PAL execution remains unavailable"),
+    ("docs/libretro.md", "core can execute the selected PAL V28 profile with audio disabled"),
 )
 
 
@@ -299,7 +303,16 @@ def mutation_controls(root):
         print("vector_timing_docs: FAIL (mutation accepted: superseded PAL readiness)",
               file=sys.stderr)
         return 2
-    return len(mutations) + 2
+    stale_audio = dict(documents)
+    stale_audio["docs/video.md"] = stale_audio["docs/video.md"].replace(
+        "Selected E is ready at every supported audio rate (`8000..192000 Hz`); rate zero\n"
+        "also remains a ready, silent configuration.",
+        "Selected E is ready only when `audio_rate_hz = 0`; audio-enabled PAL remains\nunsupported.")
+    if not check_live_api_docs(stale_audio):
+        print("vector_timing_docs: FAIL (mutation accepted: PAL audio readiness restriction)",
+              file=sys.stderr)
+        return 2
+    return len(mutations) + 3
 
 
 def main(argv=None):
