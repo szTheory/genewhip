@@ -104,6 +104,84 @@ def validate_desktop_pacing_controls():
             raise AssertionError("fixed NTSC period or explicit-U desktop default passed source guard")
 
 
+def validate_libretro_timing_source(source):
+    required = (
+        "config.profile = GW_PROFILE_AUTO;",
+        "gw_get_timing(candidate, &timing)",
+        "selected_timing = timing;",
+        "(double)selected_timing.master_hz / (double)selected_timing.field_ticks",
+        "field_ticks = (uint64_t)selected_timing.field_ticks;",
+        "selected_timing.profile == GW_PROFILE_VA3_PAL_E",
+    )
+    missing = [token for token in required if token not in source]
+    assert not missing, f"Libretro timing is not bound to the admitted profile: {missing}"
+    assert "GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED" not in source and \
+        "region_pal_timing_unmodeled" not in source, \
+        "an advisory flag must not substitute for selected Libretro timing"
+
+
+def validate_libretro_timing_controls():
+    source = (ROOT / "src/libretro/adapter.c").read_text()
+    validate_libretro_timing_source(source)
+    mutants = (
+        source.replace("config.profile = GW_PROFILE_AUTO;",
+                       "config.profile = GW_PROFILE_VA3_NTSC_U;", 1),
+        source.replace(
+            "(double)selected_timing.master_hz / (double)selected_timing.field_ticks",
+            "(double)GW_MASTER_HZ / (double)GW_FIELD_TICKS", 1),
+        source.replace("selected_timing.profile == GW_PROFILE_VA3_PAL_E",
+                       "typed_load_result.flags & GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED", 1),
+        source.replace("field_ticks = (uint64_t)selected_timing.field_ticks;",
+                       "field_ticks = (uint64_t)GW_FIELD_TICKS;", 1),
+    )
+    for mutant in mutants:
+        try:
+            validate_libretro_timing_source(mutant)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("explicit-U, fixed-clock, or notice-based Libretro mutant passed")
+
+
+def validate_inventory_source(source):
+    required = (
+        "Libretro AV, region and field delivery",
+        "selected_timing` from `gw_get_timing(candidate, &timing)",
+        "first and later AV queries and `retro_run` targets follow that tuple",
+        "Desktop pacing",
+        "gw_session_field_period_ns(&r.session.timing, &period_ns)",
+        "Session and route execution",
+        "session->timing.field_ticks",
+        "Diagnostic and historical evidence",
+        "Historical benchmark and archive pins retain their fixed NTSC target",
+        "The advisory is not a timing",
+        "stale-clock and notice-substitution negative controls",
+    )
+    missing = [token for token in required if token not in source]
+    assert not missing, f"region timing inventory is stale or unbound: {missing}"
+    forbidden = (
+        "adapter explicitly selects U",
+        "FPS remains NTSC even for an E declaration",
+        "desktop runner currently requests NTSC-U",
+    )
+    assert not any(token in source for token in forbidden), \
+        "stale explicit-U consumer description remains in the inventory"
+
+
+def validate_inventory_controls():
+    inventory = (ROOT / "docs/policy/region-timing-inventory.md").read_text()
+    validate_inventory_source(inventory)
+    stale = inventory.replace(
+        "first and later AV queries and `retro_run` targets follow that tuple",
+        "the notice selects the PAL frame rate", 1)
+    try:
+        validate_inventory_source(stale)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("notice-substitution inventory mutant passed")
+
+
 def state_crc(data):
     return zlib.crc32(data[:32] + data[36:]) & 0xffffffff
 
@@ -165,6 +243,8 @@ def main():
     args = parser.parse_args()
     helper = pathlib.Path(args.helper).resolve()
     validate_desktop_pacing_controls()
+    validate_libretro_timing_controls()
+    validate_inventory_controls()
     e_path, u_path = ROOT / E_FIXTURE, ROOT / U_FIXTURE
     doc = json.loads(LEDGER.read_text())
     spec = importlib.util.spec_from_file_location(
@@ -413,7 +493,8 @@ def main():
     required_inventory_rows = (
         "Master tick scheduler", "68000 and Z80 timing", "VDP counters, FIFO and interrupts",
         "Rendering and field publication", "Audio and PCM conversion", "State reconstruction",
-        "Libretro region and FPS", "Desktop pacing", "Diagnostic and evidence tools",
+        "Libretro AV, region and field delivery", "Desktop pacing",
+        "Session and route execution", "Diagnostic and historical evidence",
         "Checked non-consumers")
     def validate_inventory(text):
         missing = [row for row in required_inventory_rows if f"| {row} |" not in text]
@@ -421,7 +502,8 @@ def main():
         for path in ("include/genewhip/genewhip.h", "src/core.c", "src/vdp.c", "src/z80_bus.c",
                      "src/audio_out.c", "src/state.c", "src/io.c", "src/libretro/adapter.c",
                      "src/render.c", "tools/desktop/main_sdl.c", "tools/session/session.c",
-                     "tools/session/route_controller.c", "tools/evidence/core_benchmark.c"):
+                     "tools/session/route_controller.c", "tools/headless/main.c",
+                     "tools/evidence/core_benchmark.c"):
             assert (ROOT / path).is_file(), path
     validate_inventory(inventory)
     try:

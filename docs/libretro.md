@@ -192,8 +192,19 @@ image and allows execution to recover. Video callbacks remain synchronous and
 must not reenter the core. Repeated-image pitch is `width * 4` for XRGB8888 or
 `width * 2` for 0RGB1555.
 
-The reported frame rate is `GW_MASTER_HZ / GW_FIELD_TICKS`; audio is configured
-at 48,000 Hz. Stereo audio is drained in bounded frame batches through the
+Before a game is loaded, after unload, and after a rejected content candidate,
+the AV query reports the NTSC-U default. A successful content load requests
+`GW_PROFILE_AUTO`, then adopts the candidate's ready `gw_get_timing` tuple with
+the machine. The first AV query after admission therefore reports that selected
+profile's `master_hz / field_ticks` cadence, before the first `retro_run`; later
+queries and field targets use the same tuple. U and J report NTSC, while E
+reports PAL. The typed E advisory remains load metadata and does not select the
+Libretro region or cadence. Blank declarations use the core's U fallback, and
+malformed declarations are rejected and clear the active game's timing and
+state mirrors. Geometry stays 320 by 224 at the maximum and 48,000 Hz audio is
+unchanged across profiles.
+
+Stereo audio is drained in bounded frame batches through the
 batch callback, with ordered left/right pairs. The sample counts follow the
 core's integer ticks, independently of host callback delay. If the frontend
 accepts only part of a batch, the unaccepted frames are discarded once; this
@@ -287,16 +298,13 @@ frontend reads save states as manual save and load only.
 
 ## Reported capabilities and limits
 
-The adapter creates each machine with an explicit `GW_PROFILE_VA3_NTSC_U`
-request; it does not use AUTO. API 13's `gw_get_timing` can expose a resolved E
-tuple to other callers, and the core can execute the selected PAL V28 profile at
-all supported audio rates. The adapter continues to request explicit NTSC-U.
-`retro_get_region` reports
-`RETRO_REGION_NTSC` before any load, after `retro_unload_game`, and for content
-without the Europe notice. After a successful load whose typed result carries
-`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`, it reports `RETRO_REGION_PAL` as a
-frontend hint that a Europe declaration was admitted. The notice describes the
-header; the adapter's explicit U request keeps execution on NTSC-U. `valid_extensions` is
+The adapter requests `GW_PROFILE_AUTO`; after image admission it obtains and
+stores the successful candidate's API 13 `gw_get_timing` tuple. The core can
+execute the selected PAL V28 profile at all supported audio rates.
+`retro_get_region` reports `RETRO_REGION_NTSC` before any load, after
+`retro_unload_game`, and for U or J selections; it reports `RETRO_REGION_PAL`
+when the selected profile is E. The E advisory flag is kept separate from this
+selection. `valid_extensions` is
 `bin|gen|md|smd|mdx`: the adapter loads through the core image path with
 `GW_IMAGE_FORMAT_AUTO`, and `need_fullpath = false` plus
 `block_extract = false` delegate archive extraction to the frontend, so the core

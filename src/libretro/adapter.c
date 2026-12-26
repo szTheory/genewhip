@@ -39,10 +39,9 @@ static size_t cached_state_size;
 /* Host-side typed outcome of the latest load. Phase 14 stores it without adding
  * a second validation copy; a later phase surfaces it through the log. */
 static gw_load_result typed_load_result;
-/* Frontend hint about the admitted content, derived only from the core's typed
- * GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED. It is not a PAL timing profile:
- * the core still runs the one NTSC profile and PAL timing remains unmodeled. */
-static bool region_pal_timing_unmodeled;
+/* Successful candidate timing is adopted with the machine. Advisory image/load
+ * flags remain diagnostic only and never select host timing or region output. */
+static gw_timing_info selected_timing;
 static unsigned last_width = GW_LIBRETRO_MAX_WIDTH;
 static unsigned last_height = GW_ACTIVE_LINES;
 static uint64_t next_audio_index;
@@ -571,7 +570,9 @@ RETRO_API void retro_get_system_av_info(struct retro_system_av_info *info)
     info->geometry.max_width = GW_LIBRETRO_MAX_WIDTH;
     info->geometry.max_height = GW_ACTIVE_LINES;
     info->geometry.aspect_ratio = 4.0f / 3.0f;
-    info->timing.fps = (double)GW_MASTER_HZ / (double)GW_FIELD_TICKS;
+    info->timing.fps = selected_timing.ready != 0u
+        ? (double)selected_timing.master_hz / (double)selected_timing.field_ticks
+        : (double)GW_MASTER_HZ / (double)GW_FIELD_TICKS;
     info->timing.sample_rate = (double)GW_LIBRETRO_AUDIO_RATE;
 }
 
@@ -600,9 +601,15 @@ RETRO_API void retro_run(void)
     gw_video_field field = {0};
     const uint32_t *pixels = NULL;
     uint64_t target_tick;
+    uint64_t field_ticks;
 
     if (!initialized || owned_machine == NULL)
         return;
+    if (selected_timing.ready == 0u || selected_timing.field_ticks == 0u) {
+        fail_run();
+        return;
+    }
+    field_ticks = (uint64_t)selected_timing.field_ticks;
     if (input_poll_callback != NULL)
         input_poll_callback();
     if (run_failed) {
@@ -624,13 +631,13 @@ RETRO_API void retro_run(void)
         emit_last_or_blank_frame();
         return;
     }
-    if (diagnostics.tick > GW_MAX_TARGET_TICK - GW_FIELD_TICKS ||
+    if (diagnostics.tick > GW_MAX_TARGET_TICK - field_ticks ||
         !schedule_input(diagnostics.tick)) {
         fail_run();
         return;
     }
 
-    target_tick = diagnostics.tick + GW_FIELD_TICKS;
+    target_tick = diagnostics.tick + field_ticks;
     result.struct_size = sizeof(result);
     result.version = GW_API_VERSION;
     result.flags = 0;
@@ -744,6 +751,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     gw_machine *candidate = NULL;
     gw_machine *previous;
     gw_image_info image = {0};
+    gw_timing_info timing = {0};
 
     clear_save_state();
     /* A load attempt advertises no state until the success tail caches one, so
@@ -760,16 +768,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     typed_load_result.version = GW_API_VERSION;
     config.struct_size = sizeof(config);
     config.version = GW_API_VERSION;
-    config.profile = GW_PROFILE_VA3_NTSC_U;
+    config.profile = GW_PROFILE_AUTO;
     config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
     config.port_device[0] = GW_DEVICE_PAD3;
     config.port_device[1] = GW_DEVICE_PAD3;
     config.audio_rate_hz = GW_LIBRETRO_AUDIO_RATE;
-    /* One pre-classification call reports the decoded block-0 header facts. The
-     * core stays the sole profile authority: the adapter only maps the advisory
-     * flags to the profiles the core defines and never reads a raw container
-     * offset as a cartridge header. A rejected classification still creates and
-     * loads once so the typed reason can be reported. */
+    /* One pre-classification call reports decoded block-0 header facts for the
+     * existing save and mapper policies. Profile timing is resolved only by the
+     * successfully loaded candidate and queried through its public API. */
     image.struct_size = sizeof(image);
     image.version = GW_API_VERSION;
     if (gw_classify_image(game->data, game->size, GW_IMAGE_FORMAT_AUTO,
@@ -853,16 +859,27 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         cached_state_size = (size_t)state_size;
     }
 
+    timing.struct_size = sizeof(timing);
+    timing.version = GW_API_VERSION;
+    if (gw_get_timing(candidate, &timing) != GW_OK || timing.ready == 0u ||
+        timing.field_ticks == 0u || timing.master_hz == 0u ||
+        (timing.profile != GW_PROFILE_VA3_NTSC_U &&
+         timing.profile != GW_PROFILE_VA3_NTSC_J &&
+         timing.profile != GW_PROFILE_VA3_PAL_E)) {
+        log_load_rejection("host", "timing-unavailable",
+            typed_load_result.observed_size,
+            typed_load_result.observed_stack_vector,
+            typed_load_result.observed_reset_vector);
+        return reject_game_load(candidate);
+    }
+
     previous = owned_machine;
     owned_machine = candidate;
+    selected_timing = timing;
     run_failed = false;
     next_audio_index = 0;
     memset(audio_buffer, 0, sizeof(audio_buffer));
     clear_frame_state();
-    /* The typed core result is the only source for the region report; the
-     * adapter never re-parses the cartridge header. */
-    region_pal_timing_unmodeled =
-        (typed_load_result.flags & GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED) != 0;
     gw_destroy(previous);
     return true;
 }
@@ -890,14 +907,14 @@ RETRO_API void retro_unload_game(void)
     clear_frame_state();
     /* Unload, deinit and every failed load (which reaches reject_game_load)
      * return the report to the default NTSC value. */
-    region_pal_timing_unmodeled = false;
+    memset(&selected_timing, 0, sizeof(selected_timing));
 }
 
 RETRO_API unsigned retro_get_region(void)
 {
-    /* A frontend hint about admitted content, not a PAL timing profile: PAL
-     * timing remains unmodeled and the core runs the one NTSC profile. */
-    return region_pal_timing_unmodeled ? RETRO_REGION_PAL : RETRO_REGION_NTSC;
+    return selected_timing.ready != 0u &&
+        selected_timing.profile == GW_PROFILE_VA3_PAL_E
+        ? RETRO_REGION_PAL : RETRO_REGION_NTSC;
 }
 
 RETRO_API void *retro_get_memory_data(unsigned id)

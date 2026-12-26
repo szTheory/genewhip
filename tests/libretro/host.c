@@ -680,6 +680,7 @@ typedef struct field_observation {
     unsigned width;
     unsigned height;
     uint32_t source_pitch;
+    uint64_t actual_tick;
     size_t pcm_frames;
     uint8_t pixels[320u * 224u * sizeof(uint32_t)];
     int16_t pcm[GW_AUDIO_QUEUE_FRAMES * 2u];
@@ -859,22 +860,42 @@ static void build_sticky_stop_rom(uint8_t *rom, bool h40)
     memcpy(rom, writer.bytes, sizeof(writer.bytes));
 }
 
-static gw_machine *reference_machine(const uint8_t *rom, size_t rom_size)
+static gw_machine *reference_machine_profile(const uint8_t *rom, size_t rom_size,
+    uint32_t profile)
 {
     gw_config config = {0};
     gw_machine *machine = NULL;
+    gw_image_info image = {0};
     config.struct_size = sizeof(config);
     config.version = GW_API_VERSION;
-    config.profile = GW_PROFILE_VA3_NTSC_U;
+    config.profile = profile;
     config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
     config.port_device[0] = GW_DEVICE_PAD3;
     config.port_device[1] = GW_DEVICE_PAD3;
     config.audio_rate_hz = UINT32_C(48000);
+    image.struct_size = sizeof(image);
+    image.version = GW_API_VERSION;
+    if (gw_classify_image(rom, rom_size, GW_IMAGE_FORMAT_AUTO, &image) == GW_OK) {
+        config.save_profile = (image.header_flags & GW_IMAGE_HEADER_SRAM_PROFILE) != 0u
+            ? GW_SAVE_PROFILE_SRAM_8K_16BIT : GW_SAVE_PROFILE_NONE;
+        config.mapper_profile = (image.header_flags & GW_IMAGE_HEADER_SEGA_MAPPER) != 0u
+            ? GW_MAPPER_PROFILE_SEGA_512K_8BANK : GW_MAPPER_PROFILE_NONE;
+    }
     CHECK(gw_create(&config, &machine) == GW_OK,
         "create independent public-core reference");
     CHECK(gw_load_rom(machine, rom, rom_size) == GW_OK,
         "load input diagnostic into independent reference");
     return machine;
+}
+
+static gw_machine *reference_machine(const uint8_t *rom, size_t rom_size)
+{
+    return reference_machine_profile(rom, rom_size, GW_PROFILE_VA3_NTSC_U);
+}
+
+static gw_machine *reference_machine_auto(const uint8_t *rom, size_t rom_size)
+{
+    return reference_machine_profile(rom, rom_size, GW_PROFILE_AUTO);
 }
 
 static void reference_field(gw_machine *machine, uint32_t port0_mask,
@@ -884,6 +905,7 @@ static void reference_field(gw_machine *machine, uint32_t port0_mask,
     gw_run_result result = {0};
     gw_video_field field = {0};
     gw_audio_read_result audio = {0};
+    gw_timing_info timing = {0};
     const uint32_t masks[2] = {port0_mask, port1_mask};
     const uint32_t ports[2] = {0u, 1u};
     const uint32_t *pixels = NULL;
@@ -894,6 +916,10 @@ static void reference_field(gw_machine *machine, uint32_t port0_mask,
     diagnostics.version = GW_API_VERSION;
     CHECK(gw_get_diagnostics(machine, &diagnostics) == GW_OK,
         "read reference tick before scheduling input");
+    timing.struct_size = sizeof(timing);
+    timing.version = GW_API_VERSION;
+    CHECK(gw_get_timing(machine, &timing) == GW_OK && timing.ready == 1u,
+        "read selected timing for independent reference field");
     for (i = 0; i < 2u; ++i) {
         gw_event event = {0};
         event.struct_size = sizeof(event);
@@ -909,7 +935,7 @@ static void reference_field(gw_machine *machine, uint32_t port0_mask,
     result.version = GW_API_VERSION;
     {
         gw_status status = gw_run_until(machine,
-            diagnostics.tick + GW_FIELD_TICKS, &result);
+            diagnostics.tick + timing.field_ticks, &result);
         if (status != GW_OK || result.stop_reason != GW_STOP_FIELD_COMPLETE) {
             fprintf(stderr,
                 "reference field debug: status=%u reason=%u requested=%llu actual=%llu\n",
@@ -933,6 +959,7 @@ static void reference_field(gw_machine *machine, uint32_t port0_mask,
     observation->width = field.width;
     observation->height = field.height;
     observation->source_pitch = field.pitch_bytes;
+    observation->actual_tick = result.actual_tick;
     for (i = 0; i < field.height; ++i) {
         memcpy(observation->pixels + (size_t)i * field.width * sizeof(uint32_t),
             (const uint8_t *)pixels + (size_t)i * field.pitch_bytes,
@@ -949,7 +976,7 @@ static void reference_field(gw_machine *machine, uint32_t port0_mask,
     memcpy(observation->pcm, audio_samples,
         (size_t)audio.produced * 2u * sizeof(int16_t));
     *audio_total += audio.produced;
-    CHECK(*audio_total == (result.actual_tick * UINT64_C(48000)) / GW_MASTER_HZ,
+    CHECK(*audio_total == (result.actual_tick * UINT64_C(48000)) / timing.master_hz,
         "cumulative reference PCM frames follow integer core ticks");
 }
 
@@ -2674,12 +2701,353 @@ static void run_log_rejection(libretro_api *api, const char *rom_path)
     puts("PASS: adapter-reachable rejection matrix emits one typed safe line per case");
 }
 
-static void run_region_notice(libretro_api *api, const char *rom_path)
+static uint64_t state_tick(const uint8_t *state, size_t size)
+{
+    uint64_t tick = 0u;
+    unsigned byte;
+    CHECK(state != NULL && size >= 56u, "serialized state includes the tick field");
+    for (byte = 0u; byte < 8u; ++byte)
+        tick |= (uint64_t)state[48u + byte] << (byte * 8u);
+    return tick;
+}
+
+static void check_e_save_memory_refusal(libretro_api *api,
+    const uint8_t *rom, size_t rom_size)
+{
+    static const uint8_t save_header[12] = {
+        0x52u, 0x41u, 0xe0u, 0x20u, 0x00u, 0x20u,
+        0x00u, 0x00u, 0x00u, 0x20u, 0x1fu, 0xffu
+    };
+    uint8_t *save_rom = (uint8_t *)malloc(rom_size);
+    uint8_t *wrong_rom = (uint8_t *)malloc(rom_size);
+    uint8_t *mirror_before;
+    uint8_t *state_before;
+    uint8_t *wrong_state;
+    struct retro_game_info game;
+    struct retro_system_av_info av = {0};
+    gw_machine *wrong_machine;
+    void *active_memory;
+    size_t state_size;
+    uint32_t wrong_size = 0u;
+    gw_state_result state_result = {0};
+    size_t i;
+
+    CHECK(save_rom != NULL && wrong_rom != NULL,
+        "allocate E save-memory and wrong-ROM controls");
+    memcpy(save_rom, rom, rom_size);
+    memcpy(save_rom + 0x1b0u, save_header, sizeof(save_header));
+    game = memory_game(save_rom, rom_size);
+    CHECK(api->load_game(&game), "load E candidate with authored SRAM header policy");
+    api->get_system_av_info(&av);
+    CHECK(api->get_region() == RETRO_REGION_PAL &&
+        av.timing.fps == (double)53203424 / (double)1070460,
+        "E SRAM candidate retains selected PAL AV and region");
+    active_memory = api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    CHECK(active_memory != NULL &&
+        api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == (size_t)8192u,
+        "E SRAM candidate exposes its stable 8 KiB memory mirror");
+    for (i = 0u; i < (size_t)8192u; ++i)
+        ((uint8_t *)active_memory)[i] = (uint8_t)(i ^ 0xa5u);
+
+    state_size = api->serialize_size();
+    state_before = (uint8_t *)malloc(state_size);
+    mirror_before = (uint8_t *)malloc((size_t)8192u);
+    CHECK(state_before != NULL && mirror_before != NULL,
+        "allocate E state and save-memory snapshots");
+    memcpy(mirror_before, active_memory, (size_t)8192u);
+    CHECK(api->serialize(state_before, state_size),
+        "capture active E state before wrong-ROM refusal");
+
+    memcpy(wrong_rom, save_rom, rom_size);
+    wrong_rom[0x1000u] ^= 1u;
+    wrong_machine = reference_machine_auto(wrong_rom, rom_size);
+    CHECK(gw_get_state_size(wrong_machine, &wrong_size) == GW_OK &&
+        wrong_size == state_size,
+        "same-profile wrong-ROM control has the frozen state size");
+    wrong_state = (uint8_t *)malloc(wrong_size);
+    CHECK(wrong_state != NULL, "allocate same-profile wrong-ROM state");
+    state_result.struct_size = sizeof(state_result);
+    state_result.version = GW_API_VERSION;
+    CHECK(gw_get_state_data(wrong_machine, wrong_state, wrong_size,
+        &state_result) == GW_OK,
+        "serialize same-profile state from the different E ROM identity");
+    CHECK(!api->unserialize(wrong_state, wrong_size),
+        "same-profile wrong-ROM restore is refused on active E");
+    {
+        uint8_t *after = (uint8_t *)malloc(state_size);
+        CHECK(after != NULL, "allocate post-refusal E state snapshot");
+        CHECK(api->serialize(after, state_size) &&
+            memcmp(after, state_before, state_size) == 0,
+            "wrong-ROM refusal leaves the full E state payload unchanged");
+        free(after);
+    }
+    api->get_system_av_info(&av);
+    CHECK(api->get_region() == RETRO_REGION_PAL &&
+        av.timing.fps == (double)53203424 / (double)1070460,
+        "wrong-ROM refusal preserves active E AV and region");
+    CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == active_memory &&
+        api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == (size_t)8192u &&
+        memcmp(active_memory, mirror_before, (size_t)8192u) == 0,
+        "wrong-ROM refusal preserves the E SRAM mirror pointer, size and bytes");
+
+    gw_destroy(wrong_machine);
+    free(wrong_state);
+    free(state_before);
+    free(mirror_before);
+    free(wrong_rom);
+    free(save_rom);
+    api->unload_game();
+}
+
+static void check_profile_delivery(libretro_api *api, const char *path,
+    unsigned region, uint64_t master_hz, uint32_t field_ticks,
+    uint32_t profile)
+{
+    size_t rom_size = 0u;
+    uint8_t *rom = read_content(path, &rom_size);
+    struct retro_game_info game = memory_game(rom, rom_size);
+    struct retro_system_av_info av = {0};
+    gw_machine *reference;
+    uint64_t reference_audio_total = 0u;
+    field_observation expected = {0};
+    size_t state_size;
+    uint8_t *state;
+    uint8_t *before_refusal;
+    uint8_t *checkpoint;
+    uint8_t *control_states;
+    uint8_t *control_videos;
+    int16_t *control_pcms;
+    size_t control_video_bytes[2] = {0u, 0u};
+    size_t control_pcm_frames[2] = {0u, 0u};
+    uint64_t checkpoint_audio_total;
+    unsigned field;
+
+    CHECK(rom_size == 16384u, "authored AUTO fixture has the pinned 16 KiB size");
+    CHECK(rom[0x1f0u] == (region == RETRO_REGION_PAL ? 'E' : 'U'),
+        "authored AUTO fixture has the expected region byte");
+    CHECK(api->load_game(&game), "admit authored AUTO fixture");
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)master_hz / (double)field_ticks &&
+        av.timing.sample_rate == 48000.0 && av.geometry.base_height == 224u,
+        "first AV query after admission reports selected clock before run");
+    CHECK(api->get_region() == region, "Libretro region follows selected profile");
+    reference = reference_machine_auto(rom, rom_size);
+    {
+        gw_timing_info timing = {0};
+        timing.struct_size = sizeof(timing);
+        timing.version = GW_API_VERSION;
+        CHECK(gw_get_timing(reference, &timing) == GW_OK &&
+            timing.profile == profile && timing.ready == 1u &&
+            timing.lines_per_field == (profile == GW_PROFILE_VA3_PAL_E ? 313u : 262u) &&
+            timing.field_ticks == field_ticks && timing.master_hz == master_hz,
+            "independent API 13 reference resolved the expected profile tuple");
+    }
+    state_size = api->serialize_size();
+    CHECK(state_size >= 56u, "loaded profile advertises a complete state header");
+    state = (uint8_t *)malloc(state_size);
+    before_refusal = (uint8_t *)malloc(state_size);
+    checkpoint = (uint8_t *)malloc(state_size);
+    control_states = (uint8_t *)malloc(state_size * 2u);
+    control_videos = (uint8_t *)malloc(sizeof(callback_video) * 2u);
+    control_pcms = (int16_t *)malloc(sizeof(callback_audio) * 2u);
+    CHECK(state != NULL && before_refusal != NULL && checkpoint != NULL &&
+        control_states != NULL && control_videos != NULL && control_pcms != NULL,
+        "allocate bounded profile state buffers");
+    for (field = 0u; field < 2u; ++field) {
+        begin_run_observation();
+        api->run();
+        reference_field(reference, 0u, 0u, &reference_audio_total, &expected);
+        compare_xrgb_output(&expected);
+        CHECK(api->serialize(state, state_size),
+            "serialize selected profile tick after callback delivery");
+        CHECK(state_tick(state, state_size) == expected.actual_tick &&
+            expected.actual_tick >= (uint64_t)field * field_ticks + UINT64_C(766080),
+            "serialized tick matches actual selected-profile field boundary");
+        api->get_system_av_info(&av);
+        CHECK(av.timing.fps == (double)master_hz / (double)field_ticks &&
+            api->get_region() == region,
+            "later AV and region reports stay tied to the selected profile");
+    }
+
+    CHECK(api->serialize(checkpoint, state_size),
+        "save same-profile checkpoint before the next field");
+    checkpoint_audio_total = reference_audio_total;
+    for (field = 0u; field < 2u; ++field) {
+        begin_run_observation();
+        api->run();
+        reference_field(reference, 0u, 0u, &reference_audio_total, &expected);
+        compare_xrgb_output(&expected);
+        control_video_bytes[field] = callback_video_bytes;
+        control_pcm_frames[field] = audio_observed_frames;
+        memcpy(control_videos + field * sizeof(callback_video), callback_video,
+            control_video_bytes[field]);
+        memcpy(control_pcms + field * GW_AUDIO_QUEUE_FRAMES * 2u,
+            callback_audio, control_pcm_frames[field] * 2u * sizeof(int16_t));
+        CHECK(api->serialize(control_states + field * state_size, state_size) &&
+            state_tick(control_states + field * state_size, state_size) == expected.actual_tick,
+            "hold uninterrupted field output and complete state payload");
+    }
+
+    CHECK(api->unserialize(checkpoint, state_size),
+        "restore same-profile checkpoint for deterministic replay");
+    {
+        gw_state_load_result restored = {0};
+        restored.struct_size = sizeof(restored);
+        restored.version = GW_API_VERSION;
+        CHECK(gw_set_state_data(reference, checkpoint, state_size, &restored) == GW_OK,
+            "restore independent API 13 checkpoint control");
+    }
+    reference_audio_total = checkpoint_audio_total;
+    for (field = 0u; field < 2u; ++field) {
+        const uint8_t *control_state = control_states + field * state_size;
+        const uint8_t *control_video = control_videos + field * sizeof(callback_video);
+        const int16_t *control_pcm = control_pcms + field * GW_AUDIO_QUEUE_FRAMES * 2u;
+
+        begin_run_observation();
+        api->run();
+        reference_field(reference, 0u, 0u, &reference_audio_total, &expected);
+        compare_xrgb_output(&expected);
+        CHECK(callback_video_bytes == control_video_bytes[field] &&
+            memcmp(callback_video, control_video, control_video_bytes[field]) == 0 &&
+            audio_observed_frames == control_pcm_frames[field] &&
+            memcmp(callback_audio, control_pcm,
+                control_pcm_frames[field] * 2u * sizeof(int16_t)) == 0,
+            "restored callback matches uninterrupted video and PCM bytes");
+        CHECK(api->serialize(state, state_size) &&
+            state_tick(state, state_size) == expected.actual_tick,
+            "serialize restored continuation tick");
+        if (field == 0u) {
+            size_t offset;
+            size_t body_differences = 0u;
+            /* State roster v1 pins the previous-front pixel buffer at byte 133395.
+             * Applying a checkpoint clears that front image; the first swap
+             * may therefore differ only where the held prior image was nonzero. */
+            for (offset = 0u; offset < state_size; ++offset) {
+                if (state[offset] == control_state[offset] ||
+                    (offset >= 32u && offset < 36u))
+                    continue;
+                CHECK(offset >= 133395u && offset < 133395u + 320u * 224u * 4u,
+                    "first-swap state difference stays in previous-front pixels");
+                {
+                    size_t pixel = (offset - 133395u) / 4u;
+                    size_t channel = (offset - 133395u) % 4u;
+                    CHECK(channel < 3u && pixel / 320u < 224u &&
+                        pixel % 320u < 256u,
+                        "first-swap state difference is limited to active previous-front pixel bytes");
+                }
+                CHECK(state[offset] == 0u && control_state[offset] != 0u,
+                    "first-swap exception is a held previous-front byte cleared by restore");
+                ++body_differences;
+            }
+            CHECK(body_differences > 0u &&
+                memcmp(state + 32u, control_state + 32u, 4u) != 0,
+                "first swap retains only the documented back-buffer and CRC exception");
+        } else {
+            CHECK(memcmp(state, control_state, state_size) == 0,
+                "second swap matches the complete uninterrupted state payload");
+        }
+    }
+
+    if (profile == GW_PROFILE_VA3_PAL_E) {
+        gw_machine *wrong_profile = reference_machine_profile(rom, rom_size,
+            GW_PROFILE_VA3_NTSC_U);
+        uint8_t *wrong_rom = (uint8_t *)malloc(rom_size);
+        gw_machine *wrong_rom_machine;
+        uint32_t wrong_size = 0u;
+        uint8_t *wrong_state;
+        gw_state_result state_result = {0};
+        void *active_memory;
+        size_t active_memory_size;
+
+        CHECK(api->serialize(before_refusal, state_size),
+            "capture active E state before wrong-profile refusal");
+        active_memory = api->get_memory_data(RETRO_MEMORY_SAVE_RAM);
+        active_memory_size = api->get_memory_size(RETRO_MEMORY_SAVE_RAM);
+        CHECK(gw_get_state_size(wrong_profile, &wrong_size) == GW_OK &&
+            wrong_size == state_size,
+            "wrong-profile control has the same frozen state size");
+        wrong_state = (uint8_t *)malloc(wrong_size);
+        CHECK(wrong_state != NULL, "allocate wrong-profile state control");
+        state_result.struct_size = sizeof(state_result);
+        state_result.version = GW_API_VERSION;
+        CHECK(gw_get_state_data(wrong_profile, wrong_state, wrong_size,
+            &state_result) == GW_OK,
+            "serialize same-ROM NTSC control for E refusal");
+        CHECK(!api->unserialize(wrong_state, wrong_size),
+            "wrong-profile state is refused against active E");
+        CHECK(api->serialize(state, state_size) &&
+            memcmp(state, before_refusal, state_size) == 0,
+            "wrong-profile refusal leaves active E state byte-identical");
+        CHECK(api->get_region() == RETRO_REGION_PAL,
+            "wrong-profile refusal preserves active E region");
+        api->get_system_av_info(&av);
+        CHECK(av.timing.fps == (double)master_hz / (double)field_ticks,
+            "wrong-profile refusal preserves active E timing");
+        CHECK(api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == active_memory &&
+            api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == active_memory_size,
+            "wrong-profile refusal preserves active E save memory");
+
+        CHECK(wrong_rom != NULL, "allocate wrong-ROM identity control");
+        memcpy(wrong_rom, rom, rom_size);
+        wrong_rom[0x1000u] ^= 1u;
+        wrong_rom_machine = reference_machine_auto(wrong_rom, rom_size);
+        CHECK(gw_get_state_size(wrong_rom_machine, &wrong_size) == GW_OK &&
+            wrong_size == state_size,
+            "wrong-ROM control has the same frozen state size");
+        state_result.struct_size = sizeof(state_result);
+        state_result.version = GW_API_VERSION;
+        CHECK(gw_get_state_data(wrong_rom_machine, wrong_state, wrong_size,
+            &state_result) == GW_OK,
+            "serialize same-profile state from a different ROM identity");
+        CHECK(!api->unserialize(wrong_state, wrong_size),
+            "same-profile wrong-ROM state is refused against active E");
+        CHECK(api->serialize(state, state_size) &&
+            memcmp(state, before_refusal, state_size) == 0,
+            "wrong-ROM refusal leaves active E state byte-identical");
+        CHECK(api->get_region() == RETRO_REGION_PAL &&
+            api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == active_memory &&
+            api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == active_memory_size,
+            "wrong-ROM refusal preserves E region and save memory");
+        api->get_system_av_info(&av);
+        CHECK(av.timing.fps == (double)master_hz / (double)field_ticks,
+            "wrong-ROM refusal preserves active E AV timing");
+        begin_run_observation();
+        api->run();
+        reference_field(reference, 0u, 0u, &reference_audio_total, &expected);
+        compare_xrgb_output(&expected);
+        CHECK(api->serialize(state, state_size) &&
+            state_tick(state, state_size) == expected.actual_tick,
+            "callbacks and PCM cursor continue after atomic refusals");
+        free(wrong_state);
+        free(wrong_rom);
+        gw_destroy(wrong_rom_machine);
+        gw_destroy(wrong_profile);
+        check_e_save_memory_refusal(api, rom, rom_size);
+    }
+    free(state);
+    free(before_refusal);
+    free(checkpoint);
+    free(control_states);
+    free(control_videos);
+    free(control_pcms);
+    gw_destroy(reference);
+    api->unload_game();
+    CHECK(api->get_region() == RETRO_REGION_NTSC,
+        "unload clears selected profile reporting");
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)53693175 / (double)896040,
+        "unload restores pinned NTSC AV defaults");
+    free(rom);
+}
+
+static void run_region_notice(libretro_api *api, const char *rom_path,
+    const char *e_path, const char *u_path)
 {
     size_t rom_size = 0u;
     uint8_t *rom = read_content(rom_path, &rom_size);
     uint8_t *copy;
     struct retro_game_info game;
+    struct retro_system_av_info av;
 
     CHECK(rom_size >= 0x1F3u, "region fixture spans the region field");
     CHECK(memcmp(rom + 0x1F0u, "E  ", 3u) == 0,
@@ -2689,11 +3057,21 @@ static void run_region_notice(libretro_api *api, const char *rom_path)
     api->init();
     CHECK(api->get_region() == RETRO_REGION_NTSC,
         "region is NTSC before any load");
+    memset(&av, 0, sizeof(av));
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)53693175 / (double)896040 &&
+        av.timing.sample_rate == 48000.0,
+        "pre-load AV uses pinned NTSC defaults");
 
     game = memory_game(rom, rom_size);
     CHECK(api->load_game(&game), "load the Europe-declared fixture");
     CHECK(api->get_region() == RETRO_REGION_PAL,
         "an admitted Europe declaration reports PAL");
+    memset(&av, 0, sizeof(av));
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)53203424 / (double)1070460 &&
+        av.timing.sample_rate == 48000.0,
+        "first AV query after E admission reports PAL before retro_run");
 
     copy = (uint8_t *)malloc(rom_size);
     CHECK(copy != NULL, "allocate a J-plus-spaces copy");
@@ -2703,6 +3081,10 @@ static void run_region_notice(libretro_api *api, const char *rom_path)
     CHECK(api->load_game(&game), "load a J-plus-spaces copy");
     CHECK(api->get_region() == RETRO_REGION_NTSC,
         "a non-Europe load does not inherit the Europe notice");
+    memset(&av, 0, sizeof(av));
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)53693175 / (double)896040,
+        "J selection keeps NTSC AV timing");
     free(copy);
 
     copy = (uint8_t *)malloc(rom_size);
@@ -2713,6 +3095,20 @@ static void run_region_notice(libretro_api *api, const char *rom_path)
     CHECK(api->load_game(&game), "load a blank-region copy");
     CHECK(api->get_region() == RETRO_REGION_NTSC,
         "a blank region reports NTSC");
+    free(copy);
+
+    copy = (uint8_t *)malloc(rom_size);
+    CHECK(copy != NULL, "allocate U-priority mixed-region copy");
+    memcpy(copy, rom, rom_size);
+    memcpy(copy + 0x1F0u, "U E", 3u);
+    game = memory_game(copy, rom_size);
+    CHECK(api->load_game(&game), "load a U-before-E mixed declaration");
+    CHECK(api->get_region() == RETRO_REGION_NTSC,
+        "selected profile, not an E advisory, reports mixed U/E as NTSC");
+    memset(&av, 0, sizeof(av));
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)53693175 / (double)896040,
+        "mixed U/E declaration uses the selected U clock");
     free(copy);
 
     game = memory_game(rom, rom_size);
@@ -2728,14 +3124,47 @@ static void run_region_notice(libretro_api *api, const char *rom_path)
     CHECK(!api->load_game(&game), "a malformed region still fails the load");
     CHECK(api->get_region() == RETRO_REGION_NTSC,
         "a failed load clears the Europe notice");
+    CHECK(api->serialize_size() == 0u &&
+        api->get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+        api->get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+        "candidate failure clears state and save mirrors");
+    memset(&av, 0, sizeof(av));
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)53693175 / (double)896040,
+        "candidate failure clears stale PAL timing");
     free(copy);
 
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "reload E after malformed candidate failure");
+    memset(&av, 0, sizeof(av));
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)53203424 / (double)1070460,
+        "successful reload re-adopts E timing");
+    CHECK(!api->load_game(NULL), "absent content is rejected after active E");
+    CHECK(api->serialize_size() == 0u && api->get_region() == RETRO_REGION_NTSC,
+        "absent-content rejection unloads stale state and region");
+    memset(&av, 0, sizeof(av));
+    api->get_system_av_info(&av);
+    CHECK(av.timing.fps == (double)53693175 / (double)896040,
+        "absent-content rejection restores default NTSC timing");
+
+    game = memory_game(rom, rom_size);
+    CHECK(api->load_game(&game), "fresh E load after absent-content rejection");
     api->unload_game();
     CHECK(api->get_region() == RETRO_REGION_NTSC,
         "unload returns the region report to NTSC");
     api->deinit();
+    install_callbacks(api);
+    api->init();
+    check_profile_delivery(api, u_path, RETRO_REGION_NTSC,
+        UINT64_C(53693175), UINT32_C(896040), GW_PROFILE_VA3_NTSC_U);
+    check_profile_delivery(api, e_path, RETRO_REGION_PAL,
+        UINT64_C(53203424), UINT32_C(1070460), GW_PROFILE_VA3_PAL_E);
+    check_profile_delivery(api, u_path, RETRO_REGION_NTSC,
+        UINT64_C(53693175), UINT32_C(896040), GW_PROFILE_VA3_NTSC_U);
+    api->deinit();
     free(rom);
-    puts("PASS: region notice reports PAL for E-plus-spaces and NTSC for J, blank and rejected content");
+    puts("PASS: selected profile AV, region, callbacks, PCM and serialized ticks follow U-E-U");
 }
 
 static void run_input_probe(libretro_api *api, const char *payload_path)
@@ -2806,7 +3235,9 @@ int main(int argc, char **argv)
     if (argc < 2 || argc > 7)
         CHECK(false, "usage: libretro_host MODE SHARED_OBJECT ROM [FIELDS SCHEDULE OUTPUT_DIR]");
     CHECK((strcmp(argv[1], "fixture-route") == 0 && argc == 7) ||
-        (strcmp(argv[1], "fixture-route") != 0 && argc == 4),
+        (strcmp(argv[1], "region-notice") == 0 && argc == 6) ||
+        (strcmp(argv[1], "fixture-route") != 0 &&
+            strcmp(argv[1], "region-notice") != 0 && argc == 4),
         "mode has the expected bounded arguments");
     library = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
     if (library == NULL) {
@@ -2848,7 +3279,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "log-rejection") == 0)
         run_log_rejection(&api, argv[3]);
     else if (strcmp(argv[1], "region-notice") == 0)
-        run_region_notice(&api, argv[3]);
+        run_region_notice(&api, argv[3], argv[4], argv[5]);
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else

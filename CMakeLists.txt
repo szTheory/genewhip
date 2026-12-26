@@ -364,7 +364,9 @@ if(BUILD_TESTING)
     add_test(NAME libretro_region_notice COMMAND libretro_host
       region-notice
       "$<TARGET_FILE:genewhip_libretro>"
-      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/region-pal.bin")
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/region-pal.bin"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin")
     set_tests_properties(libretro_region_notice PROPERTIES TIMEOUT 30
       LABELS triage-contract)
     add_test(NAME libretro_image_route COMMAND ${Python3_EXECUTABLE} -I
