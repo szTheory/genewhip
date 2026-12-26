@@ -602,6 +602,78 @@ static void pal_audio_grid_range(void)
     puts("PAL audio grid range: PASS");
 }
 
+static uint64_t expected_pal_frames(uint64_t tick)
+{
+    const uint64_t hz = UINT64_C(53203424);
+    return (tick / hz) * UINT64_C(48000) +
+        ((tick % hz) * UINT64_C(48000)) / hz;
+}
+
+static gw_machine *make_with_config(gw_config c);
+
+static void pal_live_audio_grid_and_reset(void)
+{
+    gw_config config = load_config();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_machine *source, *dest;
+    gw_run_result run = { sizeof(run), GW_API_VERSION };
+    gw_state_load_result result;
+    uint64_t previous, current;
+    int crossed = 0;
+    CHECK(buffer != NULL, "live PAL state buffer");
+    config.profile = GW_PROFILE_VA3_PAL_E;
+    config.audio_rate_hz = 48000u;
+    source = make_with_config(config);
+    dest = make_with_config(config);
+    {
+        gw_status live_status = gw_run_until(source, UINT64_C(1070460), &run);
+        if (live_status != GW_OK || run.stop_reason != GW_STOP_FIELD_COMPLETE ||
+            run.actual_tick < UINT64_C(766080))
+            fprintf(stderr, "PAL live run status=%u stop=%u actual=%llu request=%llu\n",
+                (unsigned)live_status, run.stop_reason,
+                (unsigned long long)run.actual_tick, (unsigned long long)run.requested_tick);
+        CHECK(live_status == GW_OK && run.stop_reason == GW_STOP_FIELD_COMPLETE &&
+              run.actual_tick >= UINT64_C(766080),
+              "audio-enabled PAL completes a real field");
+    }
+    previous = expected_pal_frames(run.actual_tick);
+    CHECK(source->audio.finalised_frames == previous,
+          "PAL field loader count follows the actual tick and PAL denominator");
+    for (unsigned i = 0; i < 64 && !crossed; ++i) {
+        CHECK(gw_console_reset(source) == GW_OK, "PAL console reset crosses clock grid");
+        current = expected_pal_frames(source->tick);
+        CHECK(source->audio.finalised_frames == current,
+              "PAL reset keeps finalised frames on the PAL denominator");
+        crossed = current > previous;
+        previous = current;
+    }
+    CHECK(crossed, "a PAL console reset crosses a PCM sample boundary");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "save live PAL post-reset state");
+    init_load_result(&result);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_OK,
+          "live PAL post-reset state loads");
+    source->audio.finalised_frames = gw_audio_frames_at_clock(source->tick,
+        source->config.audio_rate_hz, UINT64_C(53693175));
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "wrong-grid PAL state write repairs checksum");
+    {
+        machine_snapshot before;
+        snapshot_capture(dest, &before);
+        init_load_result(&result);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_ERROR_STATE &&
+              result.reason == GW_STATE_REASON_RANGE,
+              "live PAL state with repaired NTSC frame count is refused");
+        CHECK(!snapshot_differs(dest, &before),
+              "wrong-clock PAL refusal leaves destination unchanged");
+        snapshot_free(&before);
+    }
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("PAL live field and reset audio grid: PASS");
+}
+
 /* A test-local loader that writes before validating: it copies the header tick
  * into the machine, then reports the refusal the real loader gives for the same
  * checksum-invalid input. The oracle must see the early write. */
@@ -1810,6 +1882,7 @@ int main(int argc, char **argv)
     repeated_load_is_idempotent();
     save_after_console_reset();
     pal_audio_grid_range();
+    pal_live_audio_grid_and_reset();
     result_reset_equivalence();
     header_and_body_refusals();
     range_refusals();

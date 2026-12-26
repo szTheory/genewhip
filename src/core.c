@@ -277,12 +277,6 @@ uint64_t gw_master_hz(const gw_machine *m)
     return timing ? timing->hz : GW_MASTER_HZ;
 }
 
-static int timing_ready_for_machine(const gw_machine *m, const profile_timing *timing)
-{
-    return timing && (timing->profile != GW_PROFILE_VA3_PAL_E ||
-                      m->config.audio_rate_hz == 0);
-}
-
 uint8_t gw_profile_guest_version(uint32_t profile)
 {
     const profile_timing *timing = timing_for_profile(profile);
@@ -703,7 +697,7 @@ gw_status gw_run_until(gw_machine *m, uint64_t target, gw_run_result *result)
     if (!m->rom) return GW_ERROR_NOT_LOADED;
     if (target < m->tick || target > GW_MAX_TARGET_TICK) return GW_ERROR_TIME;
     if (result->flags & ~GW_RUN_CONTINUE_PAST_FIELD) return GW_ERROR_ARGUMENT;
-    if (!timing_ready_for_machine(m, timing_for_profile(m->config.profile)))
+    if (!timing_for_profile(m->config.profile))
         return GW_ERROR_UNSUPPORTED;
     m->video.fields_this_run = 0;
     for (;;) {
@@ -903,7 +897,7 @@ gw_status gw_get_timing(const gw_machine *m, gw_timing_info *info)
     if (!timing) return GW_ERROR_UNSUPPORTED;
     info->profile = timing->profile;
     info->reason = m->selection_reason;
-    info->ready = timing_ready_for_machine(m, timing) ? 1u : 0u;
+    info->ready = 1u;
     info->lines_per_field = timing->lines;
     info->field_ticks = timing->field_ticks;
     info->line_ticks = GW_LINE_TICKS;

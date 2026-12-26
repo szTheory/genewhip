@@ -58,7 +58,9 @@ Phase 4 v2 guest separately passes six bounded Genewhip cases/840 requested fiel
 including action-triggered sound and matched no-trigger silence, through the headless
 and desktop clients. This is not general game-audio compatibility. Pong remains rejected
 because rights/build/runtime gates are unresolved.
-No analog output filter, YM3438 variant, Model 2 or PAL profile is claimed. Source/model
+No analog output filter, YM3438 variant or Model 2 is claimed. PAL timing is now
+supported by the deterministic core PCM grid, but no whole-game audio fidelity or
+physical PAL hardware quality is claimed. Source/model
 assumptions A1–A12 remain open for hardware confirmation; their source-derived relationships
 do not establish hardware truth and remain visible in the Phase 3 evidence report. The user
 explicitly made subjective listening optional; those observations remain unknown in the Phase 3
@@ -79,19 +81,26 @@ For cross-platform evidence hashes, serialize each sample in little-endian byte
 order before hashing.
 
 The queue holds `GW_AUDIO_QUEUE_FRAMES` (8,192) frames. At a run boundary the
-core finalizes samples through `actual_tick`; the cumulative frame count is
+core finalizes samples through `actual_tick`; the cumulative frame count uses the
+resolved machine profile's nominal master rate `H`: 53,693,175 Hz for U/J and
+53,203,424 Hz for E.
 
 ```text
-N(T) = floor(T * rate / GW_MASTER_HZ)
-     = (T / GW_MASTER_HZ) * rate
-       + ((T % GW_MASTER_HZ) * rate) / GW_MASTER_HZ
+N(T) = floor(T * rate / H)
+     = (T / H) * rate + ((T % H) * rate) / H
 ```
 
 The quotient/remainder form avoids overflowing the intermediate product for
 accepted ticks and rates. There is no per-run rounding or remainder. At 48 kHz,
-`N(896040) = 801`; the per-run increase can be 801 or 802 frames as the global
-fractional position accumulates. A run that overshoots its request counts through
-its returned `actual_tick`.
+`N(896040) = 801` for U/J and `N(1070460) = 965` for E. The per-run increase
+can differ by one as the global fractional position accumulates. A run that
+overshoots its request counts through its returned `actual_tick`.
+
+The integer BLEP position uses the same clock quotient and remainder: the phase
+is `floor((((T mod H) * rate) mod H) * 64 / H)`, in the 64-phase kernel. No
+floating-point time or host clock participates. With rate zero, PCM synthesis,
+sample finalization and queue production are disabled while emulated chip state
+and timestamped writes continue to advance; audio reads report the disabled path.
 
 `gw_audio_read_result.first_index` is the absolute index of the first copied
 frame. `produced` is the number copied. `lost` is the cumulative number of

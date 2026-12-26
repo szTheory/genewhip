@@ -538,8 +538,9 @@ void gw_destroy(gw_machine *machine); /* NULL is permitted; otherwise exactly on
  * accepts the documented three-byte matrix; malformed content refuses before an
  * override. AUTO chooses U, J, then E, with blank falling back to U. E is
  * admitted with GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED; selected PAL reports
- * timing and is executable with audio_rate_hz zero. A nonzero audio rate keeps
- * selected PAL unready until its audio path is modeled. 60 Hz and blank fields
+ * timing and is executable at every supported audio rate. PCM uses the selected
+ * profile's nominal master rate (53,203,424 Hz for PAL E; GW_MASTER_HZ for U/J).
+ * 60 Hz and blank fields
  * carry no notice unless PAL was explicitly selected.
  * Caller can release bytes after
  * return. Validate size/vectors before replacing ROM. Failure leaves machine
@@ -624,8 +625,9 @@ gw_status gw_get_image_info(const gw_machine *machine, gw_image_info *info);
 /* Returns the selected profile, reason and fixed timing tuple after a successful
  * load, including before the first run. ARGUMENT covers NULL; VERSION covers a
  * wrong exact size/version; NOT_LOADED follows those checks. All failures leave
- * info unchanged. The selected timing tuple is independent of readiness. PAL is
- * ready only when audio_rate_hz is zero; NTSC is ready at supported rates. */
+ * info unchanged. The selected timing tuple is independent of readiness. Every
+ * recognized profile is ready at supported audio rates; an unknown profile is
+ * unsupported. */
 gw_status gw_get_timing(const gw_machine *machine, gw_timing_info *info);
 /* Classify a configuration without allocating or mutating anything. Applies
  * exactly the gw_create validation order and status values: VERSION,
@@ -657,9 +659,10 @@ gw_status gw_console_reset(gw_machine *machine);
  * resets may add further overshoot. The 2^32-tick integer headroom
  * (see GW_MAX_TARGET_TICK) is an overflow guard, NOT a promised maximum overshoot
  * or hardware timing bound.
- * An unready profile returns GW_ERROR_UNSUPPORTED before mutation. PAL E is
- * currently executable only with audio_rate_hz zero; the timing query still
- * reports its selected PAL tuple when a nonzero rate makes it unready.
+ * A profile without a modeled timing row returns GW_ERROR_UNSUPPORTED before
+ * mutation. Recognized U/J/E profiles run with PCM disabled or at supported
+ * rates; PAL PCM uses its selected nominal master clock. PCM counts follow
+ * actual_tick, including instruction-boundary overshoot.
  * GW_OK means the request was valid: ALWAYS inspect stop_reason. Unsupported
  * opcode/address/state stops are sticky until reset/load; partial instruction
  * effects and elapsed bus cycles are retained, with no rollback guarantee.

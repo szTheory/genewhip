@@ -101,6 +101,25 @@ def validate_observation(row):
     assert pixel == expected_pixel
 
 
+def validate_audio_e_observation(row, prior_count):
+    assert len(row) == 14, f"audio-E field record must have 14 fields: {row}"
+    profile, index, start, end, actual, overshoot, first, produced, total, lost, bits, pad, pixel, counter = row
+    assert profile == "audio-E"
+    index = int(index)
+    start, end, actual, overshoot = map(int, (start, end, actual, overshoot))
+    first, produced, total, lost = map(int, (first, produced, total, lost))
+    counter = int(counter)
+    expected_total = (actual // 53203424) * 48000 + ((actual % 53203424) * 48000) // 53203424
+    assert start == index * 1070460 and end == start + 766080
+    assert actual >= end and overshoot == actual - end
+    assert total == expected_total and first == prior_count
+    assert produced == expected_total - prior_count and lost == 0
+    assert bits == "c0" and counter == index
+    assert pad == ("00" if index == 0 else ("6f" if index == 1 else "7f"))
+    assert pixel == ("00ff00" if index in (0, 2, 3) else "0000ff")
+    return expected_total
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--helper", required=True)
@@ -140,11 +159,42 @@ def main():
     if result.returncode:
         raise AssertionError(f"region probe failed ({result.returncode}): {result.stderr}")
     assert "silent AUTO E runs PAL cadence" in result.stdout
+    assert "Audio-enabled AUTO E retains the PAL admission notice" in result.stdout
     observed = [line.split(",") for line in result.stdout.splitlines()
                 if line.startswith(("silent-E,", "silent-U,"))]
     assert len(observed) == 8, f"four E and four U field records required, got {len(observed)}"
     for row in observed:
         validate_observation(row)
+    audio_observed = [line.split(",") for line in result.stdout.splitlines()
+                      if line.startswith("audio-E,")]
+    assert len(audio_observed) == 4, "four audio-enabled E field records required"
+    prior_count = 0
+    for index, row in enumerate(audio_observed):
+        assert int(row[1]) == index, "audio-E field observations must be ordered once"
+        prior_count = validate_audio_e_observation(row, prior_count)
+    bad_count = audio_observed[0].copy()
+    bad_count[7] = str(int(bad_count[7]) + 1)
+    try:
+        validate_audio_e_observation(bad_count, 0)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("altered PAL PCM count was accepted")
+    assert (int(audio_observed[0][8]) !=
+            (int(audio_observed[0][4]) // 53693175) * 48000 +
+            ((int(audio_observed[0][4]) % 53693175) * 48000) // 53693175), \
+        "NTSC denominator substitution must change the PAL PCM count"
+    for altered in (audio_observed[1:], audio_observed[:2] + audio_observed[1:]):
+        try:
+            assert len(altered) == 4
+            expected_prior = 0
+            for index, row in enumerate(altered):
+                assert int(row[1]) == index
+                expected_prior = validate_audio_e_observation(row, expected_prior)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("missing or duplicate audio-E field observation was accepted")
     tampered_observation = observed[0].copy()
     tampered_observation[3] = str(int(tampered_observation[3]) + 3420)
     try:

@@ -85,7 +85,8 @@ All outputs are copied except the read-only pixel pointer from
 `gw_get_video_field`. That pointer is core-owned and remains valid until the next
 run, load, cold init, console reset, or destroy on that instance. Audio output is
 copied interleaved native-endian `int16_t` stereo frames; master ticks use the
-53,693,175 Hz model clock. `gw_audio_read` reports produced frames, first sample
+resolved profile's nominal clock (53,693,175 Hz for U/J and 53,203,424 Hz for E).
+`gw_audio_read` reports produced frames, first sample
 index, lost oldest frames, and clipping through `gw_audio_read_result`. Buffers
 must be suitably aligned, valid for the stated size, and non-overlapping with one
 another or machine storage. Native structure layout is not a file format; no
@@ -171,8 +172,9 @@ profile, selection reason, readiness, master rate and raster tuple. Initialize
 and `NOT_LOADED` failures leave it unchanged. U and J are ready with 262 lines,
 896040 ticks per field, 3420 ticks per line and a 53693175 Hz master clock. E
 reports 313 lines, 1070460 ticks per field, 3420 ticks per line and 53203424 Hz,
-and is ready for the implemented PAL V28 raster when `audio_rate_hz = 0` (PCM
-output is not supported in the PAL profile). This is a bounded model contract,
+and is ready for the implemented PAL V28 raster at every supported audio rate.
+PCM sample positions use the resolved profile's nominal master clock and the
+returned `actual_tick`. This is a bounded model contract,
 not a claim of whole-console hardware accuracy. An E-only declaration retains the
 typed `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` admission notice, including under
 explicit U; the notice describes the header declaration and does not override the
@@ -358,8 +360,10 @@ copy. Create/load allocate; all other calls stay allocation-free.
 `gw_config.audio_rate_hz` selects PCM output from 8,000 through 192,000 Hz; zero
 disables PCM production while chip state still advances. `gw_audio_read` copies
 interleaved native-endian `int16_t` stereo frames from a bounded 8,192-frame queue.
-Frame production follows `floor(actual_tick * rate / GW_MASTER_HZ)` across run
-splits; overflow drops the oldest frames and reports `lost` and `first_index`.
+Frame production follows the selected profile's nominal clock through
+`floor(actual_tick * rate / H)` across run splits; overflow drops the oldest
+frames and reports `lost` and `first_index`. The full per-profile grid and BLEP
+phase formulas are in [audio.md](audio.md).
 The current deterministic mix contains PSG, FM and DAC sources; YM writes can be
 copied from a bounded optional trace. PSG/FM comparator deviations, fixed model
 choices and exact VA3 reset-wiring uncertainty are documented in [audio.md](audio.md)

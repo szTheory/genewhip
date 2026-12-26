@@ -157,24 +157,68 @@ static int run_silent_image(const char *path, unsigned char expected_region,
     return 0;
 }
 
-static int check_audio_enabled_e_is_blocked(const char *path)
+static int run_audio_enabled_auto_e(const char *path)
 {
     unsigned char rom[16384];
     REQUIRE(read_image(path, rom) && rom[0x1f0] == 'E');
     gw_config cfg = INIT(gw_config);
     cfg.profile = GW_PROFILE_AUTO;
     cfg.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
+    cfg.port_device[0] = GW_DEVICE_PAD3;
     cfg.audio_rate_hz = 48000;
     gw_machine *m = NULL;
     REQUIRE(gw_create(&cfg, &m) == GW_OK);
     gw_load_result loaded = INIT(gw_load_result);
     REQUIRE(gw_load_rom_ex(m, rom, sizeof(rom), &loaded) == GW_OK);
+    REQUIRE(loaded.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED);
+    puts("Audio-enabled AUTO E retains the PAL admission notice and runs at the PAL clock");
     gw_timing_info timing = INIT(gw_timing_info);
     REQUIRE(gw_get_timing(m, &timing) == GW_OK);
-    REQUIRE(timing.profile == GW_PROFILE_VA3_PAL_E && timing.ready == 0 &&
-            timing.lines_per_field == 313 && timing.field_ticks == UINT64_C(1070460));
-    gw_run_result run = INIT(gw_run_result);
-    REQUIRE(gw_run_until(m, UINT64_C(1070460), &run) == GW_ERROR_UNSUPPORTED);
+    REQUIRE(timing.profile == GW_PROFILE_VA3_PAL_E && timing.ready == 1 &&
+            timing.lines_per_field == 313 && timing.field_ticks == UINT64_C(1070460) &&
+            timing.master_hz == UINT64_C(53203424));
+    uint64_t prior_count = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        gw_diagnostic_record info = INIT(gw_diagnostic_record);
+        gw_event pad = INIT(gw_event);
+        gw_run_result run = INIT(gw_run_result);
+        REQUIRE(gw_get_diagnostics(m, &info) == GW_OK);
+        pad.tick = info.tick + 1u;
+        pad.type = GW_EVENT_PAD_STATE;
+        pad.mask = i == 1 ? GW_BUTTON_B : 0;
+        REQUIRE(gw_schedule_event(m, &pad) == GW_OK);
+        uint64_t requested = info.tick + UINT64_C(1070460);
+        REQUIRE(gw_run_until(m, requested, &run) == GW_OK);
+        REQUIRE(run.stop_reason == GW_STOP_FIELD_COMPLETE);
+        gw_video_field field = INIT(gw_video_field);
+        const uint32_t *pixels = NULL;
+        REQUIRE(gw_get_video_field(m, &field, &pixels) == GW_OK);
+        REQUIRE(field.sequence == i && field.start_tick == (uint64_t)i * UINT64_C(1070460));
+        REQUIRE(field.end_tick == field.start_tick + UINT64_C(766080));
+        REQUIRE(run.actual_tick >= UINT64_C(766080) && run.actual_tick >= field.end_tick &&
+                run.overshoot_ticks == run.actual_tick - field.end_tick);
+        uint8_t ram[4];
+        REQUIRE(gw_peek_memory(m, 0xff0000, ram, sizeof(ram)) == GW_OK);
+        REQUIRE((ram[0] & 0xc0u) == 0xc0u && ram[3] == i);
+        REQUIRE(ram[1] == (i == 0 ? 0x00u : (i == 1 ? 0x6fu : 0x7fu)));
+        REQUIRE(pixels[112u * 320u + 128u] ==
+                (i == 0 ? UINT32_C(0x00ff00) :
+                 (i == 1 ? UINT32_C(0x0000ff) : UINT32_C(0x00ff00))));
+        int16_t samples[GW_AUDIO_QUEUE_FRAMES * 2];
+        gw_audio_read_result audio = INIT(gw_audio_read_result);
+        REQUIRE(gw_audio_read(m, samples, GW_AUDIO_QUEUE_FRAMES, &audio) == GW_OK);
+        uint64_t expected = (run.actual_tick / UINT64_C(53203424)) * UINT64_C(48000) +
+            ((run.actual_tick % UINT64_C(53203424)) * UINT64_C(48000)) / UINT64_C(53203424);
+        REQUIRE(audio.first_index == prior_count && audio.produced == expected - prior_count &&
+                audio.lost == 0);
+        prior_count = expected;
+        printf("audio-E,%u,%llu,%llu,%llu,%llu,%llu,%u,%llu,%llu,%02x,%02x,%06x,%u\n", i,
+            (unsigned long long)field.start_tick, (unsigned long long)field.end_tick,
+            (unsigned long long)run.actual_tick, (unsigned long long)run.overshoot_ticks,
+            (unsigned long long)audio.first_index, audio.produced,
+            (unsigned long long)expected, (unsigned long long)audio.lost, ram[0] & 0xc0u, ram[1],
+            pixels[112u * 320u + 128u], ram[3]);
+    }
     gw_destroy(m);
     return 0;
 }
@@ -391,7 +435,7 @@ int main(int argc, char **argv)
                          UINT64_C(1070460), 0x00ff00u, 0xc0u) ||
         run_silent_image(argv[2], 'U', GW_PROFILE_VA3_NTSC_U, 262,
                          UINT64_C(896040), 0xff0000u, 0x80u) ||
-        check_audio_enabled_e_is_blocked(argv[1])) return 3;
+        run_audio_enabled_auto_e(argv[1])) return 3;
     if (e.bits != 0x80 || e.ticks != 896040 || e.notice != GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED ||
         u.bits != 0x80 || u.ticks != 896040 || u.notice != 0) return 4;
     if (e.counter != 1 || u.counter != 1 || e.color != 0xff0000 || u.color != 0xff0000 || e.pcm != 801 || u.pcm != 801) {
