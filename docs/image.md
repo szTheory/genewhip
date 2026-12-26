@@ -84,7 +84,7 @@ The image path is exposed through `gw_load_rom_image_ex`, the pure
 `gw_image_info`, which is exactly 56 bytes and follows the shared
 exact-size/versioned copy-out contract: zero-initialize, set
 `struct_size = sizeof(struct)` and `version = GW_API_VERSION`. The published
-v0.9.1 image page and archive describe API 12; this source checkout is API 13.
+v0.9.1 archive used API 12. This source checkout uses `GW_API_VERSION` 13.
 `gw_image_info.header_flags` reports decoded SMD/MDX
 header facts through the format's decoded view. The input bound is
 `GW_MAX_IMAGE_SIZE` (`GW_MAX_ROM_SIZE` plus a 512-byte copier header); an input
@@ -140,7 +140,8 @@ successful load:
 - There is no ROM database, no automatic download and no per-title heuristic.
 - The MDX transform is `emulator-derived`/declared-approximate and is not
   proven against a real MDX file.
-- PAL/SECAM automatic region selection remains deferred and unmodeled; no
-  release ships it yet.
+- The published v0.9.1 PAL/SECAM limitation remains in the release record.
+  The current core resolves Europe in AUTO mode and reports PAL timing before
+  execution. PAL runs are blocked pending the scheduler. SECAM remains unsupported.
 - Save states are implemented for the admitted MIT fixtures; rewind and
   run-ahead remain deferred and unmodeled.
