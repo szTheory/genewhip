@@ -574,7 +574,7 @@
     }
   },
   "protected": {
-    "include/genewhip/genewhip.h": "ba152fcfbc459438a6843878fe34857d9c8d43c078d01d6869a1630515ef01dc",
+    "include/genewhip/genewhip.h": "fb85add2668dbf4efef376daa2f56277f7b4de291fb28d7c4946cc8db7056ee5",
     "src/internal.h": "5676ea1e5a7282adb88a64d97af6b72206ed13206462c973acf0f31e6d10162a",
     "src/render.c": "9e7f7b40bc4c0b7d3f0fa8c9808ec37918707e1a87bf246c363680d05f259abf",
     "src/state_digest.c": "9a245acaf881fffe07cb9b25f822faff67b112e3f7a1a565bae7059c31d45993",

@@ -469,10 +469,7 @@ The shared `tools/session` seam stores the latest `gw_load_result`, exposes
 exists, the full VDP observation. Headless prints that same line after the field
 loop and, on the open-failure path, prefixes the machine-NULL load-only form with
 `REJECT: ` so a caller sees the typed stage and reason instead of one opaque ROM
-error. Header metadata never selects a profile or mapper; the one documented
-region declaration is consulted by a bounded classification gate that rejects
-malformed or ambiguous declarations, admits Europe with a typed notice, and
-selects no timing profile.
+error. The session uses explicit NTSC-U. The core validates the region field before applying the request. AUTO callers can query the resolved profile and timing with `gw_get_timing`.
 
 ## API 7 observation additions
 
@@ -624,8 +621,8 @@ before any allocation. The decoded bytes become the machine ROM and the save
 identity (`rom_size`, `rom_digest`), while the container length and digest are
 retained as provenance only (`input_size`, `input_digest`). The single decoded
 allocation happens last; a rejected load or a failed allocation leaves the
-machine, allocation count, owned-bytes current and owned-bytes peak unchanged. A
-PAL notice is read from the decoded region field, not the container header. An
+machine, allocation count, owned-bytes current and owned-bytes peak unchanged. The
+PAL notice reflects the decoded region and the selected profile. An
 MDX container is decoded by the same path: an explicit `MDX` hint decodes even
 without the XOR-hidden `SEGA` marker, while under `AUTO` only `13 05 07 01` at
 input `0x104` selects MDX. The decode skips the four-byte prefix and XORs every

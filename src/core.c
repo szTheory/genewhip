@@ -337,7 +337,7 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
         return GW_ERROR_ROM;
     }
     /* A Europe declaration is admitted with a typed notice; malformed or
-     * ambiguous declarations are unsupported on the only profile. The check
+     * ambiguous declarations are refused before selection. The check
      * sits after the size and vector gates and before allocation, so a rejected
      * load leaves the machine unchanged and every earlier negative keeps its
      * typed reason. A blank or all-zero field is unspecified and accepted. */
@@ -459,8 +459,7 @@ static gw_status load_decoded_image(gw_machine *m, const uint8_t *input, size_t 
     if (status == GW_OK) {
         finish_load_result(result, GW_OK, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_NONE, size, sp, pc);
-        /* The notice is read from the decoded region field, not the container
-         * header, and it selects no timing profile. */
+        /* The notice reflects the decoded declaration and resolved profile. */
         if (result && (region == REGION_CLASS_E || selected_profile == GW_PROFILE_VA3_PAL_E))
             result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
     }
