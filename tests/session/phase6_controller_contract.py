@@ -267,6 +267,28 @@ class ControllerContract(unittest.TestCase):
             self.assertEqual([s["field"] for s in report["samples"]],[1,2,3])
             self.assertEqual([(i["field"],i["desired"]) for i in report["inputs"]],[(1,1),(4,0)])
 
+    def test_field_delta_uses_selected_region_period_and_preserves_overshoot(self):
+        periods = ((b"E  ", 1070460, 2), (b"U  ", 896040, 32))
+        for declaration, period, overshoot in periods:
+            with self.subTest(declaration=declaration):
+                g = Guest()
+                g.data[0x1F0:0x1F3] = declaration
+                g.emit("60fe")
+                h = [0] * 32
+                h[1:7] = [1, 1, 3, 3, 0, 1]
+                h[14] = 0
+                h[30] = 10
+                sections = [[[0xFF0000, 0xFF0000, 2, 0]], [], [], [], [], [], [], []]
+                report = self.execute(g.finish(), compiler.encode_controller(h, sections))
+                self.assertEqual(report["status"], 0)
+                self.assertEqual(report["fields"], 3)
+                self.assertEqual(report["active_ticks"], 3)
+                # The third delivered field ends at 2*period + the 224 active
+                # lines. This distinguishes PAL from a hardcoded NTSC delta.
+                self.assertEqual(report["boundary_calls"], 3)
+                self.assertEqual(report["final_tick"], 2 * period + 766080 + overshoot)
+                self.assertEqual(report["termination"], "active-limit")
+
     def test_frozen_launch_field60_release61(self):
         route=next(r for r in compiler.compile_routes()["routes"] if
                    r["fixture"]=="tank-battle" and r["case"]["id"]=="withhold-early-hit")

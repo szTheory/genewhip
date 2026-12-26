@@ -11,7 +11,7 @@
 #include <unistd.h>
 
 static const gw_config CONFIG = {sizeof(gw_config), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
-    GW_RESET_DETERMINISTIC_ZERO, 1, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}};
+    GW_RESET_DETERMINISTIC_ZERO, 1, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}, 0, 0, 0};
 
 /* addq.l #1,d0 ; bra.s back to the addq: D0 counts completed loop passes. */
 static void counter_rom(uint8_t *rom)
@@ -19,6 +19,12 @@ static void counter_rom(uint8_t *rom)
     rom_init(rom, 1024);
     rom[512] = 0x52; rom[513] = 0x80; /* addq.l #1,d0 */
     rom[514] = 0x60; rom[515] = 0xfc; /* bra.s -4 */
+}
+
+static void region_counter_rom(uint8_t *rom, const char declaration[3])
+{
+    counter_rom(rom);
+    memcpy(rom + 0x1f0, declaration, 3);
 }
 
 static uint32_t d0(const gw_session *s)
@@ -46,6 +52,8 @@ static void stepping_and_pause(void)
     uint64_t before;
     counter_rom(rom);
     CHECK(gw_session_open(&s, &CONFIG, rom, sizeof(rom)) == 0, "open");
+    CHECK(s.timing.profile == GW_PROFILE_VA3_NTSC_U && s.timing.ready &&
+          s.timing.field_ticks == 896040, "session caches explicit U timing");
     CHECK(gw_session_field(&s, &field, &pixels) == (int)GW_ERROR_EMPTY, "no field before first step");
     CHECK(gw_session_step_field(&s) == 0, "step 1");
     CHECK(s.fields == 1 && s.tick >= GW_FIELD_TICKS && s.tick < 2 * GW_FIELD_TICKS, "one field target per step");
@@ -68,6 +76,109 @@ static void stepping_and_pause(void)
     gw_session_close(&control);
     gw_session_close(&s);
     CHECK(s.machine == NULL, "close clears the machine");
+}
+
+static void automatic_timing_and_replacement(void)
+{
+    static const char u_decl[3] = {'U', ' ', ' '};
+    static const char e_decl[3] = {'E', ' ', ' '};
+    static const char bad_decl[3] = {'X', ' ', ' '};
+    uint8_t u_rom[1024], e_rom[1024], bad_rom[1024];
+    gw_config auto_config = CONFIG, explicit_u = CONFIG;
+    gw_session active, independent, forced, replayed;
+    gw_input_log log;
+    const uint64_t u_period = UINT64_C(896040), e_period = UINT64_C(1070460);
+    region_counter_rom(u_rom, u_decl);
+    region_counter_rom(e_rom, e_decl);
+    region_counter_rom(bad_rom, bad_decl);
+    auto_config.profile = GW_PROFILE_AUTO;
+    auto_config.audio_rate_hz = 48000;
+    CHECK(gw_input_log_init(&log) == 0, "region log init");
+
+    CHECK(gw_session_open(&active, &auto_config, u_rom, sizeof(u_rom)) == 0, "AUTO U open");
+    CHECK(active.timing.profile == GW_PROFILE_VA3_NTSC_U &&
+          active.timing.reason == GW_TIMING_REASON_DECLARATION && active.timing.field_ticks == u_period,
+          "AUTO resolves U declaration");
+    CHECK(gw_session_attach_log(&active, &log, GW_SESSION_RECORD) == 0, "attach region log");
+    gw_session_set_input(&active, 0, GW_BUTTON_A);
+    CHECK(gw_session_step_field(&active) == 0 && log.count == 1 && log.entries[0].tick == u_period,
+          "U host input uses selected field target");
+    CHECK(gw_session_reset(&active) == 0 && log.count == 2 && log.entries[1].tick == 2 * u_period,
+          "U reset uses selected next target");
+
+    CHECK(gw_session_replace_rom(&active, e_rom, sizeof(e_rom)) == 0, "AUTO U to E replacement");
+    CHECK(active.timing.profile == GW_PROFILE_VA3_PAL_E &&
+          active.timing.reason == GW_TIMING_REASON_DECLARATION && active.timing.field_ticks == e_period,
+          "replacement publishes selected E timing with machine");
+    CHECK(active.fields == 0 && active.tick == 0 && active.next_target == e_period && log.count == 0,
+          "successful replacement resets counters and record log on E grid");
+    gw_session_set_input(&active, 0, GW_BUTTON_B);
+    CHECK(gw_session_step_field(&active) == 0 && active.tick >= e_period &&
+          active.next_target == 2 * e_period && active.fields == 1 && active.audio_total_frames > 0 &&
+          log.count == 1 && log.entries[0].tick == e_period,
+          "E first target and host input use selected period");
+    CHECK(gw_session_reset(&active) == 0 && log.count == 2 &&
+          log.entries[1].kind == GW_LOG_RESET && log.entries[1].tick == 2 * e_period,
+          "E reset is recorded at the selected next target");
+    CHECK(gw_session_step_field(&active) == 0 && active.fields == 2 &&
+          active.next_target == 3 * e_period, "E second target follows selected cadence");
+    CHECK(gw_session_open(&replayed, &auto_config, e_rom, sizeof(e_rom)) == 0 &&
+          gw_session_attach_log(&replayed, &log, GW_SESSION_REPLAY) == 0,
+          "open E replay session");
+    CHECK(gw_session_step_field(&replayed) == 0 && gw_session_step_field(&replayed) == 0 &&
+          replayed.fields == active.fields && replayed.resets == active.resets &&
+          replayed.tick == active.tick && d0(&replayed) == d0(&active) &&
+          replayed.audio_total_frames == active.audio_total_frames,
+          "E input and reset replay match counters, machine and audio");
+    gw_session_close(&replayed);
+    {
+        gw_machine *old_machine = active.machine;
+        uint64_t old_tick = active.tick, old_target = active.next_target;
+        uint64_t old_audio = active.audio_total_frames, old_fields = active.fields;
+        CHECK(gw_session_replace_rom(&active, bad_rom, sizeof(bad_rom)) == (int)GW_ERROR_ROM,
+              "malformed replacement is rejected");
+        CHECK(active.machine == old_machine && active.tick == old_tick && active.next_target == old_target &&
+              active.audio_total_frames == old_audio && active.fields == old_fields &&
+              active.timing.profile == GW_PROFILE_VA3_PAL_E && active.timing.field_ticks == e_period,
+              "rejected replacement preserves machine timing, target, fields and audio");
+        CHECK(active.load_result.reason == GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED,
+              "rejected replacement keeps typed region refusal");
+    }
+    CHECK(gw_session_step_field(&active) == 0 && active.next_target == 4 * e_period,
+          "E continues on preserved target after rejection");
+    CHECK(gw_session_replace_rom(&active, u_rom, sizeof(u_rom)) == 0 &&
+          active.timing.profile == GW_PROFILE_VA3_NTSC_U && active.timing.field_ticks == u_period &&
+          active.fields == 0 && active.tick == 0 && active.next_target == u_period &&
+          active.audio_total_frames == 0 && log.count == 0,
+          "AUTO E to U replacement resets state and adopts U timing");
+    CHECK(gw_session_step_field(&active) == 0 && active.fields == 1 &&
+          active.next_target == 2 * u_period && active.audio_total_frames > 0,
+          "U first target and audio counter use the reselected period");
+
+    CHECK(gw_session_open(&independent, &auto_config, u_rom, sizeof(u_rom)) == 0 &&
+          independent.timing.field_ticks == u_period, "independent U session keeps its timing");
+    CHECK(gw_session_step_field(&independent) == 0 && independent.next_target == 2 * u_period,
+          "independent session steps on U grid");
+
+    explicit_u.profile = GW_PROFILE_VA3_NTSC_U;
+    CHECK(gw_session_open(&forced, &explicit_u, e_rom, sizeof(e_rom)) == 0 &&
+          forced.timing.profile == GW_PROFILE_VA3_NTSC_U &&
+          forced.timing.reason == GW_TIMING_REASON_EXPLICIT &&
+          (forced.load_result.flags & GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED),
+          "explicit U on E preserves admission notice");
+    CHECK(gw_session_replace_rom(&forced, e_rom, sizeof(e_rom)) == 0 &&
+          forced.timing.profile == GW_PROFILE_VA3_NTSC_U &&
+          forced.timing.reason == GW_TIMING_REASON_EXPLICIT,
+          "explicit override survives replacement");
+
+    gw_session_close(&forced);
+    gw_session_close(&independent);
+    gw_session_close(&active);
+    CHECK(gw_session_open(&active, &auto_config, u_rom, sizeof(u_rom)) == 0 &&
+          active.timing.profile == GW_PROFILE_VA3_NTSC_U && active.fields == 0 &&
+          active.next_target == u_period, "fresh reopen starts with resolved U timing");
+    gw_session_close(&active);
+    gw_input_log_free(&log);
 }
 
 static void reset_behavior(void)
@@ -252,6 +363,7 @@ int main(void)
 {
     reset_after_unsupported_stop();
     stepping_and_pause();
+    automatic_timing_and_replacement();
     reset_behavior();
     invalid_open();
     config_version_open();

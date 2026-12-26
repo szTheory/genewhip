@@ -422,7 +422,7 @@ static int route_controller_run(gw_session *session, const gw_route_controller *
     while (!status && session->fields < h[3] && r->active < h[4]) {
         uint64_t old_fields = session->fields;
         int instruction_probe = session->route_instruction_probe;
-        uint64_t delta = h[2] == 2 || instruction_probe ? 1 : GW_FIELD_TICKS;
+        uint64_t delta = h[2] == 2 || instruction_probe ? 1 : session->timing.field_ticks;
         /* GWRC queues only pad events, never reset. While STOP waits, a normal
          * instruction cannot resume until an IRQ entry completes (44 CPU
          * clocks/308 master ticks in this core's documented public model).

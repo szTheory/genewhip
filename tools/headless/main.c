@@ -34,6 +34,8 @@ static int usage(void)
           "                 [--audio-rate N] [--dump-audio FILE] [--dump-audio-trace FILE]\n"
           "                 [--dump-instruction-trace FILE]\n"
           "                 [--save FILE --save-profile none|sram-8k]\n"
+          "                 [--region auto|U|J|E] [--print-timing]\n"
+          "                 [--stop-on-unsupported]\n"
           "                 [--print-image-info]\n"
           "                 [--mapper none|sega]\n"
           "  devices: pad3 | none\n", stderr);
@@ -279,10 +281,43 @@ static int parse_device(const char *text, uint32_t *device)
     return 1;
 }
 
+static const char *timing_profile_name(uint32_t profile)
+{
+    switch (profile) {
+    case GW_PROFILE_VA3_NTSC_U: return "U";
+    case GW_PROFILE_VA3_NTSC_J: return "J";
+    case GW_PROFILE_VA3_PAL_E: return "E";
+    default: return "unknown";
+    }
+}
+
+static const char *timing_reason_name(uint32_t reason)
+{
+    switch (reason) {
+    case GW_TIMING_REASON_EXPLICIT: return "explicit";
+    case GW_TIMING_REASON_DECLARATION: return "declaration";
+    case GW_TIMING_REASON_BLANK_FALLBACK: return "blank-fallback";
+    default: return "unknown";
+    }
+}
+
+static int print_timing(const gw_session *session)
+{
+    const gw_timing_info *timing = &session->timing;
+    return fprintf(stdout,
+        "{\"schema\":\"genewhip-timing-v1\",\"profile\":\"%s\",\"reason\":\"%s\","
+        "\"ready\":%s,\"master_hz\":%llu,\"line_ticks\":%u,\"lines_per_field\":%u,"
+        "\"field_ticks\":%u,\"load_flags\":%u}\n",
+        timing_profile_name(timing->profile), timing_reason_name(timing->reason),
+        timing->ready ? "true" : "false", (unsigned long long)timing->master_hz,
+        timing->line_ticks, timing->lines_per_field, timing->field_ticks,
+        session->load_result.flags) < 0;
+}
+
 int main(int argc, char **argv)
 {
-    gw_config config = {sizeof(gw_config), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
-        GW_RESET_DETERMINISTIC_ZERO, 0, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}, 0};
+    gw_config config = {sizeof(gw_config), GW_API_VERSION, GW_PROFILE_AUTO,
+        GW_RESET_DETERMINISTIC_ZERO, 0, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}, 0, 0, 0};
     gw_session session;
     gw_input_log log;
     const char *rom_path = NULL, *replay_path = NULL, *record_path = NULL, *reason = NULL, *dump_dir = NULL;
@@ -297,6 +332,8 @@ int main(int argc, char **argv)
     int route_probe_only = 0;
     int route_probe_stack_before_a7 = 0;
     int print_image_info = 0;
+    int print_timing_info = 0;
+    int stop_on_unsupported = 0;
     gw_session_route_plan route_plan = {0};
     FILE *route_report = NULL;
     FILE *audio_out = NULL;
@@ -369,6 +406,17 @@ int main(int argc, char **argv)
             route_report_path = argv[++i];
         } else if (!strcmp(argv[i], "--save") && i + 1 < argc) {
             save_path = argv[++i];
+        } else if (!strcmp(argv[i], "--region") && i + 1 < argc) {
+            const char *region = argv[++i];
+            if (!strcmp(region, "auto")) config.profile = GW_PROFILE_AUTO;
+            else if (!strcmp(region, "U")) config.profile = GW_PROFILE_VA3_NTSC_U;
+            else if (!strcmp(region, "J")) config.profile = GW_PROFILE_VA3_NTSC_J;
+            else if (!strcmp(region, "E")) config.profile = GW_PROFILE_VA3_PAL_E;
+            else return usage();
+        } else if (!strcmp(argv[i], "--print-timing")) {
+            print_timing_info = 1;
+        } else if (!strcmp(argv[i], "--stop-on-unsupported")) {
+            stop_on_unsupported = 1;
         } else if (!strcmp(argv[i], "--save-profile") && i + 1 < argc) {
             if (!strcmp(argv[i + 1], "none")) config.save_profile = GW_SAVE_PROFILE_NONE;
             else if (!strcmp(argv[i + 1], "sram-8k")) config.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
@@ -436,6 +484,7 @@ int main(int argc, char **argv)
     }
     if (replay_path) (void)gw_session_attach_log(&session, &log, GW_SESSION_REPLAY);
     else if (record_path) (void)gw_session_attach_log(&session, &log, GW_SESSION_RECORD);
+    if (print_timing_info && print_timing(&session)) exit_code = 1;
     if (print_image_info) (void)gw_session_print_image_info(&session, stdout, "headless");
     if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT && save_path) {
         gw_save_info info = {0};
@@ -531,6 +580,7 @@ int main(int argc, char **argv)
             exit_code = 1;
             break;
         }
+        if (stop_on_unsupported && gw_session_unsupported_stop(&session)) break;
         if (gw_session_print_field(&session, stdout) != 0) { exit_code = 1; break; }
         if (dump_dir && dump_field(&session, dump_dir, 0) != 0) {
             fputs("ERROR: could not write the field dump\n", stderr);
