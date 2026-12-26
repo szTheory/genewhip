@@ -908,7 +908,7 @@ if(BUILD_TESTING)
   # stale "no serialize" / "no snapshot" claim across the public header, docs/,
   # the shipped packaging metadata and the generated package metadata strings.
   # It also asserts the v0.9.0 Deck human-observation row, the PRIV-01 state
-  # invariants and the live API-12 surface. It reads only tracked files, so it
+  # invariants and the live API-13 surface. It reads only tracked files, so it
   # registers unconditionally.
   add_test(NAME phase48_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase48_release_docs_contract.py)

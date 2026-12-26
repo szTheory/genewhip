@@ -8,10 +8,11 @@ roster's only additions over v0.8 are the state documentation and the admitted
 state-stress fixture.
 
 REL-05's success criterion says the ``v09`` contract replaces the live ``API-10``
-assertions, but the Phase 45 state fan-out already moved the live public header
-to API 12 (the retired ``v08_package_contract`` asserts 12 at its header check).
-The API version is not a release identity, so this contract asserts API 12 and
-records the supersession here rather than editing the requirement text.
+assertions. The later API history is separate: Phase 45 moved the header to API 11,
+Phase 46 moved it to API 12, and Phase 50 moves the live source to API 13. The
+retired ``v08_package_contract`` still records its API 12 check. API version is not
+a release identity, so this contract checks the current API 13 without changing
+the historical v0.9.1 package facts.
 
 The twin check is the REL-05 release-verification hook carried over from the
 retired v0.8 contract: the packager copies each roster member from its ``source``
@@ -365,8 +366,8 @@ def main() -> int:
     check(len(set(literals.values())) == 1, f"version literals drift: {literals!r}")
 
     header = (ROOT / "include/genewhip/genewhip.h").read_text(encoding="utf-8")
-    check("#define GW_API_VERSION UINT32_C(12)" in header,
-          "live development header is not API 12 (the version bump must not change the API)")
+    check("#define GW_API_VERSION UINT32_C(13)" in header,
+          "live development header is not API 13")
 
     check_registry()
     check_release_body()

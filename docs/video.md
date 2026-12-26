@@ -1,4 +1,4 @@
-# Video contract (API 12)
+# Video contract (API 13)
 
 This page is the contract for the field query, VDP timing, write FIFO, DMA,
 unsupported-mode stops, background planes A and B, the window plane, scrolling, priority,
@@ -206,12 +206,16 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 
 ## Timing model
 
-The only timing profile is NTSC. No PAL timing profile is added: a Europe-declared
-cartridge is admitted at load with `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` and
-still runs on the NTSC raster and rate, so its PAL timing is explicitly
-unmodeled. The PAL status bit (`GW_OBSERVATION_STATUS_PAL`) remains clear. The
-typed notice records admission only; it is not a PAL-timing or speed-correctness
-claim.
+The desktop host continues to request explicit NTSC-U. API 13 also exposes the
+decoded selection through `gw_get_timing`: an AUTO request can report the E timing
+tuple for a Europe declaration, but that profile has `ready = 0` and all run calls
+are rejected before execution. The desktop runner therefore has no PAL execution
+path. A Europe declaration loaded under explicit U still carries
+`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; the PAL status bit
+(`GW_OBSERVATION_STATUS_PAL`) remains clear on the running NTSC-U profile. The
+typed notice records declaration admission only; it is not a PAL timing or
+speed-correctness claim. The historical 312/313-line source disagreement remains
+unknown; API 13's 313-line E tuple is query data only.
 
 - Stopped CPU (plan 02-18): while the CPU is in STOP, time advances to the next of the
   next line boundary, a scheduled VINT or HINT, the next queued event and the run target,

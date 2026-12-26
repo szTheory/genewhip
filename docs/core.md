@@ -165,11 +165,18 @@ returns `GW_ERROR_ROM` with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage.
 API 13 accepts U, J, E and AUTO requests. AUTO chooses U, then J, then E for mixed
 declarations; valid explicit requests override declarations, while malformed
 declarations reject before override. Blank declarations fall back to U. The
-`gw_get_timing` query reports the resolved profile, reason, rate and raster before
-execution. E readiness is false and every run request returns `GW_ERROR_UNSUPPORTED`
-without touching the result or machine. An E-only declaration retains the typed
-unmodeled-PAL notice even under explicit U. A successful replacement copies bytes and cold-initializes;
-a failed replacement retains ROM, RAM, CPU, time, counters and queued events.
+After a successful load, call `gw_get_timing` before running to read the resolved
+profile, selection reason, readiness, master rate and raster tuple. Initialize
+`gw_timing_info` with its exact `struct_size` and `version`; `ARGUMENT`, `VERSION`
+and `NOT_LOADED` failures leave it unchanged. U and J are ready with 262 lines,
+896040 ticks per field, 3420 ticks per line and a 53693175 Hz master clock. E
+reports 313 lines, 1070460 ticks per field, 3420 ticks per line and 53203424 Hz,
+but readiness is false: every run request returns `GW_ERROR_UNSUPPORTED` without
+touching its result or machine. The E tuple is query data, not an executable PAL
+scheduler or a PAL timing claim. An E-only declaration retains the typed
+unmodeled-PAL notice even under explicit U. A successful replacement copies bytes
+and cold-initializes; a failed replacement retains ROM, RAM, CPU, time, counters
+and queued events.
 
 ## Time and state
 
