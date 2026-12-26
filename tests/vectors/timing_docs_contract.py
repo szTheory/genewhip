@@ -52,8 +52,8 @@ LIVE_API_DOCUMENTS = {
     "README.md": ("API 13",),
     "packaging/README.md": ("API 13",),
     "docs/image.md": ("source checkout is API 13", "PAL V28 profile at supported audio rates"),
-    "docs/libretro.md": ("API 13's `gw_get_timing`", "explicit `GW_PROFILE_VA3_NTSC_U`",
-                         "all supported audio rates"),
+    "docs/libretro.md": ("API 13 `gw_get_timing` tuple", "requests `GW_PROFILE_AUTO`",
+                         "before the first `retro_run`", "all supported audio rates"),
     "docs/core.md": ("API 13", "## API 10 decoded header facts",
                      "API 10 changes `gw_image_info.header_flags`",
                      "### Field descriptor contract (API 8)",
@@ -74,6 +74,7 @@ STALE_RASTER_CLAIMS = (
     ("docs/image.md", "PAL runs are blocked pending the scheduler"),
     ("docs/image.md", "PAL V28 profile when audio is disabled"),
     ("docs/libretro.md", "PAL execution remains unavailable"),
+    ("docs/libretro.md", "explicit `GW_PROFILE_VA3_NTSC_U`"),
     ("docs/libretro.md", "core can execute the selected PAL V28 profile with audio disabled"),
 )
 
