@@ -81,14 +81,16 @@ static void stepping_and_pause(void)
 static void automatic_timing_and_replacement(void)
 {
     static const char u_decl[3] = {'U', ' ', ' '};
+    static const char j_decl[3] = {'J', ' ', ' '};
     static const char e_decl[3] = {'E', ' ', ' '};
     static const char bad_decl[3] = {'X', ' ', ' '};
-    uint8_t u_rom[1024], e_rom[1024], bad_rom[1024];
+    uint8_t u_rom[1024], j_rom[1024], e_rom[1024], bad_rom[1024];
     gw_config auto_config = CONFIG, explicit_u = CONFIG;
-    gw_session active, independent, forced, replayed;
+    gw_session active, independent, forced, replayed, japanese;
     gw_input_log log;
     const uint64_t u_period = UINT64_C(896040), e_period = UINT64_C(1070460);
     region_counter_rom(u_rom, u_decl);
+    region_counter_rom(j_rom, j_decl);
     region_counter_rom(e_rom, e_decl);
     region_counter_rom(bad_rom, bad_decl);
     auto_config.profile = GW_PROFILE_AUTO;
@@ -99,6 +101,11 @@ static void automatic_timing_and_replacement(void)
     CHECK(active.timing.profile == GW_PROFILE_VA3_NTSC_U &&
           active.timing.reason == GW_TIMING_REASON_DECLARATION && active.timing.field_ticks == u_period,
           "AUTO resolves U declaration");
+    {
+        uint64_t period = 0;
+        CHECK(gw_session_field_period_ns(&active.timing, &period) == 0 &&
+              period == UINT64_C(16688154), "U host period uses selected timing tuple");
+    }
     CHECK(gw_session_attach_log(&active, &log, GW_SESSION_RECORD) == 0, "attach region log");
     gw_session_set_input(&active, 0, GW_BUTTON_A);
     CHECK(gw_session_step_field(&active) == 0 && log.count == 1 && log.entries[0].tick == u_period,
@@ -110,6 +117,11 @@ static void automatic_timing_and_replacement(void)
     CHECK(active.timing.profile == GW_PROFILE_VA3_PAL_E &&
           active.timing.reason == GW_TIMING_REASON_DECLARATION && active.timing.field_ticks == e_period,
           "replacement publishes selected E timing with machine");
+    {
+        uint64_t period = 0;
+        CHECK(gw_session_field_period_ns(&active.timing, &period) == 0 &&
+              period == UINT64_C(20120133), "E replacement refreshes host period");
+    }
     CHECK(active.fields == 0 && active.tick == 0 && active.next_target == e_period && log.count == 0,
           "successful replacement resets counters and record log on E grid");
     gw_session_set_input(&active, 0, GW_BUTTON_B);
@@ -141,6 +153,11 @@ static void automatic_timing_and_replacement(void)
               active.audio_total_frames == old_audio && active.fields == old_fields &&
               active.timing.profile == GW_PROFILE_VA3_PAL_E && active.timing.field_ticks == e_period,
               "rejected replacement preserves machine timing, target, fields and audio");
+        {
+            uint64_t period = 0;
+            CHECK(gw_session_field_period_ns(&active.timing, &period) == 0 &&
+                  period == UINT64_C(20120133), "rejected replacement preserves the host period");
+        }
         CHECK(active.load_result.reason == GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED,
               "rejected replacement keeps typed region refusal");
     }
@@ -151,6 +168,11 @@ static void automatic_timing_and_replacement(void)
           active.fields == 0 && active.tick == 0 && active.next_target == u_period &&
           active.audio_total_frames == 0 && log.count == 0,
           "AUTO E to U replacement resets state and adopts U timing");
+    {
+        uint64_t period = 0;
+        CHECK(gw_session_field_period_ns(&active.timing, &period) == 0 &&
+              period == UINT64_C(16688154), "U replacement restores NTSC host period");
+    }
     CHECK(gw_session_step_field(&active) == 0 && active.fields == 1 &&
           active.next_target == 2 * u_period && active.audio_total_frames > 0,
           "U first target and audio counter use the reselected period");
@@ -170,6 +192,22 @@ static void automatic_timing_and_replacement(void)
           forced.timing.profile == GW_PROFILE_VA3_NTSC_U &&
           forced.timing.reason == GW_TIMING_REASON_EXPLICIT,
           "explicit override survives replacement");
+    {
+        uint64_t period = 0;
+        CHECK(gw_session_field_period_ns(&forced.timing, &period) == 0 &&
+              period == UINT64_C(16688154), "forced U keeps its NTSC host period");
+    }
+
+    CHECK(gw_session_open(&japanese, &auto_config, j_rom, sizeof(j_rom)) == 0 &&
+          japanese.timing.profile == GW_PROFILE_VA3_NTSC_J &&
+          japanese.timing.reason == GW_TIMING_REASON_DECLARATION && japanese.timing.field_ticks == u_period,
+          "AUTO selects the J twin on the NTSC cadence");
+    {
+        uint64_t period = 0;
+        CHECK(gw_session_field_period_ns(&japanese.timing, &period) == 0 &&
+              period == UINT64_C(16688154), "J host period uses selected timing tuple");
+    }
+    gw_session_close(&japanese);
 
     gw_session_close(&forced);
     gw_session_close(&independent);
@@ -202,6 +240,40 @@ static void reset_behavior(void)
     CHECK(after_two < after_one + after_one / 2, "reset zeroed the guest counter at the current tick");
     CHECK(gw_session_field(&s, &field, &pixels) == 0 && field.sequence == 1, "next field still publishes after reset");
     gw_session_close(&control);
+    gw_session_close(&s);
+}
+
+static void field_period_and_guest_clock_independence(void)
+{
+    static const char e_decl[3] = {'E', ' ', ' '};
+    uint8_t rom[1024];
+    gw_config config = CONFIG;
+    gw_session s;
+    gw_timing_info invalid = {0};
+    uint64_t period = UINT64_C(77), host_deadline = UINT64_C(1000);
+    region_counter_rom(rom, e_decl);
+    config.profile = GW_PROFILE_AUTO;
+    CHECK(gw_session_open(&s, &config, rom, sizeof(rom)) == 0, "open E for host period test");
+    CHECK(gw_session_field_period_ns(&s.timing, &period) == 0 &&
+          period == UINT64_C(20120133), "E period uses exact integer floor conversion");
+    CHECK(gw_session_field_period_ns(&invalid, &period) != 0 && period == UINT64_C(20120133),
+          "unready timing is rejected without overwriting output");
+    invalid.ready = 1;
+    invalid.field_ticks = 1;
+    CHECK(gw_session_field_period_ns(&invalid, &period) != 0 && period == UINT64_C(20120133),
+          "zero selected clock is rejected without overwriting output");
+    invalid.master_hz = UINT64_MAX;
+    CHECK(gw_session_field_period_ns(&invalid, &period) != 0 && period == UINT64_C(20120133),
+          "sub-nanosecond period is rejected without overwriting output");
+    for (int i = 0; i < 3; ++i) {
+        host_deadline += period;
+        if (i == 0) host_deadline += UINT64_C(900000000); /* Host lateness does not enter the core. */
+        CHECK(gw_session_step_field(&s) == 0, "E field step ignores host deadline");
+        CHECK(s.next_target == (uint64_t)(i + 2) * UINT64_C(1070460),
+              "guest target advances only by selected field ticks");
+    }
+    CHECK(host_deadline > period * 3 && s.tick >= UINT64_C(3211380),
+          "host deadline and emulated tick remain independent clocks");
     gw_session_close(&s);
 }
 
@@ -364,6 +436,7 @@ int main(void)
     reset_after_unsupported_stop();
     stepping_and_pause();
     automatic_timing_and_replacement();
+    field_period_and_guest_clock_independence();
     reset_behavior();
     invalid_open();
     config_version_open();

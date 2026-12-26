@@ -10,6 +10,53 @@ static uint16_t read_le16(const uint8_t *p);
 static uint32_t read_le32(const uint8_t *p);
 static uint64_t read_le64(const uint8_t *p);
 
+static const char *timing_profile_name(uint32_t profile)
+{
+    switch (profile) {
+    case GW_PROFILE_VA3_NTSC_U: return "U";
+    case GW_PROFILE_VA3_NTSC_J: return "J";
+    case GW_PROFILE_VA3_PAL_E: return "E";
+    default: return "unknown";
+    }
+}
+
+static const char *timing_reason_name(uint32_t reason)
+{
+    switch (reason) {
+    case GW_TIMING_REASON_EXPLICIT: return "explicit";
+    case GW_TIMING_REASON_DECLARATION: return "declaration";
+    case GW_TIMING_REASON_BLANK_FALLBACK: return "blank-fallback";
+    default: return "unknown";
+    }
+}
+
+int gw_session_field_period_ns(const gw_timing_info *timing, uint64_t *out)
+{
+    uint64_t numerator, period;
+    if (!timing || !out || !timing->ready || !timing->field_ticks || !timing->master_hz) return -1;
+    /* field_ticks is uint32_t, so its largest product with 1e9 fits uint64_t. */
+    numerator = (uint64_t)timing->field_ticks * UINT64_C(1000000000);
+    period = numerator / timing->master_hz;
+    if (!period) return -1;
+    *out = period;
+    return 0;
+}
+
+int gw_session_print_timing(const gw_session *session, FILE *out)
+{
+    const gw_timing_info *timing;
+    if (!session || !out || !session->machine || !session->timing.ready) return 1;
+    timing = &session->timing;
+    return fprintf(out,
+        "{\"schema\":\"genewhip-timing-v1\",\"profile\":\"%s\",\"reason\":\"%s\","
+        "\"ready\":%s,\"master_hz\":%llu,\"line_ticks\":%u,\"lines_per_field\":%u,"
+        "\"field_ticks\":%u,\"load_flags\":%u}\n",
+        timing_profile_name(timing->profile), timing_reason_name(timing->reason),
+        timing->ready ? "true" : "false", (unsigned long long)timing->master_hz,
+        timing->line_ticks, timing->lines_per_field, timing->field_ticks,
+        session->load_result.flags) < 0;
+}
+
 /* gw_classify_config fills the typed result for every configuration rejection
  * except VERSION: a config struct_size/version mismatch leaves a non-NULL result
  * unchanged by contract. gw_session_open/replace_rom rely on the result for the

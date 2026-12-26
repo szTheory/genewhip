@@ -232,8 +232,11 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 
 ## Timing model
 
-The desktop host continues to request explicit NTSC-U. API 13 exposes the decoded
-selection through `gw_get_timing`: AUTO can select E and report the PAL tuple.
+The desktop host defaults to AUTO and paces from the selected field tuple. API 13
+exposes the decoded selection through `gw_get_timing`: AUTO can select E and report
+the PAL tuple. Host field periods use the floored integer nanosecond conversion of
+`field_ticks * 1,000,000,000 / master_hz`; this deadline does not alter the guest's
+integer tick targets. A successful content replacement refreshes the host period.
 Selected E is ready at every supported audio rate (`8000..192000 Hz`); rate zero
 also remains a ready, silent configuration. A Europe declaration loaded under explicit U still carries
 `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; the PAL status bit

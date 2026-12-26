@@ -281,39 +281,6 @@ static int parse_device(const char *text, uint32_t *device)
     return 1;
 }
 
-static const char *timing_profile_name(uint32_t profile)
-{
-    switch (profile) {
-    case GW_PROFILE_VA3_NTSC_U: return "U";
-    case GW_PROFILE_VA3_NTSC_J: return "J";
-    case GW_PROFILE_VA3_PAL_E: return "E";
-    default: return "unknown";
-    }
-}
-
-static const char *timing_reason_name(uint32_t reason)
-{
-    switch (reason) {
-    case GW_TIMING_REASON_EXPLICIT: return "explicit";
-    case GW_TIMING_REASON_DECLARATION: return "declaration";
-    case GW_TIMING_REASON_BLANK_FALLBACK: return "blank-fallback";
-    default: return "unknown";
-    }
-}
-
-static int print_timing(const gw_session *session)
-{
-    const gw_timing_info *timing = &session->timing;
-    return fprintf(stdout,
-        "{\"schema\":\"genewhip-timing-v1\",\"profile\":\"%s\",\"reason\":\"%s\","
-        "\"ready\":%s,\"master_hz\":%llu,\"line_ticks\":%u,\"lines_per_field\":%u,"
-        "\"field_ticks\":%u,\"load_flags\":%u}\n",
-        timing_profile_name(timing->profile), timing_reason_name(timing->reason),
-        timing->ready ? "true" : "false", (unsigned long long)timing->master_hz,
-        timing->line_ticks, timing->lines_per_field, timing->field_ticks,
-        session->load_result.flags) < 0;
-}
-
 int main(int argc, char **argv)
 {
     gw_config config = {sizeof(gw_config), GW_API_VERSION, GW_PROFILE_AUTO,
@@ -484,7 +451,7 @@ int main(int argc, char **argv)
     }
     if (replay_path) (void)gw_session_attach_log(&session, &log, GW_SESSION_REPLAY);
     else if (record_path) (void)gw_session_attach_log(&session, &log, GW_SESSION_RECORD);
-    if (print_timing_info && print_timing(&session)) exit_code = 1;
+    if (print_timing_info && gw_session_print_timing(&session, stdout)) exit_code = 1;
     if (print_image_info) (void)gw_session_print_image_info(&session, stdout, "headless");
     if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT && save_path) {
         gw_save_info info = {0};

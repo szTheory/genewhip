@@ -67,6 +67,43 @@ def validate_targets(doc):
     return rows
 
 
+def validate_desktop_pacing_source(source):
+    required = (
+        "GW_PROFILE_AUTO", "gw_session_field_period_ns(&r.session.timing, &period_ns)",
+        "next_ns += period_ns", "pacing_generation++", "--region", "--print-timing")
+    missing = [token for token in required if token not in source]
+    assert not missing, f"desktop timing consumer is not bound to selected session timing: {missing}"
+    assert "GW_API_VERSION, GW_PROFILE_AUTO," in source, "desktop configuration must default to AUTO"
+    assert source.count("gw_session_field_period_ns(&r.session.timing, &period_ns)") >= 3, \
+        "initial and replacement pacing must use the selected tuple"
+    assert "GW_FIELD_TICKS" not in source and "GW_MASTER_HZ" not in source, \
+        "desktop pacing must not use the old fixed NTSC constants"
+
+
+def validate_desktop_pacing_controls():
+    source = (ROOT / "tools/desktop/main_sdl.c").read_text()
+    session = (ROOT / "tools/session/session.c").read_text()
+    headless = (ROOT / "tools/headless/main.c").read_text()
+    validate_desktop_pacing_source(source)
+    assert "gw_session_field_period_ns" in session and "timing->field_ticks" in session and \
+        "timing->master_hz" in session, "offline host period helper must use the selected tuple"
+    assert "gw_session_print_timing(&session, stdout)" in headless and \
+        "gw_session_print_timing(&r.session, stdout)" in source, \
+        "headless and desktop must share timing report formatting"
+    mutants = (
+        source.replace("GW_PROFILE_AUTO", "GW_PROFILE_VA3_NTSC_U", 1),
+        source.replace("gw_session_field_period_ns(&r.session.timing, &period_ns)",
+                       "period_ns = ((uint64_t)GW_FIELD_TICKS * UINT64_C(1000000000)) / GW_MASTER_HZ", 1),
+    )
+    for mutant in mutants:
+        try:
+            validate_desktop_pacing_source(mutant)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("fixed NTSC period or explicit-U desktop default passed source guard")
+
+
 def state_crc(data):
     return zlib.crc32(data[:32] + data[36:]) & 0xffffffff
 
@@ -127,6 +164,7 @@ def main():
     parser.add_argument("--phase51-helper")
     args = parser.parse_args()
     helper = pathlib.Path(args.helper).resolve()
+    validate_desktop_pacing_controls()
     e_path, u_path = ROOT / E_FIXTURE, ROOT / U_FIXTURE
     doc = json.loads(LEDGER.read_text())
     spec = importlib.util.spec_from_file_location(

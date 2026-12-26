@@ -475,7 +475,14 @@ The shared `tools/session` seam stores the latest `gw_load_result`, exposes
 exists, the full VDP observation. Headless prints that same line after the field
 loop and, on the open-failure path, prefixes the machine-NULL load-only form with
 `REJECT: ` so a caller sees the typed stage and reason instead of one opaque ROM
-error. The session uses explicit NTSC-U. The core validates the region field before applying the request. AUTO callers can query the resolved profile and timing with `gw_get_timing`.
+error. Session clients default to AUTO, and `--region auto|U|J|E` selects automatic
+or explicit timing. The headless and desktop `--print-timing` switch share one
+`genewhip-timing-v1` formatter. Desktop host periods are derived from the ready
+session tuple using floor(`field_ticks * 1,000,000,000 / master_hz`); successful
+content adoption refreshes the host deadline, while failed replacement preserves
+the existing session. These host waits do not enter emulated time. The core
+validates the region field before applying the request. AUTO callers can query the
+resolved profile and timing with `gw_get_timing`.
 
 ## API 7 observation additions
 

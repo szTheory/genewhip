@@ -104,6 +104,7 @@ static int dump_audio_frames(FILE *out, const int16_t *frames, uint32_t count)
 static int usage(void)
 {
     fputs("usage: genewhip-desktop [--fields N] [--host-script FILE] [--scale N]\n"
+          "       [--region auto|U|J|E] [--print-timing]\n"
           "       [--record LOG | --replay LOG] [--dump-audio FILE] [--print-field-hashes] [--stats FILE]\n"
           "       [--print-image-info]\n"
           "       [--route-plan FILE --route-report FILE]\n"
@@ -217,6 +218,7 @@ typedef struct runner {
     int tex_w, tex_h;
     int quit;
     uint64_t reset_count_before_loads;
+    uint64_t pacing_generation;
     uint64_t paused_fields;
     int unsupported_shown;
     char name[96];
@@ -560,6 +562,7 @@ static void load_dropped(runner *r, const char *path)
         return;
     }
     r->reset_count_before_loads += prior_resets;
+    r->pacing_generation++;
     memcpy(r->name, name, sizeof(r->name));
     r->unsupported_shown = 0;
     runner_audio_reprime(r->audio);
@@ -912,11 +915,11 @@ fail:
 
 int main(int argc, char **argv)
 {
-    gw_config config = {sizeof(gw_config), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
+    gw_config config = {sizeof(gw_config), GW_API_VERSION, GW_PROFILE_AUTO,
         GW_RESET_DETERMINISTIC_ZERO, 0, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}, GW_RUNNER_AUDIO_HZ,
         GW_SAVE_PROFILE_NONE, GW_MAPPER_PROFILE_NONE};
     gw_input_log log;
-    int have_log = 0, print_hashes = 0, print_image_info = 0;
+    int have_log = 0, print_hashes = 0, print_image_info = 0, print_timing_info = 0;
     runner r;
     runner_audio audio;
     script_entry script[HOST_SCRIPT_MAX];
@@ -1021,6 +1024,15 @@ int main(int argc, char **argv)
             print_hashes = 1;
         } else if (!strcmp(argv[i], "--print-image-info")) {
             print_image_info = 1;
+        } else if (!strcmp(argv[i], "--print-timing")) {
+            print_timing_info = 1;
+        } else if (!strcmp(argv[i], "--region") && i + 1 < argc) {
+            const char *region = argv[++i];
+            if (!strcmp(region, "auto")) config.profile = GW_PROFILE_AUTO;
+            else if (!strcmp(region, "U")) config.profile = GW_PROFILE_VA3_NTSC_U;
+            else if (!strcmp(region, "J")) config.profile = GW_PROFILE_VA3_NTSC_J;
+            else if (!strcmp(region, "E")) config.profile = GW_PROFILE_VA3_PAL_E;
+            else return usage();
         } else if ((!strcmp(argv[i], "--port1") || !strcmp(argv[i], "--port2")) && i + 1 < argc) {
             unsigned port = argv[i][6] == '2';
             const char *value = argv[++i];
@@ -1111,6 +1123,7 @@ int main(int argc, char **argv)
     }
     if (have_log) (void)gw_session_attach_log(&r.session, &log, replay_path ? GW_SESSION_REPLAY : GW_SESSION_RECORD);
     if (print_image_info) (void)gw_session_print_image_info(&r.session, stdout, "desktop");
+    if (print_timing_info && gw_session_print_timing(&r.session, stdout)) exit_code = 1;
     if (config.save_profile == GW_SAVE_PROFILE_SRAM_8K_16BIT) {
         initial_save_info.struct_size = sizeof(initial_save_info);
         initial_save_info.version = GW_API_VERSION;
@@ -1210,7 +1223,12 @@ int main(int argc, char **argv)
     (void)SDL_SetRenderVSync(r.renderer, 1);
     set_title(&r, NULL);
 
-    period_ns = ((uint64_t)GW_FIELD_TICKS * UINT64_C(1000000000)) / GW_MASTER_HZ;
+    if (gw_session_field_period_ns(&r.session.timing, &period_ns) != 0) {
+        fputs("ERROR: selected timing has no usable host field period\n", stderr);
+        exit_code = 1;
+        period_ns = 1;
+        r.quit = 1;
+    }
     next_ns = SDL_GetTicksNS();
     stats_start_ns = next_ns;
     if (route_plan_path) {
@@ -1291,12 +1309,33 @@ int main(int argc, char **argv)
     while (!r.quit) {
         uint64_t now;
         int due = 0, stepped = 0;
+        uint64_t pacing_generation = r.pacing_generation;
         handle_events(&r);
+        if (pacing_generation != r.pacing_generation) {
+            if (gw_session_field_period_ns(&r.session.timing, &period_ns) != 0) {
+                fputs("ERROR: adopted timing has no usable host field period\n", stderr);
+                exit_code = 1;
+                r.quit = 1;
+            }
+            next_ns = SDL_GetTicksNS();
+        }
         now = SDL_GetTicksNS();
         while (!r.quit && now >= next_ns && due < GW_SESSION_CATCHUP_FIELDS) {
             runner_stats_deadline(&r.stats, next_ns, now);
-            while (script_next < script_count && script[script_next].frame <= frame)
+            while (script_next < script_count && script[script_next].frame <= frame) {
+                uint64_t action_generation = r.pacing_generation;
                 apply_action(&r, &script[script_next++]);
+                if (action_generation != r.pacing_generation) {
+                    if (gw_session_field_period_ns(&r.session.timing, &period_ns) != 0) {
+                        fputs("ERROR: adopted timing has no usable host field period\n", stderr);
+                        exit_code = 1;
+                        r.quit = 1;
+                        break;
+                    }
+                    next_ns = SDL_GetTicksNS();
+                    now = next_ns;
+                }
+            }
             if (r.quit || (max_fields && r.session.fields >= max_fields)) { r.quit = 1; break; }
             if (r.session.paused) {
                 r.paused_fields++;

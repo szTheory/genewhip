@@ -106,6 +106,11 @@ typedef int (*gw_session_route_field_callback)(void *context, const gw_session *
 /* Creates the machine from the caller's configuration and loads the ROM bytes
  * (copied by the core). On failure the session holds no machine. */
 int gw_session_open(gw_session *session, const gw_config *config, const uint8_t *rom, size_t size);
+/* Converts a ready selected field tuple to a floored host period in ns. No
+ * host clock is read. Returns 0 on success, otherwise -1 without changing out. */
+int gw_session_field_period_ns(const gw_timing_info *timing, uint64_t *out);
+/* Prints the shared genewhip-timing-v1 report used by both host clients. */
+int gw_session_print_timing(const gw_session *session, FILE *out);
 /* Copies the typed outcome of the latest open/replace into *result. Returns 0,
  * or GW_ERROR_ARGUMENT for NULL arguments. A failed open still stores the
  * config- or cartridge-stage result that explains the rejection. */

@@ -70,8 +70,20 @@ The pin and its identity evidence are recorded in `packaging/dependencies/sdl3.j
 ```text
 genewhip-desktop [--fields N] [--scale N] [--host-script FILE] [--record LOG | --replay LOG]
                  [--dump-audio FILE] [--print-field-hashes] [--stats FILE] [--stats-interval N]
+                 [--region auto|U|J|E] [--print-timing]
                  [--port1 SRC] [--port2 SRC] ROM
 ```
+
+The desktop runner defaults to `--region auto`. `--region U`, `J` or `E` forces the
+corresponding profile; `--region auto` uses the decoded cartridge declaration and the
+documented blank fallback. `--print-timing` emits the same `genewhip-timing-v1` JSON
+record as the headless runner before the first emulated step. Its `profile` and `reason`
+describe selection; `load_flags` separately reports advisory admission notices.
+The desktop host schedules against `floor(field_ticks * 1,000,000,000 / master_hz)`
+from the admitted timing tuple. A successfully dropped cartridge refreshes that host
+period and starts a new host deadline; a rejected drop keeps the current period and
+deadline. This pacing changes only host waiting. Core field targets remain integer
+master ticks and are independent of SDL clock delays, catch-up and pause behavior.
 
 `--fields N` exits after N emulated fields. `--scale N` sets the initial window scale (default 3).
 `--host-script` replays host controls at pacing-frame numbers, one command per line:

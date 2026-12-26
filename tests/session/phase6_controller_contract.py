@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
+import re
 import pathlib
 import struct
 import tempfile
@@ -97,6 +99,64 @@ class ControllerContract(unittest.TestCase):
     runs = []
     parser_only = False
     client_modes = (False,)
+
+    def test_desktop_timing_and_output_match_headless(self):
+        if not self.client_modes[1:]:
+            return
+        headless = self.build / "tools/session/gw_headless"
+        desktop = self.build / "tools/desktop/genewhip-desktop"
+        environment = os.environ.copy()
+        environment["SDL_VIDEODRIVER"] = "dummy"
+        environment["SDL_AUDIODRIVER"] = "dummy"
+        expected = {
+            "E": ("declaration", 53203424, 313, 1070460, 1),
+            "U": ("declaration", 53693175, 262, 896040, 0),
+            "forced-U": ("explicit", 53693175, 262, 896040, 1),
+        }
+        with tempfile.TemporaryDirectory(prefix="gw-desktop-timing-") as directory:
+            work = pathlib.Path(directory)
+            for case, (selection, hz, lines, field_ticks, flags) in expected.items():
+                with self.subTest(case=case):
+                    rom = ROOT / ("tests/devices/roms/region-E.bin" if case != "U" else
+                                  "tests/devices/roms/region-U.bin")
+                    choice = "U" if case == "forced-U" else "auto"
+                    headless_pcm, desktop_pcm = work / f"{case}-headless.pcm", work / f"{case}-desktop.pcm"
+                    headless_result = contracts._run_client(headless,
+                        [str(headless), "--fields", "3", "--region", choice, "--audio-rate", "48000", "--print-timing",
+                         "--dump-audio", str(headless_pcm), str(rom)], self.runs,
+                        report=work / f"{case}-headless-report.json", timeout=30, cwd=work, env=environment)
+                    desktop_result = contracts._run_client(desktop,
+                        [str(desktop), "--fields", "3", "--region", choice, "--print-timing",
+                         "--print-field-hashes", "--dump-audio", str(desktop_pcm), str(rom)], self.runs,
+                        report=work / f"{case}-desktop-report.json", timeout=30, cwd=work, env=environment)
+                    self.assertEqual(headless_result.returncode, 0, headless_result.stderr)
+                    self.assertEqual(desktop_result.returncode, 0, desktop_result.stderr)
+                    def json_rows(output):
+                        return [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+                    h_rows, d_rows = json_rows(headless_result.stdout), json_rows(desktop_result.stdout)
+                    h_timing = next(row for row in h_rows if row.get("schema") == "genewhip-timing-v1")
+                    d_timing = next(row for row in d_rows if row.get("schema") == "genewhip-timing-v1")
+                    expected_profile = {"E": "E", "U": "U", "forced-U": "U"}[case]
+                    self.assertEqual(h_timing, d_timing)
+                    self.assertEqual((d_timing["profile"], d_timing["reason"], d_timing["master_hz"],
+                                      d_timing["lines_per_field"], d_timing["field_ticks"], d_timing["load_flags"]),
+                                     (expected_profile, selection, hz, lines, field_ticks, flags))
+                    h_fields = [row for row in h_rows if "sequence" in row and "fnv1a64" in row]
+                    d_fields = [row for row in d_rows if "sequence" in row and "fnv1a64" in row]
+                    self.assertLess(d_rows.index(d_timing), d_rows.index(d_fields[0]),
+                                    "timing used for the first field must be reported first")
+                    self.assertEqual(len(h_fields), 3)
+                    self.assertEqual(h_fields, d_fields)
+                    self.assertEqual(headless_pcm.read_bytes(), desktop_pcm.read_bytes())
+                    h_audio = next(row for row in h_rows if "audio_rate_hz" in row)
+                    desktop_core_frames = re.search(r"\bcore_frames=(\d+)", desktop_result.stdout)
+                    self.assertIsNotNone(desktop_core_frames, desktop_result.stdout)
+                    self.assertEqual(int(desktop_core_frames.group(1)), h_audio["frames"])
+                    self.assertEqual(desktop_pcm.stat().st_size, h_audio["frames"] * 4)
+                    self.assertTrue(h_audio["complete"])
+                    self.assertGreater(h_audio["frames"], 0)
+                    observation = next(row for row in h_rows if "fields" in row and "tick" in row)
+                    self.assertEqual(h_audio["frames"], observation["tick"] * 48000 // hz)
 
     def test_consumed_map_is_explicit_and_rejects_semantic_mutants(self):
         mapping = contracts.json.loads((ROOT / "fixtures/phase6/recursion94-consumed-map-v1.json").read_text())
