@@ -1037,6 +1037,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin)
   set_tests_properties(region_notice_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
+  # Every one of the 256^3 region fields against the frozen v0.9.1 admission.
+  add_executable(region_admission_sweep tests/api/region_admission_sweep.c)
+  target_link_libraries(region_admission_sweep PRIVATE Genewhip::core)
+  set_target_properties(region_admission_sweep PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME region_admission_sweep COMMAND region_admission_sweep)
+  set_tests_properties(region_admission_sweep PROPERTIES TIMEOUT 300 LABELS triage-contract)
   # Independent API-13 E/U observations and source-bound region/timing targets.
   add_executable(region_probe tests/api/region_probe.c)
   target_link_libraries(region_probe PRIVATE Genewhip::core)
