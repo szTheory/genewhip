@@ -27,10 +27,12 @@ clear message on the first failure. The standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
@@ -229,6 +231,176 @@ def check_control(root, rows, headless):
     return load
 
 
+def json_lines(text):
+    records = []
+    for line in text.splitlines():
+        if line.startswith("{"):
+            records.append(json.loads(line))
+    return records
+
+
+def run_timed(headless, image, audio_path, region=None, timing=True):
+    command = [str(headless), str(image), "--fields", "4", "--audio-rate", "48000",
+               "--dump-audio", str(audio_path), "--peek", "0xFF0000", "4"]
+    if timing:
+        command.append("--print-timing")
+    if region is not None:
+        command.extend(["--region", region])
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
+    check(proc.returncode == 0,
+          f"{image.name}: timed run exit {proc.returncode}: {proc.stderr.strip()[:160]}")
+    records = json_lines(proc.stdout)
+    fields = [r for r in records if "sequence" in r]
+    timing_rows = [r for r in records if r.get("schema") == "genewhip-timing-v1"]
+    observation = next((r for r in records if r.get("schema") == "genewhip-observation-v1"), None)
+    final = next((r for r in records if "ram_fnv1a64" in r and "peek" in r), None)
+    audio = next((r for r in records if "audio_rate_hz" in r), None)
+    check(observation is not None and final is not None and audio is not None,
+          f"{image.name}: missing observation, final or audio record")
+    return proc, fields, timing_rows, observation, final, audio
+
+
+def check_timed_twins(root, headless):
+    evidence = json.loads((root / "evidence/region_timing.json").read_text(encoding="utf-8"))
+    rows = {row["fixture"]: row for row in evidence["rows"] if row.get("fixture")}
+    expected = {
+        "region-E.bin": ("E", 53203424, 313, 1070460, 0xC0, True,
+                         "b6652c2efcf74e0708d1087e2df7c064cf07fb7a75405426480d8fc00252b67c",
+                         4281844, ["95a9a4f747ee0b25", "df1e64b432dd2325",
+                                   "df1e64b432dd2325", "df1e64b432dd2325"],
+                         3863, "c1b64eb3acbcbee9",
+                         "43561f269a252f817de2dfff9595aa4688ca2b65afec76fa92b761726a47ff52"),
+        "region-U.bin": ("U", 53693175, 262, 896040, 0x80, False,
+                         "100eedc98ec40035c019713e5edd743dd4799152f13b3a851d0034a4fb856486",
+                         3584196, ["b24a561a899e7b25", "6a8a05d08abb2325",
+                                   "6a8a05d08abb2325", "6a8a05d08abb2325"],
+                         3204, "c48a8cc8bdd796b9",
+                         "4a0ff4969d4bc109a5b536e3697e59fa347f6a389fbfbe30c73871d6ccf0a39b"),
+    }
+    with tempfile.TemporaryDirectory(prefix="genewhip-region-contract-") as directory:
+        work = pathlib.Path(directory)
+        outputs = {}
+        for name, (profile, hz, lines, period, bits, pal, digest, final_tick,
+                   pixel_hashes, pcm_frames, pcm_hash, pcm_sha256) in expected.items():
+            image = root / "tests/devices/roms" / name
+            check(image.is_file(), f"{name}: authored twin is missing")
+            check(hashlib.sha256(image.read_bytes()).hexdigest() == digest,
+                  f"{name}: authored twin digest changed")
+            proc, fields, timing_rows, observation, final, audio = run_timed(
+                headless, image, work / f"{name}.pcm")
+            check(len(timing_rows) == 1, f"{name}: timing report missing or duplicated")
+            timing = timing_rows[0]
+            check((timing.get("profile"), timing.get("master_hz"), timing.get("line_ticks"),
+                   timing.get("lines_per_field"), timing.get("field_ticks"), timing.get("ready")) ==
+                  (profile, hz, 3420, lines, period, True),
+                  f"{name}: selected timing tuple differs from independent target")
+            check(timing.get("reason") == "declaration" and timing.get("load_flags") == (1 if name == "region-E.bin" else 0),
+                  f"{name}: declaration reason or typed load flags differ")
+            check([r.get("sequence") for r in fields] == list(range(4)),
+                  f"{name}: field sequences differ")
+            check([r.get("end_tick") for r in fields] == [i * period + 766080 for i in range(4)],
+                  f"{name}: first or later field boundary differs")
+            check([r.get("fnv1a64") for r in fields] == pixel_hashes,
+                  f"{name}: delivered pixel hashes differ")
+            check(all((r.get("width"), r.get("height")) == (256, 224) for r in fields),
+                  f"{name}: delivered geometry differs")
+            check(observation["vdp"]["status"]["pal"] is pal,
+                  f"{name}: PAL status differs")
+            peek = bytes.fromhex(final.get("peek", ""))
+            check(len(peek) == 4 and peek[0] & 0xC0 == bits,
+                  f"{name}: guest region bits differ")
+            actual_tick = observation["tick"]
+            check(actual_tick == final_tick,
+                  f"{name}: final actual tick differs from the independent control")
+            expected_frames = actual_tick * 48000 // hz
+            check(expected_frames == pcm_frames and audio.get("frames") == pcm_frames and
+                  audio.get("fnv1a64") == pcm_hash and audio.get("complete") is True and
+                  (work / f"{name}.pcm").stat().st_size == expected_frames * 4,
+                  f"{name}: PCM count or byte length differs")
+            check(hashlib.sha256((work / f"{name}.pcm").read_bytes()).hexdigest() == pcm_sha256,
+                  f"{name}: PCM bytes differ")
+            outputs[name] = (fields, timing, observation, final, audio, proc.stdout)
+
+        # The explicit NTSC-U override is the established API-12 E trajectory.
+        e_image = root / "tests/devices/roms/region-E.bin"
+        old_fields = [766080, 1662120, 2558160, 3454200]
+        old_hashes = ["b24a561a899e7b25", "6a8a05d08abb2325",
+                      "6a8a05d08abb2325", "6a8a05d08abb2325"]
+        proc, fields, timing_rows, observation, final, audio = run_timed(
+            headless, e_image, work / "forced-U.pcm", region="U")
+        check([r["end_tick"] for r in fields] == old_fields and
+              [r["fnv1a64"] for r in fields] == old_hashes,
+              "explicit U on E changed the established NTSC field trajectory or pixels")
+        check(observation["tick"] == 3584196 and audio.get("frames") == 3204 and
+              audio.get("fnv1a64") == "c48a8cc8bdd796b9" and
+              hashlib.sha256((work / "forced-U.pcm").read_bytes()).hexdigest() ==
+              "4a0ff4969d4bc109a5b536e3697e59fa347f6a389fbfbe30c73871d6ccf0a39b",
+              "explicit U on E changed the established NTSC final tick or PCM output")
+        check(timing_rows[0].get("profile") == "U" and timing_rows[0].get("reason") == "explicit" and
+              timing_rows[0].get("load_flags") == 1 and observation["vdp"]["status"]["pal"] is False,
+              "explicit U on E lost its override or E admission notice")
+
+        # Default output remains the original field JSON first, with no timing row.
+        proc, fields, timing_rows, _, _, _ = run_timed(
+            headless, root / "tests/devices/roms/region-U.bin", work / "default.pcm", timing=False)
+        check(not timing_rows and proc.stdout.splitlines()[0].startswith('{"sequence":'),
+              "default output gained a timing line or changed its first record")
+
+        # Mutations stay private: declarations exercise precedence and malformed refusal.
+        base = (root / "tests/devices/roms/region-U.bin").read_bytes()
+        for declaration, profile, hz, period, bits in (
+            (b"EJU", "U", 53693175, 896040, 0x80),
+            (b"JE ", "J", 53693175, 896040, 0x00),
+            (b"   ", "U", 53693175, 896040, 0x80),
+        ):
+            mutated = bytearray(base)
+            mutated[0x1F0:0x1F3] = declaration
+            misleading = work / f"misleading-{declaration.hex()}.rom"
+            misleading.write_bytes(mutated)
+            _, _, timing_rows, _, final, _ = run_timed(
+                headless, misleading, work / f"mutant-{declaration.hex()}.pcm")
+            peek = bytes.fromhex(final.get("peek", ""))
+            check(timing_rows[0].get("profile") == profile and
+                  timing_rows[0].get("master_hz") == hz and len(peek) == 4 and peek[0] & 0xC0 == bits,
+                  f"declaration {declaration!r}: precedence or guest mask differs")
+        malformed = bytearray(base)
+        malformed[0x1F0:0x1F3] = b"X  "
+        malformed_path = work / "not-region-e.rom"
+        malformed_path.write_bytes(malformed)
+        for forced in (None, "E"):
+            command = [str(headless), str(malformed_path), "--fields", "1"]
+            if forced:
+                command.extend(["--region", forced])
+            rejected = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
+            check(rejected.returncode == 1 and "region-profile-unsupported" in rejected.stderr,
+                  f"malformed declaration was not a typed refusal (forced={forced})")
+        invalid = subprocess.run([str(headless), str(e_image), "--fields", "1", "--region", "PAL"],
+                                 capture_output=True, text=True, timeout=60, check=False)
+        check(invalid.returncode == 2 and "usage:" in invalid.stderr,
+              "unknown --region value was not rejected as usage")
+
+        # A deliberately bounded guest reaches the same sticky stop used by
+        # session_contract; the opt-in headless guard preserves the final record.
+        stopped = bytearray(1024)
+        stopped[0:8] = bytes.fromhex("00ff000000000200")
+        stopped[0x1F0:0x1F3] = b"U  "
+        stopped[0x200:0x208] = bytes.fromhex("527900ff0000c0c1")
+        stopped_path = work / "sticky-stop.bin"
+        stopped_path.write_bytes(stopped)
+        guarded = subprocess.run([str(headless), str(stopped_path), "--fields", "4",
+                                  "--peek", "0xFF0000", "4", "--stop-on-unsupported"], capture_output=True,
+                                 text=True, timeout=60, check=False)
+        check(guarded.returncode == 0, f"sticky-stop guard exit {guarded.returncode}: {guarded.stderr}")
+        guarded_records = json_lines(guarded.stdout)
+        stop_observation = next((r for r in guarded_records
+                                 if r.get("schema") == "genewhip-observation-v1"), None)
+        check(stop_observation is not None and stop_observation.get("fields") == 1 and
+              guarded_records[-1].get("unsupported") == 1 and
+              not any("sequence" in r for r in guarded_records),
+              "sticky-stop guard did not stop after one bounded attempt and preserve final output")
+        return outputs
+
+
 def run_checks(root, headless):
     rows = read_manifest(root)
     pal = check_admitted_fixture(root, rows, headless, PAL_ID, PAL_REGION)
@@ -249,6 +421,7 @@ def main() -> int:
     try:
         check(headless.is_file(), f"headless binary is missing: {headless}")
         run_checks(root, headless)
+        check_timed_twins(root, headless)
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1

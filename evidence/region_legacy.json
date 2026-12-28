@@ -1,0 +1,42 @@
+{
+  "schema": "genewhip-region-legacy-v1",
+  "schema_version": 1,
+  "baseline": {
+    "release": "v0.9.1",
+    "source_revision": "079aabf344f2ee8124144ca47478fea3ab577e04",
+    "fixture": "tests/devices/roms/region-U.bin",
+    "fixture_sha256": "100eedc98ec40035c019713e5edd743dd4799152f13b3a851d0034a4fb856486",
+    "settings": {"profile": "VA3_NTSC_U", "reset": "DETERMINISTIC_ZERO", "port0": "PAD3", "audio_rate_hz": 48000},
+    "state": {
+      "format_version": 1,
+      "behaviour_revision": 1,
+      "size": 537041,
+      "save_tick": 1662136,
+      "sha256": "db7e8a09df9646c1ced806946ae497efe45201f01c430d5ca65e856dcab1c5d7"
+    }
+  },
+  "continuation": {
+    "fields": 6,
+    "pad_masks": [16, 16, 0, 0, 0, 0],
+    "stop": "FIELD_COMPLETE",
+    "canonical_transcript_sha256": "9c0303022cee8056f4367386f9d9f5c220662cce1a848ba49a4d85bc9d9eb88b",
+    "field_state_body_fnv1a64": [
+      "9612b57eb1e84bcb", "eb603b5b16ae8cc3", "dfc16a9c20143ce5",
+      "4b1a66051cfd95e0", "6e61d18e49f84075", "e8d14d40746c074a"
+    ],
+    "inspection_sequence": [2, 3, 4, 5, 6, 7],
+    "crc32": ["7ace1999", "262a34fe", "34c334a1", "63360184", "83127b32", "e63e0a0f"],
+    "first_restored_field": {
+      "visible_pixels_match": true,
+      "pcm_frames_match": true,
+      "back_buffer_exception": "only active-width red bytes: offset 133395 + (y*320+x)*4 + 2 for y 0..223 and x 0..255; uninterrupted is FF, restored is 00",
+      "body_equal_from_continuation_field": 1,
+      "crc_differs_on_first_swap": true
+    }
+  },
+  "refusal_controls": {
+    "wrong_rom": "region_probe_contract rejects a U state on the E twin with ROM_IDENTITY and checks the complete destination state byte for byte",
+    "config_identity": "existing state load contract preserves destination and SRAM on incompatible configuration"
+  },
+  "scope": "digest-only state and per-field records; generated state bytes are disposable and are never committed"
+}

@@ -83,8 +83,9 @@ The image path is exposed through `gw_load_rom_image_ex`, the pure
 `gw_classify_image`, and the const post-load `gw_get_image_info`. It uses
 `gw_image_info`, which is exactly 56 bytes and follows the shared
 exact-size/versioned copy-out contract: zero-initialize, set
-`struct_size = sizeof(struct)` and `version = GW_API_VERSION`. This release is
-`GW_API_VERSION` 12. `gw_image_info.header_flags` reports decoded SMD/MDX
+`struct_size = sizeof(struct)` and `version = GW_API_VERSION`. The published
+v0.9.1 archive used API 12. The source checkout is API 13 (`GW_API_VERSION` 13).
+`gw_image_info.header_flags` reports decoded SMD/MDX
 header facts through the format's decoded view. The input bound is
 `GW_MAX_IMAGE_SIZE` (`GW_MAX_ROM_SIZE` plus a 512-byte copier header); an input
 above it is rejected at the cartridge stage with `input-too-large`, so the raw
@@ -139,7 +140,10 @@ successful load:
 - There is no ROM database, no automatic download and no per-title heuristic.
 - The MDX transform is `emulator-derived`/declared-approximate and is not
   proven against a real MDX file.
-- PAL/SECAM automatic region selection remains deferred and unmodeled; no
-  release ships it yet.
+- The published v0.9.1 PAL/SECAM limitation remains in the release record.
+  The API 12 observation admitted E with the typed notice but still ran the
+  NTSC-U profile. The current source checkout runs selected E on the 313-line
+  PAL V28 profile at supported audio rates; the notice remains distinct from
+  timing selection. SECAM remains unsupported.
 - Save states are implemented for the admitted MIT fixtures; rewind and
   run-ahead remain deferred and unmodeled.

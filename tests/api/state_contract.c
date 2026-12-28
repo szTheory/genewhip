@@ -169,13 +169,13 @@ static void init_state_result(gw_state_result *r)
     r->version = GW_API_VERSION;
 }
 
-/* The published API 12 surface: the version, the exact result sizes and the
+/* The published API 13 surface: the version, the exact result sizes and the
  * closed reason set, checked as independent literals rather than a second copy
  * of the header. */
-static void api12_surface(void)
+static void api13_surface(void)
 {
-    CHECK(GW_API_VERSION == 12, "API version 12");
-    CHECK(gw_api_version() == 12, "reported API version 12");
+    CHECK(GW_API_VERSION == 13, "API version 13");
+    CHECK(gw_api_version() == 13, "reported API version 13");
     CHECK(sizeof(gw_state_result) == 64, "state result is 64 bytes");
     CHECK(sizeof(gw_state_load_result) == 72, "load result is 72 bytes");
     CHECK(GW_ERROR_STATE == 12, "state error is 12");
@@ -647,12 +647,14 @@ static void size_pin(void)
     FILE *file;
     char line[128];
     unsigned long pin_size = 0;
-    unsigned long pin_crc = 0;
+    unsigned long historical_crc = 0;
     int size_lines = 0;
     int crc_lines = 0;
-    uint32_t crc;
+    uint32_t crc, historical;
+    uint8_t *historical_bytes;
 
-    CHECK(buffer != NULL, "pin buffer allocation");
+    historical_bytes = malloc(GW_STATE_SIZE);
+    CHECK(buffer != NULL && historical_bytes != NULL, "pin buffer allocation");
     CHECK(gw_state_write(m, buffer) == (size_t)GW_STATE_SIZE, "pin save cursor");
     crc = le32(buffer + GW_STATE_OFF_CRC32);
 
@@ -667,7 +669,7 @@ static void size_pin(void)
             pin_size = value;
             ++size_lines;
         } else if (sscanf(line, "crc32=%lx", &value) == 1) {
-            pin_crc = value;
+            historical_crc = value;
             ++crc_lines;
         }
     }
@@ -688,16 +690,24 @@ static void size_pin(void)
                 pin_size, (unsigned long)GW_STATE_SIZE, GW_STATE_SIZE_PIN);
         exit(1);
     }
-    if ((uint32_t)pin_crc != crc) {
+    memcpy(historical_bytes, buffer, GW_STATE_SIZE);
+    historical_bytes[GW_STATE_OFF_API_VERSION] = 12u;
+    historical_bytes[GW_STATE_OFF_API_VERSION + 1u] = 0u;
+    historical_bytes[GW_STATE_OFF_API_VERSION + 2u] = 0u;
+    historical_bytes[GW_STATE_OFF_API_VERSION + 3u] = 0u;
+    historical = compute_crc32(historical_bytes);
+    if ((uint32_t)historical_crc != historical || crc != UINT32_C(0xe9fb9221)) {
         fprintf(stderr,
-                "FAIL: pinned crc32 %08lx != recomputed %08x in %s\n",
-                pin_crc, (unsigned)crc, GW_STATE_SIZE_PIN);
+                "FAIL: historical API-12 CRC %08lx / recomputed %08x; API-13 CRC %08x\n",
+                historical_crc, (unsigned)historical, (unsigned)crc);
         exit(1);
     }
     printf("state_size_pin=%lu\n", pin_size);
-    printf("state_crc32_pin=%08lx\n", pin_crc);
+    printf("state_crc32_api12_pin=%08lx\n", historical_crc);
+    printf("state_crc32_api13=%08x\n", (unsigned)crc);
 
     free(buffer);
+    free(historical_bytes);
     gw_destroy(m);
     puts("size pin: PASS");
 }
@@ -708,7 +718,7 @@ int main(void)
     header_and_crc();
     size_print();
     size_pin();
-    api12_surface();
+    api13_surface();
     result_refusal();
     read_only();
     buffer_guards();

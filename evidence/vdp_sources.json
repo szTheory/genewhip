@@ -190,7 +190,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
+      "fixture_digest": "c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547",
       "control": {
         "failing_before": "An observation fixture that expects the plane A base to move when reg[2] bits 7-6 change fails before the 0x38 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_a_base == ((0x28 & 0x38) << 10) and the renderer shares the mask."
@@ -213,7 +213,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
+      "fixture_digest": "c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547",
       "control": {
         "failing_before": "An observation fixture that expects a reg[4] bit outside 2-0 to move the plane B base fails before the 0x07 mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts plane_b_base == ((0x05 & 0x07) << 13)."
@@ -236,7 +236,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
+      "fixture_digest": "c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547",
       "control": {
         "failing_before": "A fixture that expects the window base to depend on a masked-out reg[3] bit fails before the H32/H40 masks are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x3e and H40 0x3c window-base masks."
@@ -259,7 +259,7 @@
       "page": 23,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
+      "fixture_digest": "c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[5] bit to move the SAT base fails before the 0x7f/0x7e mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts the H32 0x7f and H40 0x7e SAT-base masks."
@@ -282,7 +282,7 @@
       "page": 24,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
+      "fixture_digest": "c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547",
       "control": {
         "failing_before": "A fixture that expects a masked-out reg[13] bit to move the hscroll base fails before the 0x3f mask is applied.",
         "passing_after": "tests/api/observation_contract.c asserts hscroll_base == ((0x15 & 0x3f) << 10)."
@@ -838,7 +838,7 @@
       "page": "quote:1",
       "source_sha256": "65c4470db8df1fd3aceea536a94f9fee527146ea8b55f3abfbb2423ca8d5120f",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "fixture_digest": "ab4f5ffc1b7d5b6f60bbdd88bfbebf5b9ef689416865093433c760012f21dd85",
       "control": {
         "failing_before": "A timing fixture that expects a line longer or shorter than 3420 master ticks fails the slot cadence.",
         "passing_after": "tests/devices/vdp_timing_contract.c consumes slots from a 3420-tick line through gw_vdp_next_slot."
@@ -887,10 +887,10 @@
       "page": "quote:1",
       "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "fixture_digest": "ab4f5ffc1b7d5b6f60bbdd88bfbebf5b9ef689416865093433c760012f21dd85",
       "control": {
-        "failing_before": "A timing fixture that expects 167 blank H32 slots fails the literal slot table because the model pins 166.",
-        "passing_after": "tests/devices/vdp_timing_contract.c pins the 16/166/18/204 counts and even spacing against literal expected ticks."
+        "failing_before": "A timing fixture that expects 167 blank H32 slots fails the literal slot table because the model pins 166. The independent region target contract rejects a 312-line substitution.",
+        "passing_after": "tests/devices/vdp_timing_contract.c pins the 16/166/18/204 counts and even spacing against literal expected ticks. The same independent literal table checks PAL lines 224, 261, 262, 312 and wrap on H32/H40."
       },
       "note": "The model uses 166/204 external-access slots (vdp.h) as a model-scoped one-slot reservation; no retrieved source states 166/204. The measured record reports 16/18 active and 167+4/205+5 VBlank external slots, and Technical Overview p.45 reports memory-to-VRAM 167/205 transfer bytes. The difference is definitional: transfer-byte capacity versus external-access slots. The row stays declared-approximate."
     },
@@ -955,7 +955,7 @@
       "page": "quote:2",
       "source_sha256": "3c15550d23ee4a717547d2ff4ce32a95e517cb6cbff217cd91ca69a40623c580",
       "fixture": "tests/devices/vdp_timing_contract.c",
-      "fixture_digest": "2de51d3876c5849ebb03afd963f9a802f3e42e20b20837d8ae7806bb0169a207",
+      "fixture_digest": "ab4f5ffc1b7d5b6f60bbdd88bfbebf5b9ef689416865093433c760012f21dd85",
       "control": {
         "failing_before": "A timing fixture that expects a 68k DMA word to land without waiting for an access slot fails before the slot cadence.",
         "passing_after": "tests/devices/vdp_timing_contract.c drives 68k DMA through the accessor's slots and observes the halt."
@@ -978,10 +978,10 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
+      "fixture_digest": "7e35fd2a2b724a1c289133f56bf3d6f57e02d81f9b03daf7197afa99888dbab3",
       "control": {
         "failing_before": "A contract that expects the model's active fill rate to equal the manual's 15/17 bytes fails before the one-byte active difference is declared.",
-        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 16/18 active and 166/204 VBlank fill bytes per line and records the active one-byte gap as declared-approximate."
+        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 16/18 active and 166/204 VBlank fill bytes per line and records the active one-byte gap as declared-approximate. PAL profile controls carry H32/H40 fill through active-to-blank and line-312-to-0 edges."
       },
       "note": "One slot per fill byte. Technical Overview p.45 records fill 15/166 H32 and 17/204 H40; the model's 166/204 blank slots give 166/204 bytes, matching VBlank exactly, while active 16/18 is one above the manual's 15/17. The gendev t=851 measurement (167+4 H32 / 205+5 H40 VBlank external slots) is retained as corroboration, not the sole basis. The active difference is declared-approximate; no slot count changes."
     },
@@ -1001,10 +1001,10 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
+      "fixture_digest": "7e35fd2a2b724a1c289133f56bf3d6f57e02d81f9b03daf7197afa99888dbab3",
       "control": {
         "failing_before": "A contract that expects a copy byte to cost one slot fails before the two-slot read-plus-write cost is proved.",
-        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 8/9 active and 83/102 VBlank copy bytes per line, exactly the manual's p.45 values."
+        "passing_after": "tests/devices/vdp_dma_timing_contract.c proves 8/9 active and 83/102 VBlank copy bytes per line, exactly the manual's p.45 values. PAL profile controls carry H32/H40 copy through active-to-blank and line-312-to-0 edges. The eight width/profile edge controls compare one-shot and stepped two-byte data, slot ticks and busy release."
       },
       "note": "Two slots per copy byte. Technical Overview p.45 records copy 8/83 H32 and 9/102 H40; the model's 16/166 and 18/204 slots divided by two give exactly those values. The gendev t=851 measurement (167+4 H32 / 205+5 H40 VBlank external slots) is retained as corroboration, not the sole basis."
     },
@@ -1034,7 +1034,7 @@
       "page": 45,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_dma_timing_contract.c",
-      "fixture_digest": "eb56be8ee60b8d7c64134239c156f0f8421f0635f666765cd0a8cd9d5751e8bc",
+      "fixture_digest": "7e35fd2a2b724a1c289133f56bf3d6f57e02d81f9b03daf7197afa99888dbab3",
       "control": {
         "failing_before": "A contract that expects the manual's 167/205 memory VBlank or 15/17 fill active values to be the model's pacing values fails before the capacity block records both definitions.",
         "passing_after": "tests/devices/vdp_dma_timing_contract.c asserts the p.45 values verbatim, derives the model values from the 16/166/18/204 slot table and requires exactly the memory-VBlank plus-one and fill-active minus-one differences."
@@ -1123,7 +1123,7 @@
       "page": 15,
       "source_sha256": "4352fb586e016f7bda4ff758bd7ac1b62e9396c95bac59e6cf914b357fad5d22",
       "fixture": "tests/devices/vdp_timing_spine_contract.c",
-      "fixture_digest": "9ee54a5f47304e73482d7d8b52943afefa491697181b10694979a1370ef47fb6",
+      "fixture_digest": "35e581df4ccd1a8a2b3e4917dc77940cb6281004798720c77e1ee676204b04d7",
       "control": {
         "failing_before": "A VINT offset outside the documented band fails the band-bound case.",
         "passing_after": "The contract asserts the production H32/H40 VINT offsets are at or before the rounded 789-tick interval and differ by 18 ticks."
@@ -1195,7 +1195,7 @@
       "page": "quote:1",
       "source_sha256": "535e6a843d2f53f89aa79bfaef6d4c34ff69eaaa32974225e3ecf73e2fbdcc43",
       "fixture": "tests/devices/vdp_timing_spine_contract.c",
-      "fixture_digest": "9ee54a5f47304e73482d7d8b52943afefa491697181b10694979a1370ef47fb6",
+      "fixture_digest": "35e581df4ccd1a8a2b3e4917dc77940cb6281004798720c77e1ee676204b04d7",
       "control": {
         "failing_before": "A contract that expects HINT at the line start or at HC 0x85/0xA5 instead of the measured H 0x86/0xA6 due tick fails the due-tick case.",
         "passing_after": "tests/devices/vdp_timing_spine_contract.c asserts the 2680 (H32) / 2690 (H40) due tick and the latched register-10 reload."
@@ -1217,12 +1217,12 @@
       "page": "quote:1",
       "source_sha256": "86f7845f945db5a838c4db8580c4ce85469f80ae393650bc245fdb1f0fd70e8d",
       "fixture": "tests/devices/vdp_hv_anchor_contract.c",
-      "fixture_digest": "1625a1724491de29c7bcc4a492e633dbf7eede4f18c5a78e6d938d32bbfece54",
+      "fixture_digest": "3ce8bd64167b683ad2021c7a6ab4f9bcad91e133e8575c7d877f459fb71fc284",
       "control": {
-        "failing_before": "A contract that expects the V counter to skip a value in the documented NTSC sequence fails the V-anchor case.",
-        "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts V 0xEA on line 234, 0xE5 on line 235 and 0xFF on line 261."
+        "failing_before": "A contract that expects the V counter to skip a value in the documented NTSC sequence fails the V-anchor case. The PAL every-line guest-port control failed against the prior behavior at the 0x102 to 0x1CA span transition. The API 12 PAL trajectory control failed before it could reach the 313-line field wrap.",
+        "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts both PAL spans, all 313 projected line values on H32/H40 over two fields, the line-258/259 jump, wrap, and H retention; SHA-256: 3ce8bd64167b683ad2021c7a6ab4f9bcad91e133e8575c7d877f459fb71fc284. The PAL H32/H40 VDP scheduler edge table also pins line 312 and line-0 slot wrap in tests/devices/vdp_timing_contract.c."
       },
-      "note": "Line-based V sequence: 0x00..0xEA then 0xE5..0xFF. The measured mid-line V increment at H 0x85/0xA5 is recorded as an H anchor but not implemented in Phase 31."
+      "note": "NTSC line-based V sequence: 0x00..0xEA then 0xE5..0xFF. PAL full-counter sequence: 0x000..0x102 then 0x1CA..0x1FF, projected to the low byte after span selection. The measured mid-line V increment at H 0x85/0xA5 remains recorded but unimplemented."
     },
     {
       "behavior": "hv-h-map",
@@ -1239,7 +1239,7 @@
       "page": "quote:2",
       "source_sha256": "86f7845f945db5a838c4db8580c4ce85469f80ae393650bc245fdb1f0fd70e8d",
       "fixture": "tests/devices/vdp_hv_anchor_contract.c",
-      "fixture_digest": "1625a1724491de29c7bcc4a492e633dbf7eede4f18c5a78e6d938d32bbfece54",
+      "fixture_digest": "3ce8bd64167b683ad2021c7a6ab4f9bcad91e133e8575c7d877f459fb71fc284",
       "control": {
         "failing_before": "A contract that expects an H counter outside the documented ranges at an anchor or jump tick fails the anchor case.",
         "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts the exact H32 0x00-0x93/0xE9-0xFF and H40 0x00-0xB6/0xE4-0xFF ranges and the anchor/jump ticks."
@@ -1284,7 +1284,7 @@
       "page": 35,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_hv_anchor_contract.c",
-      "fixture_digest": "1625a1724491de29c7bcc4a492e633dbf7eede4f18c5a78e6d938d32bbfece54",
+      "fixture_digest": "3ce8bd64167b683ad2021c7a6ab4f9bcad91e133e8575c7d877f459fb71fc284",
       "control": {
         "failing_before": "A contract that expects the V counter low bit to keep its line value during interlace fails the field-bit case.",
         "passing_after": "tests/devices/vdp_hv_anchor_contract.c asserts even-field low bit 0 and odd-field low bit 1 with register 12 interlace set."
@@ -1382,10 +1382,10 @@
       "fixture": "tests/devices/roms/ports.expect.json",
       "fixture_digest": "91bcdd4295e0ffb765fd233a803d7abd32cb689169e901aa4ae4e22194e4d35f",
       "control": {
-        "failing_before": "A ports fixture that expects a status bit to ignore the documented condition fails.",
-        "passing_after": "tests/devices/roms/ports.expect.json reads the documented status bits across the seam phases."
+        "failing_before": "A ports fixture that expects a status bit to ignore the documented condition fails. The registered PAL status controls failed on the previous candidate. tests/devices/display_region_contract.c SHA-256: 74c8ff9888e58d0617237d0bf8001a33f5c9f2c45cff7c32b5f6a18d8e6c1d9d; tests/api/observation_contract.c SHA-256: c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547.",
+        "passing_after": "tests/devices/roms/ports.expect.json reads the documented status bits across the seam phases. PAL bit follows resolved E and remains clear for E-under-U override. tests/devices/display_region_contract.c SHA-256: 74c8ff9888e58d0617237d0bf8001a33f5c9f2c45cff7c32b5f6a18d8e6c1d9d; tests/api/observation_contract.c SHA-256: c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547."
       },
-      "note": "VBLANK, HBLANK, FIFO, DMA, VINT, SOVR, SCOL and PAL. The PAL status bit remains clear on the only NTSC profile; a Europe declaration is admitted at load with GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED and PAL timing stays unmodeled."
+      "note": "VBLANK, HBLANK, FIFO, DMA, VINT, SOVR, SCOL and PAL. The PAL status bit follows selected E when audio_rate_hz is zero; an E declaration under explicit U retains the typed admission notice but reports NTSC-U status."
     },
     {
       "behavior": "mode5-stop",
@@ -1402,7 +1402,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
+      "fixture_digest": "7eaea8dda3d114f7caa26b83636ddea30f75c6bab4a67b0a3a90c4b61b572f80",
       "control": {
         "failing_before": "A mode fixture that expects display enabled outside Mode 5 to run instead of stopping fails.",
         "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for display enabled outside Mode 5."
@@ -1425,7 +1425,7 @@
       "page": 22,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
+      "fixture_digest": "7eaea8dda3d114f7caa26b83636ddea30f75c6bab4a67b0a3a90c4b61b572f80",
       "control": {
         "failing_before": "A mode fixture that expects V30 to run instead of stopping fails.",
         "passing_after": "tests/devices/vdp_modes_contract.c asserts the unsupported-state stop for register 1 V30."
@@ -1447,7 +1447,7 @@
       "page": 24,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/vdp_modes_contract.c",
-      "fixture_digest": "0b94f9b952a7e438764d1f18d32f1a6cf3f595229fab0817f1a5b3557f3f1a40",
+      "fixture_digest": "7eaea8dda3d114f7caa26b83636ddea30f75c6bab4a67b0a3a90c4b61b572f80",
       "control": {
         "failing_before": "A mode fixture that expects LSM 11 to stop, or LSM 01 to run, fails once the gate admits interlace mode 2.",
         "passing_after": "tests/devices/vdp_modes_contract.c asserts stops for register 12 values 0x83 and 0x85 only, with 0x87 running."
@@ -1471,7 +1471,7 @@
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
+      "fixture_digest": "a4482776f106ca488d6043ec63925fb43bd2acdec59a093087738b0749ae8ea9",
       "control": {
         "failing_before": "A fixture that renders the same 8 source rows in both fields, or that keeps a 448-line descriptor, fails before the two-tile cell is sampled by field parity.",
         "passing_after": "tests/devices/interlace_mode2_contract.c renders two 224-line fields that sample disjoint source rows (448 distinct lines), keeps height 224 and width 320, and asserts GW_FIELD_TICKS 896040."
@@ -1494,7 +1494,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
+      "fixture_digest": "a4482776f106ca488d6043ec63925fb43bd2acdec59a093087738b0749ae8ea9",
       "control": {
         "failing_before": "A fixture that expects ODD set in field 0, clear in field 1, or set outside interlace mode 2 fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts status bit 4 clear in field 0, set in field 1 only in mode 2, and clear in a non-interlaced machine at the same field-1 tick."
@@ -1517,7 +1517,7 @@
       "page": 69,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
+      "fixture_digest": "a4482776f106ca488d6043ec63925fb43bd2acdec59a093087738b0749ae8ea9",
       "control": {
         "failing_before": "A fixture that expects Y+1 to move the sprite, or Y+2 to stay on the same line, fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts Y=256 is the top, Y+2 moves one field line and Y+1 does not, with a non-interlaced Y+1 control."
@@ -1540,7 +1540,7 @@
       "page": 50,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
+      "fixture_digest": "a4482776f106ca488d6043ec63925fb43bd2acdec59a093087738b0749ae8ea9",
       "control": {
         "failing_before": "A fixture that expects a VSRAM bit-0 difference to move the mode-2 plane fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts identical mode-2 plane pixels for a bit-0 difference and movement in the non-interlaced control."
@@ -1563,7 +1563,7 @@
       "page": 54,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/interlace_mode2_contract.c",
-      "fixture_digest": "490fe1968025dec6b006f5e4be16e053d8ff78fd129d2d242d8cd9310ef5804c",
+      "fixture_digest": "a4482776f106ca488d6043ec63925fb43bd2acdec59a093087738b0749ae8ea9",
       "control": {
         "failing_before": "A fixture that expects field 1 line 0 to use hscroll entry 1 fails.",
         "passing_after": "tests/devices/interlace_mode2_contract.c asserts field 1 line 0 uses entry 0, field 1 line 1 uses entry 1, and field 1 line 0 does not match field 0 line 1."
@@ -1632,7 +1632,7 @@
       "page": 19,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/devices/display_region_contract.c",
-      "fixture_digest": "c136388a09de0491630499323316c390bc6d423fb21d6af6434c41a305f57a6f",
+      "fixture_digest": "74c8ff9888e58d0617237d0bf8001a33f5c9f2c45cff7c32b5f6a18d8e6c1d9d",
       "control": {
         "failing_before": "A fixture that accepts an off-by-one at the last active tick, or that treats line 224 as active, fails before the inclusive-span helper is used.",
         "passing_after": "tests/devices/display_region_contract.c asserts the exact span endpoints (H32 active dots end at 2559, H40 at 2605) and the 223/224/225 classification."
@@ -1789,7 +1789,7 @@
       "page": 79,
       "source_sha256": "2a34c6b54bd9f4da170c7329c0f8d83bb266f7324d01dc3ba234cb273cae9a9e",
       "fixture": "tests/api/observation_contract.c",
-      "fixture_digest": "848a2dbc0d6f56c5d67df7cdcb1635460fe1c2d5000e18276112e9da43b9ce7b",
+      "fixture_digest": "c694611744f6f6571f881119c3a84eac278be2e8efbe10b3deb15d05da845547",
       "control": {
         "failing_before": "An observation fixture that expects a table base outside VRAM fails before the masking helpers are applied.",
         "passing_after": "tests/api/observation_contract.c asserts the base masks that map registers to VRAM addresses."

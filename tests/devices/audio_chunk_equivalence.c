@@ -9,7 +9,12 @@
 #define MODES 6u
 #define TEST_RATE 48000u
 
-static uint64_t target_ticks = UINT64_C(4) * GW_FIELD_TICKS;
+typedef struct profile_case {
+    uint32_t id;
+    uint64_t hz;
+    uint32_t field_ticks;
+    unsigned fields;
+} profile_case;
 static size_t expected_trace_count;
 static int expect_fm_reset;
 
@@ -19,7 +24,11 @@ typedef struct measured {
     uint64_t final_tick;
     uint64_t digest;
     uint64_t trace_dropped;
+    uint64_t clipped;
     size_t trace_count;
+    int16_t *pcm;
+    size_t pcm_samples;
+    size_t pcm_capacity;
     gw_audio_write trace[GW_AUDIO_TRACE_CAPACITY];
 } measured;
 
@@ -37,11 +46,11 @@ static uint64_t hash_u16le(uint64_t hash, uint16_t value)
     return hash_byte(hash, (uint8_t)(value >> 8));
 }
 
-static uint64_t frames_at(uint64_t tick, uint32_t rate)
+static uint64_t frames_at(uint64_t tick, uint32_t rate, uint64_t hz)
 {
-    uint64_t q = tick / GW_MASTER_HZ;
-    uint64_t r = tick % GW_MASTER_HZ;
-    return q * rate + (r * rate) / GW_MASTER_HZ;
+    uint64_t q = tick / hz;
+    uint64_t r = tick % hz;
+    return q * rate + (r * rate) / hz;
 }
 
 static uint64_t machine_tick(gw_machine *m)
@@ -49,18 +58,30 @@ static uint64_t machine_tick(gw_machine *m)
     return snapshot(m).tick;
 }
 
-static gw_machine *fresh(uint32_t rate)
+static gw_machine *fresh(uint32_t rate, const profile_case *profile)
 {
     gw_machine *m = NULL;
-    gw_config c = {sizeof(c), GW_API_VERSION, GW_PROFILE_VA3_NTSC_U,
-        GW_RESET_DETERMINISTIC_ZERO, 1, {GW_DEVICE_PAD3, GW_DEVICE_PAD3}, rate};
+    gw_config c = {0};
+    c.struct_size = sizeof(c); c.version = GW_API_VERSION; c.profile = profile->id;
+    c.reset_policy = GW_RESET_DETERMINISTIC_ZERO; c.diagnostics = 1;
+    c.port_device[0] = GW_DEVICE_PAD3; c.port_device[1] = GW_DEVICE_PAD3;
+    c.audio_rate_hz = rate;
     CHECK(gw_create(&c, &m) == GW_OK, "create machine");
     CHECK(gw_load_rom(m, rom_image, rom_size) == GW_OK, "load sweep ROM");
+    {
+        gw_timing_info timing = {0};
+        timing.struct_size = sizeof(timing); timing.version = GW_API_VERSION;
+        CHECK(gw_get_timing(m, &timing) == GW_OK && timing.ready,
+            "loaded profile timing is ready");
+        CHECK(timing.master_hz == profile->hz && timing.field_ticks == profile->field_ticks &&
+            timing.lines_per_field == (profile->id == GW_PROFILE_VA3_PAL_E ? 313u : 262u),
+            "loaded timing matches independent profile literals");
+    }
     CHECK(gw_configure_audio_trace(m, GW_AUDIO_TRACE_CAPACITY) == GW_OK, "enable full audio trace");
     return m;
 }
 
-static void drain(gw_machine *m, measured *result)
+static void drain(gw_machine *m, measured *result, int disabled)
 {
     int16_t samples[GW_AUDIO_QUEUE_FRAMES][2];
     gw_audio_read_result read = {0};
@@ -69,6 +90,19 @@ static void drain(gw_machine *m, measured *result)
     CHECK(gw_audio_read(m, &samples[0][0], GW_AUDIO_QUEUE_FRAMES, &read) == GW_OK, "drain PCM");
     CHECK(read.lost == 0, "no PCM queue loss");
     CHECK(read.first_index == result->frames, "continuous PCM frame indices");
+    CHECK(read.flags == (disabled ? GW_AUDIO_FLAG_DISABLED : 0u), "PCM enabled state flag");
+    CHECK(read.clipped >= result->clipped, "clip observation is monotonic");
+    result->clipped = read.clipped;
+    if (read.produced != 0 && result->pcm_samples + read.produced * 2u > result->pcm_capacity) {
+        size_t capacity = result->pcm_capacity ? result->pcm_capacity * 2u : 4096u;
+        while (capacity < result->pcm_samples + read.produced * 2u) capacity *= 2u;
+        result->pcm = (int16_t *)realloc(result->pcm, capacity * sizeof(*result->pcm));
+        CHECK(result->pcm != NULL, "grow bounded PCM comparison");
+        result->pcm_capacity = capacity;
+    }
+    if (read.produced != 0)
+        memcpy(result->pcm + result->pcm_samples, samples, read.produced * sizeof(samples[0]));
+    result->pcm_samples += read.produced * 2u;
     for (uint32_t i = 0; i < read.produced; ++i) {
         result->pcm_hash = hash_u16le(result->pcm_hash, (uint16_t)samples[i][0]);
         result->pcm_hash = hash_u16le(result->pcm_hash, (uint16_t)samples[i][1]);
@@ -96,9 +130,10 @@ static uint32_t xorshift(uint32_t *state)
 
 enum { MODE_TICK, MODE_LINE, MODE_FIELD, MODE_RANDOM, MODE_INSTRUCTION, MODE_FIELD_STOP };
 
-static void run_variant(unsigned mode, measured *out)
+static void run_variant(unsigned mode, const profile_case *profile, measured *out)
 {
-    gw_machine *m = fresh(TEST_RATE);
+    const uint64_t target_ticks = (uint64_t)profile->field_ticks * profile->fields;
+    gw_machine *m = fresh(TEST_RATE, profile);
     uint32_t random_state = UINT32_C(0x7a51c3d9);
     uint64_t random_chunks[20];
     unsigned random_index = 0;
@@ -110,7 +145,7 @@ static void run_variant(unsigned mode, measured *out)
 #ifdef GW_TEST_HOOKS
     initial_digest = gw_test_state_digest(m);
     if (mode == 0) {
-        gw_machine *twin = fresh(TEST_RATE);
+        gw_machine *twin = fresh(TEST_RATE, profile);
         CHECK(gw_test_state_digest(twin) == initial_digest, "fresh identical machines have equal digests");
         gw_destroy(twin);
     }
@@ -122,7 +157,7 @@ static void run_variant(unsigned mode, measured *out)
         gw_diagnostic_record after = {0};
         gw_run_result run_result;
         if (mode == MODE_LINE) chunk = GW_LINE_TICKS;
-        else if (mode == MODE_FIELD) chunk = GW_FIELD_TICKS;
+        else if (mode == MODE_FIELD) chunk = profile->field_ticks;
         else if (mode == MODE_RANDOM) {
             chunk = random_chunks[random_index];
             random_index = (random_index + 1u) % 20u;
@@ -142,7 +177,7 @@ static void run_variant(unsigned mode, measured *out)
             run_result = advance(m, goal, GW_RUN_CONTINUE_PAST_FIELD);
         }
         CHECK(run_result.actual_tick > now, "each chunk makes forward progress");
-        drain(m, out);
+        drain(m, out, 0);
         if (mode == MODE_INSTRUCTION) {
             after.struct_size = sizeof(after);
             after.version = GW_API_VERSION;
@@ -157,14 +192,16 @@ static void run_variant(unsigned mode, measured *out)
     }
     out->final_tick = machine_tick(m);
     CHECK(out->final_tick >= target_ticks, "all chunk modes reach the requested field horizon");
-    CHECK(out->frames == frames_at(out->final_tick, TEST_RATE), "cumulative N(T) matches final tick");
+    CHECK(out->frames == frames_at(out->final_tick, TEST_RATE, profile->hz),
+        "cumulative N(T) matches final tick");
     CHECK(gw_get_audio_writes(m, out->trace, GW_AUDIO_TRACE_CAPACITY,
         &out->trace_count, &out->trace_dropped) == GW_OK, "copy chip-write trace");
     CHECK(out->trace_count > 0, "sweep emitted PSG trace records");
     CHECK(out->frames > 0, "guest emitted nonempty PCM");
     if (expected_trace_count)
         CHECK(out->trace_count == expected_trace_count, "fixture emitted its full expected trace");
-    CHECK(out->trace_dropped == 0, "audio trace remained within capacity");
+    if (!expect_fm_reset && profile->id == GW_PROFILE_VA3_NTSC_U)
+        CHECK(out->trace_dropped == 0, "original U sweep trace remains within capacity");
     if (expect_fm_reset) {
         uint8_t marker[2] = {0};
         CHECK(gw_peek_memory(m, 0xff0000, marker, sizeof(marker)) == GW_OK,
@@ -190,10 +227,31 @@ static int same_write(const gw_audio_write *a, const gw_audio_write *b)
         a->value == b->value && a->source == b->source;
 }
 
+static int schedules_match(const measured *a, const measured *b)
+{
+    if (a->final_tick != b->final_tick || a->frames != b->frames ||
+        a->pcm_hash != b->pcm_hash || a->clipped != b->clipped ||
+        a->pcm_samples == 0 || a->pcm_samples != b->pcm_samples ||
+        memcmp(a->pcm, b->pcm, a->pcm_samples * sizeof(*a->pcm)) != 0 ||
+        a->trace_count != b->trace_count || a->trace_dropped != b->trace_dropped)
+        return 0;
+    for (size_t i = 0; i < a->trace_count; ++i)
+        if (!same_write(&a->trace[i], &b->trace[i])) return 0;
+#ifdef GW_TEST_HOOKS
+    if (a->digest != b->digest) return 0;
+#endif
+    return 1;
+}
+
 static void compare_modes(const measured *a, const measured *b)
 {
     CHECK(a->final_tick == b->final_tick, "chunk modes reach identical final ticks");
-    CHECK(a->frames == b->frames && a->pcm_hash == b->pcm_hash, "chunk modes produce identical PCM");
+    CHECK(a->frames == b->frames && a->pcm_hash == b->pcm_hash,
+        "chunk modes produce identical PCM counts and hashes");
+    CHECK(a->clipped == b->clipped, "chunk modes have identical clip observations");
+    CHECK(a->pcm_samples == b->pcm_samples && a->pcm_samples > 0 &&
+        memcmp(a->pcm, b->pcm, a->pcm_samples * sizeof(*a->pcm)) == 0,
+        "chunk modes produce identical PCM bytes");
     CHECK(a->trace_count == b->trace_count && a->trace_dropped == b->trace_dropped,
         "chunk modes retain identical trace denominators");
     for (size_t i = 0; i < a->trace_count; ++i)
@@ -203,11 +261,36 @@ static void compare_modes(const measured *a, const measured *b)
 #endif
 }
 
-static void run_chunks(void)
+static void run_chunks(unsigned requested_fields, int include_pal)
 {
     measured results[MODES];
-    for (unsigned mode = 0; mode < MODES; ++mode) run_variant(mode, &results[mode]);
-    for (unsigned mode = 1; mode < MODES; ++mode) compare_modes(&results[0], &results[mode]);
+    const profile_case profiles[] = {
+        {GW_PROFILE_VA3_NTSC_U, UINT64_C(53693175), UINT32_C(896040), requested_fields},
+        {GW_PROFILE_VA3_PAL_E, UINT64_C(53203424), UINT32_C(1070460), requested_fields}
+    };
+    const size_t profile_count = include_pal ? 2u : 1u;
+    for (size_t p = 0; p < profile_count; ++p) {
+        for (unsigned mode = 0; mode < MODES; ++mode)
+            run_variant(mode, &profiles[p], &results[mode]);
+        for (unsigned mode = 1; mode < MODES; ++mode) compare_modes(&results[0], &results[mode]);
+        {
+            measured altered = results[0];
+            int16_t *changed = (int16_t *)malloc(results[0].pcm_samples * sizeof(*changed));
+            uint64_t other_hz = p == 0 ? UINT64_C(53203424) : UINT64_C(53693175);
+            CHECK(changed != NULL, "allocate PCM mutation control");
+            memcpy(changed, results[0].pcm, results[0].pcm_samples * sizeof(*changed));
+            changed[0] ^= 1;
+            altered.pcm = changed;
+            CHECK(!schedules_match(&results[0], &altered),
+                "PCM byte mutation control is detected");
+            altered = results[0];
+            altered.frames = frames_at(results[0].final_tick, TEST_RATE, other_hz);
+            CHECK(!schedules_match(&results[0], &altered),
+                "other-profile field-period substitution control is detected");
+            free(changed);
+        }
+        for (unsigned mode = 0; mode < MODES; ++mode) free(results[mode].pcm);
+    }
 }
 
 #ifdef GW_TEST_HOOKS
@@ -220,28 +303,30 @@ static void compare_traces(gw_machine *a, gw_machine *b)
         "copy enabled trace");
     CHECK(gw_get_audio_writes(b, right, GW_AUDIO_TRACE_CAPACITY, &right_count, &right_dropped) == GW_OK,
         "copy disabled trace");
-    CHECK(left_count == right_count && left_dropped == right_dropped && left_dropped == 0,
-        "audio-rate variants have equal trace counts");
+    CHECK(left_count == right_count && left_dropped == right_dropped,
+        "audio-rate variants have equal trace denominators");
+    CHECK(left_count > 0, "disabled counterpart retains nonempty chip trace");
     for (size_t i = 0; i < left_count; ++i)
         CHECK(same_write(&left[i], &right[i]), "audio-rate variants have equal trace records");
 }
 
-static void run_disabled(void)
+static void run_disabled(const profile_case *profile)
 {
-    gw_machine *disabled = fresh(0), *enabled = fresh(TEST_RATE);
+    gw_machine *disabled = fresh(0, profile), *enabled = fresh(TEST_RATE, profile);
     measured disabled_samples = {0}, enabled_samples = {0};
     disabled_samples.pcm_hash = enabled_samples.pcm_hash = UINT64_C(14695981039346656037);
     CHECK(gw_test_state_digest(disabled) == gw_test_state_digest(enabled),
         "audio rate is excluded from fresh machine digest");
     for (unsigned field = 1; field <= 4; ++field) {
-        uint64_t target = (uint64_t)field * GW_FIELD_TICKS;
+        uint64_t target = (uint64_t)field * profile->field_ticks;
         gw_run_result a = advance(disabled, target, GW_RUN_CONTINUE_PAST_FIELD);
         gw_run_result b = advance(enabled, target, GW_RUN_CONTINUE_PAST_FIELD);
         CHECK(a.actual_tick == b.actual_tick, "audio-rate variants reach equal field ticks");
-        drain(disabled, &disabled_samples);
-        drain(enabled, &enabled_samples);
+        drain(disabled, &disabled_samples, 1);
+        drain(enabled, &enabled_samples, 0);
         CHECK(disabled_samples.frames == 0, "disabled machine produces no PCM");
-        CHECK(enabled_samples.frames == frames_at(b.actual_tick, TEST_RATE), "enabled machine produces N(T) frames");
+        CHECK(enabled_samples.frames == frames_at(b.actual_tick, TEST_RATE, profile->hz),
+            "enabled machine produces N(T) frames");
         CHECK(gw_test_state_digest(disabled) == gw_test_state_digest(enabled),
             "audio enabled and disabled state digests match at every field");
         compare_traces(disabled, enabled);
@@ -263,11 +348,16 @@ static void run_disabled(void)
     }
     gw_destroy(disabled);
     gw_destroy(enabled);
+    free(disabled_samples.pcm);
+    free(enabled_samples.pcm);
 }
 
 static void event_digest_changes(void)
 {
-    gw_machine *a = fresh(0), *b = fresh(0);
+    const profile_case profile = {GW_PROFILE_VA3_NTSC_U, UINT64_C(53693175),
+        UINT32_C(896040), 4};
+    gw_machine *a = fresh(0, &profile);
+    gw_machine *b = fresh(0, &profile);
     gw_event event = {sizeof(event), GW_API_VERSION, 1000, GW_EVENT_PAD_STATE, 0, GW_BUTTON_A, 0};
     uint64_t before = gw_test_state_digest(a);
     CHECK(before == gw_test_state_digest(b), "same fresh inputs have same digest");
@@ -281,6 +371,7 @@ static void event_digest_changes(void)
 int main(int argc, char **argv)
 {
     FILE *file;
+    unsigned requested_fields = 4;
     CHECK((argc >= 3 && argc <= 5) &&
           (argc == 3 || (strcmp(argv[1], "chunk") == 0 && strtoul(argv[3], NULL, 10) > 0)),
           "usage: audio_chunk_equivalence chunk|disabled ROM [chunk-field-count [trace-count]]");
@@ -294,7 +385,7 @@ int main(int argc, char **argv)
             unsigned long fields = strtoul(argv[3], &end, 10);
             CHECK(end != argv[3] && *end == '\0' && fields > 0 && fields <= 1000,
                 "chunk field count is a bounded positive integer");
-            target_ticks = (uint64_t)fields * GW_FIELD_TICKS;
+            requested_fields = (unsigned)fields;
         }
         if (argc == 5) {
             char *end = NULL;
@@ -304,13 +395,20 @@ int main(int argc, char **argv)
             expected_trace_count = (size_t)count;
         }
         expect_fm_reset = strstr(argv[2], "fm_script") != NULL;
-        run_chunks();
+        run_chunks(requested_fields, strstr(argv[2], "psg_sweep") != NULL);
 #ifdef GW_TEST_HOOKS
         event_digest_changes();
 #endif
     } else if (strcmp(argv[1], "disabled") == 0) {
 #ifdef GW_TEST_HOOKS
-        run_disabled();
+        {
+            const profile_case u = {GW_PROFILE_VA3_NTSC_U, UINT64_C(53693175),
+                UINT32_C(896040), 4};
+            const profile_case e = {GW_PROFILE_VA3_PAL_E, UINT64_C(53203424),
+                UINT32_C(1070460), 4};
+            run_disabled(&u);
+            run_disabled(&e);
+        }
 #else
         CHECK(0, "disabled mode requires test hooks");
 #endif

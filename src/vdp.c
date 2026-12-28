@@ -64,6 +64,7 @@ void gw_vdp_console_reset(gw_machine *m)
 gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
                                  uint32_t field_line)
 {
+    uint64_t field_ticks = gw_field_ticks(m);
     uint64_t line_start = (uint64_t)field_line * GW_LINE_TICKS;
     uint64_t total = gw_vdp_h40(&m->vdp) ? 420u : 342u;
     uint64_t active = gw_vdp_h40(&m->vdp) ? 320u : 256u;
@@ -77,7 +78,7 @@ gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
         break;
     case GW_VDP_REGION_VBLANK:
         span.start = (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
-        span.end = (uint64_t)GW_FIELD_TICKS - 1u;
+        span.end = field_ticks - 1u;
         break;
     case GW_VDP_REGION_ACTIVE_DOTS:
         span.start = line_start;
@@ -94,7 +95,7 @@ gw_vdp_region_span gw_vdp_region(const gw_machine *m, gw_vdp_region_kind kind,
 static unsigned slots_for_line(const gw_machine *m, uint64_t line_index)
 {
     gw_vdp_region_span active_lines = gw_vdp_region(m, GW_VDP_REGION_ACTIVE_LINES, 0);
-    uint32_t field_line = (uint32_t)(line_index % GW_LINES_PER_FIELD);
+    uint32_t field_line = (uint32_t)(line_index % gw_field_lines(m));
     uint64_t line_tick = (uint64_t)field_line * GW_LINE_TICKS;
     int h40 = m->vdp.reg[12] & 1u;
     int active = line_tick >= active_lines.start && line_tick <= active_lines.end &&
@@ -120,7 +121,8 @@ uint64_t gw_vdp_next_slot(const gw_machine *m, uint64_t tick)
  * seam classes the absolute counts REF-derived). The line start only makes the counter
  * decision: on lines 0..224 an expired counter (0) schedules the HINT at the measured
  * H-code anchor (HC 0x86/0xA6, 2680/2690 ticks in) and latches register 10 into
- * hint_reload; otherwise it decrements; on lines 225..261 it reloads. The pending flag is
+ * hint_reload; otherwise it decrements; from line 225 through the selected field's last
+ * line (261 NTSC-U/J, 312 PAL-E) it reloads. The pending flag is
  * raised only when the stored due tick is reached. Register 10 therefore takes effect at
  * the expiry latch, and a write between expiry and the due tick is deferred to the next
  * reload. HINT pends regardless of IE1 (enable gates only the level). The counter reads 0
@@ -137,8 +139,9 @@ static void hint_due(gw_vdp *v, uint64_t tick)
 /* Line events for `phase`. Flush a HINT that came due between line boundaries before the
  * new counter decision, so a target landing exactly on a line start cannot lose or
  * overwrite it. Never overwrite an already-scheduled hint_tick. */
-static void hint_line(gw_vdp *v, uint32_t phase, uint64_t line_tick)
+static void hint_line(gw_machine *m, uint32_t phase, uint64_t line_tick)
 {
+    gw_vdp *v = &m->vdp;
     hint_due(v, line_tick);
     if (phase > GW_ACTIVE_LINES) {
         v->hint_counter = v->reg[10];
@@ -154,7 +157,7 @@ static void hint_line(gw_vdp *v, uint32_t phase, uint64_t line_tick)
     }
 }
 
-/* VINT is raised once per field at the start of line 224 plus the per-width
+/* VINT is raised once per field at the start of active line 224 plus the per-width
  * GW_VDP_VINT_OFFSET_TICKS_H32/H40 schedule. */
 static void vint_due(gw_vdp *v, uint64_t tick)
 {
@@ -166,8 +169,8 @@ static void vint_due(gw_vdp *v, uint64_t tick)
 
 /* Phase 2 (fetch) tap: line N's live pattern/X are read from the current SAT base
  * at the head of line N, after the selection made at the tail of line N-1. Lines
- * 224-261 never render, so they are never fetched (and cannot inflate the
- * traversal counters). */
+ * 224 through the selected field's final line (261 NTSC-U/J, 312 PAL-E) never render, so they are never
+ * fetched (and cannot inflate the traversal counters). */
 static void sprite_fetch_line(gw_machine *m, uint32_t phase)
 {
     if (phase >= GW_ACTIVE_LINES) return;
@@ -175,11 +178,11 @@ static void sprite_fetch_line(gw_machine *m, uint32_t phase)
 }
 
 /* Phase 1 (select) tap: select the entries for the next line from cached
- * Y/size/link at the tail of `phase`. Vblank lines 224-261 never render, so only
- * the wrap from line 261 to line 0 is selected. */
+ * Y/size/link at the tail of `phase`. Vblank lines never render, so only the
+ * wrap from the selected field's last line (261 NTSC-U/J, 312 PAL-E) to line 0 is selected. */
 static void evaluate_line(gw_machine *m, uint32_t phase)
 {
-    uint32_t target = (phase + 1u) % GW_LINES_PER_FIELD;
+    uint32_t target = (phase + 1u) % gw_field_lines(m);
     if (target >= GW_ACTIVE_LINES && target != 0u) return;
     gw_render_sprite_select(m, target);
 }
@@ -335,7 +338,7 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
     int active = field_tick >= active_lines.start && field_tick <= active_lines.end;
     drain(v, line_tick);
     dma_step(m, line_tick);
-    hint_line(v, phase, line_tick);
+    hint_line(m, phase, line_tick);
     hint_due(v, line_tick);
     if (phase == GW_ACTIVE_LINES) {
         v->vint_scheduled = 1;
@@ -350,7 +353,7 @@ static int gw_vdp_line_step(gw_machine *m, uint32_t phase, uint64_t line_tick)
     }
     evaluate_line(m, phase);
     if (field_tick == vblank.start)
-        gw_render_publish(m, o->next_line / GW_LINES_PER_FIELD);
+        gw_render_publish(m, o->next_line / gw_field_lines(m));
     return 1;
 }
 
@@ -358,8 +361,9 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
 {
     gw_vdp *v = &m->vdp;
     gw_video_out *o = &m->video;
+    uint32_t lines = gw_field_lines(m);
     while (tick >= o->next_line_tick) {
-        uint32_t phase = (uint32_t)(o->next_line % GW_LINES_PER_FIELD);
+        uint32_t phase = (uint32_t)(o->next_line % lines);
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) return;
         if (phase == 0 && v->fifo_count == 0 && v->dma.mode == GW_VDP_DMA_IDLE &&
             v->hint_counter == v->reg[10] && v->vint_scheduled == 0 &&
@@ -368,10 +372,10 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
              * (VINT or HINT) and no guest access possible inside this call, skipped
              * fields are unobservable. They are never published, so no observation
              * sample, interlace latch or counter is taken from them; the mandatory
-             * trailing field (the skip always leaves at least GW_LINES_PER_FIELD, 262,
+             * trailing field (the skip always leaves at least `lines` line boundaries,
              * line boundaries) is processed line by line and re-derives hint_tick,
              * hint_reload, hint_counter and the latched interlace mode. The line-0
-             * selection made at the pre-skip field's line 261 is discarded below, so
+             * selection made at the pre-skip field's last line is discarded below, so
              * the trailing field re-selects and re-latches from the current registers
              * instead of carrying the skipped field's geometry into its line 0. Only
              * the per-field pending flags are synthesized here, and that trailing
@@ -382,21 +386,21 @@ void gw_vdp_advance(gw_machine *m, uint64_t tick)
              * source rows, so this equivalence rests on the skipped fields being
              * unobservable, not on their pixels matching. */
             uint64_t pending = (tick - o->next_line_tick) / GW_LINE_TICKS + 1;
-            if (pending >= 3u * GW_LINES_PER_FIELD) {
+            if (pending >= 3u * lines) {
                 uint64_t skip;
                 if (!mode_ok(m)) return; /* Same stop point as line-by-line advance. */
-                skip = pending / GW_LINES_PER_FIELD - 1;
+                skip = pending / lines - 1;
                 /* Each skipped field raises VINT and, when the HINT period fits in lines
                  * 0..224, HINT; the counter is back at its reload value at phase 0. */
                 v->vint_pending = 1;
                 v->vint_scheduled = 0;
                 if (v->reg[10] <= GW_ACTIVE_LINES) v->hint_pending = 1;
                 v->fast_forward_fields += skip;
-                o->next_line += skip * GW_LINES_PER_FIELD;
+                o->next_line += skip * lines;
                 o->next_line_tick = o->next_line * GW_LINE_TICKS;
                 o->fields_this_run = o->fields_this_run > UINT64_MAX - skip
                     ? UINT64_MAX : o->fields_this_run + skip;
-                /* The skipped fields included the line-261 select for the trailing
+                /* The skipped fields included the final-line select for the trailing
                  * field's line 0. Invalidate it so the trailing field re-selects and
                  * re-latches the interlace mode from the registers current now, as the
                  * line-by-line path would. The select's own memset rebuilds the rest. */
@@ -478,10 +482,10 @@ static int read_data(gw_machine *m, uint32_t address, uint32_t *value)
     return 1;
 }
 
-/* Position of bus time inside the NTSC raster. */
+/* Position of bus time inside the selected raster. */
 static uint32_t raster_line(const gw_machine *m)
 {
-    return (uint32_t)((m->tick / GW_LINE_TICKS) % GW_LINES_PER_FIELD);
+    return (uint32_t)((m->tick / GW_LINE_TICKS) % gw_field_lines(m));
 }
 
 /* Model-scoped horizontal timing: pixels per line and active pixels per line are
@@ -506,7 +510,7 @@ static unsigned status_word(gw_machine *m)
      * status word answers at the current read time; render parity uses the line
      * index instead. ODD is not set in non-interlaced mode and is not exposed in
      * the observation struct. */
-    if (v->interlace2 && ((m->tick / GW_FIELD_TICKS) & 1u)) status |= STATUS_ODD;
+    if (v->interlace2 && ((m->tick / gw_field_ticks(m)) & 1u)) status |= STATUS_ODD;
     if ((uint64_t)field_line * GW_LINE_TICKS >= vblank.start || !(v->reg[1] & 0x40u))
         status |= STATUS_VBLANK;
     if (field_tick >= hblank.start && field_tick <= hblank.end) status |= STATUS_HBLANK;
@@ -514,6 +518,7 @@ static unsigned status_word(gw_machine *m)
      * guest never observes it in flight. The VINT bit reads set from the assertion until
      * the interrupt is acknowledged, so a masked or disabled VINT stays visible (it can
      * read set before acceptance). PAL is 0 on the NTSC profile. */
+    if (m->config.profile == GW_PROFILE_VA3_PAL_E) status |= STATUS_PAL;
     if (v->vint_pending) status |= STATUS_VINT;
     if (v->dma.mode == GW_VDP_DMA_FILL || v->dma.mode == GW_VDP_DMA_COPY) status |= STATUS_DMA;
     return status;
@@ -555,8 +560,9 @@ static unsigned h_anchor_value(const gw_vdp_h_anchor *anchors, size_t count, uin
         (anchors[i + 1u].tick - anchors[i].tick);
 }
 
-/* HV counter word: V byte then H byte. V follows the NTSC V28 sequence
- * 0x00..0xEA then 0xE5..0xFF over 262 lines (MacDonald, genvdp.txt; measured-secondary).
+/* HV counter word: V byte then H byte. NTSC follows the V28 sequence 0x00..0xEA
+ * then 0xE5..0xFF. PAL follows 0x000..0x102 then 0x1CA..0x1FF before the external
+ * low-byte projection. Both are the measured-secondary V28 sequences.
  * H is the const per-width anchor table above. The measured mid-line V increment at
  * H 0x85/0xA5 is recorded as an H anchor but not implemented here: the V byte stays a
  * function of the raster line, so the vblank-start assertion still reads 0xE0 (Phase 32
@@ -567,12 +573,17 @@ unsigned gw_vdp_hv_word(const gw_machine *m)
 {
     int h40 = m->vdp.reg[12] & 1u;
     uint32_t line = raster_line(m), offset = line_offset(m);
-    unsigned vcount = line <= 0xeau ? line : 0xe5u + (line - 0xebu);
+    unsigned vcount;
+    if (m->config.profile == GW_PROFILE_VA3_PAL_E)
+        vcount = line <= 258u ? line : 0x1CAu + (line - 259u);
+    else
+        vcount = line <= 0xeau ? line : 0xe5u + (line - 0xebu);
+    vcount &= 0xffu;
     unsigned hcount = h40
         ? h_anchor_value(h40_anchors, sizeof(h40_anchors) / sizeof(h40_anchors[0]), offset)
         : h_anchor_value(h32_anchors, sizeof(h32_anchors) / sizeof(h32_anchors[0]), offset);
     if ((m->vdp.reg[12] & 0x06u) != 0u)
-        vcount = (vcount & ~1u) | (unsigned)((m->tick / GW_FIELD_TICKS) & 1u);
+        vcount = (vcount & ~1u) | (unsigned)((m->tick / gw_field_ticks(m)) & 1u);
     return (vcount << 8) | hcount;
 }
 

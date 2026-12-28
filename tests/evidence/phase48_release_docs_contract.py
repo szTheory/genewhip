@@ -24,7 +24,7 @@ current v0.9.0 section is scanned.
 Beyond the stale-claim sweep this contract asserts the REL-04 Deck row (a named
 human observation, never an automated pass) and the PRIV-01 state invariants
 (``.state`` is a private extension, nothing tracked, the golden pin is a digest
-only) plus the live API-12 header surface.
+only) plus the live API-13 header surface.
 """
 from __future__ import annotations
 
@@ -374,10 +374,10 @@ def check_priv():
                             % (STATE_DOC, token))
 
     header = (ROOT / HEADER).read_text(encoding="utf-8")
-    if "#define GW_API_VERSION UINT32_C(12)" not in header:
-        problems.append("FAIL: %s: live header is not API 12" % HEADER)
-    if "#define GW_API_VERSION UINT32_C(11)" in header:
-        problems.append("FAIL: %s: live header still names API 11" % HEADER)
+    if "#define GW_API_VERSION UINT32_C(13)" not in header:
+        problems.append("FAIL: %s: live header is not API 13" % HEADER)
+    if "#define GW_API_VERSION UINT32_C(12)" in header:
+        problems.append("FAIL: %s: live header still names API 12" % HEADER)
     return problems
 
 

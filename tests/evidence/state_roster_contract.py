@@ -107,6 +107,8 @@ CLASS_INVARIANTS = (
     ("image_input_digest", "EXCLUDED", "NONE"),
     ("config.struct_size", "EXCLUDED", "NONE"),
     ("config.version", "EXCLUDED", "NONE"),
+    ("requested_profile", "EXCLUDED", "NONE"),
+    ("selection_reason", "EXCLUDED", "NONE"),
     ("config.diagnostics", "EXCLUDED", "NONE"),
     ("video.next_line_tick", "EXCLUDED", "RESET"),
     ("config.profile", "CONFIG", "NONE"),

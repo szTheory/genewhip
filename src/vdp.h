@@ -335,12 +335,13 @@ typedef struct gw_vdp_region_span {
 } gw_vdp_region_span;
 
 /* Declared sampling points for gw_vdp_region, in field-relative master ticks.
- * `field_line` is the 0..GW_LINES_PER_FIELD-1 line inside the field; every span
+ * `field_line` is the line inside the selected field (0..261 NTSC-U/J or
+ * 0..312 PAL-E); every span
  * is inclusive at both endpoints.
  *
  * - ACTIVE_LINES: starts at 0 and ends at GW_ACTIVE_LINES * GW_LINE_TICKS - 1.
  * - VBLANK: starts at GW_ACTIVE_LINES * GW_LINE_TICKS and ends at
- *   GW_FIELD_TICKS - 1.
+ *   gw_field_ticks(m) - 1 for the selected profile.
  * - ACTIVE_DOTS for `field_line`: starts at field_line * GW_LINE_TICKS and ends
  *   at the last offset whose offset * total is less than active *
  *   GW_LINE_TICKS.

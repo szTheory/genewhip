@@ -192,8 +192,19 @@ image and allows execution to recover. Video callbacks remain synchronous and
 must not reenter the core. Repeated-image pitch is `width * 4` for XRGB8888 or
 `width * 2` for 0RGB1555.
 
-The reported frame rate is `GW_MASTER_HZ / GW_FIELD_TICKS`; audio is configured
-at 48,000 Hz. Stereo audio is drained in bounded frame batches through the
+Before a game is loaded, after unload, and after a rejected content candidate,
+the AV query reports the NTSC-U default. A successful content load requests
+`GW_PROFILE_AUTO`, then adopts the candidate's ready `gw_get_timing` tuple with
+the machine. The first AV query after admission therefore reports that selected
+profile's `master_hz / field_ticks` cadence, before the first `retro_run`; later
+queries and field targets use the same tuple. U and J report NTSC, while E
+reports PAL. The typed E advisory remains load metadata and does not select the
+Libretro region or cadence. Blank declarations use the core's U fallback, and
+malformed declarations are rejected and clear the active game's timing and
+state mirrors. Geometry stays 320 by 224 at the maximum and 48,000 Hz audio is
+unchanged across profiles.
+
+Stereo audio is drained in bounded frame batches through the
 batch callback, with ordered left/right pairs. The sample counts follow the
 core's integer ticks, independently of host callback delay. If the frontend
 accepts only part of a batch, the unaccepted frames are discarded once; this
@@ -231,7 +242,9 @@ ready (for example a cold-init failure) is reported as
 `stage=host reason=init-failed`, and a `gw_create` allocation failure is
 reported as `stage=host reason=create-failed`. A machine whose state size cannot
 be queried after a successful load is reported as
-`stage=host reason=state-size-unavailable`. These `stage=host` pairs are
+`stage=host reason=state-size-unavailable`. A candidate without a usable
+selected timing tuple reports `stage=host reason=timing-unavailable` before
+the adapter publishes the machine. These `stage=host` pairs are
 host-only presentation outcomes: they are not core rejection reasons and are
 not entries in the published rejection taxonomy.
 
@@ -255,8 +268,8 @@ carries no path, ROM byte or free-form input, and truncated output is dropped.
 
 ## Save-state log lines
 
-A restore the core refuses returns `false`, leaves the machine and the adapter
-statics untouched, and emits exactly one line through `RETRO_LOG_ERROR` and the
+A restore the core refuses returns `false`, leaves the machine and adapter
+emulation state untouched, and emits exactly one line through `RETRO_LOG_ERROR` and the
 same line to stderr:
 
 ```
@@ -273,7 +286,9 @@ in decimal. `no-content` is the absent-content branch and
 `save-mirror-unavailable` is a post-restore host-side failure; neither is a core
 reason or a taxonomy entry.
 
-A restore the core accepts emits one bounded line through `RETRO_LOG_INFO`:
+When the frontend supplies a logging interface, a successful restore emits one
+bounded line through `RETRO_LOG_INFO`. If a metadata probe temporarily suppressed
+the interface query, the adapter asks the current environment again at restore:
 
 ```
 genewhip state-restored tick=<n>
@@ -287,12 +302,13 @@ frontend reads save states as manual save and load only.
 
 ## Reported capabilities and limits
 
-The current profile is VA3 NTSC-U only. `retro_get_region` reports
-`RETRO_REGION_NTSC` before any load, after `retro_unload_game`, and for content
-without the Europe notice. After a successful load whose typed result carries
-`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`, it reports `RETRO_REGION_PAL` as a
-frontend hint that a Europe declaration was admitted; PAL timing remains
-unmodeled and no PAL profile is added. `valid_extensions` is
+The adapter requests `GW_PROFILE_AUTO`; after image admission it obtains and
+stores the successful candidate's API 13 `gw_get_timing` tuple. The core can
+execute the selected PAL V28 profile at all supported audio rates.
+`retro_get_region` reports `RETRO_REGION_NTSC` before any load, after
+`retro_unload_game`, and for U or J selections; it reports `RETRO_REGION_PAL`
+when the selected profile is E. The E advisory flag is kept separate from this
+selection. `valid_extensions` is
 `bin|gen|md|smd|mdx`: the adapter loads through the core image path with
 `GW_IMAGE_FORMAT_AUTO`, and `need_fullpath = false` plus
 `block_extract = false` delegate archive extraction to the frontend, so the core
@@ -315,10 +331,10 @@ before unload; the frontend observes the same buffer it owns. The adapter select
 `GW_IMAGE_HEADER_SEGA_MAPPER` fact; no other decoded fact infers a mapper, an
 unsupported size declared by that header fails the load, and other mappers
 remain unsupported.
-The core does not support other memory regions, special or subsystem
+The adapter does not support other memory regions, special or subsystem
 loads, cheats, filesystem/VFS content, no-game operation, hardware rendering,
 analog/six-button input, other region timing profiles, or unsupported mappers.
-The core does support single-slot save and load of the whole machine state:
+The adapter supports single-slot save and load of the whole machine state:
 `retro_serialize_size` returns the cached state size after a successful load and
 0 before one, `retro_serialize` writes exactly that state and zeroes any tail
 beyond it, and `retro_unserialize` loads exactly the cached size from a longer

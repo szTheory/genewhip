@@ -364,7 +364,9 @@ if(BUILD_TESTING)
     add_test(NAME libretro_region_notice COMMAND libretro_host
       region-notice
       "$<TARGET_FILE:genewhip_libretro>"
-      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/region-pal.bin")
+      "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/triage-controls/region-pal.bin"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin")
     set_tests_properties(libretro_region_notice PROPERTIES TIMEOUT 30
       LABELS triage-contract)
     add_test(NAME libretro_image_route COMMAND ${Python3_EXECUTABLE} -I
@@ -908,7 +910,7 @@ if(BUILD_TESTING)
   # stale "no serialize" / "no snapshot" claim across the public header, docs/,
   # the shipped packaging metadata and the generated package metadata strings.
   # It also asserts the v0.9.0 Deck human-observation row, the PRIV-01 state
-  # invariants and the live API-12 surface. It reads only tracked files, so it
+  # invariants and the live API-13 surface. It reads only tracked files, so it
   # registers unconditionally.
   add_test(NAME phase48_release_docs_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/phase48_release_docs_contract.py)
@@ -1021,13 +1023,29 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME diagnostics_contract COMMAND diagnostics_contract ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.bin)
   set_tests_properties(diagnostics_contract PROPERTIES TIMEOUT 15)
-  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract region_notice_contract cpu_timing_scaffold_contract cpu_helpers_contract cpu_register_families_contract cpu_exception_path_contract image_contract)
+  foreach(contract load_contract time_contract reset_contract bus_boundary_contract gameplay_bus_contract movem_contract phase6_repairs_contract phase6_safety save_contract mapper_contract load_result_contract cpu_timing_scaffold_contract cpu_helpers_contract cpu_register_families_contract cpu_exception_path_contract image_contract)
     add_executable(${contract} tests/api/${contract}.c)
     target_link_libraries(${contract} PRIVATE Genewhip::core)
     set_target_properties(${contract} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
     add_test(NAME ${contract} COMMAND ${contract})
     set_tests_properties(${contract} PROPERTIES TIMEOUT 15)
   endforeach()
+  add_executable(region_notice_contract tests/api/region_notice_contract.c)
+  target_link_libraries(region_notice_contract PRIVATE Genewhip::core)
+  set_target_properties(region_notice_contract PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME region_notice_contract COMMAND region_notice_contract
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin)
+  set_tests_properties(region_notice_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
+  # Independent API-13 E/U observations and source-bound region/timing targets.
+  add_executable(region_probe tests/api/region_probe.c)
+  target_link_libraries(region_probe PRIVATE Genewhip::core)
+  set_target_properties(region_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME region_probe_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/region_probe_contract.py
+    --helper $<TARGET_FILE:region_probe>)
+  set_tests_properties(region_probe_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   # Public-API-only twin contract: the committed raw/SMD twins and the save API,
   # so it needs no test hooks and registers unconditionally.
   add_executable(save_twin_contract tests/api/save_twin_contract.c)

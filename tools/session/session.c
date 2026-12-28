@@ -10,6 +10,53 @@ static uint16_t read_le16(const uint8_t *p);
 static uint32_t read_le32(const uint8_t *p);
 static uint64_t read_le64(const uint8_t *p);
 
+static const char *timing_profile_name(uint32_t profile)
+{
+    switch (profile) {
+    case GW_PROFILE_VA3_NTSC_U: return "U";
+    case GW_PROFILE_VA3_NTSC_J: return "J";
+    case GW_PROFILE_VA3_PAL_E: return "E";
+    default: return "unknown";
+    }
+}
+
+static const char *timing_reason_name(uint32_t reason)
+{
+    switch (reason) {
+    case GW_TIMING_REASON_EXPLICIT: return "explicit";
+    case GW_TIMING_REASON_DECLARATION: return "declaration";
+    case GW_TIMING_REASON_BLANK_FALLBACK: return "blank-fallback";
+    default: return "unknown";
+    }
+}
+
+int gw_session_field_period_ns(const gw_timing_info *timing, uint64_t *out)
+{
+    uint64_t numerator, period;
+    if (!timing || !out || !timing->ready || !timing->field_ticks || !timing->master_hz) return -1;
+    /* field_ticks is uint32_t, so its largest product with 1e9 fits uint64_t. */
+    numerator = (uint64_t)timing->field_ticks * UINT64_C(1000000000);
+    period = numerator / timing->master_hz;
+    if (!period) return -1;
+    *out = period;
+    return 0;
+}
+
+int gw_session_print_timing(const gw_session *session, FILE *out)
+{
+    const gw_timing_info *timing;
+    if (!session || !out || !session->machine || !session->timing.ready) return 1;
+    timing = &session->timing;
+    return fprintf(out,
+        "{\"schema\":\"genewhip-timing-v1\",\"profile\":\"%s\",\"reason\":\"%s\","
+        "\"ready\":%s,\"master_hz\":%llu,\"line_ticks\":%u,\"lines_per_field\":%u,"
+        "\"field_ticks\":%u,\"load_flags\":%u}\n",
+        timing_profile_name(timing->profile), timing_reason_name(timing->reason),
+        timing->ready ? "true" : "false", (unsigned long long)timing->master_hz,
+        timing->line_ticks, timing->lines_per_field, timing->field_ticks,
+        session->load_result.flags) < 0;
+}
+
 /* gw_classify_config fills the typed result for every configuration rejection
  * except VERSION: a config struct_size/version mismatch leaves a non-NULL result
  * unchanged by contract. gw_session_open/replace_rom rely on the result for the
@@ -61,7 +108,20 @@ int gw_session_open(gw_session *session, const gw_config *config, const uint8_t 
         session->machine = NULL;
         return (int)status;
     }
-    session->next_target = GW_FIELD_TICKS;
+    memset(&session->timing, 0, sizeof(session->timing));
+    session->timing.struct_size = sizeof(session->timing);
+    session->timing.version = GW_API_VERSION;
+    status = gw_get_timing(session->machine, &session->timing);
+    if (status != GW_OK || !session->timing.ready) {
+        gw_destroy(session->machine);
+        session->machine = NULL;
+        session->load_result.status = status == GW_OK ? GW_ERROR_UNSUPPORTED : status;
+        session->load_result.stage = GW_LOAD_STAGE_CONFIG;
+        session->load_result.reason = GW_LOAD_REASON_NONE;
+        session->load_result.flags = 0;
+        return (int)session->load_result.status;
+    }
+    session->next_target = session->timing.field_ticks;
     reset_audio_summary(session);
     return 0;
 }
@@ -155,7 +215,7 @@ static uint64_t step_target(const gw_session *session)
 {
     uint64_t target = session->next_target;
     if (target < session->tick) /* A reset or overshoot already passed the target. */
-        target = (session->tick / GW_FIELD_TICKS + 1) * GW_FIELD_TICKS;
+        target = (session->tick / session->timing.field_ticks + 1) * session->timing.field_ticks;
     return target;
 }
 
@@ -230,6 +290,7 @@ int gw_session_attach_log(gw_session *session, gw_input_log *log, int mode)
 int gw_session_replace_rom(gw_session *session, const uint8_t *rom, size_t size)
 {
     gw_machine *fresh = NULL;
+    gw_timing_info fresh_timing;
     gw_status status;
     if (!session || !session->machine || !rom) return (int)GW_ERROR_ARGUMENT;
     memset(&session->load_result, 0, sizeof(session->load_result));
@@ -247,10 +308,23 @@ int gw_session_replace_rom(gw_session *session, const uint8_t *rom, size_t size)
         gw_destroy(fresh);
         return (int)status;
     }
+    memset(&fresh_timing, 0, sizeof(fresh_timing));
+    fresh_timing.struct_size = sizeof(fresh_timing);
+    fresh_timing.version = GW_API_VERSION;
+    status = gw_get_timing(fresh, &fresh_timing);
+    if (status != GW_OK || !fresh_timing.ready) {
+        gw_destroy(fresh);
+        session->load_result.status = status == GW_OK ? GW_ERROR_UNSUPPORTED : status;
+        session->load_result.stage = GW_LOAD_STAGE_CONFIG;
+        session->load_result.reason = GW_LOAD_REASON_NONE;
+        session->load_result.flags = 0;
+        return (int)session->load_result.status;
+    }
     gw_destroy(session->machine);
     session->machine = fresh;
+    session->timing = fresh_timing;
     session->scheduled[0] = session->scheduled[1] = 0;
-    session->next_target = GW_FIELD_TICKS;
+    session->next_target = session->timing.field_ticks;
     session->tick = 0;
     session->fields = 0;
     session->resets = 0;
@@ -280,7 +354,7 @@ int gw_session_step_field(gw_session *session)
     if (status != GW_OK) return (int)status;
     status = (gw_status)capture_audio(session);
     if (status != GW_OK) return (int)status;
-    session->next_target = target + GW_FIELD_TICKS;
+    session->next_target = target + session->timing.field_ticks;
     session->tick = result.actual_tick;
     session->stop_reason = result.stop_reason;
     session->instruction_address = result.instruction_address;

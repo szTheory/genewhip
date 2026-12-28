@@ -165,6 +165,29 @@ BUS_WINDOW_FIXTURES = {
     "tests/devices/roms/init_combined.bin": "tests/devices/roms/init_combined.s",
 }
 
+REGION_PROBE_FIXTURES = {
+    "tests/devices/roms/region-E.bin": "b6652c2efcf74e0708d1087e2df7c064cf07fb7a75405426480d8fc00252b67c",
+    "tests/devices/roms/region-U.bin": "100eedc98ec40035c019713e5edd743dd4799152f13b3a851d0034a4fb856486",
+}
+REGION_PROBE_SOURCE = "tests/devices/roms/pal.s"
+REGION_PROBE_SOURCE_SHA256 = "d1a12373fd903c4994e060d4fbcc030ba1f57ba813e9cff69704b034db7ebb46"
+
+
+def _verified_region_probe_fixture(root, name, path):
+    """Admit only the reviewed E/U twins when bound to their exact assembly."""
+    expected = REGION_PROBE_FIXTURES.get(name)
+    if expected is None or path.is_symlink() or not path.is_file():
+        return False
+    source = root / REGION_PROBE_SOURCE
+    license_path = root / "LICENSE"
+    try:
+        license_text = license_path.read_text()
+        return (_sha256(path) == expected and source.is_file() and not source.is_symlink()
+                and _sha256(source) == REGION_PROBE_SOURCE_SHA256
+                and "MIT License" in license_text)
+    except OSError:
+        return False
+
 
 def _verified_bus_window_fixture(root, name, path):
     """Allow exactly the three authored bus-window fixtures bound by the ledger.
@@ -203,6 +226,8 @@ def _verified_bus_window_fixture(root, name, path):
 
 def _verified_public_candidate(root, name, path):
     """Allow only the exact versioned admitted ROM bound to current identities."""
+    if name in REGION_PROBE_FIXTURES:
+        return _verified_region_probe_fixture(root, name, path)
     if path.is_symlink():
         return _verified_original_rom(root, name, path)
     if _verified_authored_fixture(root, name, path):
@@ -545,6 +570,32 @@ def _run_controls():
 
         def sha(data):
             return hashlib.sha256(data).hexdigest()
+
+        # The E/U pair is the sole new raw-ROM exception: both exact names and
+        # image hashes must bind to the reviewed assembly and repository MIT.
+        region_dir = root / "tests/devices/roms"
+        region_dir.mkdir(parents=True)
+        shutil.copy(ROOT / REGION_PROBE_SOURCE, region_dir / "pal.s")
+        for name in REGION_PROBE_FIXTURES:
+            target = root / name
+            shutil.copy(ROOT / name, target)
+            assert inspect(root, [name]) == []
+        region_e = root / "tests/devices/roms/region-E.bin"
+        altered = bytearray(region_e.read_bytes())
+        altered[0x1f0] ^= 1
+        region_e.write_bytes(altered)
+        assert inspect(root, ["tests/devices/roms/region-E.bin"]) == [
+            ("tests/devices/roms/region-E.bin", "private-fixture-or-config")]
+        rejections += 1
+        (root / "tests/devices/roms/extra.bin").write_bytes(bytes(16384))
+        assert inspect(root, ["tests/devices/roms/extra.bin"]) == [
+            ("tests/devices/roms/extra.bin", "private-fixture-or-config")]
+        rejections += 1
+        source = region_dir / "pal.s"
+        source.write_text(source.read_text() + "\n; tampered\n")
+        assert inspect(root, ["tests/devices/roms/region-U.bin"]) == [
+            ("tests/devices/roms/region-U.bin", "private-fixture-or-config")]
+        rejections += 1
 
         # A declared SMD twin of an admitted authored row is accepted; flipping
         # one twin byte fails closed, and an undeclared `.smd` fails closed too.

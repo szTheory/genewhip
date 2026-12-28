@@ -101,9 +101,9 @@ void gw_z80_sync(gw_machine *m, uint64_t tick)
 
 int gw_z80_int_asserted(const gw_machine *m, uint64_t tick)
 {
-    (void)m;
-    uint64_t field = tick / GW_FIELD_TICKS;
-    uint64_t start = field * (uint64_t)GW_FIELD_TICKS +
+    uint64_t field_ticks = gw_field_ticks(m);
+    uint64_t field = tick / field_ticks;
+    uint64_t start = field * field_ticks +
                      (uint64_t)224u * GW_LINE_TICKS;
     return tick >= start && tick - start < GW_Z80_INT_PULSE_TICKS;
 }

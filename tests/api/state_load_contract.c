@@ -360,6 +360,12 @@ static void put_le32(uint8_t *p, uint32_t value)
     for (unsigned i = 0; i < 4u; ++i) p[i] = (uint8_t)(value >> (i * 8u));
 }
 
+static uint32_t get_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 static void put_le64(uint8_t *p, uint64_t value)
 {
     for (unsigned i = 0; i < 8u; ++i) p[i] = (uint8_t)(value >> (i * 8u));
@@ -385,7 +391,11 @@ typedef struct machine_snapshot {
     uint8_t *pixels;                  /* field pixels when field_status == GW_OK */
     size_t pixels_bytes;
     gw_diagnostic_record diagnostics; /* gw_get_diagnostics */
+    gw_timing_info timing;
+    gw_status timing_status;
+    uint8_t guest_version;
     uint8_t *ram;                     /* gw_peek_memory over GW_RAM_SIZE */
+    uint8_t *sram;
     uint8_t *rom;
     size_t rom_size;
     uint64_t rom_digest;
@@ -408,7 +418,15 @@ static void snapshot_capture(gw_machine *m, machine_snapshot *s)
     memset(s, 0, sizeof *s);
     s->state = malloc(GW_STATE_SIZE);
     s->ram = malloc(GW_RAM_SIZE);
-    CHECK(s->state != NULL && s->ram != NULL, "oracle snapshot buffers");
+    s->sram = malloc(GW_SAVE_SIZE_8K);
+    CHECK(s->state != NULL && s->ram != NULL && s->sram != NULL,
+          "oracle snapshot buffers");
+    memcpy(s->sram, m->save, GW_SAVE_SIZE_8K);
+    memset(&s->timing, 0, sizeof s->timing);
+    s->timing.struct_size = sizeof s->timing;
+    s->timing.version = GW_API_VERSION;
+    s->timing_status = gw_get_timing(m, &s->timing);
+    s->guest_version = m->io.version;
     CHECK(gw_state_write(m, s->state) == (size_t)GW_STATE_SIZE,
           "oracle canonical serialization");
     memset(&s->observation, 0, sizeof s->observation);
@@ -455,6 +473,7 @@ static int snapshot_differs(gw_machine *m, const machine_snapshot *s)
     gw_vdp_observation obs;
     gw_video_field field;
     gw_diagnostic_record diag;
+    gw_timing_info timing;
     gw_status field_status;
     const uint32_t *px = NULL;
     int differs = 0;
@@ -462,6 +481,7 @@ static int snapshot_differs(gw_machine *m, const machine_snapshot *s)
     CHECK(now != NULL && ram_now != NULL, "oracle recheck buffers");
     if (gw_state_write(m, now) != (size_t)GW_STATE_SIZE ||
         memcmp(now, s->state, GW_STATE_SIZE) != 0) differs = 1;
+    if (memcmp(m->save, s->sram, GW_SAVE_SIZE_8K) != 0) differs = 1;
     if (m->rom != s->rom || m->rom_size != s->rom_size ||
         m->rom_digest != s->rom_digest) differs = 1;
 #ifdef GW_TEST_HOOKS
@@ -474,6 +494,13 @@ static int snapshot_differs(gw_machine *m, const machine_snapshot *s)
     obs.version = GW_API_VERSION;
     if (gw_get_observation(m, &obs) != GW_OK ||
         memcmp(&obs, &s->observation, sizeof obs) != 0) differs = 1;
+    memset(&timing, 0, sizeof timing);
+    timing.struct_size = sizeof timing;
+    timing.version = GW_API_VERSION;
+    if (gw_get_timing(m, &timing) != s->timing_status ||
+        (s->timing_status == GW_OK &&
+         memcmp(&timing, &s->timing, sizeof timing) != 0) ||
+        m->io.version != s->guest_version) differs = 1;
     memset(&field, 0, sizeof field);
     field.struct_size = sizeof field;
     field.version = GW_API_VERSION;
@@ -506,6 +533,7 @@ static void snapshot_free(machine_snapshot *s)
     free(s->state);
     free(s->ram);
     free(s->pixels);
+    free(s->sram);
     memset(s, 0, sizeof *s);
 }
 
@@ -521,6 +549,129 @@ static int oracle_unchanged(gw_machine *m, const machine_snapshot *before,
 {
     candidate(m, bytes, size, r);
     return !snapshot_differs(m, before);
+}
+
+static gw_machine *make_profile_machine(uint32_t profile)
+{
+    gw_config c = load_config();
+    uint8_t rom[2048];
+    gw_machine *m = NULL;
+    c.profile = profile;
+    rom_init(rom, sizeof(rom));
+    CHECK(gw_create(&c, &m) == GW_OK, "profile create");
+    CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "profile ROM load");
+    m->video.back_width = 320u;
+    return m;
+}
+
+static void pal_audio_grid_range(void)
+{
+    const uint64_t pal_hz = UINT64_C(53203424);
+    const uint64_t ntsc_hz = UINT64_C(53693175);
+    gw_machine *source = make_profile_machine(GW_PROFILE_VA3_PAL_E);
+    gw_machine *dest = make_profile_machine(GW_PROFILE_VA3_PAL_E);
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result r;
+    CHECK(buffer != NULL, "PAL range buffer");
+    source->tick = UINT64_C(1234567);
+    source->audio.finalised_frames = gw_audio_frames_at_clock(source->tick,
+        source->config.audio_rate_hz, pal_hz);
+    CHECK(source->audio.finalised_frames != gw_audio_frames_at_clock(source->tick,
+        source->config.audio_rate_hz, ntsc_hz), "PAL and NTSC counts differ");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+        "PAL state write");
+    init_load_result(&r);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_OK,
+        "PAL grid state accepted");
+    source->audio.finalised_frames = gw_audio_frames_at_clock(source->tick,
+        source->config.audio_rate_hz, ntsc_hz);
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+        "wrong-grid state write repairs checksum");
+    {
+        machine_snapshot before;
+        snapshot_capture(dest, &before);
+        init_load_result(&r);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &r) == GW_ERROR_STATE &&
+            r.reason == GW_STATE_REASON_RANGE, "NTSC count refused for PAL state");
+        CHECK(!snapshot_differs(dest, &before), "wrong-grid refusal preserves destination");
+        snapshot_free(&before);
+    }
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("PAL audio grid range: PASS");
+}
+
+static uint64_t expected_pal_frames(uint64_t tick)
+{
+    const uint64_t hz = UINT64_C(53203424);
+    return (tick / hz) * UINT64_C(48000) +
+        ((tick % hz) * UINT64_C(48000)) / hz;
+}
+
+static gw_machine *make_with_config(gw_config c);
+
+static void pal_live_audio_grid_and_reset(void)
+{
+    gw_config config = load_config();
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_machine *source, *dest;
+    gw_run_result run = { sizeof(run), GW_API_VERSION };
+    gw_state_load_result result;
+    uint64_t previous, current;
+    int crossed = 0;
+    CHECK(buffer != NULL, "live PAL state buffer");
+    config.profile = GW_PROFILE_VA3_PAL_E;
+    config.audio_rate_hz = 48000u;
+    source = make_with_config(config);
+    dest = make_with_config(config);
+    {
+        gw_status live_status = gw_run_until(source, UINT64_C(1070460), &run);
+        if (live_status != GW_OK || run.stop_reason != GW_STOP_FIELD_COMPLETE ||
+            run.actual_tick < UINT64_C(766080))
+            fprintf(stderr, "PAL live run status=%u stop=%u actual=%llu request=%llu\n",
+                (unsigned)live_status, run.stop_reason,
+                (unsigned long long)run.actual_tick, (unsigned long long)run.requested_tick);
+        CHECK(live_status == GW_OK && run.stop_reason == GW_STOP_FIELD_COMPLETE &&
+              run.actual_tick >= UINT64_C(766080),
+              "audio-enabled PAL completes a real field");
+    }
+    previous = expected_pal_frames(run.actual_tick);
+    CHECK(source->audio.finalised_frames == previous,
+          "PAL field loader count follows the actual tick and PAL denominator");
+    for (unsigned i = 0; i < 64 && !crossed; ++i) {
+        CHECK(gw_console_reset(source) == GW_OK, "PAL console reset crosses clock grid");
+        current = expected_pal_frames(source->tick);
+        CHECK(source->audio.finalised_frames == current,
+              "PAL reset keeps finalised frames on the PAL denominator");
+        crossed = current > previous;
+        previous = current;
+    }
+    CHECK(crossed, "a PAL console reset crosses a PCM sample boundary");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "save live PAL post-reset state");
+    init_load_result(&result);
+    CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_OK,
+          "live PAL post-reset state loads");
+    source->audio.finalised_frames = gw_audio_frames_at_clock(source->tick,
+        source->config.audio_rate_hz, UINT64_C(53693175));
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "wrong-grid PAL state write repairs checksum");
+    {
+        machine_snapshot before;
+        snapshot_capture(dest, &before);
+        init_load_result(&result);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_ERROR_STATE &&
+              result.reason == GW_STATE_REASON_RANGE,
+              "live PAL state with repaired NTSC frame count is refused");
+        CHECK(!snapshot_differs(dest, &before),
+              "wrong-clock PAL refusal leaves destination unchanged");
+        snapshot_free(&before);
+    }
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+    puts("PAL live field and reset audio grid: PASS");
 }
 
 /* A test-local loader that writes before validating: it copies the header tick
@@ -669,19 +820,22 @@ static void save_after_console_reset(void)
 
     CHECK(buffer != NULL, "post-reset buffer");
     run(source, (uint64_t)2 * GW_FIELD_TICKS);
-    prev = gw_audio_frames_at(source->tick, source->config.audio_rate_hz);
+    prev = gw_audio_frames_at_clock(source->tick, source->config.audio_rate_hz,
+        gw_master_hz(source));
     /* Each reset adds 112 ticks and the frame period at 22050 Hz is ~2435, so a
      * crossing lands well within 64 resets. Stop at the first crossing: that is
      * the reset after which the pre-fix finalised_frames lagged frames_at. */
     for (i = 0; i < 64 && !crossed; ++i) {
         CHECK(gw_console_reset(source) == GW_OK, "console reset");
-        now = gw_audio_frames_at(source->tick, source->config.audio_rate_hz);
+        now = gw_audio_frames_at_clock(source->tick, source->config.audio_rate_hz,
+            gw_master_hz(source));
         if (now > prev) crossed = 1;
         prev = now;
     }
     CHECK(crossed, "a console reset crossed a frame boundary");
     CHECK(source->audio.finalised_frames ==
-          gw_audio_frames_at(source->tick, source->config.audio_rate_hz),
+          gw_audio_frames_at_clock(source->tick, source->config.audio_rate_hz,
+              gw_master_hz(source)),
           "finalised_frames tracks frames_at after console resets");
     CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
           "post-reset save");
@@ -906,7 +1060,8 @@ static void range_refusals(void)
     RANGE_CASE(src->audio.queue_head = GW_AUDIO_QUEUE_FRAMES);
     RANGE_CASE(src->audio.queue_count = GW_AUDIO_QUEUE_FRAMES + 1u);
     RANGE_CASE(src->audio.finalised_frames =
-        gw_audio_frames_at(src->tick, src->config.audio_rate_hz) + 1u);
+        gw_audio_frames_at_clock(src->tick, src->config.audio_rate_hz,
+            gw_master_hz(src)) + 1u);
     RANGE_CASE(src->video.next_line =
         GW_MAX_TARGET_TICK / (uint64_t)GW_LINE_TICKS + 1u);
 #undef RANGE_CASE
@@ -917,8 +1072,8 @@ static void range_refusals(void)
 }
 
 /* The tick bound on a rate-0 machine: finalised_frames is 0 and
- * gw_audio_frames_at(tick, 0) is 0, so the cross-field equality holds and the
- * tick gate is the one that fires. The companion positive at the bound proves
+ * gw_audio_frames_at_clock(tick, 0) is 0, so the cross-field equality holds and
+ * the tick gate is the one that fires. The companion positive at the bound proves
  * the refusal is isolated to the tick value. */
 static gw_machine *make_rate0_machine(void)
 {
@@ -1033,6 +1188,214 @@ static gw_machine *make_with_config(gw_config c)
     CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "config machine rom");
     m->video.back_width = 320u;
     return m;
+}
+
+static gw_machine *make_region_machine(uint32_t requested_profile, uint32_t rate)
+{
+    gw_config c = load_config();
+    c.profile = requested_profile;
+    c.audio_rate_hz = rate;
+    c.save_profile = GW_SAVE_PROFILE_SRAM_8K_16BIT;
+    return make_with_config(c);
+}
+
+static void seed_public_save(gw_machine *m, uint8_t fill)
+{
+    gw_save_info info = {0};
+    uint8_t bytes[GW_SAVE_SIZE_8K];
+    info.struct_size = sizeof(info);
+    info.version = GW_API_VERSION;
+    memset(bytes, fill, sizeof(bytes));
+    CHECK(gw_get_save_info(m, &info) == GW_OK, "get public save identity");
+    CHECK(gw_set_save_data(m, &info, bytes, sizeof(bytes)) == GW_OK,
+          "seed SRAM through public save API");
+}
+
+static void profile_state_refusal(uint32_t source_profile, uint32_t source_rate,
+    uint32_t dest_profile, uint32_t dest_rate, uint32_t expected_reason,
+    int repair_revision)
+{
+    gw_machine *source = make_region_machine(source_profile, source_rate);
+    gw_machine *dest = make_region_machine(dest_profile, dest_rate);
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    machine_snapshot before;
+    gw_state_load_result result;
+    gw_event pending = {0};
+    CHECK(buffer != NULL, "profile mismatch state buffer");
+    seed_public_save(source, 0x35u);
+    seed_public_save(dest, 0x9au);
+    CHECK(gw_run_until(source, 4096u, &(gw_run_result){
+              .struct_size = sizeof(gw_run_result), .version = GW_API_VERSION,
+              .flags = GW_RUN_CONTINUE_PAST_FIELD }) == GW_OK,
+          "advance audio source before save");
+    CHECK(gw_run_until(dest, 4096u, &(gw_run_result){
+              .struct_size = sizeof(gw_run_result), .version = GW_API_VERSION,
+              .flags = GW_RUN_CONTINUE_PAST_FIELD }) == GW_OK,
+          "advance audio destination before snapshot");
+    pending.struct_size = sizeof(pending);
+    pending.version = GW_API_VERSION;
+    pending.tick = 5000u;
+    pending.type = GW_EVENT_PAD_STATE;
+    pending.port = 0u;
+    pending.mask = GW_BUTTON_B;
+    CHECK(gw_schedule_event(source, &pending) == GW_OK &&
+          gw_schedule_event(dest, &pending) == GW_OK,
+          "leave a future input event queued on both machines");
+    CHECK((source_rate == 0u ? source->audio.queue_count == 0u :
+           source->audio.queue_count != 0u) &&
+          (dest_rate == 0u ? dest->audio.queue_count == 0u :
+           dest->audio.queue_count != 0u),
+          "rate-zero leaves PCM empty and enabled audio leaves queued PCM");
+    CHECK((source_rate == 0u ? source->audio.finalised_frames == 0u :
+           source->audio.finalised_frames != 0u) &&
+          (dest_rate == 0u ? dest->audio.finalised_frames == 0u :
+           dest->audio.finalised_frames != 0u),
+          "rate-zero produces zero frames and enabled audio advances its index");
+    CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+          "write post-run mismatch state");
+    snapshot_capture(dest, &before);
+    if (repair_revision) {
+        put_le32(buffer + GW_STATE_OFF_BEHAVIOUR_REVISION,
+                 dest_profile == GW_PROFILE_VA3_PAL_E ?
+                 GW_STATE_BEHAVIOUR_REVISION_PAL_E : GW_STATE_BEHAVIOUR_REVISION);
+        patch_crc(buffer);
+        expected_reason = GW_STATE_REASON_CONFIG_IDENTITY;
+    }
+    init_load_result(&result);
+    CHECK(oracle_unchanged(dest, &before, gw_set_state_data, buffer,
+              GW_STATE_SIZE, &result),
+          "profile and rate refusal preserves canonical bytes and observations");
+    CHECK(result.status == GW_ERROR_STATE && result.reason == expected_reason,
+          "profile and rate refusal reports the first typed reason");
+    snapshot_free(&before);
+    free(buffer);
+    gw_destroy(dest);
+    gw_destroy(source);
+}
+
+static void resolved_profile_state_identity(void)
+{
+    static const uint32_t profiles[] = {
+        GW_PROFILE_VA3_NTSC_U, GW_PROFILE_VA3_NTSC_J, GW_PROFILE_VA3_PAL_E
+    };
+    uint8_t *buffer = malloc(GW_STATE_SIZE);
+    gw_state_load_result result;
+    CHECK(buffer != NULL, "profile state buffer");
+
+    /* All six directed same-ROM profile mismatches at 48 kHz refuse before
+     * applying the execution body or battery SRAM. E has its own revision. */
+    for (size_t from = 0; from < 3; ++from) {
+        for (size_t to = 0; to < 3; ++to) {
+            if (from == to) continue;
+            profile_state_refusal(profiles[from], 48000u, profiles[to], 48000u,
+                (profiles[from] == GW_PROFILE_VA3_PAL_E ||
+                 profiles[to] == GW_PROFILE_VA3_PAL_E) ?
+                 GW_STATE_REASON_BEHAVIOUR_REVISION : GW_STATE_REASON_CONFIG_IDENTITY,
+                0);
+        }
+    }
+
+    /* Rate identity is checked in both directions for every profile, including
+     * the silent and audible boundaries, and between two distinct audible rates. */
+    for (size_t profile = 0; profile < 3; ++profile) {
+        profile_state_refusal(profiles[profile], 0u, profiles[profile], 48000u,
+            GW_STATE_REASON_CONFIG_IDENTITY, 0);
+        profile_state_refusal(profiles[profile], 48000u, profiles[profile], 0u,
+            GW_STATE_REASON_CONFIG_IDENTITY, 0);
+        profile_state_refusal(profiles[profile], 22050u, profiles[profile], 48000u,
+            GW_STATE_REASON_CONFIG_IDENTITY, 0);
+        profile_state_refusal(profiles[profile], 48000u, profiles[profile], 22050u,
+            GW_STATE_REASON_CONFIG_IDENTITY, 0);
+    }
+
+    /* When a crafted E revision is repaired to the U revision and its CRC is
+     * recomputed, the remaining profile difference is reported as config identity. */
+    profile_state_refusal(GW_PROFILE_VA3_PAL_E, 48000u,
+        GW_PROFILE_VA3_NTSC_U, 48000u, GW_STATE_REASON_CONFIG_IDENTITY, 1);
+
+    /* A PAL state restores its absolute line cursor, derives the excluded tick
+     * horizon at the shared 3420-tick stride, and publishes after the next PAL
+     * blank boundary. The completed field is invalidated by a successful load. */
+    {
+        gw_machine *source = make_region_machine(GW_PROFILE_VA3_PAL_E, 0u);
+        gw_machine *dest = make_region_machine(GW_PROFILE_VA3_PAL_E, 0u);
+        gw_video_field field = { sizeof(field), GW_API_VERSION };
+        const uint32_t *pixels = NULL;
+        source->tick = UINT64_C(1070460);
+        source->video.next_line = 313u;
+        CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+              "write PAL next-field state");
+        init_load_result(&result);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_OK,
+              "restore same-profile PAL state");
+        CHECK(result.behaviour_revision == GW_STATE_BEHAVIOUR_REVISION_PAL_E,
+              "PAL restore result carries revision 2");
+        CHECK(dest->video.next_line == 313u &&
+              dest->video.next_line_tick == UINT64_C(1070460),
+              "PAL next-line horizon derives at field boundary");
+        CHECK(gw_get_video_field(dest, &field, &pixels) == GW_ERROR_EMPTY,
+              "restore invalidates prior completed field");
+        CHECK(gw_run_until(dest, UINT64_C(1836540), &(gw_run_result){
+                  .struct_size = sizeof(gw_run_result), .version = GW_API_VERSION }) == GW_OK,
+              "PAL restore reaches next field stop");
+        field.struct_size = sizeof(field);
+        field.version = GW_API_VERSION;
+        CHECK(gw_get_video_field(dest, &field, &pixels) == GW_OK &&
+              field.start_tick == UINT64_C(1070460) &&
+              field.end_tick == UINT64_C(1836540),
+              "PAL restored field publishes at next PAL boundary");
+        gw_destroy(dest);
+        gw_destroy(source);
+    }
+
+    /* AUTO and explicit U share the resolved identity in both directions; the
+     * destination keeps its own selection reason after a successful restore. */
+    for (unsigned direction = 0; direction < 2; ++direction) {
+        gw_machine *source = make_region_machine(direction == 0 ? GW_PROFILE_AUTO :
+                                                  GW_PROFILE_VA3_NTSC_U, 48000u);
+        gw_machine *dest = make_region_machine(direction == 0 ? GW_PROFILE_VA3_NTSC_U :
+                                                GW_PROFILE_AUTO, 48000u);
+        uint32_t dest_reason = dest->selection_reason;
+        memset(source->save, 0x5a, GW_SAVE_SIZE_8K);
+        memset(dest->save, 0xa5, GW_SAVE_SIZE_8K);
+        CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+              "write equivalent U request state");
+        init_load_result(&result);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_OK,
+              "AUTO U and explicit U states are compatible");
+        CHECK(memcmp(dest->save, source->save, GW_SAVE_SIZE_8K) == 0,
+              "matching state adopts source SRAM");
+        CHECK(dest->selection_reason == dest_reason,
+              "matching restore retains destination selection reason");
+        gw_destroy(dest);
+        gw_destroy(source);
+    }
+
+    /* A checksummed unknown canonical profile is still stopped at the same
+     * config identity gate; API version is informational even when changed. */
+    {
+        gw_machine *source = make_region_machine(GW_PROFILE_VA3_NTSC_U, 48000u);
+        gw_machine *dest = make_region_machine(GW_PROFILE_VA3_NTSC_U, 48000u);
+        CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+              "write source for unknown profile");
+        put_le32(buffer + GW_STATE_HEADER_SIZE, UINT32_C(99));
+        patch_crc(buffer);
+        init_load_result(&result);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_ERROR_STATE &&
+              result.reason == GW_STATE_REASON_CONFIG_IDENTITY,
+              "checksummed unknown profile refuses as config identity");
+        CHECK(gw_state_write(source, buffer) == (size_t)GW_STATE_SIZE,
+              "restore source bytes for API-word control");
+        put_le32(buffer + GW_STATE_OFF_API_VERSION, GW_API_VERSION + 1u);
+        patch_crc(buffer);
+        init_load_result(&result);
+        CHECK(gw_set_state_data(dest, buffer, GW_STATE_SIZE, &result) == GW_OK,
+              "API-word-only change with valid CRC is informational");
+        gw_destroy(dest);
+        gw_destroy(source);
+    }
+    free(buffer);
+    puts("resolved profile state identity: PASS");
 }
 
 /* The mapper-bank bound is a real range gate, never an assert. */
@@ -1586,6 +1949,8 @@ int main(int argc, char **argv)
     save_after_load_round_trip();
     repeated_load_is_idempotent();
     save_after_console_reset();
+    pal_audio_grid_range();
+    pal_live_audio_grid_and_reset();
     result_reset_equivalence();
     header_and_body_refusals();
     range_refusals();
@@ -1600,6 +1965,7 @@ int main(int argc, char **argv)
 #endif
     twin_identity(argv[1]);
     config_identity();
+    resolved_profile_state_identity();
     sram_adoption();
     oracle_controls();
     puts("state_load_contract: PASS");

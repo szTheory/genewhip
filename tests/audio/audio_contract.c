@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../api/contract.h"
-
-#ifdef GW_TEST_HOOKS
-extern uint64_t gw_test_audio_frames_at(uint64_t tick, uint32_t rate_hz);
-#endif
+#include "../../src/audio_out.h"
 
 typedef struct u128_pair { uint64_t hi, lo; } u128_pair;
 
@@ -39,6 +36,11 @@ static uint64_t expected_frames(uint64_t tick, uint32_t rate)
     return divide_u128_u64(multiply_u64_u32(tick, rate), GW_MASTER_HZ);
 }
 
+static uint64_t expected_clock_frames(uint64_t tick, uint32_t rate, uint64_t hz)
+{
+    return divide_u128_u64(multiply_u64_u32(tick, rate), hz);
+}
+
 static gw_machine *create_rate(uint32_t rate)
 {
     gw_config config = {0};
@@ -49,6 +51,19 @@ static gw_machine *create_rate(uint32_t rate)
     config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
     config.audio_rate_hz = rate;
     CHECK(gw_create(&config, &m) == GW_OK, "create rate");
+    return m;
+}
+
+static gw_machine *create_profile_rate(uint32_t rate, uint32_t profile)
+{
+    gw_config config = {0};
+    gw_machine *m = NULL;
+    config.struct_size = sizeof(config);
+    config.version = GW_API_VERSION;
+    config.profile = profile;
+    config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
+    config.audio_rate_hz = rate;
+    CHECK(gw_create(&config, &m) == GW_OK, "create profile rate");
     return m;
 }
 
@@ -193,26 +208,124 @@ static void api_contract(void)
 static void count_contract(void)
 {
 #ifdef GW_TEST_HOOKS
-    const uint32_t rates[] = {8000, 44100, 48000, 192000};
+    const uint32_t rates[] = {0, 8000, 22050, 44100, 48000, 192000};
+    const uint32_t profiles[] = {GW_PROFILE_VA3_NTSC_U,
+        GW_PROFILE_VA3_NTSC_J, GW_PROFILE_VA3_PAL_E};
+    const uint64_t clocks[] = {UINT64_C(53693175), UINT64_C(53693175),
+        UINT64_C(53203424)};
+    const uint64_t fields[] = {UINT64_C(896040), UINT64_C(896040),
+        UINT64_C(1070460)};
     uint64_t seed = UINT64_C(0x9e3779b97f4a7c15);
-    size_t r, i;
-    for (r = 0; r < sizeof(rates) / sizeof(rates[0]); ++r) {
-        uint64_t ticks[] = {0, GW_MASTER_HZ - 1, GW_MASTER_HZ,
-            GW_MASTER_HZ + 1, 2u * GW_MASTER_HZ - 1, 2u * GW_MASTER_HZ,
-            2u * GW_MASTER_HZ + 1, GW_MAX_TARGET_TICK};
-        for (i = 0; i < sizeof(ticks) / sizeof(ticks[0]); ++i)
-            CHECK(gw_test_audio_frames_at(ticks[i], rates[r]) ==
-                expected_frames(ticks[i], rates[r]), "boundary frame count exact");
+    size_t p, r, i;
+    CHECK(gw_test_audio_frames_at(UINT64_C(1234567), 22050) == 506u &&
+        gw_test_audio_frames_at_clock(UINT64_C(1234567), 22050,
+            UINT64_C(53203424)) == 511u,
+        "failing-before NTSC grid differs from independent PAL grid");
+    CHECK(gw_test_audio_phase_at_clock(38u, 22050, UINT64_C(53693175)) == 0u &&
+        gw_test_audio_phase_at_clock(38u, 22050, UINT64_C(53203424)) == 1u,
+        "same-frame PAL phase differs from old NTSC placement");
+    for (p = 0; p < sizeof(profiles) / sizeof(profiles[0]); ++p) {
+        for (r = 0; r < sizeof(rates) / sizeof(rates[0]); ++r) {
+            uint64_t ticks[] = {0, 1, clocks[p] / (rates[r] ? rates[r] : 1u) -
+                    (rates[r] ? 1u : 0u), clocks[p] / (rates[r] ? rates[r] : 1u),
+                clocks[p] - 1u, clocks[p], clocks[p] + 1u,
+                fields[p] - 1u, fields[p], fields[p] + 1u,
+                2u * fields[p] - 1u, 2u * fields[p], 2u * fields[p] + 1u,
+                GW_MAX_TARGET_TICK};
+            for (i = 0; i < sizeof(ticks) / sizeof(ticks[0]); ++i) {
+                uint64_t want = expected_clock_frames(ticks[i], rates[r], clocks[p]);
+                CHECK(gw_test_audio_frames_at_clock(ticks[i], rates[r], clocks[p]) == want,
+                    "independent profile frame count exact");
+                {
+                    uint64_t rem = (ticks[i] % clocks[p]) * rates[r];
+                    uint32_t want_phase = (uint32_t)((rem % clocks[p]) * 64u /
+                        clocks[p]);
+                    CHECK(gw_test_audio_phase_at_clock(ticks[i], rates[r], clocks[p]) ==
+                        want_phase, "independent profile phase exact");
+                }
+                if (p != 2u)
+                    CHECK(gw_test_audio_frames_at(ticks[i], rates[r]) ==
+                        expected_clock_frames(ticks[i], rates[r], UINT64_C(53693175)),
+                        "original NTSC count pin retained");
+            }
+        }
     }
     for (i = 0; i < 10000; ++i) {
         uint64_t tick;
         uint32_t rate;
+        size_t profile;
         seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
         tick = seed & GW_MAX_TARGET_TICK;
         seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
-        rate = 8000u + (uint32_t)(seed % (192000u - 8000u + 1u));
-        CHECK(gw_test_audio_frames_at(tick, rate) == expected_frames(tick, rate),
-            "random frame count exact");
+        rate = (uint32_t)(seed % (192000u + 1u));
+        profile = i % 3u;
+        CHECK(gw_test_audio_frames_at_clock(tick, rate, clocks[profile]) ==
+            expected_clock_frames(tick, rate, clocks[profile]),
+            "random profile frame count exact");
+    }
+
+    /* The pinned cumulative kernel is differenced into the ring at the
+     * independently derived index and phase. Signed residuals must sum exactly
+     * to each channel delta, including wrapped slots. */
+    {
+        const uint32_t rate = 48000;
+        const uint64_t hz = UINT64_C(53203424);
+        const uint32_t ring_frames = GW_AUDIO_QUEUE_FRAMES + GW_BLEP_TAPS;
+        uint64_t ticks[] = {0, (UINT64_C(63) * hz + rate * 64u - 1u) /
+                (rate * 64u), (uint64_t)(ring_frames - 4u) * hz / rate};
+        size_t t;
+        for (t = 0; t < sizeof(ticks) / sizeof(ticks[0]); ++t) {
+            gw_machine *m = create_profile_rate(rate, GW_PROFILE_VA3_PAL_E);
+            int32_t expected[GW_AUDIO_QUEUE_FRAMES + GW_BLEP_TAPS][2] = {{0}};
+            uint64_t frame = expected_clock_frames(ticks[t], rate, hz);
+            uint64_t rem = (ticks[t] % hz) * rate;
+            uint32_t phase = (uint32_t)((rem % hz) * 64u / hz);
+            int64_t added_l = 0, added_r = 0;
+            uint32_t j;
+            load_spin_rom(m);
+            gw_audio_add_step(m, ticks[t], -12345, 23456);
+            if (t == 0u || t == 1u)
+                CHECK(phase == (t == 0u ? 0u : 63u),
+                    "phase 0 and 63 controls selected");
+            for (j = 0; j < GW_BLEP_TAPS; ++j) {
+                int32_t prior = j ? gw_blep_kernel[phase][j - 1u] : 0;
+                int32_t impulse = gw_blep_kernel[phase][j] - prior;
+                uint32_t slot = (uint32_t)((frame + j) % ring_frames);
+                int32_t left, right;
+                if (j + 1u == GW_BLEP_TAPS) {
+                    left = (int32_t)(-12345 - added_l);
+                    right = (int32_t)(23456 - added_r);
+                } else {
+                    left = (int32_t)((int64_t)-12345 * impulse / GW_BLEP_SCALE);
+                    right = (int32_t)((int64_t)23456 * impulse / GW_BLEP_SCALE);
+                    added_l += left; added_r += right;
+                }
+                expected[slot][0] += left; expected[slot][1] += right;
+            }
+            for (j = 0; j < ring_frames; ++j)
+                CHECK(m->audio.delta_ring[j][0] == expected[j][0] &&
+                    m->audio.delta_ring[j][1] == expected[j][1],
+                    "step ring matches indexed kernel and residual");
+            CHECK(added_l + (-12345 - added_l) == -12345 &&
+                added_r + (23456 - added_r) == 23456,
+                "signed tap residual preserves both deltas");
+            gw_destroy(m);
+        }
+    }
+    {
+        gw_machine *pal = create_profile_rate(48000, GW_PROFILE_VA3_PAL_E);
+        gw_machine *disabled = create_profile_rate(0, GW_PROFILE_VA3_PAL_E);
+        const uint64_t tick = UINT64_C(1234567);
+        load_spin_rom(pal);
+        load_spin_rom(disabled);
+        gw_audio_finalise(pal, tick);
+        gw_audio_finalise(disabled, tick);
+        CHECK(pal->audio.finalised_frames == expected_clock_frames(tick, 48000,
+            UINT64_C(53203424)), "direct PAL finalise uses selected clock");
+        CHECK(disabled->audio.finalised_frames == 0 && disabled->audio.queue_count == 0,
+            "zero rate remains disabled");
+        gw_destroy(disabled);
+        gw_destroy(pal);
     }
 #endif
     {
@@ -238,57 +351,221 @@ static void count_contract(void)
         }
         gw_destroy(m);
     }
+    {
+        const uint32_t rates[] = {0, 8000, 22050, 44100, 48000, 192000};
+        const uint32_t profiles[] = {GW_PROFILE_VA3_NTSC_U,
+            GW_PROFILE_VA3_NTSC_J, GW_PROFILE_VA3_PAL_E};
+        const uint64_t clocks[] = {UINT64_C(53693175), UINT64_C(53693175),
+            UINT64_C(53203424)};
+        const uint64_t fields[] = {UINT64_C(896040), UINT64_C(896040),
+            UINT64_C(1070460)};
+        size_t p, r;
+        for (p = 0; p < 3; ++p) for (r = 0; r < 6; ++r) {
+            gw_machine *m = create_profile_rate(rates[r], profiles[p]);
+            uint64_t drained = 0, observed = 0, target = 0, field;
+            int16_t out[GW_AUDIO_QUEUE_FRAMES * 2];
+            load_spin_rom(m);
+            for (field = 1; field <= 120; ++field) {
+                uint64_t end = field * fields[p];
+                const uint64_t offsets[] = {fields[p] / 3u + 1u,
+                    (2u * fields[p]) / 3u + 7u, fields[p]};
+                size_t part;
+                for (part = 0; part < 3; ++part) {
+                    gw_run_result rr = run(m, (field - 1u) * fields[p] + offsets[part]);
+                    uint64_t expected = expected_clock_frames(rr.actual_tick, rates[r], clocks[p]);
+                    CHECK(rr.actual_tick >= target && rr.actual_tick <= end + 2000u,
+                        "split run stays within bounded field target");
+                    CHECK(expected >= observed, "cumulative frame oracle is monotonic");
+                    observed = expected;
+                    target = rr.actual_tick;
+                    if (part == 2u && ((field + p + r) % 2u == 0u)) {
+                        gw_audio_read_result audio = read_audio(m, out, GW_AUDIO_QUEUE_FRAMES);
+                        CHECK(audio.first_index == drained, "profile count first index");
+                        CHECK(audio.produced == observed - drained, "profile count follows actual tick");
+                        CHECK(audio.lost == 0, "profile count drain has no loss");
+                        CHECK((audio.flags & GW_AUDIO_FLAG_DISABLED) == (rates[r] == 0 ?
+                            GW_AUDIO_FLAG_DISABLED : 0u), "profile count disabled flag");
+                        drained += audio.produced;
+                    }
+                }
+            }
+            {
+                gw_audio_read_result audio = read_audio(m, out, GW_AUDIO_QUEUE_FRAMES);
+                CHECK(audio.first_index == drained, "final profile residual index");
+                CHECK(audio.produced == observed - drained, "final profile residual count");
+                CHECK(audio.lost == 0, "120 fields retain no loss");
+                CHECK((audio.flags & GW_AUDIO_FLAG_DISABLED) == (rates[r] == 0 ?
+                    GW_AUDIO_FLAG_DISABLED : 0u), "final disabled flag");
+                CHECK(observed == expected_clock_frames(target, rates[r], clocks[p]),
+                    "profile total matches independent wide oracle");
+                if (rates[r] != 0) {
+                    size_t other = p == 2u ? 0u : 2u;
+                    CHECK(observed != expected_clock_frames(target, rates[r], clocks[other]),
+                        "substituted profile denominator negative control differs");
+                }
+            }
+            gw_destroy(m);
+        }
+    }
 }
 
-static void queue_overflow(void)
+static size_t read_rom_file(const char *path, uint8_t *rom, size_t capacity)
 {
-    gw_machine *undrained = create_rate(192000), *drained = create_rate(192000);
+    FILE *file = fopen(path, "rb");
+    size_t size;
+    CHECK(file != NULL, "open audible sweep ROM");
+    size = fread(rom, 1, capacity, file);
+    CHECK(!ferror(file) && fclose(file) == 0 && size >= GW_MIN_ROM_SIZE,
+        "read audible sweep ROM");
+    return size;
+}
+
+static void append_audio_ring(int16_t *ring, uint64_t *total,
+    const int16_t *samples, uint32_t frames)
+{
+    for (uint32_t i = 0; i < frames; ++i) {
+        size_t slot = (size_t)((*total + i) % GW_AUDIO_QUEUE_FRAMES);
+        ring[slot * 2u] = samples[i * 2u];
+        ring[slot * 2u + 1u] = samples[i * 2u + 1u];
+    }
+    *total += frames;
+}
+
+static void queue_overflow_profile(const char *sweep_path, uint32_t profile,
+    uint64_t clock, uint64_t field_ticks)
+{
+    uint8_t *rom = (uint8_t *)malloc(GW_MAX_ROM_SIZE);
+    size_t rom_size;
+    gw_machine *undrained = create_profile_rate(192000, profile);
+    gw_machine *drained = create_profile_rate(192000, profile);
     int16_t out[GW_AUDIO_QUEUE_FRAMES * 2];
+    uint64_t target = 0, continuous_count = 0, continuous_clipped = 0;
     gw_run_result last_undrained = {0}, last_drained = {0};
-    uint64_t target = 0;
-    unsigned field;
-    load_spin_rom(undrained); load_spin_rom(drained);
-    for (field = 0; field < 4; ++field) {
+    int16_t *continuous = (int16_t *)calloc((size_t)GW_AUDIO_QUEUE_FRAMES * 2u,
+        sizeof(*continuous));
+    CHECK(rom != NULL && continuous != NULL, "allocate bounded overflow comparisons");
+    rom_size = read_rom_file(sweep_path, rom, GW_MAX_ROM_SIZE);
+    CHECK(gw_load_rom(undrained, rom, rom_size) == GW_OK &&
+        gw_load_rom(drained, rom, rom_size) == GW_OK, "load same audible sweep");
+    free(rom);
+    for (unsigned field = 0; field < 5; ++field) {
         gw_audio_read_result audio;
         uint8_t ram_a[GW_RAM_SIZE], ram_b[GW_RAM_SIZE];
-        target += GW_FIELD_TICKS;
+        target += field_ticks;
         last_undrained = run_field(undrained, target);
         last_drained = run_field(drained, target);
         audio = read_audio(drained, out, GW_AUDIO_QUEUE_FRAMES);
-        CHECK(audio.lost == 0, "per-field drain avoids overflow");
+        CHECK(audio.lost == 0 && audio.first_index == continuous_count,
+            "per-field drain avoids loss and keeps indices");
+        append_audio_ring(continuous, &continuous_count, out, audio.produced);
+        continuous_clipped = audio.clipped;
         CHECK(last_undrained.actual_tick == last_drained.actual_tick &&
             last_undrained.stop_reason == last_drained.stop_reason,
             "field drain does not change run result");
         CHECK(gw_peek_memory(undrained, 0xff0000, ram_a, sizeof(ram_a)) == GW_OK &&
-            gw_peek_memory(drained, 0xff0000, ram_b, sizeof(ram_b)) == GW_OK,
-            "read per-field comparison RAM");
-        CHECK(memcmp(ram_a, ram_b, sizeof(ram_a)) == 0,
-            "field drain does not change work RAM");
+            gw_peek_memory(drained, 0xff0000, ram_b, sizeof(ram_b)) == GW_OK &&
+            memcmp(ram_a, ram_b, sizeof(ram_a)) == 0, "drain does not change work RAM");
     }
     {
         gw_audio_read_result result = {0};
-        uint64_t expected = expected_frames(last_undrained.actual_tick, 192000);
+        uint64_t expected = expected_clock_frames(last_undrained.actual_tick, 192000, clock);
+        unsigned nonzero = 0;
         result.struct_size = sizeof(result); result.version = GW_API_VERSION;
         CHECK(last_undrained.actual_tick == last_drained.actual_tick &&
             last_undrained.stop_reason == last_drained.stop_reason,
             "overflow does not change execution");
         CHECK(gw_audio_read(undrained, out, GW_AUDIO_QUEUE_FRAMES, &result) == GW_OK,
             "read overflow queue");
-        CHECK(expected > GW_AUDIO_QUEUE_FRAMES, "workload exceeds queue");
-        CHECK(result.lost == expected - GW_AUDIO_QUEUE_FRAMES, "exact lost count");
-        CHECK(result.produced == GW_AUDIO_QUEUE_FRAMES, "queue full after four fields");
-        CHECK(result.first_index == expected - GW_AUDIO_QUEUE_FRAMES,
+        CHECK(expected > GW_AUDIO_QUEUE_FRAMES && result.lost == expected - GW_AUDIO_QUEUE_FRAMES,
+            "exact initial overflow loss");
+        CHECK(result.produced == GW_AUDIO_QUEUE_FRAMES &&
+            result.first_index == expected - GW_AUDIO_QUEUE_FRAMES,
             "overflow retains newest frame indices");
+        CHECK(result.clipped == continuous_clipped, "overflow clip count matches drained control");
+        CHECK(continuous_count == expected, "continuous control contains every frame");
+        for (unsigned i = 0; i < result.produced * 2u; ++i) if (out[i] != 0) ++nonzero;
+        CHECK(nonzero > 0, "audible overflow signal is nonzero");
+        for (uint32_t i = 0; i < GW_AUDIO_QUEUE_FRAMES; ++i) {
+            size_t slot = (size_t)((expected - GW_AUDIO_QUEUE_FRAMES + i) % GW_AUDIO_QUEUE_FRAMES);
+            CHECK(out[i * 2u] == continuous[slot * 2u] &&
+                out[i * 2u + 1u] == continuous[slot * 2u + 1u],
+                "overflow retains exact newest audible stereo suffix");
+        }
+        {
+            gw_audio_read_result first = {0}, second = {0}, drained_after;
+            uint64_t before, total_read = GW_AUDIO_QUEUE_FRAMES + 3072u;
+            target += 3u * field_ticks;
+            last_undrained = run(undrained, target);
+            before = expected_clock_frames(last_undrained.actual_tick, 192000, clock);
+            while (last_drained.actual_tick < last_undrained.actual_tick) {
+                uint64_t goal = last_drained.actual_tick + field_ticks;
+                gw_audio_read_result part;
+                if (goal > last_undrained.actual_tick) goal = last_undrained.actual_tick;
+                last_drained = run(drained, goal);
+                part = read_audio(drained, out, GW_AUDIO_QUEUE_FRAMES);
+                CHECK(part.lost == 0, "continued one-field drains avoid overflow");
+                append_audio_ring(continuous, &continuous_count, out, part.produced);
+                continuous_clipped = part.clipped;
+            }
+            first.struct_size = sizeof(first); first.version = GW_API_VERSION;
+            CHECK(gw_audio_read(undrained, out, 3072, &first) == GW_OK &&
+                first.first_index == before - GW_AUDIO_QUEUE_FRAMES && first.produced == 3072,
+                "overflow partial first read");
+            target += 2u * field_ticks;
+            last_undrained = run(undrained, target);
+            while (last_drained.actual_tick < last_undrained.actual_tick) {
+                uint64_t goal = last_drained.actual_tick + field_ticks;
+                gw_audio_read_result part;
+                if (goal > last_undrained.actual_tick) goal = last_undrained.actual_tick;
+                last_drained = run(drained, goal);
+                part = read_audio(drained, out, GW_AUDIO_QUEUE_FRAMES);
+                CHECK(part.lost == 0, "continued drained control avoids overflow");
+                append_audio_ring(continuous, &continuous_count, out, part.produced);
+                continuous_clipped = part.clipped;
+                drained_after = part;
+            }
+            second.struct_size = sizeof(second); second.version = GW_API_VERSION;
+            CHECK(gw_audio_read(undrained, out, GW_AUDIO_QUEUE_FRAMES, &second) == GW_OK,
+                "overflow resumed read");
+            expected = expected_clock_frames(last_undrained.actual_tick, 192000, clock);
+            CHECK(last_undrained.actual_tick == last_drained.actual_tick &&
+                last_undrained.stop_reason == last_drained.stop_reason,
+                "resumed drain does not change execution");
+            CHECK(second.first_index == expected - GW_AUDIO_QUEUE_FRAMES,
+                "overflow resumed absolute index");
+            CHECK(second.lost == expected - total_read - GW_AUDIO_QUEUE_FRAMES,
+                "overflow resumed cumulative loss accounts for reads");
+            CHECK(second.clipped == drained_after.clipped,
+                "resumed overflow clip count matches drained control");
+            CHECK(continuous_count == expected, "resumed continuous control count");
+            for (uint32_t i = 0; i < GW_AUDIO_QUEUE_FRAMES; ++i) {
+                size_t slot = (size_t)((second.first_index + i) % GW_AUDIO_QUEUE_FRAMES);
+                CHECK(out[i * 2u] == continuous[slot * 2u] &&
+                    out[i * 2u + 1u] == continuous[slot * 2u + 1u],
+                    "resumed overflow retains exact continuous stereo suffix");
+            }
+        }
     }
+    free(continuous);
     gw_destroy(undrained); gw_destroy(drained);
+}
+
+static void queue_overflow(const char *sweep_path)
+{
+    queue_overflow_profile(sweep_path, GW_PROFILE_VA3_NTSC_U,
+        UINT64_C(53693175), UINT64_C(896040));
+    queue_overflow_profile(sweep_path, GW_PROFILE_VA3_PAL_E,
+        UINT64_C(53203424), UINT64_C(1070460));
 }
 
 int main(int argc, char **argv)
 {
-    CHECK(argc == 2, "usage: audio_contract {api|count|overflow}");
+    CHECK((argc == 2 && strcmp(argv[1], "overflow") != 0) ||
+        (argc == 3 && strcmp(argv[1], "overflow") == 0),
+        "usage: audio_contract {api|count|overflow [sweep-rom]}");
     if (strcmp(argv[1], "api") == 0) api_contract();
     else if (strcmp(argv[1], "count") == 0) count_contract();
-    else if (strcmp(argv[1], "overflow") == 0) queue_overflow();
+    else if (strcmp(argv[1], "overflow") == 0) queue_overflow(argv[2]);
     else CHECK(0, "unknown audio contract mode");
     printf("audio_contract %s: PASS\n", argv[1]);
     return 0;

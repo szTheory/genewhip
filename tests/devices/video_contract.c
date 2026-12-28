@@ -84,6 +84,59 @@ static void field_stop_checks(void)
     gw_destroy(m); gw_destroy(early);
 }
 
+static void pal_field_descriptor_and_stops(void)
+{
+    gw_machine *m = loaded(0x44, 0x81);
+    gw_video_field f;
+    const uint32_t *pixels;
+    gw_run_result r;
+    m->config.profile = GW_PROFILE_VA3_PAL_E;
+    r = run_field(m, UINT64_C(2140920));
+    CHECK(r.stop_reason == GW_STOP_FIELD_COMPLETE,
+          "PAL field-stop request stops at its first active-field boundary");
+    CHECK(r.actual_tick >= UINT64_C(766080) && r.actual_tick < UINT64_C(767080),
+          "PAL first field stop reports the line-224 transition with bounded CPU overshoot");
+    f = pull(m, &pixels);
+    CHECK(f.sequence == 0u && f.start_tick == 0u && f.end_tick == UINT64_C(766080),
+          "PAL field descriptor uses actual start and active end timestamps");
+    CHECK(f.width == 256u && f.height == 224u && f.pitch_bytes == 1280u,
+          "PAL field geometry remains 256 by 224 with 1280-byte pitch");
+    r = run_field(m, UINT64_C(2140920));
+    CHECK(r.stop_reason == GW_STOP_FIELD_COMPLETE && r.actual_tick >= UINT64_C(1836540) &&
+          r.actual_tick < UINT64_C(1837540),
+          "PAL continuation stops at the next line-224 boundary with bounded CPU overshoot");
+    f = pull(m, &pixels);
+    CHECK(f.sequence == 1u && f.start_tick == UINT64_C(1070460) &&
+          f.end_tick == UINT64_C(1836540),
+          "PAL second descriptor is spaced by 1070460 ticks");
+    gw_destroy(m);
+}
+
+static void pal_unsupported_instruction_stop_is_sticky(void)
+{
+    uint8_t rom[1024];
+    rom_emit e;
+    gw_machine *m = machine();
+    gw_run_result first, again;
+    rom_begin(&e, rom);
+    emit16(&e, 0x4c3cu); /* Authored 68020 long multiply extension, unsupported here. */
+    emit16(&e, 0x0800u); emit16(&e, 0x0000u); emit16(&e, 0x0002u);
+    emit_bra_self(&e);
+    CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "load PAL unsupported-instruction ROM");
+    m->config.profile = GW_PROFILE_VA3_PAL_E;
+    first = run(m, UINT64_C(10000));
+    CHECK(first.stop_reason == GW_STOP_UNSUPPORTED_INSTRUCTION && first.opcode == 0x4c3cu,
+          "unsupported 68020 instruction stops explicitly on PAL");
+    again = run(m, UINT64_C(20000));
+    CHECK(again.stop_reason == first.stop_reason && again.actual_tick == first.actual_tick &&
+          again.fault_address == first.fault_address && again.opcode == first.opcode,
+          "PAL unsupported-instruction stop preserves tick, fault, opcode and reason");
+    CHECK(gw_console_reset(m) == GW_OK, "PAL reset clears unsupported-instruction stop");
+    CHECK(run(m, UINT64_C(10000)).stop_reason == GW_STOP_UNSUPPORTED_INSTRUCTION,
+          "unsupported instruction is reached again after reset");
+    gw_destroy(m);
+}
+
 static void same_field(gw_machine *a, gw_machine *b)
 {
     const uint32_t *pa, *pb;
@@ -157,6 +210,8 @@ int main(void)
 {
     argument_checks();
     field_stop_checks();
+    pal_field_descriptor_and_stops();
+    pal_unsupported_instruction_stop_is_sticky();
     batching_checks();
     fifo_checks();
     puts("video_contract: PASS");

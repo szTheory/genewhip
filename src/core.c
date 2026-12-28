@@ -108,7 +108,10 @@ gw_status gw_classify_config(const gw_config *config, gw_load_result *result)
         result->version != GW_API_VERSION)) return GW_ERROR_VERSION;
     if (config->struct_size != sizeof(*config) || config->version != GW_API_VERSION)
         return GW_ERROR_VERSION; /* VERSION leaves a non-NULL result unchanged. */
-    if (config->profile != GW_PROFILE_VA3_NTSC_U ||
+    if ((config->profile != GW_PROFILE_VA3_NTSC_U &&
+         config->profile != GW_PROFILE_VA3_NTSC_J &&
+         config->profile != GW_PROFILE_VA3_PAL_E &&
+         config->profile != GW_PROFILE_AUTO) ||
         (config->save_profile != GW_SAVE_PROFILE_NONE &&
          config->save_profile != GW_SAVE_PROFILE_SRAM_8K_16BIT)) {
         finish_load_result(result, GW_ERROR_PROFILE, GW_LOAD_STAGE_CONFIG,
@@ -160,6 +163,7 @@ gw_status gw_create(const gw_config *config, gw_machine **out)
     if (!m) return GW_ERROR_MEMORY;
     memset(m, 0, sizeof(*m));
     m->config = *config;
+    m->requested_profile = config->profile;
     m->save_profile = config->save_profile;
     m->mapper_profile = config->mapper_profile;
     m->diagnostic_capacity = config->diagnostics ? GW_DIAGNOSTIC_CAPACITY : 0;
@@ -183,22 +187,19 @@ void gw_destroy(gw_machine *m)
     core_free(m, m, sizeof(*m));
 }
 
-/* Bounded region classification gate: reject malformed or ambiguous content and
- * report a Europe admission notice. It selects no timing profile. Reads the
+/* Bounded region classification gate: reject malformed content before the
+ * caller's profile override, then resolve a profile. Reads the
  * documented region field [0x1F0,0x1F3). A first byte 'E'/'e' is Europe (so the
  * first three bytes of EUROPE, "EUR", do not take the legacy U path); otherwise
  * legacy J/U may appear in any of the three bytes; new-style uses 0x1F0 as a
  * space-padded ASCII hex nibble where bit 0 = 60 Hz Japan and bit 2 = 60 Hz
  * Americas. A blank/all-zero field is unspecified and accepted (user decision
- * 2026-12-14). Europe is admitted with a typed notice, but PAL timing remains
- * unmodeled. GW_MIN_ROM_SIZE (514) exceeds the field's exclusive end (499), and
+ * 2026-12-14). PAL execution readiness is checked after profile selection.
+ * GW_MIN_ROM_SIZE (514) exceeds the field's exclusive end (499), and
  * the size and vector gates return first, so this read is always in bounds. No
  * allocation and no machine write precedes it. */
-enum region_class {
-    REGION_CLASS_MALFORMED = 0,
-    REGION_CLASS_SIXTY_HZ = 1,
-    REGION_CLASS_EUROPE = 2
-};
+enum region_class { REGION_CLASS_MALFORMED = 0, REGION_CLASS_BLANK = 1,
+    REGION_CLASS_J = 2, REGION_CLASS_U = 3, REGION_CLASS_E = 4 };
 
 static int ascii_hex_nibble(uint8_t byte)
 {
@@ -210,22 +211,94 @@ static int ascii_hex_nibble(uint8_t byte)
 
 static int region_declaration_class_field(const uint8_t field[3])
 {
-    int blank = 1;
     unsigned i;
-    /* Europe first: 'E'/'e' must not match the legacy U inside "EUROPE". */
-    if (field[0] == 'E' || field[0] == 'e') return REGION_CLASS_EUROPE;
+    int saw_j = 0, saw_u = 0, saw_e = 0, blank = 1;
+    if (field[0] == 'E' && field[1] == 'U' && field[2] == 'R')
+        return REGION_CLASS_E;
     for (i = 0; i < 3; ++i) {
-        if (field[i] != 0x00 && field[i] != ' ') blank = 0;
-        if (field[i] == 'J' || field[i] == 'U') return REGION_CLASS_SIXTY_HZ;
+        uint8_t c = field[i];
+        if (c == 0 || c == ' ') continue;
+        blank = 0;
+        if (c == 'J') saw_j = 1;
+        else if (c == 'U') saw_u = 1;
+        else if (c == 'E' || c == 'e') saw_e = 1;
+        else {
+            int nibble;
+            if (i != 0 || (field[1] != 0 && field[1] != ' ') ||
+                (field[2] != 0 && field[2] != ' ')) return REGION_CLASS_MALFORMED;
+            nibble = ascii_hex_nibble(c);
+            if (nibble < 0) return REGION_CLASS_MALFORMED;
+            /* Numeric masks need a J/U bit. This keeps 0, 2, 8 and A
+             * unsupported; combinations with J/U retain documented priority. */
+            if (!(nibble & 0x5)) return REGION_CLASS_MALFORMED;
+            if (nibble & 1) saw_j = 1;
+            if (nibble & 4) saw_u = 1;
+            if (nibble & 8) saw_e = 1;
+            if (!saw_j && !saw_u) return REGION_CLASS_MALFORMED;
+        }
     }
-    if (blank) return REGION_CLASS_SIXTY_HZ; /* Unspecified: no PAL notice. */
-    if (field[1] != 0x00 && field[1] != ' ') return REGION_CLASS_MALFORMED;
-    if (field[2] != 0x00 && field[2] != ' ') return REGION_CLASS_MALFORMED;
-    {
-        int nibble = ascii_hex_nibble(field[0]);
-        if (nibble < 0 || nibble == 0xE) return REGION_CLASS_MALFORMED;
-        return (nibble & 0x5) != 0 ? REGION_CLASS_SIXTY_HZ : REGION_CLASS_MALFORMED;
+    if (blank) return REGION_CLASS_BLANK;
+    if (saw_u) return REGION_CLASS_U;
+    if (saw_j) return REGION_CLASS_J;
+    if (saw_e) return REGION_CLASS_E;
+    return REGION_CLASS_MALFORMED;
+}
+
+typedef struct { uint32_t profile, lines, field_ticks; uint64_t hz;
+    uint8_t guest_region_bits; } profile_timing;
+static const profile_timing profile_timings[] = {
+    { GW_PROFILE_VA3_NTSC_U, 262, 896040, UINT64_C(53693175), 0x80u },
+    { GW_PROFILE_VA3_NTSC_J, 262, 896040, UINT64_C(53693175), 0x00u },
+    { GW_PROFILE_VA3_PAL_E, 313, 1070460, UINT64_C(53203424), 0xc0u },
+};
+
+static const profile_timing *timing_for_profile(uint32_t profile)
+{
+    for (size_t i = 0; i < sizeof(profile_timings) / sizeof(profile_timings[0]); ++i)
+        if (profile_timings[i].profile == profile) return &profile_timings[i];
+    return NULL;
+}
+
+uint32_t gw_field_lines(const gw_machine *m)
+{
+    const profile_timing *timing = m ? timing_for_profile(m->config.profile) : NULL;
+    return timing ? timing->lines : GW_LINES_PER_FIELD;
+}
+
+uint64_t gw_field_ticks(const gw_machine *m)
+{
+    const profile_timing *timing = m ? timing_for_profile(m->config.profile) : NULL;
+    return timing ? timing->field_ticks : GW_FIELD_TICKS;
+}
+
+uint64_t gw_master_hz(const gw_machine *m)
+{
+    const profile_timing *timing = m ? timing_for_profile(m->config.profile) : NULL;
+    return timing ? timing->hz : GW_MASTER_HZ;
+}
+
+uint8_t gw_profile_guest_version(uint32_t profile)
+{
+    const profile_timing *timing = timing_for_profile(profile);
+    return (uint8_t)((timing ? timing->guest_region_bits : 0x80u) | 0x20u);
+}
+
+static int resolve_profile(uint32_t request, int region, uint32_t *profile,
+    uint32_t *reason)
+{
+    if (region == REGION_CLASS_MALFORMED) return 0;
+    if (request != GW_PROFILE_AUTO) {
+        *profile = request;
+        *reason = GW_TIMING_REASON_EXPLICIT;
+    } else if (region == REGION_CLASS_BLANK) {
+        *profile = GW_PROFILE_VA3_NTSC_U;
+        *reason = GW_TIMING_REASON_BLANK_FALLBACK;
+    } else {
+        *profile = region == REGION_CLASS_U ? GW_PROFILE_VA3_NTSC_U :
+            region == REGION_CLASS_J ? GW_PROFILE_VA3_NTSC_J : GW_PROFILE_VA3_PAL_E;
+        *reason = GW_TIMING_REASON_DECLARATION;
     }
+    return 1;
 }
 
 static int region_declaration_class(const uint8_t *input)
@@ -241,6 +314,7 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     uint32_t sp = 0, pc = 0;
     gw_status status;
     int region;
+    uint32_t selected_profile, selection_reason;
     if (!m || !input) return GW_ERROR_ARGUMENT;
     if (result && (result->struct_size != sizeof(*result) ||
         result->version != GW_API_VERSION)) return GW_ERROR_VERSION;
@@ -281,12 +355,12 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
         return GW_ERROR_ROM;
     }
     /* A Europe declaration is admitted with a typed notice; malformed or
-     * ambiguous declarations are unsupported on the only profile. The check
+     * ambiguous declarations are refused before selection. The check
      * sits after the size and vector gates and before allocation, so a rejected
      * load leaves the machine unchanged and every earlier negative keeps its
      * typed reason. A blank or all-zero field is unspecified and accepted. */
     region = region_declaration_class(input);
-    if (region == REGION_CLASS_MALFORMED) {
+    if (!resolve_profile(m->requested_profile, region, &selected_profile, &selection_reason)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
@@ -307,16 +381,17 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
     m->image_format = GW_IMAGE_FORMAT_RAW;
     m->image_input_size = (uint64_t)size;
     m->image_input_digest = m->rom_digest;
+    m->config.profile = selected_profile;
+    m->selection_reason = selection_reason;
     memset(m->save, 0, sizeof(m->save));
     m->save_enabled = 0;
     status = gw_cold_init(m);
     if (status == GW_OK) {
         finish_load_result(result, GW_OK, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_NONE, size, sp, pc);
-        /* Output-only notice: the flag does not select a timing profile and PAL
-         * timing remains unmodeled. Rejections keep the zero finish_load_result
-         * writes. */
-        if (result && region == REGION_CLASS_EUROPE)
+        /* This admission notice describes the declaration or selected PAL profile.
+         * Readiness comes from gw_get_timing. Rejections leave the flag clear. */
+        if (result && (region == REGION_CLASS_E || selected_profile == GW_PROFILE_VA3_PAL_E))
             result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
     }
     return status;
@@ -351,6 +426,7 @@ static gw_status load_decoded_image(gw_machine *m, const uint8_t *input, size_t 
     uint32_t sp, pc;
     uint8_t *copy;
     int region;
+    uint32_t selected_profile, selection_reason;
     gw_status status;
 
     accessors->read(input, 0, vector_bytes, sizeof(vector_bytes));
@@ -373,7 +449,7 @@ static gw_status load_decoded_image(gw_machine *m, const uint8_t *input, size_t 
     }
     accessors->read(input, 0x1F0, region_field, sizeof(region_field));
     region = region_declaration_class_field(region_field);
-    if (region == REGION_CLASS_MALFORMED) {
+    if (!resolve_profile(m->requested_profile, region, &selected_profile, &selection_reason)) {
         finish_load_result(result, GW_ERROR_ROM, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_REGION_PROFILE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
@@ -392,15 +468,16 @@ static gw_status load_decoded_image(gw_machine *m, const uint8_t *input, size_t 
     m->image_format = accessors->format;
     m->image_input_size = (uint64_t)size;
     m->image_input_digest = gw_image_digest(input, size);
+    m->config.profile = selected_profile;
+    m->selection_reason = selection_reason;
     memset(m->save, 0, sizeof(m->save));
     m->save_enabled = 0;
     status = gw_cold_init(m);
     if (status == GW_OK) {
         finish_load_result(result, GW_OK, GW_LOAD_STAGE_CARTRIDGE,
             GW_LOAD_REASON_NONE, size, sp, pc);
-        /* The notice is read from the decoded region field, not the container
-         * header, and it selects no timing profile. */
-        if (result && region == REGION_CLASS_EUROPE)
+        /* The notice reflects the decoded declaration and resolved profile. */
+        if (result && (region == REGION_CLASS_E || selected_profile == GW_PROFILE_VA3_PAL_E))
             result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
     }
     return status;
@@ -552,8 +629,9 @@ static void console_reset(gw_machine *m)
     gw_cpu_reset(m);
     /* The two long vector fetches advance tick by 112 without running a field,
      * so the sound chips must be carried to the new tick to keep the documented
-     * invariant audio.finalised_frames == gw_audio_frames_at(tick, rate) that
-     * the state loader gates on. The ym reset line is held here, so the advance
+     * invariant audio.finalised_frames == gw_audio_frames_at_clock(tick, rate,
+     * gw_master_hz(m)) that the state loader gates on. The ym reset line is held
+     * here, so the advance
      * adds no FM output; the PSG steps are the same ones a later run would take,
      * so this only pulls finalisation forward. */
     gw_audio_sync(m, m->tick);
@@ -619,6 +697,8 @@ gw_status gw_run_until(gw_machine *m, uint64_t target, gw_run_result *result)
     if (!m->rom) return GW_ERROR_NOT_LOADED;
     if (target < m->tick || target > GW_MAX_TARGET_TICK) return GW_ERROR_TIME;
     if (result->flags & ~GW_RUN_CONTINUE_PAST_FIELD) return GW_ERROR_ARGUMENT;
+    if (!timing_for_profile(m->config.profile))
+        return GW_ERROR_UNSUPPORTED;
     m->video.fields_this_run = 0;
     for (;;) {
         if (gw_stop_is_unsupported(m->cpu.stop_reason)) break;
@@ -678,7 +758,7 @@ gw_status gw_run_until(gw_machine *m, uint64_t target, gw_run_result *result)
     result->actual_tick = m->tick;
     result->overshoot_ticks = m->tick > target ? m->tick - target : 0;
     if (field_stop) {
-        uint64_t end = m->video.front_sequence * GW_FIELD_TICKS +
+        uint64_t end = m->video.front_sequence * gw_field_ticks(m) +
                        (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
         result->overshoot_ticks = m->tick - end;
     }
@@ -703,7 +783,7 @@ gw_status gw_get_video_field(const gw_machine *m, gw_video_field *field, const u
     field->width = o->front_width;
     field->height = GW_ACTIVE_LINES;
     field->pitch_bytes = GW_VDP_MAX_WIDTH * (uint32_t)sizeof(uint32_t);
-    field->start_tick = o->front_sequence * GW_FIELD_TICKS;
+    field->start_tick = o->front_sequence * gw_field_ticks(m);
     field->end_tick = field->start_tick + (uint64_t)GW_ACTIVE_LINES * GW_LINE_TICKS;
     field->sequence = o->front_sequence;
     field->dropped = o->dropped;
@@ -735,7 +815,8 @@ gw_status gw_get_observation(const gw_machine *m, gw_vdp_observation *o)
         (v->sprite_flags & 0x40u ? GW_OBSERVATION_STATUS_SPRITE_OVERFLOW : 0u) |
         (v->sprite_flags & 0x20u ? GW_OBSERVATION_STATUS_SPRITE_COLLISION : 0u) |
         (v->vint_pending ? GW_OBSERVATION_STATUS_VINT_PENDING : 0u) |
-        (v->hint_pending ? GW_OBSERVATION_STATUS_HINT_PENDING : 0u);
+        (v->hint_pending ? GW_OBSERVATION_STATUS_HINT_PENDING : 0u) |
+        (m->config.profile == GW_PROFILE_VA3_PAL_E ? GW_OBSERVATION_STATUS_PAL : 0u);
     o->field_sequence = m->video.front_sequence;
     for (i = 0; i < GW_OBSERVATION_VDP_REGISTERS; ++i) o->registers[i] = v->reg[i];
     o->sprite_visited = m->observation.last.sprite_visited;
@@ -802,6 +883,25 @@ gw_status gw_get_image_info(const gw_machine *m, gw_image_info *info)
     info->rom_digest = m->rom_digest;
     info->reserved[0] = 0;
     info->reserved[1] = 0;
+    return GW_OK;
+}
+
+gw_status gw_get_timing(const gw_machine *m, gw_timing_info *info)
+{
+    const profile_timing *timing;
+    if (!m || !info) return GW_ERROR_ARGUMENT;
+    if (info->struct_size != sizeof(*info) || info->version != GW_API_VERSION)
+        return GW_ERROR_VERSION;
+    if (!m->rom) return GW_ERROR_NOT_LOADED;
+    timing = timing_for_profile(m->config.profile);
+    if (!timing) return GW_ERROR_UNSUPPORTED;
+    info->profile = timing->profile;
+    info->reason = m->selection_reason;
+    info->ready = 1u;
+    info->lines_per_field = timing->lines;
+    info->field_ticks = timing->field_ticks;
+    info->line_ticks = GW_LINE_TICKS;
+    info->master_hz = timing->hz;
     return GW_OK;
 }
 

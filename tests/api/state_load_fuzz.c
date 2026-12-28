@@ -306,7 +306,8 @@ static void curated_range_refusals(const gw_machine *pristine, gw_machine *dest)
     CURATED_RANGE(src->audio.queue_head = GW_AUDIO_QUEUE_FRAMES);
     CURATED_RANGE(src->audio.queue_count = GW_AUDIO_QUEUE_FRAMES + 1u);
     CURATED_RANGE(src->audio.finalised_frames =
-        gw_audio_frames_at(src->tick, src->config.audio_rate_hz) + 1u);
+        gw_audio_frames_at_clock(src->tick, src->config.audio_rate_hz,
+            gw_master_hz(src)) + 1u);
     CURATED_RANGE(src->video.next_line =
         GW_MAX_TARGET_TICK / (uint64_t)GW_LINE_TICKS + 1u);
 #undef CURATED_RANGE
@@ -379,7 +380,7 @@ static void curated_positives(void)
     free(buf);
 }
 
-/* The tick bound is isolated on a rate-0 machine: gw_audio_frames_at(tick, 0)
+/* The tick bound is isolated on a rate-0 machine: gw_audio_frames_at_clock(tick, 0)
  * is 0 and a fresh machine's finalised_frames is 0, so the step-14 equality
  * holds and the tick gate is the one that fires. The companion at exactly
  * GW_MAX_TARGET_TICK must load, proving the refusal is the bound and not a

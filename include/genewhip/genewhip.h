@@ -34,8 +34,16 @@ extern "C" {
  * Work is bounded by the requested tick span; storage is bounded by limits below.
  * Stop-reason and error values are identifiers, not an ordered scale.
  */
-#define GW_API_VERSION UINT32_C(12)
+#define GW_API_VERSION UINT32_C(13)
+/* Resolved/requested cartridge region profiles. AUTO is a request only and is
+ * replaced with the resolved U/J/E identity after a successful load. */
 #define GW_PROFILE_VA3_NTSC_U UINT32_C(1)
+#define GW_PROFILE_VA3_NTSC_J UINT32_C(3)
+#define GW_PROFILE_VA3_PAL_E UINT32_C(4)
+#define GW_PROFILE_AUTO UINT32_C(5)
+#define GW_TIMING_REASON_EXPLICIT UINT32_C(1)
+#define GW_TIMING_REASON_DECLARATION UINT32_C(2)
+#define GW_TIMING_REASON_BLANK_FALLBACK UINT32_C(3)
 #define GW_RESET_DETERMINISTIC_ZERO UINT32_C(1)
 #define GW_MASTER_HZ UINT64_C(53693175)
 #define GW_CPU_DIVIDER UINT32_C(7)
@@ -121,7 +129,7 @@ enum {
  * that carry no content reason (ARGUMENT, VERSION). The cartridge reasons are
  * reported in the documented precedence order. REGION_PROFILE_UNSUPPORTED is
  * reachable at CONFIG (a profile or save profile) and at CARTRIDGE (a region
- * declaration that names neither Japan nor the Americas). The eight IMAGE
+ * declaration that is malformed or unsupported). The eight IMAGE
  * reasons are reported at GW_LOAD_STAGE_IMAGE and never displace the raw
  * precedence: the four Phase 37 reasons plus the four SMD-header reasons
  * SPLIT_UNSUPPORTED, SAVE_RAM_UNSUPPORTED, TYPE_UNSUPPORTED and
@@ -151,12 +159,9 @@ enum {
     GW_LOAD_REASON_IMAGE_TYPE_UNSUPPORTED = 17,
     GW_LOAD_REASON_IMAGE_HEADER_INCONSISTENT = 18
 };
-/* gw_load_result.flags bit 0, set on a successful load whose region declaration
- * names Europe (first byte 'E'/'e', including the first three bytes of EUROPE,
- * "EUR"). The core still models only the NTSC timing profile: this notice says
- * the content was admitted and that PAL timing is unmodeled, never that it runs
- * at PAL speed. 60 Hz, blank and all-zero declarations carry no notice; every
- * rejected load leaves flags zero. */
+/* On successful load, bit 0 reports an E-only declaration or a selected
+ * PAL profile. The profile query reports the timing target and readiness.
+ * Rejected loads leave flags zero. */
 #define GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED UINT32_C(0x01)
 /* Image-format vocabulary. NONE is the initial/unknown value. AUTO is a
  * hint-only value accepted by gw_load_rom_image_ex and gw_classify_image and is
@@ -225,6 +230,20 @@ typedef struct gw_config {
     uint32_t mapper_profile;
 } gw_config;
 
+/* Resolved, instance-owned timing identity. Initialize struct_size and version
+ * before calling gw_get_timing; every failure leaves this record unchanged. */
+typedef struct gw_timing_info {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t profile;
+    uint32_t reason;
+    uint32_t ready;
+    uint32_t lines_per_field;
+    uint32_t field_ticks;
+    uint32_t line_ticks;
+    uint64_t master_hz;
+} gw_timing_info;
+
 /* Save identity and geometry. Zero-initialize, set struct_size = sizeof(struct)
  * and version = GW_API_VERSION before passing to gw_get_save_info or
  * gw_set_save_data. reserved must be zero. rom_digest is FNV-1a 64 over the
@@ -257,7 +276,7 @@ typedef struct gw_save_info {
  * zero otherwise. flags and reserved must be zero. The result is a copy: no
  * pointer into machine state is retained. `flags` is zero on input; on a
  * successful load it carries GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED when the
- * region declaration names Europe, and zero otherwise. Every rejected load
+ * declaration resolves to Europe or the selected profile is PAL. Every rejected load
  * leaves flags zero. */
 typedef struct gw_load_result {
     uint32_t struct_size;
@@ -425,7 +444,9 @@ typedef struct gw_event {
 
 /* Completed-field description. start_tick is the start tick of line 0 of the
  * field; end_tick is the start tick of line 224 of the same field (the publish
- * tick, field_index * GW_FIELD_TICKS + GW_ACTIVE_LINES * GW_LINE_TICKS).
+ * tick, field_index * the selected profile's field_ticks +
+ * GW_ACTIVE_LINES * GW_LINE_TICKS). NTSC public defaults remain
+ * GW_LINES_PER_FIELD=262 and GW_FIELD_TICKS=896040.
  * sequence counts fields from zero since cold init. dropped counts fields
  * superseded inside one run call (host observation only, excluded from machine
  * equivalence). Only width * 4 bytes of each pitch_bytes row are defined. */
@@ -497,8 +518,9 @@ gw_status gw_get_audio_writes(const gw_machine *machine, gw_audio_write *writes,
 
 uint32_t gw_api_version(void);
 /* On failure *out is unchanged. Success transfers ownership to caller.
- * PROFILE rejects any profile other than VA3_NTSC_U (including other regions);
- * region is part of profile, not an independent inferred setting. PROFILE also
+ * PROFILE accepts U/J/E and AUTO requests; a successful load resolves AUTO
+ * through the decoded declaration, while explicit profiles override valid
+ * declarations. Malformed declarations refuse before override. PROFILE also
  * rejects any mapper_profile other than NONE or SEGA_512K_8BANK. UNSUPPORTED
  * rejects any reset_policy other than DETERMINISTIC_ZERO. ARGUMENT rejects
  * NULL pointers or diagnostics > 1; VERSION rejects wrong structure size/version.
@@ -512,21 +534,23 @@ void gw_destroy(gw_machine *machine); /* NULL is permitted; otherwise exactly on
  * Reset PC must be even, >= 512, and <= size-2; initial SSP must be even and
  * within 0xe00006..0xfffffe. All other bytes are copied unchanged; checksums
  * and instruction support are not validated as cartridge identity, while the
- * documented region declaration is the one header field consulted, and only to
- * reject malformed or ambiguous content. A Europe declaration ('E'/'e' first
- * byte, including the first three bytes of EUROPE, "EUR") is admitted and
- * reports GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED in a typed result; PAL timing
- * remains unmodeled. 60 Hz, blank and all-zero fields load with no notice.
+ * documented region declaration is consulted for profile selection. The field
+ * accepts the documented three-byte matrix; malformed content refuses before an
+ * override. AUTO chooses U, J, then E, with blank falling back to U. E is
+ * admitted with GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED; selected PAL reports
+ * timing and is executable at every supported audio rate. PCM uses the selected
+ * profile's nominal master rate (53,203,424 Hz for PAL E; GW_MASTER_HZ for U/J).
+ * 60 Hz and blank fields
+ * carry no notice unless PAL was explicitly selected.
  * Caller can release bytes after
  * return. Validate size/vectors before replacing ROM. Failure leaves machine
- * unchanged. Header metadata is advisory, never a profile override. Successful
+ * unchanged. Explicit requests take precedence over the declaration. Successful
  * load performs cold init. One documented battery-backed save profile and one
  * documented opt-in Sega mapper profile are supported (see GW_SAVE_PROFILE_* and
  * GW_MAPPER_PROFILE_*). With GW_MAPPER_PROFILE_SEGA_512K_8BANK only exactly 1,
  * 2 or 4 MiB power-of-two images are accepted; every other size returns
  * GW_ERROR_ROM before allocation. SSF2, 32X, other mappers, TMSS and commercial
- * compatibility remain unproven. Header metadata never selects a profile; the
- * region support gate rejects only and selects nothing.
+ * compatibility remain unproven.
  * This is a thin wrapper for gw_load_rom_ex(machine, bytes, size, NULL). */
 gw_status gw_load_rom(gw_machine *machine, const void *bytes, size_t size);
 /* Typed load. Same validation, status values, precedence and no-mutation
@@ -541,11 +565,10 @@ gw_status gw_load_rom(gw_machine *machine, const void *bytes, size_t size);
  * Precedence is size-too-small, size-too-large, odd size, stack vector, reset
  * vector, mapper size, region declaration, memory. A malformed or ambiguous
  * region declaration rejects at the cartridge stage with
- * REGION_PROFILE_UNSUPPORTED; a Europe declaration is admitted with
- * GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED, and 60 Hz, blank or all-zero
- * declarations load with no notice. The gate rejects only and selects no timing
- * or region profile; PAL timing is not modeled. A failed load leaves
- * the machine unchanged. */
+ * REGION_PROFILE_UNSUPPORTED; a valid region declaration resolves or is
+ * overridden. An E-only declaration or a selected PAL profile sets
+ * GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED. A failed load leaves the machine
+ * unchanged. */
 gw_status gw_load_rom_ex(gw_machine *machine, const void *bytes, size_t size,
     gw_load_result *result);
 /* Image load entry point. Same validation, result structure and no-mutation
@@ -599,6 +622,13 @@ gw_status gw_classify_image(const void *bytes, size_t size, uint32_t format_hint
  * header_flags reports the advisory header facts read through the decoded view
  * for every loaded format. On failure *info is unchanged. */
 gw_status gw_get_image_info(const gw_machine *machine, gw_image_info *info);
+/* Returns the selected profile, reason and fixed timing tuple after a successful
+ * load, including before the first run. ARGUMENT covers NULL; VERSION covers a
+ * wrong exact size/version; NOT_LOADED follows those checks. All failures leave
+ * info unchanged. The selected timing tuple is independent of readiness. Every
+ * recognized profile is ready at supported audio rates; an unknown profile is
+ * unsupported. */
+gw_status gw_get_timing(const gw_machine *machine, gw_timing_info *info);
 /* Classify a configuration without allocating or mutating anything. Applies
  * exactly the gw_create validation order and status values: VERSION,
  * PROFILE with REGION_PROFILE_UNSUPPORTED for an unknown profile or save
@@ -629,6 +659,10 @@ gw_status gw_console_reset(gw_machine *machine);
  * resets may add further overshoot. The 2^32-tick integer headroom
  * (see GW_MAX_TARGET_TICK) is an overflow guard, NOT a promised maximum overshoot
  * or hardware timing bound.
+ * A profile without a modeled timing row returns GW_ERROR_UNSUPPORTED before
+ * mutation. Recognized U/J/E profiles run with PCM disabled or at supported
+ * rates; PAL PCM uses its selected nominal master clock. PCM counts follow
+ * actual_tick, including instruction-boundary overshoot.
  * GW_OK means the request was valid: ALWAYS inspect stop_reason. Unsupported
  * opcode/address/state stops are sticky until reset/load; partial instruction
  * effects and elapsed bus cycles are retained, with no rollback guarantee.

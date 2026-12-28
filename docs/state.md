@@ -1,4 +1,4 @@
-# State format (API 12)
+# State format (API 13)
 
 This document is the published, frozen on-disk format for a Genewhip machine
 state. Phase 44 writes the bytes and Phase 45 reads them. The byte
@@ -94,6 +94,11 @@ To verify the committed pin:
 
     python3 -I tests/evidence/state_golden_contract.py --check
 
+Trajectory revisions may be profile-specific when a profile's execution model
+changes without altering the pinned NTSC-U trajectory. Revision 1 is retained
+for NTSC-U/J; PAL-E uses revision 2. A future trajectory change to either
+profile must update that profile's revision and its applicable golden evidence.
+
 `tests/evidence/state_size.txt` moves only if the body size changes, and a
 body-size change additionally requires a new `format_version` and is a separate,
 larger change. `tests/evidence/vdp_free_a_manifest.json` does not move: it is
@@ -120,6 +125,18 @@ order: `config.profile`, `config.reset_policy`, `config.port_device`,
 four config-derived live duplicates (`save_profile`, `audio.rate_hz`, `io.device`
 and `mapper_profile`) are validated through those six and are never written,
 because two serialized copies could disagree.
+
+API 13 resolves AUTO and explicit U/J/E selection at successful cartridge
+admission. `config.profile` stores the resolved profile and is the sole profile
+compatibility key; the original request and selection reason are excluded host
+provenance. NTSC-U/J use trajectory revision 1. PAL-E uses revision 2 because
+its raster changes continuation. The existing canonical config gate refuses
+same-revision cross-profile states before application, including SRAM; differing
+profile revisions refuse at the earlier trajectory gate. AUTO U and explicit U
+remain compatible.
+The state API word stays informational and is not a compatibility key. Legacy
+API 12 bytes remain accepted only for matching NTSC-U identity and execution
+configuration; J and E do not inherit that exception.
 
 One derived field is excluded: `video.next_line_tick` is not stored. It is a pure
 function of `video.next_line`, and the format rule is that no two serialized
@@ -160,7 +177,8 @@ cannot fail, because every value was range-checked first. The order is:
    makes every later offset provably in bounds.
 8. The CRC-32 over `[0, 32)` and `[36, size)` must match; the caller's buffer is
    never patched.
-9. `behaviour_revision` must equal the compiled revision.
+9. `behaviour_revision` must equal the revision selected by the loaded profile
+   (revision 1 for NTSC-U/J, revision 2 for PAL-E).
 10. `rom_size` and `rom_digest` must equal the loaded ROM's, in both directions.
 11. The six canonical config fields are compared and must equal the instance;
     they are never restored.
@@ -168,7 +186,7 @@ cannot fail, because every value was range-checked first. The order is:
 13. Every bounded value is range-checked: the tick bound and the `next_line`
     bound first (so the cross-field equality is reachable and the `next_line_tick`
     multiply cannot overflow), then the cross-field equality
-    `audio.finalised_frames == gw_audio_frames_at(tick, config.audio_rate_hz)`,
+    `audio.finalised_frames == gw_audio_frames_at_clock(tick, rate, resolved master clock)`,
     then `video.back`, `back_width` (0 before the first rendered field, otherwise
     256 or 320), the FIFO count, the event count,
     the sprite-evaluation count, `cpu.stop_reason` in its five known values,
@@ -232,7 +250,7 @@ by the Phase 46 replay contract, and the libretro adapter's state lane is
 exercised by Phase 47. The v0.9.0 release that ships this document is unsigned
 and unnotarized.
 
-## API 12 surface
+## API 13 surface
 
 `gw_get_state_size` reports the fixed byte capacity. `gw_get_state_data` copies
 exactly that many bytes into a caller buffer and fills a 64-byte
@@ -247,3 +265,75 @@ over the machine, bounded and allocation-free. `gw_set_state_data` is const over
 the caller's bytes and allocation-free, and writes the machine only after every
 gate and the checksum pass, so a refusal leaves it byte-identical; it is not
 const over the machine, because it writes the machine on success.
+
+## Legacy timing compatibility policy (v0.10)
+
+A v0.9.1 legacy state may be restored only into a machine proven equivalent to
+its NTSC-U timing and only after the existing ROM, format, behaviour revision
+and configuration identity checks pass. A state made by running an E-declaring
+cartridge on the old NTSC-U core is still an NTSC-U state; the declaration alone
+does not make it a PAL state. Same-ROM identity does not authorize restore into
+Japan, PAL, or any profile whose equivalence has not been established. Explicit
+overrides do not bypass this rule. Refusal happens before execution state or
+battery SRAM changes.
+
+This policy is distinct from the current API 13 wrong-ROM and incompatible-
+configuration controls, which prove typed identity gates and atomicity across
+the resolved profiles and audio rates. `evidence/region_legacy.json` records an
+archive-generated U save and continuation digests; the bytes themselves are
+temporary. The exact v0.9.1 input was recreated from source revision
+`079aabf344f2ee8124144ca47478fea3ab577e04`: 537,041 bytes, revision 1,
+save tick 1,662,136, SHA-256
+`db7e8a09df9646c1ced806946ae497efe45201f01c430d5ca65e856dcab1c5d7`. The
+current loader accepts those bytes under matching AUTO and explicit U, rejects
+wrong ROM and J/E identities, and reproduces the pinned six-field continuation
+with transcript SHA-256
+`9c0303022cee8056f4367386f9d9f5c220662cce1a848ba49a4d85bc9d9eb88b`. The
+documented first-swap back-buffer and CRC exception remains unchanged; later
+continuation fields match.
+
+### Phase 52 pre-run PAL-E compatibility evidence
+
+The Phase 51 pre-run control used the authored E twin and the Phase 51 source
+revision `b1e16809fd3092333be0b64a7288d60d3ffbaa70`. Immediately after ROM load,
+the deterministic reset leaves the machine at tick 112 with PAL-E behaviour
+revision 2, audio first index 0, and an empty PCM queue. The public state API
+can save these bytes and the old loader accepts them. At nonzero rates the old
+PAL-E timing query reports `ready=0`; a separate disposable instance refuses
+execution as unsupported without changing its serialized state. Rate zero is
+ready and produces zero queued frames.
+
+For rates 0, 8,000, 22,050, 44,100, 48,000 and 192,000 Hz, Phase 51 pre-run
+bytes are byte-identical to current pre-run bytes. A current fresh E machine and
+a current machine restored from each old state produce matching field timing,
+defined pixels, PCM bytes and indices, and canonical state after the second
+swap. A 48,000 Hz old state is refused on a 44,100 Hz machine with
+`GW_STATE_REASON_CONFIG_IDENTITY` before any destination bytes change. This
+supports compatibility only for the tested authored E pre-run state and these
+rates; it does not establish that arbitrary audio-enabled PAL states from the
+earlier implementation have equivalent trajectories.
+
+### Phase 52 fresh-process replay and SRAM evidence
+
+`state_replay_process_contract` extends the independent-process check to the
+authored `independent-game-v2` image (SHA-256
+`7bdffe43fc1b6e4ac623e16298e3bd0a775de6cb4db2758695dbef0e200f4adb`). Each
+child selects PAL-E or NTSC-U explicitly at 48 kHz; the E selection overrides
+the image's JUE header. Both profiles are tested at the eighth completed field
+stop and at eight selected field periods plus 12,345 ticks, inside active line
+3. The process driver checks each child invocation, its exit status and the
+exact state file before comparing continuation results.
+
+The source seeds a nonzero 8 KiB SRAM pattern through `gw_set_save_data`. The
+fresh destination seeds a different pattern, restores the source state and
+checks every byte through `gw_get_save_data`, including after each continued
+field. The checkpoint retains an audible PCM queue and a positive first index.
+The restored queue and index, exact PCM bytes, field metadata, defined pixels,
+and canonical state are compared. A future Right+B event and a later release
+remain queued at save; the restored and uninterrupted guest positions and PSG
+action latch match, while a no-event control differs at both guest-visible
+words. The field and mid-field pairs each continue for eight stops, with the
+first-swap state difference restricted to the roster-derived active pixel
+buffer and CRC; state bytes match exactly after the next swap. These results
+cover this pinned authored image and the stated configuration only. Host-seeded
+SRAM evidence demonstrates state rollback; it does not imply guest SRAM writes.

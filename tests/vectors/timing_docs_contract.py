@@ -4,7 +4,7 @@
 The contract reads only committed prose and metadata: docs/cpu.md, the installed
 header, the vector manifest and the live API documentation. It needs no corpus,
 runner or overlay, and it is deliberately able to fail on any of them. The live
-documentation check keeps the current source at API 12 while requiring the
+documentation check keeps the current source at API 13 while requiring the
 historical API 8 headings to survive, so a partial version bump fails by name.
 """
 import argparse
@@ -45,22 +45,38 @@ EXPECTED_STOPS = [
 ]
 REQUIRED_UNCHECKED = ("hardware cycle timing", "prefetch queue")
 FORBIDDEN_KEY = "prefetch_clocks"
-# Live API statements must name API 12, while the explicitly historical API 8
+# Live API statements must name API 13, while the explicitly historical API 8
 # headings stay intact. A stale live statement or a lost historical heading is
 # a named failure, so the phase's documentation must-have is machine-checked.
 LIVE_API_DOCUMENTS = {
-    "README.md": ("API 12",),
-    "packaging/README.md": ("API 12",),
-    "docs/core.md": ("API 12", "## API 10 decoded header facts",
+    "README.md": ("API 13",),
+    "packaging/README.md": ("API 13",),
+    "docs/image.md": ("source checkout is API 13", "PAL V28 profile at supported audio rates"),
+    "docs/libretro.md": ("API 13 `gw_get_timing` tuple", "requests `GW_PROFILE_AUTO`",
+                         "before the first `retro_run`", "all supported audio rates"),
+    "docs/core.md": ("API 13", "## API 10 decoded header facts",
                      "API 10 changes `gw_image_info.header_flags`",
                      "### Field descriptor contract (API 8)",
                      "## API 8 observation additions"),
-    "docs/input.md": ("# Input contract (API 12)",),
-    "docs/video.md": ("# Video contract (API 12)", "## Observation contract (API 8)"),
-    "docs/audio.md": ("# Audio contract (API 12)",),
-    "docs/desktop.md": ("API 12",),
+    "docs/input.md": ("# Input contract (API 13)",),
+    "docs/video.md": ("# Video contract (API 13)", "## Observation contract (API 8)",
+                       "313 lines (PAL-E)", "8000..192000 Hz",
+                       "selected_field_ticks"),
+    "docs/audio.md": ("# Audio contract (API 13)",),
+    "docs/desktop.md": ("API 13",),
 }
 STALE_LIVE_SENTENCE = ("docs/core.md", "The API stays at version 8")
+STALE_RASTER_CLAIMS = (
+    ("docs/core.md", "but readiness is false: every run request"),
+    ("docs/video.md", "ready = 0 and all run calls are rejected"),
+    ("docs/video.md", "API 13's 313-line E tuple is query data only"),
+    ("docs/video.md", "Selected E is ready only when `audio_rate_hz = 0`; audio-enabled PAL remains\nunsupported."),
+    ("docs/image.md", "PAL runs are blocked pending the scheduler"),
+    ("docs/image.md", "PAL V28 profile when audio is disabled"),
+    ("docs/libretro.md", "PAL execution remains unavailable"),
+    ("docs/libretro.md", "explicit `GW_PROFILE_VA3_NTSC_U`"),
+    ("docs/libretro.md", "core can execute the selected PAL V28 profile with audio disabled"),
+)
 
 
 def extract_section(document):
@@ -87,10 +103,10 @@ def contains_forbidden_key(node):
 
 
 def check_live_api_docs(documents):
-    """Return named failures when live API documentation drifts from API 12.
+    """Return named failures when live API documentation drifts from API 13.
 
     ``documents`` maps a repository-relative path to its text. Every live
-    statement must name API 12 and the historical API 8 headings must survive;
+    statement must name API 13 and the historical API 8 headings must survive;
     the stale ``version 8`` sentence is forbidden.
     """
     failures = []
@@ -105,6 +121,9 @@ def check_live_api_docs(documents):
     relative, stale = STALE_LIVE_SENTENCE
     if stale in documents.get(relative, ""):
         failures.append("%s still says %r" % (relative, stale))
+    for relative, stale in STALE_RASTER_CLAIMS:
+        if stale in documents.get(relative, ""):
+            failures.append("%s still says %r" % (relative, stale))
     return failures
 
 
@@ -137,8 +156,8 @@ def check(root):
 
     failures.extend(check_live_api_docs(api_documents))
 
-    if "#define GW_API_VERSION UINT32_C(12)" not in header:
-        failures.append("GW_API_VERSION is not UINT32_C(12)")
+    if "#define GW_API_VERSION UINT32_C(13)" not in header:
+        failures.append("GW_API_VERSION is not UINT32_C(13)")
     stops = re.findall(r"(GW_STOP_[A-Z_]+) = (\d+)", header)
     if stops != EXPECTED_STOPS:
         failures.append("stop enum is not the six values ending GW_STOP_FIELD_COMPLETE = 5")
@@ -217,10 +236,10 @@ def mutation_controls(root):
              text, "`exact` is a claim about the deterministic model"))),
         ("remove the Yacht citation",
          mutate_docs(lambda text: text.replace("Yacht", "the errata author"))),
-        ("bump GW_API_VERSION to 13",
+        ("bump GW_API_VERSION to 14",
          mutate_header(lambda text: text.replace(
-             "#define GW_API_VERSION UINT32_C(12)",
-             "#define GW_API_VERSION UINT32_C(13)"))),
+             "#define GW_API_VERSION UINT32_C(13)",
+             "#define GW_API_VERSION UINT32_C(14)"))),
         ("add a seventh stop value",
          mutate_header(lambda text: text.replace(
              "GW_STOP_FIELD_COMPLETE = 5",
@@ -268,7 +287,7 @@ def mutation_controls(root):
     drifted = dict(documents)
     # Split the stale token so this contract's own source never contains a
     # contiguous stale API version string (the docs sweep greps for it).
-    drifted["README.md"] = drifted["README.md"].replace("API 12", "API " + "9")
+    drifted["README.md"] = drifted["README.md"].replace("API 13", "API " + "9")
     if not check_live_api_docs(drifted):
         print("vector_timing_docs: FAIL (mutation accepted: stale live API doc)",
               file=sys.stderr)
@@ -279,7 +298,22 @@ def mutation_controls(root):
         print("vector_timing_docs: FAIL (mutation accepted: stale version sentence)",
               file=sys.stderr)
         return 2
-    return len(mutations) + 2
+    stale_raster = dict(documents)
+    stale_raster["docs/video.md"] += "\nready = 0 and all run calls are rejected\n"
+    if not check_live_api_docs(stale_raster):
+        print("vector_timing_docs: FAIL (mutation accepted: superseded PAL readiness)",
+              file=sys.stderr)
+        return 2
+    stale_audio = dict(documents)
+    stale_audio["docs/video.md"] = stale_audio["docs/video.md"].replace(
+        "Selected E is ready at every supported audio rate (`8000..192000 Hz`); rate zero\n"
+        "also remains a ready, silent configuration.",
+        "Selected E is ready only when `audio_rate_hz = 0`; audio-enabled PAL remains\nunsupported.")
+    if not check_live_api_docs(stale_audio):
+        print("vector_timing_docs: FAIL (mutation accepted: PAL audio readiness restriction)",
+              file=sys.stderr)
+        return 2
+    return len(mutations) + 3
 
 
 def main(argv=None):
@@ -292,7 +326,7 @@ def main(argv=None):
         print("vector_timing_docs: FAIL (" + "; ".join(failures) + ")", file=sys.stderr)
         return 2
     print("vector_timing_docs: PASS (boundary, four authorities, five exclusions, "
-          "API 12 live docs, no prefetch constant)")
+          "API 13 live docs, no prefetch constant)")
 
     rejected = mutation_controls(arguments.root)
     if rejected != 0:

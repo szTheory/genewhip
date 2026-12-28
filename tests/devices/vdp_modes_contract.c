@@ -40,6 +40,27 @@ static unsigned field_width(unsigned reg12)
     return f.width;
 }
 
+static void pal_mode_stop_stays_sticky_until_reset(void)
+{
+    uint8_t rom[1024];
+    gw_machine *m = machine();
+    gw_run_result first, again;
+    build_setup_rom(rom, 0x44u, 0x83u);
+    CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "load PAL invalid-mode ROM");
+    m->config.profile = GW_PROFILE_VA3_PAL_E;
+    first = run(m, UINT64_C(20) * UINT64_C(1070460));
+    CHECK(first.stop_reason == GW_STOP_UNSUPPORTED_STATE,
+          "unsupported interlace mode stops on PAL");
+    again = run(m, UINT64_C(20) * UINT64_C(1070460));
+    CHECK(again.stop_reason == first.stop_reason && again.actual_tick == first.actual_tick &&
+          again.fault_address == first.fault_address && again.opcode == first.opcode,
+          "PAL unsupported-mode stop preserves tick, fault, opcode and reason");
+    CHECK(gw_console_reset(m) == GW_OK, "PAL reset clears unsupported-mode stop");
+    CHECK(run(m, UINT64_C(20) * UINT64_C(1070460)).stop_reason == GW_STOP_UNSUPPORTED_STATE,
+          "PAL mode is re-evaluated after reset and stops again");
+    gw_destroy(m);
+}
+
 int main(void)
 {
     expect_stop(0x4c, 0x81, 1, 0x4c, "V30 (register 1 M2)");
@@ -48,6 +69,7 @@ int main(void)
     expect_stop(0x44, 0x01, 12, 0x01, "RS0 without RS1");
     expect_stop(0x44, 0x80, 12, 0x80, "RS1 without RS0");
     expect_stop(0x40, 0x81, 1, 0x40, "display enabled outside Mode 5");
+    pal_mode_stop_stays_sticky_until_reset();
     /* Positive mode-2 run: 0x87 has RS0 set, so H40; two full fields complete at
      * the per-field 224-line height without an unsupported-state stop. */
     CHECK(field_width(0x87) == 320, "interlace mode 2 runs at width 320");

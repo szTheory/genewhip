@@ -221,8 +221,8 @@ def parse_pin(root):
 
 def check_header(root):
     text = strip_c(read(root, HEADER))
-    check(re.search(r"#define\s+GW_API_VERSION\s+UINT32_C\(12\)", text),
-          "api-version: GW_API_VERSION is not UINT32_C(12)")
+    check(re.search(r"#define\s+GW_API_VERSION\s+UINT32_C\(13\)", text),
+          "api-version: GW_API_VERSION is not UINT32_C(13)")
     check(re.search(r"\bgw_get_state_size\s*\(", text),
           "declaration-missing: gw_get_state_size")
     check(re.search(r"\bgw_get_state_data\s*\(", text),
@@ -416,8 +416,8 @@ def run_controls():
         print("control ok: state-allocation: malloc")
 
         _stage(root)
-        _rewrite(root, HEADER, "#define GW_API_VERSION UINT32_C(12)",
-                 "#define GW_API_VERSION UINT32_C(13)")
+        _rewrite(root, HEADER, "#define GW_API_VERSION UINT32_C(13)",
+                 "#define GW_API_VERSION UINT32_C(14)")
         _require_rejection(root, "api-version")
         print("control ok: api-version")
 

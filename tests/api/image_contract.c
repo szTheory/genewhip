@@ -41,6 +41,25 @@ static gw_machine *save_machine(void)
     return m;
 }
 
+static gw_machine *auto_machine(void)
+{
+    gw_machine *m = NULL;
+    gw_config c = { sizeof(c), GW_API_VERSION, GW_PROFILE_AUTO,
+        GW_RESET_DETERMINISTIC_ZERO, 1, { 0, 0 }, 0 };
+    CHECK(gw_create(&c, &m) == GW_OK, "AUTO profile machine create");
+    return m;
+}
+
+static void check_resolved_region(gw_machine *m, uint32_t profile, uint32_t version_byte)
+{
+    gw_timing_info timing = { sizeof(timing), GW_API_VERSION };
+    uint32_t value = 0;
+    CHECK(gw_get_timing(m, &timing) == GW_OK, "resolved timing query");
+    CHECK(timing.profile == profile, "resolved profile is expected");
+    CHECK(gw_bus_read(m, 0xa10001u, 1, &value), "guest version register read");
+    CHECK(value == version_byte, "guest region version bits are expected");
+}
+
 static void smd_fixture(uint8_t *buf, size_t size)
 {
     memset(buf, 0, size);
@@ -939,16 +958,101 @@ static void task3_post_load_and_rejections(void)
     gw_destroy(m);
 }
 
+static void region_profile_container_parity(void)
+{
+    uint8_t raw[16384], smd[512u + 16384u], mdx[4u + 16384u];
+    uint8_t malformed[sizeof(raw)];
+    gw_machine *m = auto_machine();
+    gw_load_result result;
+    gw_timing_info before = { sizeof(before), GW_API_VERSION };
+
+    rom_init(raw, sizeof(raw));
+    memcpy(raw + 0x1f0, "E  ", 3);
+    memcpy(raw + 0x100, "SEGA", 4);
+    smd_from_raw(smd, raw, 1);
+    mdx_from_raw(mdx, raw, sizeof(raw));
+    init_result(&result);
+    CHECK(gw_load_rom_ex(m, raw, sizeof(raw), &result) == GW_OK,
+          "raw E region load");
+    CHECK(result.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+          "raw E notice");
+    check_resolved_region(m, GW_PROFILE_VA3_PAL_E, 0xe0u);
+    init_result(&result);
+    CHECK(gw_load_rom_image_ex(m, smd, sizeof(smd), GW_IMAGE_FORMAT_AUTO,
+          &result) == GW_OK, "SMD E region load");
+    check_resolved_region(m, GW_PROFILE_VA3_PAL_E, 0xe0u);
+    init_result(&result);
+    CHECK(gw_load_rom_image_ex(m, mdx, sizeof(mdx), GW_IMAGE_FORMAT_AUTO,
+          &result) == GW_OK, "MDX E region load");
+    check_resolved_region(m, GW_PROFILE_VA3_PAL_E, 0xe0u);
+
+    CHECK(gw_console_reset(m) == GW_OK, "E profile console reset");
+    check_resolved_region(m, GW_PROFILE_VA3_PAL_E, 0xe0u);
+    memcpy(malformed, raw, sizeof(raw));
+    memcpy(malformed + 0x1f0, "E? ", 3);
+    CHECK(gw_get_timing(m, &before) == GW_OK, "save E identity before failure");
+    init_result(&result);
+    CHECK(gw_load_rom_ex(m, malformed, sizeof(malformed), &result) == GW_ERROR_ROM,
+          "malformed replacement rejects");
+    {
+        gw_timing_info after = { sizeof(after), GW_API_VERSION };
+        CHECK(gw_get_timing(m, &after) == GW_OK && after.profile == before.profile &&
+              after.reason == before.reason, "failed replacement preserves E identity");
+    }
+#ifdef GW_TEST_HOOKS
+    gw_test_fail_next_rom_allocation(m);
+    memcpy(raw + 0x1f0, "4  ", 3);
+    init_result(&result);
+    CHECK(gw_load_rom_ex(m, raw, sizeof(raw), &result) == GW_ERROR_MEMORY,
+          "injected replacement allocation failure");
+    {
+        gw_timing_info after = { sizeof(after), GW_API_VERSION };
+        CHECK(gw_get_timing(m, &after) == GW_OK && after.profile == before.profile,
+              "allocation failure preserves selected profile");
+    }
+#endif
+    memcpy(raw + 0x1f0, "4  ", 3);
+    init_result(&result);
+    CHECK(gw_load_rom_ex(m, raw, sizeof(raw), &result) == GW_OK,
+          "successful profile replacement to U");
+    check_resolved_region(m, GW_PROFILE_VA3_NTSC_U, 0xa0u);
+    gw_destroy(m);
+
+    /* Two live AUTO instances keep their independent selection through
+     * interleaved loads and reads. */
+    {
+        gw_machine *e_machine = auto_machine();
+        gw_machine *u_machine = auto_machine();
+        uint8_t e_rom[16384], u_rom[16384];
+        rom_init(e_rom, sizeof(e_rom));
+        rom_init(u_rom, sizeof(u_rom));
+        memcpy(e_rom + 0x1f0, "E  ", 3);
+        memcpy(u_rom + 0x1f0, "4  ", 3);
+        CHECK(gw_load_rom_ex(e_machine, e_rom, sizeof(e_rom), NULL) == GW_OK,
+              "independent E load");
+        CHECK(gw_load_rom_ex(u_machine, u_rom, sizeof(u_rom), NULL) == GW_OK,
+              "independent U load");
+        check_resolved_region(e_machine, GW_PROFILE_VA3_PAL_E, 0xe0u);
+        check_resolved_region(u_machine, GW_PROFILE_VA3_NTSC_U, 0xa0u);
+        CHECK(gw_console_reset(u_machine) == GW_OK, "interleaved U reset");
+        check_resolved_region(e_machine, GW_PROFILE_VA3_PAL_E, 0xe0u);
+        check_resolved_region(u_machine, GW_PROFILE_VA3_NTSC_U, 0xa0u);
+        gw_destroy(u_machine);
+        gw_destroy(e_machine);
+    }
+}
+
 int main(void)
 {
-    CHECK(GW_API_VERSION == 12, "API version 12");
-    CHECK(gw_api_version() == 12, "reported API version 12");
+    CHECK(GW_API_VERSION == 13, "API version 13");
+    CHECK(gw_api_version() == 13, "reported API version 13");
     CHECK(sizeof(gw_image_info) == 56, "image info is 56 bytes");
     CHECK(sizeof(gw_load_result) == 48, "load result stays 48 bytes");
 
     task1_raw_identity();
     task2_classification_matrix();
     task3_post_load_and_rejections();
+    region_profile_container_parity();
 
     puts("image_contract: PASS");
     return 0;

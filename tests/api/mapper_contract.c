@@ -128,8 +128,8 @@ static void api_version_and_profile(void)
 {
     gw_machine *out;
     gw_config c = {0};
-    CHECK(GW_API_VERSION == 12, "API version 12");
-    CHECK(gw_api_version() == 12, "reported API version 12");
+    CHECK(GW_API_VERSION == 13, "API version 13");
+    CHECK(gw_api_version() == 13, "reported API version 13");
 
     c.struct_size = sizeof(c);
     c.version = GW_API_VERSION;

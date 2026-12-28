@@ -1,4 +1,4 @@
-# Video contract (API 12)
+# Video contract (API 13)
 
 This page is the contract for the field query, VDP timing, write FIFO, DMA,
 unsupported-mode stops, background planes A and B, the window plane, scrolling, priority,
@@ -44,7 +44,7 @@ borrows its pixels from core-owned storage.
 | `height` | 224 |
 | `pitch_bytes` | Distance between rows; at least `width * 4`. Only `width * 4` bytes of each row are defined |
 | `start_tick` | Start tick of line 0 of the field |
-| `end_tick` | Start tick of line 224 of the same field, i.e. the publish tick `field_index * GW_FIELD_TICKS + 224 * GW_LINE_TICKS` |
+| `end_tick` | Start tick of line 224 of the same field (first blank line), i.e. `field_index * selected_field_ticks + 224 * 3420` |
 | `sequence` | Field index from zero since cold init |
 | `dropped` | Fields superseded inside one run call (see below) |
 | `flags` | Bit 0 is `GW_VIDEO_FIELD_FLAG_ODD` (1 = odd field, 0 = even or first field); every other `flags` bit is zero |
@@ -54,6 +54,32 @@ Pixel layout is defined byte-wise (a Genewhip convention, D-28): each pixel is o
 `uint32_t` holding `0x00RRGGBB` in host byte order. In memory the bytes are B, G, R,
 0x00 on little-endian hosts and 0x00, R, G, B on big-endian hosts. Rows are
 `pitch_bytes` apart.
+
+### Selected raster and transfer schedule
+
+The selected profile supplies the field length: NTSC-U/J is 262 lines and
+896,040 ticks; PAL-E is 313 lines and 1,070,460 ticks. A field publishes at the
+start of line 224, the first blank line, so `end_tick = field_index * field_ticks +
+224 * 3420`; the descriptor remains 224 lines high for both profiles. The run
+result's `actual_tick` is the instruction-boundary tick. `overshoot_ticks` is
+`max(actual_tick - requested_tick, 0)`, while a field stop reports
+`actual_tick - end_tick` and can overshoot the publish tick.
+
+The V28 vertical counter uses NTSC ranges `0x000..0x0ea`, `0x1e5..0x1ff`
+(262 lines), and PAL ranges `0x000..0x102`, `0x1ca..0x1ff` (313 lines), then
+projects the low byte. The PAL jump is between lines 258 and 259 and wraps at line 313.
+The Sega software manual's 312-line PAL table remains a documented disagreement;
+the model does not resolve its mode or counting boundary. H32 and H40 keep the
+existing 16/166 and 18/204 access-slot tables. Those slots pace FIFO and DMA
+through active/blank and field-wrap edges; slot spacing and the shared transfer
+schedule remain model-scoped approximations.
+
+The implemented display contract is Mode 5 V28, 224 active lines, H32/H40, and
+the existing interlace-mode-2 model. V30, interlace mode 1, and the prohibited
+LSM 10 stop as unsupported. Mid-line V increments and exact hardware transfer
+contention remain unknown. The typed E-region admission notice reports header
+classification; it does not select timing or mean the selected E profile is
+unready. Explicit U remains NTSC-U even for E-declared content.
 
 The call returns `GW_ERROR_EMPTY` before the first completed field after load or cold
 init, `GW_ERROR_ARGUMENT` for NULL arguments and `GW_ERROR_VERSION` for a wrong
@@ -206,20 +232,27 @@ Model conformance is not hardware truth; emulator output is a hypothesis only an
 
 ## Timing model
 
-The only timing profile is NTSC. No PAL timing profile is added: a Europe-declared
-cartridge is admitted at load with `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` and
-still runs on the NTSC raster and rate, so its PAL timing is explicitly
-unmodeled. The PAL status bit (`GW_OBSERVATION_STATUS_PAL`) remains clear. The
-typed notice records admission only; it is not a PAL-timing or speed-correctness
-claim.
+The desktop host defaults to AUTO and paces from the selected field tuple. API 13
+exposes the decoded selection through `gw_get_timing`: AUTO can select E and report
+the PAL tuple. Host field periods use the floored integer nanosecond conversion of
+`field_ticks * 1,000,000,000 / master_hz`; this deadline does not alter the guest's
+integer tick targets. A successful content replacement refreshes the host period.
+Selected E is ready at every supported audio rate (`8000..192000 Hz`); rate zero
+also remains a ready, silent configuration. A Europe declaration loaded under explicit U still carries
+`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; the PAL status bit
+(`GW_OBSERVATION_STATUS_PAL`) remains clear on the running NTSC-U profile. The
+typed notice records declaration admission only; it is not a timing selector or
+a speed-correctness claim. The historical 312/313-line source disagreement remains
+unknown; the supported V28 model follows the 313-line target.
 
 - Stopped CPU (plan 02-18): while the CPU is in STOP, time advances to the next of the
   next line boundary, a scheduled VINT or HINT, the next queued event and the run target,
   so fields keep publishing and a VINT or HINT above the mask wakes the CPU. When no VDP interrupt can
   wake it and the request is run-to-target, the whole span is one advance (idle fields are
   fast-forwarded).
-- Lines are 3420 master ticks; a field has 262 lines (NTSC) = 896,040 ticks; lines 0
-  to 223 are active and the field publishes at the start of line 224.
+- Lines are 3420 master ticks; a field has 262 lines (NTSC) = 896,040 ticks or
+  313 lines (PAL-E) = 1,070,460 ticks. Lines 0 to 223 are active and the field
+  publishes at the start of line 224 (first blank line).
 - Each line renders from VDP state sampled at its line-start tick (D-19). The VDP is
   advanced to bus time before every port access and at every CPU boundary, so results
   do not depend on how a run is split.

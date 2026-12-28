@@ -79,3 +79,101 @@ documented header span, emits a closed label vocabulary and asserts no load
 outcome. Agreement with the core is `one-directional` and the core's typed
 reason is `authoritative`; the classifier may add advisory region labels but
 never contradicts an accepted or rejected load.
+
+## v0.10 region and timing policy (REG-01..REG-03)
+
+This section records the accepted policy for region-profile selection and the
+evidence for API 13. The historical API 12 baseline classified declarations, admitted E with an
+unmodeled-PAL notice, and ran the built-in NTSC-U timing. RG-1..RG-9 remain the
+historical v0.5 admission contract.
+
+### Declaration matrix
+
+The decoder examines exactly bytes `[0x1f0, 0x1f3)` after raw, SMD, or MDX
+decoding. Explicit supported overrides take precedence over every declaration
+below. Otherwise a sole declaration selects its corresponding profile; mixed
+declarations use U, then J, then E. J means NTSC-J, U means NTSC-U, and E means
+PAL Europe. `E`, `e`, and the complete `EUR` alias declare Europe. Letter
+declarations can appear in any order and spaces or NUL bytes pad the field.
+Blank, all-NUL, and space/NUL-only fields retain NTSC-U.
+
+| Padded hexadecimal nibble | Policy result | Notes |
+|---|---|---|
+| `0` | unsupported | ASCII zero is not a blank/NUL declaration |
+| `1` | NTSC-J | bit 0 |
+| `2` | unsupported | reserved bit 1 only |
+| `3` | NTSC-J | bit 0 plus reserved bit 1 |
+| `4` | NTSC-U | bit 2 |
+| `5` | NTSC-U | U precedes J |
+| `6` | NTSC-U | U precedes reserved bit 1 |
+| `7` | NTSC-U | U precedes J and reserved bit 1 |
+| `8` | unsupported | Europe-only numeric mask remains unsupported |
+| `9` | NTSC-J | J bit is set |
+| `A` | unsupported | reserved bit 1 plus bit 3 |
+| `B` | NTSC-J | J precedes Europe |
+| `C` | NTSC-U | U precedes Europe |
+| `D` | NTSC-U | U precedes J |
+| `E` | PAL Europe | literal E/e takes letter precedence |
+| `F` | NTSC-U | U precedes J and Europe |
+
+The nibble bits are J=bit 0, U=bit 2, Europe=bit 3; bit 1 is unsupported.
+For numeric masks, unsupported-only forms `8`, `0`, `2`, and `A` remain
+unsupported, while combinations containing J or U retain admission and choose
+U before J, including lowercase `c` and `f`. Literal E/e is handled as a
+letter declaration before hex parsing.
+The historical API 12 outcomes are separately pinned by `region_notice_contract` and
+do not select or configure a timing profile.
+
+Malformed content is rejected before override application: unknown bytes,
+ambiguous suffixes, partial aliases, and SECAM do not become supported because
+an override was supplied. Explicit J, U, and E overrides are the only supported
+override values. API 13 applies the declaration matrix before selecting timing.
+
+### Independent timing evidence
+
+`evidence/region_timing.json` is the source-bound ledger. Its values are
+independent of Genewhip's compiled constants. Sega's Technical Overview p.72
+and Software Manual p.143 identify upper A10001 pairs J=`00`, U=`10`, and
+Europe=`11`. Sega's 32X manual printed p.52 gives 53,693,175 Hz NTSC and
+53,203,424 Hz PAL clocks. The gendev t=519 measurement records 3,420 ticks per
+line. The Kabuto V28 counter model is measured-secondary evidence: NTSC spans
+`0x000..0x0ea` then `0x1e5..0x1ff` (235+27=262); PAL spans
+`0x000..0x102` then `0x1ca..0x1ff` (259+54=313), including the documented
+jump and wrap to zero. The line-register projection and field tick totals are
+checked independently. Sega's 312-line PAL table remains cited; the origin of
+the 312/313 disagreement is unknown. The 224 active lines are distinct from
+262/313 total lines. The API 13 runtime controls exercise both field periods.
+
+The authored E/U images are independent controls. API 12 observations are
+historical failing-before evidence: E and U both reported NTSC-U guest bits and
+896,040 ticks per field, with E carrying the admission notice. API 13 binds the
+PAL-E guest bits, nominal clock query, V28 counter trajectory and field stop to
+the E fixture and independent probe literals. The PAL clock is a nominal query
+value, not an oscillator measurement. Existing VDP ledger rows bind H, blanking,
+DMA, interrupt and parity controls; their declared approximations and unknowns
+remain in force. This is source and model evidence, not unavailable hardware
+observation.
+
+### v0.10 PAL-E executable model
+
+Selected E runs the 313-line V28 profile at 1,070,460 ticks per field and
+53,203,424 nominal master ticks per second. The same selected clock drives PCM
+position and state-grid validation; the timing query reports ready at rate zero
+and supported nonzero rates, including 48,000 Hz. It publishes the same
+224-line display geometry at line 224; line-end and field-stop timestamps use
+the selected profile. The 312-line manual statement remains `declared-unknown`
+as to mode and counting boundary. The typed
+`REGION_PAL_TIMING_UNMODELED` notice is an admission notice for E-declared
+content; it remains present under explicit U but does not select E or report
+readiness. Other supported display modes and the explicit-U adapter policy are
+unchanged.
+
+State evidence preserves PAL-E behaviour revision 2. The exact archived U
+revision 1 save and six-field transcript remain pinned by
+`evidence/region_legacy.json`. The separate Phase 51 E pre-run state is
+byte-identical across the tested 0, 8,000, 22,050, 44,100, 48,000 and 192,000
+Hz configurations and continues equivalently after restore in the current
+probe. The old nonzero-rate E execution guard remains recorded as historical
+behavior; its pre-run states are accepted only with matching ROM, profile,
+revision and rate identity. These are fixture and model controls, not a claim
+of general PAL hardware or arbitrary-state equivalence.

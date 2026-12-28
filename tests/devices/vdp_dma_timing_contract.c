@@ -423,23 +423,29 @@ static void fill_per_line(void)
 {
     static const struct {
         int h40, display;
+        uint32_t profile;
         uint64_t trigger, first_byte;
         unsigned capacity;
         uint64_t line_end, next_line;
         const char *name;
     } cases[] = {
-        {0, 1, 3206, 3420, 16, 6839, 6840, "H32 active fill"},
-        {0, 1, 3420, 3633, 15, 6839, 6840, "H32 active fill partial trigger"},
-        {1, 1, 3230, 3420, 18, 6839, 6840, "H40 active fill"},
-        {0, 1, 765866, 766080, 166, 769499, 769500, "H32 VBlank fill"},
-        {1, 1, 765890, 766080, 204, 769499, 769500, "H40 VBlank fill"},
-        {0, 0, 3399, 3420, 166, 6839, 6840, "H32 display-disabled fill"},
-        {1, 0, 3403, 3420, 204, 6839, 6840, "H40 display-disabled fill"},
+        {0, 1, GW_PROFILE_VA3_NTSC_U, 3206, 3420, 16, 6839, 6840, "H32 active fill"},
+        {0, 1, GW_PROFILE_VA3_NTSC_U, 3420, 3633, 15, 6839, 6840, "H32 active fill partial trigger"},
+        {1, 1, GW_PROFILE_VA3_NTSC_U, 3230, 3420, 18, 6839, 6840, "H40 active fill"},
+        {0, 1, GW_PROFILE_VA3_PAL_E, 765866, 766080, 166, 769499, 769500, "PAL H32 crosses active-to-blank"},
+        {1, 1, GW_PROFILE_VA3_PAL_E, 765866, 766080, 204, 769499, 769500, "PAL H40 crosses active-to-blank"},
+        {0, 1, GW_PROFILE_VA3_PAL_E, 1070439, 1070460, 16, 1073879, 1073880, "PAL H32 crosses field wrap"},
+        {1, 1, GW_PROFILE_VA3_PAL_E, 1070443, 1070460, 18, 1073879, 1073880, "PAL H40 crosses field wrap"},
+        {0, 1, GW_PROFILE_VA3_NTSC_U, 765866, 766080, 166, 769499, 769500, "H32 VBlank fill"},
+        {1, 1, GW_PROFILE_VA3_NTSC_U, 765890, 766080, 204, 769499, 769500, "H40 VBlank fill"},
+        {0, 0, GW_PROFILE_VA3_NTSC_U, 3399, 3420, 166, 6839, 6840, "H32 display-disabled fill"},
+        {1, 0, GW_PROFILE_VA3_NTSC_U, 3403, 3420, 204, 6839, 6840, "H40 display-disabled fill"},
     };
     unsigned i;
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         gw_machine *m = load_machine();
         uint32_t before;
+        m->config.profile = cases[i].profile;
         write_reg(m, 15, 1);
         write_reg(m, 12, cases[i].h40 ? 0x81 : 0x00);
         write_reg(m, 1, cases[i].display ? 0x54 : 0x14);
@@ -473,22 +479,28 @@ static void copy_per_line(void)
 {
     static const struct {
         int h40, display;
+        uint32_t profile;
         uint64_t start, first_byte;
         unsigned capacity;
         uint64_t line_end, next_byte;
         const char *name;
     } cases[] = {
-        {0, 1, 3420, 3633, 8, 6839, 7053, "H32 active copy"},
-        {1, 1, 3420, 3610, 9, 6839, 7030, "H40 active copy"},
-        {0, 1, 766080, 766100, 83, 769499, 769520, "H32 VBlank copy"},
-        {1, 1, 766080, 766096, 102, 769499, 769516, "H40 VBlank copy"},
-        {0, 0, 3420, 3440, 83, 6839, 6860, "H32 display-disabled copy"},
-        {1, 0, 3420, 3436, 102, 6839, 6856, "H40 display-disabled copy"},
+        {0, 1, GW_PROFILE_VA3_NTSC_U, 3420, 3633, 8, 6839, 7053, "H32 active copy"},
+        {1, 1, GW_PROFILE_VA3_NTSC_U, 3420, 3610, 9, 6839, 7030, "H40 active copy"},
+        {0, 1, GW_PROFILE_VA3_PAL_E, 765866, 766080, 83, 769499, 769500, "PAL H32 crosses active-to-blank"},
+        {1, 1, GW_PROFILE_VA3_PAL_E, 765866, 766080, 102, 769499, 769500, "PAL H40 crosses active-to-blank"},
+        {0, 1, GW_PROFILE_VA3_PAL_E, 1070439, 1070460, 8, 1073879, 1073880, "PAL H32 crosses field wrap"},
+        {1, 1, GW_PROFILE_VA3_PAL_E, 1070443, 1070460, 9, 1073879, 1073880, "PAL H40 crosses field wrap"},
+        {0, 1, GW_PROFILE_VA3_NTSC_U, 766080, 766100, 83, 769499, 769520, "H32 VBlank copy"},
+        {1, 1, GW_PROFILE_VA3_NTSC_U, 766080, 766096, 102, 769499, 769516, "H40 VBlank copy"},
+        {0, 0, GW_PROFILE_VA3_NTSC_U, 3420, 3440, 83, 6839, 6860, "H32 display-disabled copy"},
+        {1, 0, GW_PROFILE_VA3_NTSC_U, 3420, 3436, 102, 6839, 6856, "H40 display-disabled copy"},
     };
     unsigned i;
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         gw_machine *m = load_machine();
         uint32_t before;
+        m->config.profile = cases[i].profile;
         write_reg(m, 15, 1);
         write_reg(m, 12, cases[i].h40 ? 0x81 : 0x00);
         write_reg(m, 1, cases[i].display ? 0x54 : 0x14);
@@ -516,6 +528,66 @@ static void copy_per_line(void)
     }
 }
 
+/* A two-byte copy crosses each selected-profile edge. One-shot catch-up and stepping at
+ * the independently pinned first and second delivery ticks must produce identical bytes
+ * and both clear the busy state exactly on the last byte. */
+static void copy_field_edges_are_chunk_invariant(void)
+{
+    static const struct {
+        uint32_t profile;
+        int h40;
+        uint64_t first, second;
+        const char *name;
+    } cases[] = {
+        {GW_PROFILE_VA3_NTSC_U, 0, 765866, 766100, "NTSC H32 active-to-blank copy"},
+        {GW_PROFILE_VA3_NTSC_U, 1, 765890, 766096, "NTSC H40 active-to-blank copy"},
+        {GW_PROFILE_VA3_PAL_E, 0, 765866, 766100, "PAL H32 active-to-blank copy"},
+        {GW_PROFILE_VA3_PAL_E, 1, 765890, 766096, "PAL H40 active-to-blank copy"},
+        {GW_PROFILE_VA3_NTSC_U, 0, 896019, 896253, "NTSC H32 field-wrap copy"},
+        {GW_PROFILE_VA3_NTSC_U, 1, 896023, 896230, "NTSC H40 field-wrap copy"},
+        {GW_PROFILE_VA3_PAL_E, 0, 1070439, 1070673, "PAL H32 field-wrap copy"},
+        {GW_PROFILE_VA3_PAL_E, 1, 1070443, 1070650, "PAL H40 field-wrap copy"},
+    };
+    uint8_t rom[1024];
+    unsigned i;
+    rom_init(rom, sizeof(rom));
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        gw_machine *one = load_machine(), *stepped = load_machine();
+        gw_machine *machines[] = {one, stepped};
+        unsigned path;
+        for (path = 0; path < 2; ++path) {
+            gw_machine *m = machines[path];
+            CHECK(gw_load_rom(m, rom, sizeof(rom)) == GW_OK, "copy edge ROM loads");
+            m->config.profile = cases[i].profile;
+            m->vdp.reg[1] = 0x44;
+            m->vdp.reg[12] = cases[i].h40 ? 0x81u : 0x00u;
+            m->vdp.vram[0x2000] = 0x12;
+            m->vdp.vram[0x2001] = 0x34;
+            m->vdp.dma.mode = GW_VDP_DMA_COPY;
+            m->vdp.dma.source = 0x2000;
+            m->vdp.dma.dest = 0x3000;
+            m->vdp.dma.increment = 1;
+            m->vdp.dma.remaining = 2;
+            m->vdp.dma.next_tick = cases[i].first;
+        }
+        gw_vdp_advance(one, cases[i].second);
+        gw_vdp_advance(stepped, cases[i].first);
+        CHECK(stepped->vdp.dma.mode == GW_VDP_DMA_COPY &&
+              stepped->vdp.dma.remaining == 1, cases[i].name);
+        gw_vdp_advance(stepped, cases[i].second);
+        CHECK(one->vdp.dma.mode == GW_VDP_DMA_IDLE && one->vdp.dma.remaining == 0 &&
+              stepped->vdp.dma.mode == GW_VDP_DMA_IDLE && stepped->vdp.dma.remaining == 0,
+              cases[i].name);
+        CHECK(memcmp(one->vdp.vram + 0x3000, "\x12\x34", 2) == 0 &&
+              memcmp(stepped->vdp.vram + 0x3000, "\x12\x34", 2) == 0,
+              cases[i].name);
+        CHECK(memcmp(one->vdp.vram + 0x3000, stepped->vdp.vram + 0x3000, 2) == 0,
+              cases[i].name);
+        gw_destroy(one);
+        gw_destroy(stepped);
+    }
+}
+
 int main(void)
 {
     slot_table_is_pinned();
@@ -525,6 +597,7 @@ int main(void)
     memory_per_line_boundary();
     fill_per_line();
     copy_per_line();
+    copy_field_edges_are_chunk_invariant();
     capacity_table_is_manual();
     capacity_reconciliation();
     puts("vdp_dma_timing_contract: PASS (Genewhip model conformance, not hardware evidence)");

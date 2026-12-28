@@ -369,6 +369,62 @@ static void fast_forward_latch(void)
     gw_destroy(stepped);
 }
 
+/* The PAL path has a distinct absolute field stride: field 1 begins at line 313.
+ * Compare a multi-field fast-forward with every intervening line stepped, including
+ * the line-312 sprite selection that wraps to the trailing field's line zero. */
+static gw_machine *row_scene(int interlace, unsigned vsram0);
+static void pal_fast_forward_and_parity(void)
+{
+    gw_machine *fast = fast_forward_scene();
+    gw_machine *stepped = fast_forward_scene();
+    uint64_t end = (uint64_t)(7u * 313u - 1u) * GW_LINE_TICKS;
+    uint64_t line;
+    fast->config.profile = GW_PROFILE_VA3_PAL_E;
+    stepped->config.profile = GW_PROFILE_VA3_PAL_E;
+    fast->tick = stepped->tick = (uint64_t)313u * GW_LINE_TICKS - 1u;
+    gw_vdp_advance(fast, fast->tick);
+    gw_vdp_advance(stepped, stepped->tick);
+    CHECK(fast->vdp.sprite_eval.valid && fast->vdp.sprite_eval.line == 0u,
+          "PAL line 312 selects the next field line zero");
+    fast->vdp.reg[12] = 0x87u;
+    stepped->vdp.reg[12] = 0x87u;
+    gw_vdp_advance(fast, end);
+    CHECK(fast->vdp.fast_forward_fields == 5u,
+          "PAL fast-forward skips five complete 313-line fields");
+    for (line = 313u; line <= 7u * 313u - 1u; ++line)
+        gw_vdp_advance(stepped, line * GW_LINE_TICKS);
+    CHECK(fast->video.front_sequence == 6u && stepped->video.front_sequence == 6u,
+          "PAL fast-forward and stepped paths publish field six");
+    CHECK(fast->video.next_line == stepped->video.next_line,
+          "PAL fast-forward and stepped paths retain the same absolute line cursor");
+    CHECK(fast->video.buffers[fast->video.back ^ 1u][0][0] ==
+          stepped->video.buffers[stepped->video.back ^ 1u][0][0],
+          "PAL fast-forward and stepped trailing field pixels match");
+    CHECK(fast->video.buffers[fast->video.back ^ 1u][0][0] == BACKDROP_COLOUR,
+          "PAL trailing field reselects the changed sprite mode at line zero");
+    CHECK(fast->observation.last.sprite_pixels == stepped->observation.last.sprite_pixels,
+          "PAL fast-forward preserves sprite selection metadata");
+    CHECK(fast->vdp.vint_pending == stepped->vdp.vint_pending &&
+          fast->vdp.hint_pending == stepped->vdp.hint_pending,
+          "PAL fast-forward preserves pending interrupts");
+    gw_destroy(fast);
+    gw_destroy(stepped);
+
+    {
+        gw_machine *m = row_scene(1, 0u);
+        uint32_t even, odd, even_six;
+        m->config.profile = GW_PROFILE_VA3_PAL_E;
+        even = advance_to(m, 0u, 0u)[0];
+        odd = advance_to(m, UINT64_C(313) * GW_LINE_TICKS, 0u)[0];
+        even_six = advance_to(m, UINT64_C(6) * UINT64_C(313) * GW_LINE_TICKS, 0u)[0];
+        CHECK(even != odd,
+              "PAL mode-2 fields sample complementary source rows at line zero");
+        CHECK(even_six == even,
+              "PAL field six returns to even source rows after the long raster stride");
+        gw_destroy(m);
+    }
+}
+
 /* A 1-cell-wide, 2-cell-tall sprite: four distinct tiles run column-major, so
  * line 8 must read the second cell's first tile and a whole-sprite V-flip must
  * read the last source row of the second cell. Without the vertical term rows
@@ -514,6 +570,14 @@ static void status_odd(void)
     CHECK((read_status(n) & 0x10u) == 0u, "ODD is clear in non-interlaced mode");
     gw_destroy(m);
     gw_destroy(n);
+
+    m = plain_scene(1);
+    m->config.profile = GW_PROFILE_VA3_PAL_E;
+    m->tick = UINT64_C(313) * GW_LINE_TICKS + UINT64_C(10) * GW_LINE_TICKS;
+    gw_vdp_advance(m, m->tick);
+    CHECK((read_status(m) & 0x10u) != 0u,
+          "PAL ODD status uses the selected 313-line field parity");
+    gw_destroy(m);
 }
 
 int main(void)
@@ -522,6 +586,7 @@ int main(void)
     sprite_y();
     field_latch_consistency();
     fast_forward_latch();
+    pal_fast_forward_and_parity();
     sprite_two_cell(0);
     sprite_two_cell(1);
     vsram_bit0();

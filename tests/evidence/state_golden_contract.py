@@ -32,12 +32,14 @@ library only; run isolated with ``-I``.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import pathlib
 import re
 import subprocess
 import sys
 import tempfile
+import zlib
 
 sys.dont_write_bytecode = True
 
@@ -194,6 +196,33 @@ def compiled_identity():
     return int(version.group(1)), int(sizes[0]), int(revision.group(1))
 
 
+def live_api_version():
+    header = read(ROOT, "include/genewhip/genewhip.h")
+    match = re.search(r"#define\s+GW_API_VERSION\s+UINT32_C\((\d+)\)", header)
+    check(match is not None, "constant-missing: GW_API_VERSION is not defined")
+    return int(match.group(1))
+
+
+def validate_crc(data):
+    actual = (zlib.crc32(data[:32] + data[36:]) & 0xffffffff)
+    check(read_u32(data, 32) == actual, "live-checksum: API 13 CRC-32 is invalid")
+
+
+def api12_projection(data):
+    """Use the region evidence projection after validating current API bytes."""
+    validate_crc(data)
+    check(read_u32(data, 16) == live_api_version() == 13,
+          "live-api: state API word does not match the API 13 public header")
+    spec = importlib.util.spec_from_file_location(
+        "gw_region_probe_contract", ROOT / "tests/evidence/region_probe_contract.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    projected = module.project_api12(data)
+    check(read_u32(projected, 16) == 12, "archived-header: projection is not API 12")
+    validate_crc(projected)
+    return projected
+
+
 def state_offsets():
     """The header offsets, read from the named GW_STATE_OFF_* constants.
 
@@ -261,7 +290,8 @@ def observe(fixture, data, fields):
         "format_version": header_version,
         "total_size": header_total_size,
         "behaviour_revision": header_revision,
-        "state_sha256": hashlib.sha256(data).hexdigest(),
+        # The golden remains pinned to the historical API 12 header convention.
+        "state_sha256": hashlib.sha256(api12_projection(data)).hexdigest(),
         "trajectory_sha256": digest_trajectory(fields),
     }
 
@@ -320,7 +350,7 @@ def _require_rejection(work, text, observed, token, label):
     print("control ok: %s" % label)
 
 
-def run_controls(work, pin_text, observed, helper, fixture):
+def run_controls(work, pin_text, observed, helper, fixture, data):
     state_hex = observed["state_sha256"]
     state_changed = state_hex[:-1] + ("0" if state_hex[-1] != "0" else "1")
     _require_rejection(
@@ -383,6 +413,22 @@ def run_controls(work, pin_text, observed, helper, fixture):
     check(acknowledged.read_text(encoding="utf-8") == render_pin(observed),
           "control update-acknowledged wrote the freshly observed pin")
     print("control ok: update-acknowledged")
+
+    # A real rechecksummed body mutation must still move the historical byte pin.
+    mutated = bytearray(data)
+    mutated[64] ^= 1
+    mutated[32:36] = (zlib.crc32(mutated[:32] + mutated[36:]) & 0xffffffff).to_bytes(4, "little")
+    validate_crc(mutated)
+    changed = dict(observed)
+    changed["state_sha256"] = hashlib.sha256(api12_projection(mutated)).hexdigest()
+    try:
+        evaluate(pin_text, changed)
+    except ContractError as error:
+        check(str(error).startswith("pin-mismatch: state_sha256"),
+              "control rechecksummed-body was rejected for the wrong reason: %s" % error)
+    else:
+        raise ContractError("control rechecksummed-body was not rejected")
+    print("control ok: rechecksummed-body")
 
     # Real-input control: a second emit one field later must move both digests,
     # proving the pin is sensitive to a changed trajectory, not only to a
@@ -456,7 +502,7 @@ def main(argv=None):
                 return 0
             pin_text = pin.read_text(encoding="utf-8")
             evaluate(pin_text, observed)
-            run_controls(work, pin_text, observed, helper, fixture)
+            run_controls(work, pin_text, observed, helper, fixture, data)
         print("PASS: state_golden_contract (tick %d, %d fields, %d bytes)"
               % (observed["tick"], observed["fields"],
                  observed["total_size"]))

@@ -31,6 +31,10 @@ typedef struct gw_cpu {
 
 struct gw_machine {
     gw_config config;
+    /* Request and declaration reason are host-facing selection provenance,
+     * not serialized execution state. config.profile is the resolved identity. */
+    uint32_t requested_profile;
+    uint32_t selection_reason;
     gw_cpu cpu;
     uint8_t ram[GW_RAM_SIZE];
     uint8_t *rom;
@@ -111,6 +115,12 @@ struct gw_machine {
 #endif
 };
 
+/* Resolved per-machine raster timing. These accessors deliberately stay
+ * internal so the public API layout and NTSC default constants remain stable. */
+uint32_t gw_field_lines(const gw_machine *m);
+uint64_t gw_field_ticks(const gw_machine *m);
+uint64_t gw_master_hz(const gw_machine *m);
+
 static inline uint32_t gw_be32(const uint8_t *p)
 {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
@@ -128,6 +138,7 @@ static inline void gw_count(gw_machine *m, uint64_t *counter)
 }
 
 int gw_bus_read(gw_machine *m, uint32_t address, unsigned size, uint32_t *value);
+uint8_t gw_profile_guest_version(uint32_t profile);
 int gw_bus_write(gw_machine *m, uint32_t address, unsigned size, uint32_t value);
 int gw_z80_bus_decodes(uint32_t address);
 int gw_z80_bus_access(gw_machine *m, uint32_t address, unsigned size, int write, uint32_t *value);

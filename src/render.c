@@ -60,7 +60,7 @@ static unsigned vram_word(const gw_vdp *v, unsigned address)
  * and HV read paths stay on m->tick because they answer at the current time. */
 static unsigned render_parity(const gw_machine *m)
 {
-    return (unsigned)((m->video.next_line / GW_LINES_PER_FIELD) & 1u);
+    return (unsigned)((m->video.next_line / gw_field_lines(m)) & 1u);
 }
 
 /* Mode-2 (interlace mode 2) source row inside one 8x16 cell. A field line that

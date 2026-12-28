@@ -3,11 +3,23 @@
 #include "audio_out.h"
 #include <limits.h>
 
-uint64_t gw_audio_frames_at(uint64_t tick, uint32_t rate_hz)
+static void audio_position(uint64_t tick, uint32_t rate_hz, uint64_t master_hz,
+    uint64_t *frame, uint32_t *phase)
 {
-    uint64_t q = tick / GW_MASTER_HZ;
-    uint64_t r = tick % GW_MASTER_HZ;
-    return q * rate_hz + (r * rate_hz) / GW_MASTER_HZ;
+    uint64_t q = tick / master_hz;
+    uint64_t r = tick % master_hz;
+    uint64_t product = r * rate_hz;
+    *frame = q * rate_hz + product / master_hz;
+    if (phase)
+        *phase = (uint32_t)((product % master_hz) * GW_BLEP_PHASES / master_hz);
+}
+
+uint64_t gw_audio_frames_at_clock(uint64_t tick, uint32_t rate_hz,
+    uint64_t master_hz)
+{
+    uint64_t frame;
+    audio_position(tick, rate_hz, master_hz, &frame, NULL);
+    return frame;
 }
 
 void gw_audio_cold_init(gw_audio *audio, uint32_t rate_hz)
@@ -22,16 +34,12 @@ void gw_audio_add_step(gw_machine *m, uint64_t step_tick,
     int32_t delta_left, int32_t delta_right)
 {
     gw_audio *a = &m->audio;
-    uint64_t q, r, product, frame;
+    uint64_t frame;
     uint32_t phase, j;
     int64_t added_left = 0, added_right = 0;
     const uint32_t ring_frames = GW_AUDIO_QUEUE_FRAMES + GW_BLEP_TAPS;
     if (a->rate_hz == 0 || (delta_left == 0 && delta_right == 0)) return;
-    q = step_tick / GW_MASTER_HZ;
-    r = step_tick % GW_MASTER_HZ;
-    product = r * a->rate_hz;
-    frame = q * a->rate_hz + product / GW_MASTER_HZ;
-    phase = (uint32_t)((product % GW_MASTER_HZ) * GW_BLEP_PHASES / GW_MASTER_HZ);
+    audio_position(step_tick, a->rate_hz, gw_master_hz(m), &frame, &phase);
 
     /* audio_kernel.h stores the cumulative step response. Inject its adjacent
      * differences into the integrator's delta ring so one step sums to delta. */
@@ -64,7 +72,7 @@ static int16_t saturate_i16(int64_t value, int *clipped)
 void gw_audio_finalise(gw_machine *m, uint64_t tick)
 {
     gw_audio *a = &m->audio;
-    uint64_t end = gw_audio_frames_at(tick, a->rate_hz);
+    uint64_t end = gw_audio_frames_at_clock(tick, a->rate_hz, gw_master_hz(m));
     if (a->rate_hz == 0) return;
     while (a->finalised_frames < end) {
         uint32_t slot = (uint32_t)(a->finalised_frames %
@@ -184,6 +192,20 @@ void gw_audio_trace_record_at(gw_machine *m, uint64_t tick, uint32_t chip,
 #ifdef GW_TEST_HOOKS
 uint64_t gw_test_audio_frames_at(uint64_t tick, uint32_t rate_hz)
 {
-    return gw_audio_frames_at(tick, rate_hz);
+    return gw_audio_frames_at_clock(tick, rate_hz, GW_MASTER_HZ);
+}
+uint64_t gw_test_audio_frames_at_clock(uint64_t tick, uint32_t rate_hz,
+    uint64_t master_hz)
+{
+    return gw_audio_frames_at_clock(tick, rate_hz, master_hz);
+}
+uint32_t gw_test_audio_phase_at_clock(uint64_t tick, uint32_t rate_hz,
+    uint64_t master_hz)
+{
+    uint64_t frame;
+    uint32_t phase;
+    audio_position(tick, rate_hz, master_hz, &frame, &phase);
+    (void)frame;
+    return phase;
 }
 #endif
