@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""v0.12.0 release registry, roster, publisher and release-body contract.
+"""v0.12.0 version identity, registry, roster, publisher and packager contract.
+
+The live version literals and the packager choices must all name the release
+this tree builds, so no packager can label this source as an earlier release.
 
 The release body is published verbatim, so each statement a user relies on when
 upgrading from v0.9.1 is asserted here by phrase. The roster is the reviewed
@@ -11,12 +14,16 @@ would publish it, so the scan for it stays outside the public tree.
 """
 from __future__ import annotations
 
+import ast
+import contextlib
 import importlib.util
+import io
 import json
 import pathlib
 import re
 import sys
 import tempfile
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -83,6 +90,103 @@ BODY_FORBIDDEN = ("unmodel", "not modeled", "not modelled", "published",
 def check(condition: bool, message: str) -> None:
     if not condition:
         raise SystemExit(f"FAIL: {message}")
+
+
+def _load_module(name: str, relative: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / relative)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def release_version_choices(relative: str) -> tuple:
+    """Return the `--release-version` choices tuple declared by a packager."""
+    tree = ast.parse((ROOT / relative).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "add_argument" and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and node.args[0].value == "--release-version"):
+            for keyword in node.keywords:
+                if keyword.arg == "choices":
+                    return tuple(ast.literal_eval(keyword.value))
+    raise SystemExit(f"FAIL: {relative} declares no --release-version choices")
+
+
+def check_version_literals() -> None:
+    literals = (
+        ("CMakeLists.txt", r"project\(Genewhip VERSION ([0-9]+\.[0-9]+\.[0-9]+)"),
+        ("src/libretro/adapter.c", r'library_version = "([0-9]+\.[0-9]+\.[0-9]+)"'),
+        ("packaging/libretro/genewhip_libretro.info", r'(?m)^version = "([0-9]+\.[0-9]+\.[0-9]+)"'),
+    )
+    for relative, pattern in literals:
+        found = re.findall(pattern, (ROOT / relative).read_text(encoding="utf-8"))
+        check(found == [VERSION], f"{relative} version literal is {found}, expected {VERSION!r}")
+
+
+def _dispatched_spec(module, builder: str, version: str) -> dict:
+    """Run a packager CLI with its build step replaced and return the selected spec."""
+    argv = ["package", "--release-version", version, "--source-sha", "a" * 40,
+            "--output-dir", "unused"]
+    with mock.patch.object(module, builder) as build, mock.patch.object(sys, "argv", argv):
+        module.main()
+    check(build.call_count == 1, f"{module.__name__} did not build {version}")
+    return build.call_args.args[1]
+
+
+def check_packagers() -> None:
+    sdk = _load_module("gw_v12_package_sdk", "scripts/package_sdk.py")
+    desktop = _load_module("gw_v12_package_desktop", "scripts/package_desktop.py")
+    libretro = _load_module("gw_v12_package_libretro", "scripts/package_libretro.py")
+
+    check(sdk.V12_SPEC == {
+        "version": VERSION, "roster": "packaging/v12-members.json",
+        "schema": ROSTER_SCHEMA, "schema_version": 12,
+        "sdk_name": "genewhip-0.12.0-sdk-diagnostic-darwin-arm64",
+        "desktop_name": "genewhip-0.12.0-playable-preview-macos-arm64"},
+        f"SDK V12_SPEC is {sdk.V12_SPEC}")
+    registry = release_spec.RELEASE_SPECS[VERSION]
+    check(registry.archives[release_spec.V04_KIND_SDK] == sdk.V12_SPEC["sdk_name"] + ".tar.gz"
+          and registry.archives[release_spec.V04_KIND_DESKTOP]
+          == sdk.V12_SPEC["desktop_name"] + ".tar.gz",
+          "the packager archive names differ from the publisher's")
+    sdk._load_release_roster(sdk.V12_SPEC)
+
+    for module, relative, builder in (
+            (sdk, "scripts/package_sdk.py", "_build_release"),
+            (desktop, "scripts/package_desktop.py", "_build_release_desktop")):
+        choices = release_version_choices(relative)
+        check(VERSION in choices, f"{relative} does not offer a live {VERSION} build")
+        check(not {"0.9.0", "0.9.1"} & set(choices),
+              f"{relative} still offers a live 0.9.x build of this source: {choices}")
+        check(_dispatched_spec(module, builder, VERSION) == sdk.V12_SPEC,
+              f"{relative} does not build {VERSION} from V12_SPEC")
+        rejected = False
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                _dispatched_spec(module, builder, "0.9.1")
+            except SystemExit as error:
+                rejected = error.code == 2
+        check(rejected, f"{relative} accepted --release-version 0.9.1")
+
+    check(libretro.VERSIONS == (VERSION,),
+          f"package_libretro.VERSIONS is {libretro.VERSIONS!r}, expected {(VERSION,)!r}")
+    with tempfile.TemporaryDirectory(prefix="gw-v12-libretro-") as directory:
+        try:
+            libretro.build(pathlib.Path(directory) / "absent.so", pathlib.Path(directory),
+                           "a" * 40, "0.9.1", "1", "1")
+        except ValueError as error:
+            check("identity" in str(error),
+                  f"a 0.9.1 libretro build was rejected for the wrong reason: {error}")
+        else:
+            raise SystemExit("FAIL: package_libretro accepted a 0.9.1 build request")
+
+    with tempfile.TemporaryDirectory(prefix="gw-v12-consumer-") as directory:
+        consumer = pathlib.Path(directory) / "consumer"
+        sdk._stage_consumer(ROOT / "tests/consumer", consumer, sdk.V12_SPEC["version"])
+        staged = (consumer / "CMakeLists.txt").read_text(encoding="utf-8")
+    check("find_package(Genewhip 0.12.0 EXACT" in staged,
+          "the staged consumer does not request find_package(Genewhip 0.12.0 EXACT)")
 
 
 def check_registry() -> None:
@@ -229,13 +333,16 @@ def check_release_body() -> None:
 
 
 def main() -> int:
+    check_version_literals()
     check_registry()
     check_roster()
     check_promote_aliases()
     check_publisher_sites()
     check_release_body()
+    check_packagers()
 
-    print("PASS: v12_package_contract (registry, roster, publisher sites and release body)")
+    print("PASS: v12_package_contract (version identity, registry, roster, publisher sites, "
+          "release body and packagers)")
     return 0
 
 
