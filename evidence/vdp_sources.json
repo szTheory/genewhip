@@ -1123,7 +1123,7 @@
       "page": 15,
       "source_sha256": "4352fb586e016f7bda4ff758bd7ac1b62e9396c95bac59e6cf914b357fad5d22",
       "fixture": "tests/devices/vdp_timing_spine_contract.c",
-      "fixture_digest": "5133256693c9c91be554294e1266869798476f3e387c8d0c43e67f19484e3a9a",
+      "fixture_digest": "35e581df4ccd1a8a2b3e4917dc77940cb6281004798720c77e1ee676204b04d7",
       "control": {
         "failing_before": "A VINT offset outside the documented band fails the band-bound case.",
         "passing_after": "The contract asserts the production H32/H40 VINT offsets are at or before the rounded 789-tick interval and differ by 18 ticks."
@@ -1195,7 +1195,7 @@
       "page": "quote:1",
       "source_sha256": "535e6a843d2f53f89aa79bfaef6d4c34ff69eaaa32974225e3ecf73e2fbdcc43",
       "fixture": "tests/devices/vdp_timing_spine_contract.c",
-      "fixture_digest": "5133256693c9c91be554294e1266869798476f3e387c8d0c43e67f19484e3a9a",
+      "fixture_digest": "35e581df4ccd1a8a2b3e4917dc77940cb6281004798720c77e1ee676204b04d7",
       "control": {
         "failing_before": "A contract that expects HINT at the line start or at HC 0x85/0xA5 instead of the measured H 0x86/0xA6 due tick fails the due-tick case.",
         "passing_after": "tests/devices/vdp_timing_spine_contract.c asserts the 2680 (H32) / 2690 (H40) due tick and the latched register-10 reload."

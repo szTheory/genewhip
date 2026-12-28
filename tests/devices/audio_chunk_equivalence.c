@@ -348,6 +348,8 @@ static void run_disabled(const profile_case *profile)
     }
     gw_destroy(disabled);
     gw_destroy(enabled);
+    free(disabled_samples.pcm);
+    free(enabled_samples.pcm);
 }
 
 static void event_digest_changes(void)

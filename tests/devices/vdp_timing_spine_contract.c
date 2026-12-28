@@ -435,7 +435,7 @@ static void pal_interrupts_follow_selected_field(void)
         gw_vdp_advance(m, m->tick);
         CHECK(m->vdp.vint_scheduled == 0u,
               "PAL does not schedule a second VINT in its long blank interval");
-        m->tick = UINT64_C(313 + 224) * UINT64_C(3420);
+        m->tick = (UINT64_C(313) + UINT64_C(224)) * UINT64_C(3420);
         gw_vdp_advance(m, m->tick);
         CHECK(m->vdp.vint_scheduled == 1u &&
               m->vdp.vint_tick == m->tick + offset,
