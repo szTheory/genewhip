@@ -145,8 +145,6 @@ def check_registry() -> None:
     for historical in ("0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0"):
         check(historical in release_spec.RELEASE_SPECS,
               f"RELEASE_SPECS no longer contains the historical {historical} entry")
-    check(release_spec.RELEASE_VERSIONS[-1] == VERSION,
-          "RELEASE_VERSIONS does not end with 0.9.1")
 
 
 def check_release_body() -> None:

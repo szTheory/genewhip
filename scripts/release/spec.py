@@ -220,6 +220,14 @@ V091_RELEASE_BODY = (
 # other's published claim.
 V091_UNKNOWNS = {**V09_UNKNOWNS}
 V091_UNPROVEN_CLAIMS = [*V09_UNPROVEN_CLAIMS]
+V12_RELEASE_BODY = (
+    "Qualified Genewhip v0.12.0 preview artifacts; see the attached package inventory and checksums.\n"
+    "\n"
+    "Documented limitations:\n"
+    "- This release is unsigned and unnotarized.\n"
+)
+V12_UNKNOWNS = {**V091_UNKNOWNS}
+V12_UNPROVEN_CLAIMS = [*V091_UNPROVEN_CLAIMS]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -357,11 +365,27 @@ V091_SPEC = ReleaseSpec(
     blocker_prefix="v09",
 )
 
+V12_SPEC = ReleaseSpec(
+    version="0.12.0", release_tag="v0.12.0",
+    inventory_schema="genewhip.release-inventory.v10",
+    roster_path="packaging/v12-members.json",
+    roster_schema="genewhip-v12-package-members-v1",
+    archives=_archives("0.12.0"),
+    # The hosted job names carry over from v0.9. The two safety lanes make the
+    # full gate a condition of publication.
+    required_jobs=frozenset({"required-ci", "v09-package", "release-source",
+                             "libretro", "attestation", "safety", "safety-linux"}),
+    release_body=V12_RELEASE_BODY,
+    delivery_schema="genewhip-v12-delivery-v1",
+    adoption_schemas=_adoption_schemas("v12"),
+    blocker_prefix="v12",
+)
+
 RELEASE_SPECS = {spec.version: spec
                  for spec in (V04_SPEC, V05_SPEC, V06_SPEC, V07_SPEC, V08_SPEC,
-                              V09_SPEC, V091_SPEC)}
+                              V09_SPEC, V091_SPEC, V12_SPEC)}
 
 # Every version the two CLI choice lists expose. The v0.1-v0.3 releases keep
 # their own explicit dispatch and are not registry entries.
 RELEASE_VERSIONS = ("0.1.0", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0", "0.6.0",
-                    "0.7.0", "0.8.0", "0.9.0", "0.9.1")
+                    "0.7.0", "0.8.0", "0.9.0", "0.9.1", "0.12.0")
