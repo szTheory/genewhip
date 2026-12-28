@@ -10,7 +10,8 @@ read, so every case here runs on every platform.
 
 Each case builds a temporary git repository with ``git init`` and ``git add``
 only, and computes the expected identity here rather than with the code under
-test.
+test. The last group reads release.yml as text: the check must run before
+publication and run nothing from the source tree.
 """
 import hashlib
 import json
@@ -23,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "tools/evidence/performance_gate.py"
+WORKFLOW = ROOT / ".github/workflows/release.yml"
 BASELINE = "evidence/phase27-rtf-baseline.json"
 REVIEW_BY = "2027-06-30"
 TODAY = "2027-01-01"
@@ -225,6 +227,71 @@ class ReleaseSourceFreshness(unittest.TestCase):
         # Run from inside the tree, the position that would favour its modules.
         self.assert_fresh(self.run_gate(tree, cwd=tree))
         self.assertFalse(marker.exists(), "source-tree code was executed")
+
+
+class ReleaseWorkflowRoute(unittest.TestCase):
+    """release.yml runs the check, as data only, before anything is published."""
+
+    CHECK = "Reject a stale performance baseline for the release source"
+    PUBLISH = "Verify provenance and stage the complete release"
+    GENERIC = ("Download only the selected successful run attempt's immutable "
+               "package artifact")
+
+    def setUp(self):
+        self.workflow = WORKFLOW.read_text(encoding="utf-8")
+        _, marker, body = self.workflow.partition("\n    steps:\n")
+        self.assertTrue(marker, "release.yml has no step list")
+        blocks = ("\n" + body).split("\n      - name: ")[1:]
+        self.names = [block.split("\n", 1)[0] for block in blocks]
+        # A comment above the following step is not part of this one.
+        self.steps = {
+            name: "\n".join(line for line in block.split("\n")[1:]
+                            if line.strip() and not line.lstrip().startswith("#"))
+            for name, block in zip(self.names, blocks)}
+        self.assertEqual(len(self.steps), len(self.names), "duplicate step name")
+
+    def test_the_check_precedes_publication_and_always_runs(self):
+        self.assertIn(self.CHECK, self.names)
+        check = self.names.index(self.CHECK)
+        publishers = [index for index, name in enumerate(self.names)
+                      if "promote.py publish" in self.steps[name]]
+        self.assertEqual(publishers, [self.names.index(self.PUBLISH)])
+        self.assertLess(check, publishers[0])
+        # No condition can skip the step and no failure in it is tolerated.
+        for key in ("if:", "continue-on-error:", "working-directory:", "shell:"):
+            self.assertNotRegex(self.steps[self.CHECK], r"(?m)^\s+" + key)
+
+    def test_the_check_runs_nothing_from_the_source_tree(self):
+        # The whole script is pinned: the source commit arrives only through
+        # env, and the worktree is created and then named as data.
+        self.assertEqual(
+            [line.strip() for line in self.steps[self.CHECK].split("\n")],
+            ["env:",
+             "SOURCE_SHA: ${{ inputs.source_sha }}",
+             "run: |",
+             '[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || '
+             "{ echo 'source_sha is not a full commit SHA' >&2; exit 1; }",
+             'git merge-base --is-ancestor "$SOURCE_SHA" HEAD',
+             'git worktree add --detach "$RUNNER_TEMP/release-source" "$SOURCE_SHA"',
+             "python3 -I tools/evidence/performance_gate.py --check-release-source "
+             '--source-tree "$RUNNER_TEMP/release-source"'])
+        for name in self.names:
+            if name != self.CHECK:
+                self.assertNotIn("release-source", self.steps[name], name)
+
+    def test_0_12_0_takes_the_combined_release_input(self):
+        self.assertIn("\n          - 0.12.0\n", self.workflow)
+        self.assertIn("inputs.release_version != '0.12.0'",
+                      self.steps[self.GENERIC])
+        step = self.steps["Download the exact v0.12.0 combined release input"]
+        self.assertIn("if: inputs.release_version == '0.12.0'\n", step)
+        self.assertIn(
+            "name: v09-release-input-${{ inputs.run_id }}-${{ inputs.run_attempt }}\n",
+            step)
+        # Otherwise the same download as 0.9.1.
+        self.assertEqual(
+            step.replace("0.12.0", "0.9.1"),
+            self.steps["Download the exact v0.9.1 combined release input"])
 
 
 if __name__ == "__main__":
