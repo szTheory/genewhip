@@ -9,7 +9,8 @@ exits nonzero.
 
 The scoped ``measurement_identity_sha256`` is exported as a helper so the
 performance gate (Plan 12-04) can import it and bind a baseline to exactly the
-same measured-input set.
+same measured-input set. It takes an optional tree root so the gate can hash
+another checkout as data, with this checkout's path list.
 """
 import argparse
 import hashlib
@@ -70,13 +71,14 @@ class PrivacyError(ValueError):
     pass
 
 
-def _git(*args):
-    return subprocess.run(["git", *args], cwd=ROOT, check=True, text=True,
+def _git(*args, root=ROOT):
+    return subprocess.run(["git", *args], cwd=root, check=True, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 
 
-def _files(paths, excluded_prefixes=()):
-    files = sorted(item for item in _git("ls-files", "-z", *paths).split("\0") if item)
+def _files(paths, excluded_prefixes=(), root=ROOT):
+    listing = _git("ls-files", "-z", *paths, root=root)
+    files = sorted(item for item in listing.split("\0") if item)
     return [relative for relative in files
             if Path(relative).name not in EXCLUDED_NAMES
             and not relative.startswith(excluded_prefixes)
@@ -87,11 +89,11 @@ def _files(paths, excluded_prefixes=()):
                      and relative.endswith(".bin"))]
 
 
-def _identity(paths, excluded_prefixes=()):
+def _identity(paths, excluded_prefixes=(), root=ROOT):
     digest = hashlib.sha256()
-    for relative in _files(paths, excluded_prefixes):
+    for relative in _files(paths, excluded_prefixes, root):
         digest.update(relative.encode() + b"\0")
-        digest.update((ROOT / relative).read_bytes())
+        digest.update((Path(root) / relative).read_bytes())
     return digest.hexdigest()
 
 
@@ -99,14 +101,14 @@ def source_identity_sha256():
     return _identity(SOURCE_PATHS)
 
 
-def measured_input_files():
+def measured_input_files(root=ROOT):
     """The exact tracked measured-input files bound by the identity."""
-    return _files(MEASURED_PATHS, MEASURED_EXCLUDED_PREFIXES)
+    return _files(MEASURED_PATHS, MEASURED_EXCLUDED_PREFIXES, root)
 
 
-def measurement_identity_sha256():
+def measurement_identity_sha256(root=ROOT):
     """The scoped, gate-enforced hash over the exact measured-input set."""
-    return _identity(MEASURED_PATHS, MEASURED_EXCLUDED_PREFIXES)
+    return _identity(MEASURED_PATHS, MEASURED_EXCLUDED_PREFIXES, root)
 
 
 def rtf_value(measured_fields, elapsed_ns):
