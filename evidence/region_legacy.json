@@ -15,6 +15,20 @@
       "sha256": "db7e8a09df9646c1ced806946ae497efe45201f01c430d5ca65e856dcab1c5d7"
     }
   },
+  "baseline_e": {
+    "release": "v0.9.1",
+    "source_revision": "079aabf344f2ee8124144ca47478fea3ab577e04",
+    "fixture": "tests/devices/roms/region-E.bin",
+    "fixture_sha256": "b6652c2efcf74e0708d1087e2df7c064cf07fb7a75405426480d8fc00252b67c",
+    "settings": {"profile": "VA3_NTSC_U", "reset": "DETERMINISTIC_ZERO", "port0": "PAD3", "port1": "PAD3", "audio_rate_hz": 48000, "events": 0, "run_flags": "CONTINUE_PAST_FIELD"},
+    "state": {
+      "format_version": 1,
+      "behaviour_revision": 1,
+      "size": 537041,
+      "save_tick": 1662136,
+      "sha256": "98a6dd7f32d40b982bdbba9356fe6b867220a2fbb8807729b73653f41e81f8e7"
+    }
+  },
   "continuation": {
     "fields": 6,
     "pad_masks": [16, 16, 0, 0, 0, 0],

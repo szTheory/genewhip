@@ -1059,6 +1059,17 @@ if(BUILD_TESTING)
     --helper $<TARGET_FILE:region_probe>)
   set_tests_properties(region_probe_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  if(GENEWHIP_BUILD_LIBRETRO)
+    # The libretro lane builds libretro_host by name, so the probe comes with it.
+    add_dependencies(libretro_host region_probe)
+    add_test(NAME libretro_region_state_upgrade COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/region_state_upgrade.py
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --probe $<TARGET_FILE:region_probe>)
+    set_tests_properties(libretro_region_state_upgrade PROPERTIES TIMEOUT 60
+      LABELS triage-contract)
+  endif()
   # Public-API-only twin contract: the committed raw/SMD twins and the save API,
   # so it needs no test hooks and registers unconditionally.
   add_executable(save_twin_contract tests/api/save_twin_contract.c)

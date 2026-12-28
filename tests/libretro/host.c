@@ -3392,6 +3392,76 @@ static void run_region_option(libretro_api *api, const char *e_path,
     puts("PASS: genewhip_region values, fallbacks and load-time application");
 }
 
+/* A state saved while every title ran as NTSC-U, offered to a Europe or Japan
+ * header: refused under auto with the reason its new region implies, then
+ * restored under U. */
+static void run_region_option_state(libretro_api *api, const char *rom_path,
+    const char *state_path)
+{
+    size_t rom_size = 0u;
+    size_t state_size = 0u;
+    uint8_t *rom = read_content(rom_path, &rom_size);
+    uint8_t *state = read_content(state_path, &state_size);
+    uint8_t *before;
+    uint8_t *after;
+    const char *reason;
+    char restored_line[64];
+    unsigned header_region;
+    int written;
+
+    CHECK(rom_size >= 0x1F3u && (rom[0x1F0u] == 'E' || rom[0x1F0u] == 'J'),
+        "the upgrade image declares Europe or Japan");
+    /* A Europe header now runs PAL, a new trajectory revision. A Japan header
+     * keeps the revision and differs only in configuration. */
+    reason = rom[0x1F0u] == 'E' ? "behaviour-revision" : "config-identity";
+    header_region = rom[0x1F0u] == 'E' ? RETRO_REGION_PAL : RETRO_REGION_NTSC;
+
+    environment_accept_variables = true;
+    region_query_succeeds = true;
+    region_option_value = "auto";
+    install_callbacks(api);
+    api->init();
+    load_with_region_option(api, "auto", rom, rom_size, header_region,
+        "load the header's own region");
+    CHECK(api->serialize_size() == state_size,
+        "the old state has the current state size");
+    before = (uint8_t *)malloc(state_size);
+    after = (uint8_t *)malloc(state_size);
+    CHECK(before != NULL && after != NULL, "allocate refusal snapshots");
+    CHECK(api->serialize(before, state_size), "snapshot before the refusal");
+    expect_state_rejection(api, state, state_size, reason,
+        "the old state is refused under auto");
+    CHECK(api->serialize(after, state_size) &&
+        memcmp(before, after, state_size) == 0,
+        "the refusal leaves the machine byte-identical");
+
+    load_with_region_option(api, "U", rom, rom_size, RETRO_REGION_NTSC,
+        "reload under U");
+    written = snprintf(restored_line, sizeof(restored_line),
+        "genewhip state-restored tick=%llu\n",
+        (unsigned long long)state_tick(state, state_size));
+    CHECK(written > 0 && (size_t)written < sizeof(restored_line),
+        "bounded expected restore line");
+    reset_log_capture();
+    CHECK(api->unserialize(state, state_size), "the old state restores under U");
+    CHECK(log_calls == 1u && strcmp(last_log, restored_line) == 0,
+        "the restore reports the saved tick");
+    begin_run_observation();
+    api->run();
+    CHECK(video_calls == 1u && callback_geometry_valid &&
+        audio_observed_frames > 0u,
+        "the restored game delivers a field and PCM");
+
+    api->unload_game();
+    api->deinit();
+    free(after);
+    free(before);
+    free(state);
+    free(rom);
+    printf("PASS: region-option-state refused under auto reason=%s; restored under U\n",
+        reason);
+}
+
 int main(int argc, char **argv)
 {
     static const char *const mandatory_exports[] = {
@@ -3412,10 +3482,12 @@ int main(int argc, char **argv)
         CHECK(false, "usage: libretro_host MODE SHARED_OBJECT ROM [FIELDS SCHEDULE OUTPUT_DIR]");
     CHECK((strcmp(argv[1], "fixture-route") == 0 && argc == 7) ||
         (strcmp(argv[1], "region-notice") == 0 && argc == 6) ||
-        (strcmp(argv[1], "region-option") == 0 && argc == 5) ||
+        ((strcmp(argv[1], "region-option") == 0 ||
+            strcmp(argv[1], "region-option-state") == 0) && argc == 5) ||
         (strcmp(argv[1], "fixture-route") != 0 &&
             strcmp(argv[1], "region-notice") != 0 &&
-            strcmp(argv[1], "region-option") != 0 && argc == 4),
+            strcmp(argv[1], "region-option") != 0 &&
+            strcmp(argv[1], "region-option-state") != 0 && argc == 4),
         "mode has the expected bounded arguments");
     library = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
     if (library == NULL) {
@@ -3460,10 +3532,12 @@ int main(int argc, char **argv)
         run_region_notice(&api, argv[3], argv[4], argv[5]);
     else if (strcmp(argv[1], "region-option") == 0)
         run_region_option(&api, argv[3], argv[4]);
+    else if (strcmp(argv[1], "region-option-state") == 0)
+        run_region_option_state(&api, argv[3], argv[4]);
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, state-audio, state-stop-frame, mapper, log-rejection, region-notice, region-option or image-parity");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, state-audio, state-stop-frame, mapper, log-rejection, region-notice, region-option, region-option-state or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;
