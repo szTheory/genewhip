@@ -79,6 +79,16 @@ static bool environment_accept_log = true;
 static unsigned log_calls;
 static enum retro_log_level last_log_level;
 static char last_log[1024];
+/* Core-option stub. Both arms answer only while environment_accept_variables is
+ * set, so every other mode sees a frontend without options. The query writes
+ * region_option_value and then returns region_query_succeeds. */
+static bool environment_accept_variables;
+static bool region_query_succeeds;
+static const char *region_option_value;
+static unsigned region_option_queries;
+static unsigned recorded_variable_count;
+static char recorded_variable_key[64];
+static char recorded_variable_value[128];
 
 typedef struct route_input_event {
     unsigned field;
@@ -122,6 +132,34 @@ static bool RETRO_CALLCONV environment_callback(unsigned command, void *data)
             return false;
         ((struct retro_log_callback *)data)->log = log_callback;
         return true;
+    }
+    if (command == RETRO_ENVIRONMENT_SET_VARIABLES && data != NULL &&
+        environment_accept_variables) {
+        const struct retro_variable *variables = data;
+
+        recorded_variable_count = 0u;
+        while (recorded_variable_count < 8u &&
+            variables[recorded_variable_count].key != NULL)
+            ++recorded_variable_count;
+        if (recorded_variable_count > 0u) {
+            (void)snprintf(recorded_variable_key, sizeof(recorded_variable_key),
+                "%s", variables[0].key);
+            (void)snprintf(recorded_variable_value,
+                sizeof(recorded_variable_value), "%s",
+                variables[0].value != NULL ? variables[0].value : "");
+        }
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_VARIABLE && data != NULL &&
+        environment_accept_variables) {
+        struct retro_variable *variable = data;
+
+        if (variable->key == NULL ||
+            strcmp(variable->key, "genewhip_region") != 0)
+            return false;
+        ++region_option_queries;
+        variable->value = region_option_value;
+        return region_query_succeeds;
     }
     return false;
 }
@@ -3203,6 +3241,157 @@ static void run_input_probe(libretro_api *api, const char *payload_path)
     puts("PASS: isolated libretro input callback drives source-defined pixels");
 }
 
+static void check_region_report(libretro_api *api, unsigned region,
+    const char *label)
+{
+    struct retro_system_av_info av = {0};
+
+    api->get_system_av_info(&av);
+    CHECK(api->get_region() == region && av.timing.fps ==
+        (region == RETRO_REGION_PAL ? (double)53203424 / (double)1070460
+                                    : (double)53693175 / (double)896040),
+        label);
+}
+
+static void load_with_region_option(libretro_api *api, const char *value,
+    const uint8_t *rom, size_t rom_size, unsigned region, const char *label)
+{
+    struct retro_game_info game = memory_game(rom, rom_size);
+
+    region_option_value = value;
+    CHECK(api->load_game(&game), label);
+    check_region_report(api, region, label);
+}
+
+/* The genewhip_region core option through the built module: registration, every
+ * value and fallback, load-time-only application and the unchanged header gate. */
+static void run_region_option(libretro_api *api, const char *e_path,
+    const char *u_path)
+{
+    static const char *const unknown_values[] = {
+        "", "u", "j", "e", "U ", "UE", "PAL", "NTSC"
+    };
+    size_t e_size = 0u;
+    size_t u_size = 0u;
+    uint8_t *e_rom = read_content(e_path, &e_size);
+    uint8_t *u_rom = read_content(u_path, &u_size);
+    uint8_t *refused;
+    uint8_t *j_state;
+    struct retro_game_info game;
+    size_t state_size;
+    unsigned queries;
+    size_t i;
+
+    CHECK(e_size >= 0x1F3u && memcmp(e_rom + 0x1F0u, "E  ", 3u) == 0,
+        "authored fixture declares Europe");
+    CHECK(u_size >= 0x1F3u && u_rom[0x1F0u] == 'U',
+        "authored fixture declares the Americas");
+
+    /* This process has made no retro_set_environment call yet. */
+    api->init();
+    game = memory_game(e_rom, e_size);
+    CHECK(api->load_game(&game), "load without an environment callback");
+    check_region_report(api, RETRO_REGION_PAL,
+        "no environment callback keeps the Europe header");
+    api->unload_game();
+    api->deinit();
+
+    environment_accept_variables = true;
+    region_query_succeeds = true;
+    region_option_value = "auto";
+    install_callbacks(api);
+    CHECK(recorded_variable_count == 1u &&
+        strcmp(recorded_variable_key, "genewhip_region") == 0,
+        "the module registers one core option keyed genewhip_region");
+    CHECK(strcmp(recorded_variable_value,
+        "Region (applied when content loads); auto|U|J|E") == 0,
+        "the option label says it applies at load and defaults to auto");
+    api->init();
+
+    queries = region_option_queries;
+    load_with_region_option(api, "auto", e_rom, e_size, RETRO_REGION_PAL,
+        "auto follows the Europe header");
+    CHECK(region_option_queries == queries + 1u, "a load reads the option");
+    load_with_region_option(api, "auto", u_rom, u_size, RETRO_REGION_NTSC,
+        "auto follows the Americas header");
+    load_with_region_option(api, "U", e_rom, e_size, RETRO_REGION_NTSC,
+        "U overrides a Europe header");
+    load_with_region_option(api, "J", e_rom, e_size, RETRO_REGION_NTSC,
+        "J overrides a Europe header");
+    load_with_region_option(api, "E", e_rom, e_size, RETRO_REGION_PAL,
+        "E keeps a Europe header in PAL");
+    load_with_region_option(api, "E", u_rom, u_size, RETRO_REGION_PAL,
+        "E overrides an Americas header");
+
+    for (i = 0u; i < sizeof(unknown_values) / sizeof(unknown_values[0]); ++i) {
+        load_with_region_option(api, unknown_values[i], e_rom, e_size,
+            RETRO_REGION_PAL, "an unknown value keeps the Europe header");
+        load_with_region_option(api, unknown_values[i], u_rom, u_size,
+            RETRO_REGION_NTSC, "an unknown value keeps the Americas header");
+    }
+    load_with_region_option(api, NULL, e_rom, e_size, RETRO_REGION_PAL,
+        "a NULL value keeps the Europe header");
+    load_with_region_option(api, NULL, u_rom, u_size, RETRO_REGION_NTSC,
+        "a NULL value keeps the Americas header");
+    region_query_succeeds = false;
+    load_with_region_option(api, "U", e_rom, e_size, RETRO_REGION_PAL,
+        "a false query is auto even when a value was written");
+    load_with_region_option(api, "E", u_rom, u_size, RETRO_REGION_NTSC,
+        "a false query never forces PAL");
+    region_query_succeeds = true;
+
+    load_with_region_option(api, "auto", e_rom, e_size, RETRO_REGION_PAL,
+        "load as auto before changing the option");
+    region_option_value = "U";
+    queries = region_option_queries;
+    api->reset();
+    begin_run_observation();
+    api->run();
+    CHECK(video_calls == 1u && callback_geometry_valid,
+        "the reset machine delivers a field");
+    check_region_report(api, RETRO_REGION_PAL, "reset keeps the loaded region");
+    CHECK(region_option_queries == queries,
+        "reset and run do not read the option");
+    api->unload_game();
+    load_with_region_option(api, "U", e_rom, e_size, RETRO_REGION_NTSC,
+        "reloading content applies the new region");
+
+    /* J and U share timing, so only the state identity tells them apart. */
+    load_with_region_option(api, "J", e_rom, e_size, RETRO_REGION_NTSC,
+        "load under J to save a state");
+    state_size = api->serialize_size();
+    j_state = (uint8_t *)malloc(state_size);
+    CHECK(j_state != NULL && api->serialize(j_state, state_size),
+        "save a state under J");
+    load_with_region_option(api, "U", e_rom, e_size, RETRO_REGION_NTSC,
+        "reload under U");
+    expect_state_rejection(api, j_state, state_size, "config-identity",
+        "a state saved under J is refused under U");
+    load_with_region_option(api, "J", e_rom, e_size, RETRO_REGION_NTSC,
+        "reload under J");
+    CHECK(api->unserialize(j_state, state_size),
+        "the same state restores under J");
+
+    refused = (uint8_t *)malloc(e_size);
+    CHECK(refused != NULL, "allocate the refused-header copy");
+    memcpy(refused, e_rom, e_size);
+    memcpy(refused + 0x1F0u, "8  ", 3u);
+    region_option_value = "E";
+    game = memory_game(refused, e_size);
+    expect_rejection(api, &game, "cartridge", "region-profile-unsupported",
+        (uint64_t)e_size, "option E does not admit a header the core refuses");
+    check_region_report(api, RETRO_REGION_NTSC,
+        "the refused load clears the region report");
+    CHECK(api->serialize_size() == 0u, "the refused load leaves no content");
+
+    api->deinit();
+    free(refused);
+    free(j_state);
+    free(u_rom);
+    free(e_rom);
+    puts("PASS: genewhip_region values, fallbacks and load-time application");
+}
+
 int main(int argc, char **argv)
 {
     static const char *const mandatory_exports[] = {
@@ -3223,8 +3412,10 @@ int main(int argc, char **argv)
         CHECK(false, "usage: libretro_host MODE SHARED_OBJECT ROM [FIELDS SCHEDULE OUTPUT_DIR]");
     CHECK((strcmp(argv[1], "fixture-route") == 0 && argc == 7) ||
         (strcmp(argv[1], "region-notice") == 0 && argc == 6) ||
+        (strcmp(argv[1], "region-option") == 0 && argc == 5) ||
         (strcmp(argv[1], "fixture-route") != 0 &&
-            strcmp(argv[1], "region-notice") != 0 && argc == 4),
+            strcmp(argv[1], "region-notice") != 0 &&
+            strcmp(argv[1], "region-option") != 0 && argc == 4),
         "mode has the expected bounded arguments");
     library = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
     if (library == NULL) {
@@ -3267,10 +3458,12 @@ int main(int argc, char **argv)
         run_log_rejection(&api, argv[3]);
     else if (strcmp(argv[1], "region-notice") == 0)
         run_region_notice(&api, argv[3], argv[4], argv[5]);
+    else if (strcmp(argv[1], "region-option") == 0)
+        run_region_option(&api, argv[3], argv[4]);
     else if (strcmp(argv[1], "image-parity") == 0)
         run_image_parity(&api, argv[3]);
     else
-        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, state-audio, state-stop-frame, mapper, log-rejection, region-notice or image-parity");
+        CHECK(false, "mode must be smoke, contract, callbacks, pixels-stop, fixture-route, input-probe, save-memory, save-memory-smd, state, state-save-ram, state-audio, state-stop-frame, mapper, log-rejection, region-notice, region-option or image-parity");
 
     CHECK(dlclose(library) == 0, "close actual shared object");
     return 0;

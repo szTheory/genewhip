@@ -369,6 +369,13 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin")
     set_tests_properties(libretro_region_notice PROPERTIES TIMEOUT 30
       LABELS triage-contract)
+    add_test(NAME libretro_region_option COMMAND libretro_host
+      region-option
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin")
+    set_tests_properties(libretro_region_option PROPERTIES TIMEOUT 30
+      LABELS triage-contract)
     add_test(NAME libretro_image_route COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_image_route.py
       --host $<TARGET_FILE:libretro_host>
