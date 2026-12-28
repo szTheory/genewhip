@@ -320,7 +320,7 @@ def _release_readme(source, version):
     readme = (source / "packaging/desktop/README.md").read_text()
     for stale in STALE_README_VERSIONS:
         readme = readme.replace(stale, version)
-    readme += ("\nThis exact " + version + " local package includes the admitted battery-save "
+    readme += ("\nThis exact " + version + " package includes the admitted battery-save "
                "and Sega mapper fixtures with notices and checkpoint records. It is "
                "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, "
                "whole-game and commercial compatibility, and unmeasured platforms remain "

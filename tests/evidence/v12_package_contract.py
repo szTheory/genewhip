@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
 import pathlib
 import re
 import sys
+import tarfile
 import tempfile
 from unittest import mock
 
@@ -85,6 +87,11 @@ BODY_STATEMENTS = (
 # or carry a local path or an address.
 BODY_FORBIDDEN = ("unmodel", "not modeled", "not modelled", "published",
                   "hardware-accurate", "cycle-accurate", "/users/", "/home/", "@")
+
+
+# Statements that are false in a shipped v0.12.0 Desktop archive.
+README_FORBIDDEN = ("not a published release", "development-only", "remains pending",
+                    "preserved published", "version 4")
 
 
 def check(condition: bool, message: str) -> None:
@@ -187,6 +194,118 @@ def check_packagers() -> None:
         staged = (consumer / "CMakeLists.txt").read_text(encoding="utf-8")
     check("find_package(Genewhip 0.12.0 EXACT" in staged,
           "the staged consumer does not request find_package(Genewhip 0.12.0 EXACT)")
+
+
+def _derived_readme(desktop) -> None:
+    """Assert the text the packaged Desktop README states."""
+    readme = desktop._release_readme(ROOT, VERSION)
+    header = (ROOT / "include/genewhip/genewhip.h").read_text(encoding="utf-8")
+    api = re.search(r"#define GW_API_VERSION UINT32_C\((\d+)\)", header)
+    check(api is not None, "the public header has no GW_API_VERSION")
+    lowered = " ".join(readme.lower().split())
+    check(f"\n# Playable v{VERSION} desktop preview\n" in readme,
+          f"the derived Desktop README has no v{VERSION} title")
+    check(f"package version is {VERSION} and the core api is version {api.group(1)}" in lowered,
+          f"the derived Desktop README does not state API version {api.group(1)}")
+    for phrase in README_FORBIDDEN:
+        check(phrase not in lowered, f"the derived Desktop README still says {phrase!r}")
+    check(f"--release-version {VERSION} " in readme,
+          f"the derived Desktop README does not build a {VERSION} archive")
+
+    with tempfile.TemporaryDirectory(prefix="gw-v12-readme-") as directory:
+        source = pathlib.Path(directory)
+        (source / "packaging/desktop").mkdir(parents=True)
+        (source / "packaging/desktop/README.md").write_text(
+            (ROOT / "packaging/desktop/README.md").read_text(encoding="utf-8")
+            + "\nUpgraded from v0.3.0.\n", encoding="utf-8")
+        try:
+            desktop._release_readme(source, VERSION)
+        except ValueError as error:
+            check("version-mismatch" in str(error),
+                  f"a stale README literal was rejected for the wrong reason: {error}")
+        else:
+            raise SystemExit("FAIL: the derived Desktop README accepted a stale version literal")
+
+
+def _synthetic_desktop_archive(directory: pathlib.Path, omitted: str = "") -> str:
+    """Write a locally built v0.12.0 Desktop archive made of placeholder members.
+
+    The member set is the reviewed roster and the runner is a stub that accepts
+    only the documented arguments and an existing cartridge.
+    """
+    name = release_spec.RELEASE_SPECS[VERSION].archives[release_spec.V04_KIND_DESKTOP]
+    root = name.removesuffix(".tar.gz")
+    revision = "a" * 40
+    stub = b'#!/bin/sh\ntest "$1 $2" = "--fields 120" && test -f "$3"\n'
+    metadata = json.dumps({"version": VERSION, "release_version": VERSION,
+                           "source_revision": revision}).encode()
+    archive = directory / name
+    with tarfile.open(archive, "w:gz") as package:
+        for row in json.loads(ROSTER.read_text(encoding="utf-8"))["desktop"]["members"]:
+            path = row["path"]
+            if path == omitted:
+                continue
+            data = (stub if path == "bin/genewhip-desktop"
+                    else metadata if path == "metadata.json" else b"placeholder\n")
+            member = tarfile.TarInfo(root + "/" + path)
+            member.size = len(data)
+            member.mode = 0o755 if path.startswith("bin/") else 0o644
+            package.addfile(member, io.BytesIO(data))
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    (directory / (name + ".sha256")).write_text(f"{digest}  {name}\n", encoding="utf-8")
+    (directory / (name + ".qualification.json")).write_text(json.dumps({
+        "schema": "genewhip-local-package-qualification", "version": 2,
+        "release_version": VERSION, "outcome": "pass", "source_revision": revision,
+        "source_state": "clean", "archive": name, "archive_sha256": digest,
+        "publication": f"not published; local exact-byte {VERSION} qualification"}),
+        encoding="utf-8")
+    return name
+
+
+def _documented_blocks(desktop) -> None:
+    """Run the derived README's shell blocks exactly as an adopter would."""
+    docs = _load_module("gw_v12_docs_commands", "tests/package/docs_commands.py")
+    cartridge = "share/genewhip/fixtures/state-stress/state-stress.bin"
+
+    with tempfile.TemporaryDirectory(prefix="gw-v12-blocks-") as directory:
+        scratch = pathlib.Path(directory)
+        readme = scratch / "README.md"
+        readme.write_text(desktop._release_readme(ROOT, VERSION), encoding="utf-8")
+
+        def run(label: str, anchor: str, omitted: str = "", tamper: bool = False) -> None:
+            artifacts = scratch / label
+            artifacts.mkdir()
+            name = _synthetic_desktop_archive(artifacts, omitted)
+            if tamper:
+                with (artifacts / name).open("ab") as stream:
+                    stream.write(b"changed after qualification")
+            docs.run_documented_shell(readme, anchor, {
+                "CHECKOUT": str(ROOT), "ARTIFACT_DIR": str(artifacts),
+                "DESKTOP_ARCHIVE": name, "EXTRACT_DIR": str(artifacts / "extract"),
+                "CARTRIDGE": ""}, timeout=60)
+
+        def rejected(label: str, anchor: str, **fault) -> bool:
+            try:
+                run(label, anchor, **fault)
+            except RuntimeError:
+                return True
+            return False
+
+        for index, anchor in enumerate(("v02-play", "desktop-local-verify-extract-run")):
+            try:
+                run(f"pass-{index}", anchor)
+            except RuntimeError as error:
+                raise SystemExit(f"FAIL: derived Desktop README block: {error}") from error
+            check(rejected(f"missing-{index}", anchor, omitted=cartridge),
+                  f"{anchor} passed without its packaged cartridge")
+            check(rejected(f"tampered-{index}", anchor, tamper=True),
+                  f"{anchor} passed with changed archive bytes")
+
+
+def check_desktop_readme() -> None:
+    desktop = _load_module("gw_v12_readme_desktop", "scripts/package_desktop.py")
+    _derived_readme(desktop)
+    _documented_blocks(desktop)
 
 
 def check_registry() -> None:
@@ -340,9 +459,10 @@ def main() -> int:
     check_publisher_sites()
     check_release_body()
     check_packagers()
+    check_desktop_readme()
 
     print("PASS: v12_package_contract (version identity, registry, roster, publisher sites, "
-          "release body and packagers)")
+          "release body, packagers and derived Desktop README)")
     return 0
 
 
