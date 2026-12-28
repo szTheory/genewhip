@@ -187,6 +187,10 @@ PHASE58_CONTRACTS = (
     # It builds temporary git trees and reads no host fact, so it registers
     # unconditionally. This addition moves the roster to 51.
     "release_freshness_contract",
+    # The v0.12.0 registry, roster, publisher and release-body contract. It reads
+    # tracked files and a temporary synthetic package set, so it registers
+    # unconditionally. This addition moves the roster to 52.
+    "v12_package_contract",
 )
 
 REQUIRED_CTEST_ROSTER = tuple(sorted(APPLE_ROSTER | HOOKS_ROSTER
@@ -441,8 +445,8 @@ class CTestRegistrationContract(unittest.TestCase):
         missing = [name for name in REQUIRED_CTEST_ROSTER if name not in self.declared]
         self.assertEqual(missing, [], "ctest-registration-roster-declaration: "
                          + ", ".join(missing))
-        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 51)
-        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 51)
+        self.assertEqual(len(REQUIRED_CTEST_ROSTER), 52)
+        self.assertEqual(len(set(REQUIRED_CTEST_ROSTER)), 52)
 
     def test_roster_obligation_is_documented(self):
         normalized_doc = " ".join(__doc__.split()).casefold()

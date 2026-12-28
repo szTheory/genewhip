@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""v0.12.0 release registry, roster, publisher and release-body contract.
+
+The release body is published verbatim, so each statement a user relies on when
+upgrading from v0.9.1 is asserted here by phrase. The roster is the reviewed
+v0.9.1 member set: the release adds no packaged file.
+
+The contract holds no downstream consumer name. Writing one into a tracked file
+would publish it, so the scan for it stays outside the public tree.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import pathlib
+import re
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from scripts.release import promote  # noqa: E402
+from scripts.release import spec as release_spec  # noqa: E402
+
+VERSION = "0.12.0"
+INVENTORY_SCHEMA = "genewhip.release-inventory.v10"
+ROSTER = ROOT / "packaging/v12-members.json"
+ROSTER_SCHEMA = "genewhip-v12-package-members-v1"
+ROSTER_SELF_MEMBER = "share/genewhip/v12-members.json"
+ROSTER_PLACEHOLDER = "<roster-self-member>"
+PREVIOUS_ROSTER = ROOT / "packaging/v091-members.json"
+REQUIRED_JOBS = frozenset({"required-ci", "v09-package", "release-source", "libretro",
+                           "attestation", "safety", "safety-linux"})
+
+OPENING = ("Qualified Genewhip v0.12.0 preview artifacts; see the attached package "
+           "inventory and checksums.\n\n")
+
+# Lower-case phrases, matched after whitespace is collapsed.
+BODY_STATEMENTS = (
+    # What changed.
+    "selects the cartridge region automatically (u, j or e)",
+    "313 lines",
+    # The saved-state rule and the upgrade steps.
+    "back up your save states before updating",
+    "automatic save can overwrite a state that this release refuses to load is unverified",
+    "v0.9.1 ran every title as ntsc-u, so its save states restore under region u",
+    "a title whose header selects j or e refuses them",
+    "genewhip_region (auto, u, j or e; default auto)",
+    "applied when content loads, not on reset",
+    "--region auto|u|j|e",
+    # The limits.
+    "240-line (v30) video mode is not implemented and stops the machine, including in pal",
+    "if a pal game freezes, set region u",
+    "region headers 8 and a are refused",
+    "save-state revisions are per region profile",
+    "input logs do not record the region",
+    "pal performance is unmeasured",
+    # What stays unknown.
+    "313-line count has not been measured on hardware",
+    "region option in a real frontend is unverified",
+    "physical hardware behaviour remains unknown",
+    # Carried forward from the earlier releases.
+    "unsigned and unnotarized",
+    "whole-game compatibility",
+    "latency and unmeasured platforms remain unproven",
+    "43 private commercial named rows remain unknown",
+    "no cycle-accuracy claim is made",
+    "write-completion question remains unknown",
+    "owner-deferred human items",
+    "not proven against a real mdx file",
+    "measured-secondary and declared approximate",
+    "never compatibility passes",
+    "rewind and run-ahead remain deferred",
+)
+
+# Nothing in the body may call PAL unmodelled, claim publication or accuracy,
+# or carry a local path or an address.
+BODY_FORBIDDEN = ("unmodel", "not modeled", "not modelled", "published",
+                  "hardware-accurate", "cycle-accurate", "/users/", "/home/", "@")
+
+
+def check(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(f"FAIL: {message}")
+
+
+def check_registry() -> None:
+    spec = release_spec.RELEASE_SPECS.get(VERSION)
+    check(spec is not None, "RELEASE_SPECS has no 0.12.0 entry")
+    check(spec.version == VERSION, "v0.12.0 spec version is not 0.12.0")
+    check(spec.release_tag == "v0.12.0", "v0.12.0 release tag is not v0.12.0")
+    check(spec.inventory_schema == INVENTORY_SCHEMA, "v0.12.0 inventory schema is wrong")
+    check(spec.roster_path == "packaging/v12-members.json", "v0.12.0 roster path is wrong")
+    check(spec.roster_schema == ROSTER_SCHEMA, "v0.12.0 roster schema is wrong")
+    check(spec.required_jobs == REQUIRED_JOBS,
+          f"v0.12.0 required job set is {sorted(spec.required_jobs)}")
+    check(spec.delivery_schema == "genewhip-v12-delivery-v1",
+          "v0.12.0 delivery schema is wrong")
+    check(spec.adoption_schemas == {
+        "macos": "genewhip-v12-adoption-macos-v1",
+        "linux": "genewhip-v12-adoption-linux-v1",
+        "combined": "genewhip-v12-adoption-v1"},
+        "v0.12.0 adoption schemas are wrong")
+    check(spec.blocker_prefix == "v12", "v0.12.0 blocker prefix is wrong")
+    check(spec.release_body == release_spec.V12_RELEASE_BODY,
+          "v0.12.0 does not select V12_RELEASE_BODY")
+    check(spec.archives == {
+        release_spec.V04_KIND_SDK: "genewhip-0.12.0-sdk-diagnostic-darwin-arm64.tar.gz",
+        release_spec.V04_KIND_DESKTOP: "genewhip-0.12.0-playable-preview-macos-arm64.tar.gz",
+        release_spec.V04_KIND_LINUX: "genewhip-0.12.0-linux-x86_64-libretro.tar.gz"},
+        "v0.12.0 archive names are wrong")
+    check(release_spec.RELEASE_VERSIONS.count(VERSION) == 1,
+          "RELEASE_VERSIONS does not list 0.12.0 exactly once")
+
+    def schemas(row) -> set:
+        return {row.inventory_schema, row.roster_schema, row.delivery_schema,
+                *row.adoption_schemas.values()}
+
+    for version, other in release_spec.RELEASE_SPECS.items():
+        if version != VERSION:
+            check(not schemas(spec) & schemas(other),
+                  f"v0.12.0 reuses a v{version} schema name")
+
+
+def check_roster() -> None:
+    roster = json.loads(ROSTER.read_text(encoding="utf-8"))
+    previous = json.loads(PREVIOUS_ROSTER.read_text(encoding="utf-8"))
+    check(roster.get("schema") == ROSTER_SCHEMA, "v0.12 roster schema is wrong")
+    check(roster.get("release_version") == VERSION, "v0.12 roster release_version is wrong")
+    check(set(roster) == set(previous), "v0.12 roster top-level keys differ from v0.9.1")
+    for key in ("api_version_source", "input_log_version_source", "rights"):
+        check(roster[key] == previous[key], f"v0.12 roster {key} differs from v0.9.1")
+
+    def normalized(section: dict) -> dict:
+        members = []
+        for row in section["members"]:
+            if row["path"].endswith("-members.json"):
+                row = {**row, "path": ROSTER_PLACEHOLDER, "source": ROSTER_PLACEHOLDER}
+            members.append(row)
+        return {**section, "members": members}
+
+    for kind in ("sdk", "desktop"):
+        own = [(row["path"], row["source"]) for row in roster[kind]["members"]
+               if row["path"].endswith("-members.json")]
+        check(own == [(ROSTER_SELF_MEMBER, "packaging/v12-members.json")],
+              f"v0.12 {kind} roster ships {own}")
+        check(normalized(roster[kind]) == normalized(previous[kind]),
+              f"v0.12 {kind} roster differs from the reviewed v0.9.1 member set")
+
+
+def check_promote_aliases() -> None:
+    check(promote.V12_SPEC is release_spec.RELEASE_SPECS[VERSION],
+          "promote.V12_SPEC is not the registry entry")
+    check(promote.V12_RELEASE_VERSION == VERSION, "promote.V12_RELEASE_VERSION is wrong")
+    check(promote.V12_INVENTORY_SCHEMA == INVENTORY_SCHEMA,
+          "promote.V12_INVENTORY_SCHEMA is wrong")
+    check(promote.V12_ARCHIVES == release_spec.RELEASE_SPECS[VERSION].archives,
+          "promote.V12_ARCHIVES drifted from the registry")
+    check(promote.V12_RELEASE_BODY is release_spec.V12_RELEASE_BODY,
+          "promote.V12_RELEASE_BODY is not the registry body")
+    check(promote.V12_UNKNOWNS is release_spec.V12_UNKNOWNS,
+          "promote.V12_UNKNOWNS is not the registry unknowns")
+    check(promote.V12_UNPROVEN_CLAIMS is release_spec.V12_UNPROVEN_CLAIMS,
+          "promote.V12_UNPROVEN_CLAIMS is not the registry claims")
+    check(promote.release_body_for(VERSION) == release_spec.V12_RELEASE_BODY,
+          "the publisher does not select the v0.12.0 body")
+
+
+def check_publisher_sites() -> None:
+    """Drive the publisher with a synthetic v0.12.0 asset set."""
+    path = ROOT / "tests/evidence/v06_inventory_contract.py"
+    module_spec = importlib.util.spec_from_file_location("gw_v12_package_fixtures", path)
+    fixtures = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(fixtures)
+    source = fixtures.SOURCE
+
+    with tempfile.TemporaryDirectory(prefix="gw-v12-assets-") as directory:
+        inputs, outputs = fixtures.fresh(pathlib.Path(directory))
+        fixtures.populate(inputs, promote.V12_SPEC)
+        inventory = promote.prepare_assets(inputs, outputs, source, VERSION)
+        check(inventory["schema"] == INVENTORY_SCHEMA, "prepared inventory schema is wrong")
+        check(promote.validate_qualified_inventory(outputs, inventory, source) == [],
+              "the publisher rejected its own v0.12.0 set")
+        check(promote.validate_v12_inventory(outputs, inventory, source) == [],
+              "the v0.12.0 entry point rejected the prepared set")
+
+        # The standalone Linux bundle check must know the module version.
+        probe = {"schema": "genewhip.release-inventory.v3", "version": VERSION,
+                 "source_revision": source, "module_version": VERSION,
+                 "run_id": "1", "run_attempt": "1", "assets": {}}
+        check(promote.validate_v03_libretro_inventory(outputs, probe, source)
+              == ["inventory-package-roster-incomplete"],
+              "the Linux bundle check does not know 0.12.0")
+
+        # A checksum sidecar keeps the small size limit of the combined releases.
+        sidecar = outputs / (promote.V12_SPEC.archives[release_spec.V04_KIND_SDK] + ".sha256")
+        sidecar.write_bytes(b"0" * 4097)
+        check(promote.validate_release_inventory(outputs, inventory)[1]
+              == ["inventory-file-type-or-size-invalid"],
+              "an oversized v0.12.0 sidecar passed the size limit")
+
+
+def check_release_body() -> None:
+    body = release_spec.V12_RELEASE_BODY
+    lowered = " ".join(body.lower().split())
+    check(body.startswith(OPENING), "v0.12.0 release body opening sentence is wrong")
+    for heading in ("\n\nUpgrading from v0.9.1:\n- ", "\n\nDocumented limitations:\n- "):
+        check(heading in body, f"v0.12.0 release body has no {heading.strip()!r} list")
+    for phrase in BODY_STATEMENTS:
+        check(phrase in lowered, f"v0.12.0 release body does not state {phrase!r}")
+    for token in BODY_FORBIDDEN:
+        check(token not in lowered, f"v0.12.0 release body contains {token!r}")
+    check(re.search(r"[0-9a-f]{64}", lowered) is None,
+          "v0.12.0 release body carries an asset digest")
+
+    unknowns = release_spec.V12_UNKNOWNS
+    for item in unknowns["deferred_vdp_depth"]:
+        check(item.lower() in lowered,
+              f"v0.12.0 release body dropped the deferred VDP unknown {item!r}")
+    check(set(release_spec.V091_UNKNOWNS) < set(unknowns),
+          "v0.12.0 unknowns do not extend the v0.9.1 set")
+    check("deferred" not in unknowns["pal_secam_region_selection"],
+          "v0.12.0 unknowns still call region selection deferred")
+    for key in ("pal_line_count", "region_option_in_real_frontends"):
+        check("unknown" in unknowns.get(key, ""), f"v0.12.0 unknowns do not record {key}")
+    check(set(release_spec.V091_UNPROVEN_CLAIMS) < set(release_spec.V12_UNPROVEN_CLAIMS),
+          "v0.12.0 unproven claims do not extend the v0.9.1 set")
+
+
+def main() -> int:
+    check_registry()
+    check_roster()
+    check_promote_aliases()
+    check_publisher_sites()
+    check_release_body()
+
+    print("PASS: v12_package_contract (registry, roster, publisher sites and release body)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
