@@ -220,14 +220,77 @@ V091_RELEASE_BODY = (
 # other's published claim.
 V091_UNKNOWNS = {**V09_UNKNOWNS}
 V091_UNPROVEN_CLAIMS = [*V09_UNPROVEN_CLAIMS]
+# v0.12.0 selects the cartridge region and runs PAL timing, so the older region
+# and save-state clauses are replaced; the other public limits carry forward.
 V12_RELEASE_BODY = (
     "Qualified Genewhip v0.12.0 preview artifacts; see the attached package inventory and checksums.\n"
     "\n"
+    "This release selects the cartridge region automatically (U, J or E) from the header; a "
+    "blank header selects U. E runs as PAL, with 313 lines per field at about 49.70 fields per "
+    "second.\n"
+    "\n"
+    "Upgrading from v0.9.1:\n"
+    "- Back up your save states before updating. Whether a frontend's automatic save can "
+    "overwrite a state that this release refuses to load is unverified.\n"
+    "- v0.9.1 ran every title as NTSC-U, so its save states restore under region U. Under "
+    "automatic selection, a title whose header selects J or E refuses them.\n"
+    "- In libretro frontends, set the core option genewhip_region (auto, U, J or E; default "
+    "auto) to U, preferably as a per-game override. It is applied when content loads, not on "
+    "reset.\n"
+    "- The desktop runner and gw_headless take --region auto|U|J|E.\n"
+    "\n"
     "Documented limitations:\n"
     "- This release is unsigned and unnotarized.\n"
+    "- 240-line (V30) video mode is not implemented and stops the machine, including in PAL. "
+    "If a PAL game freezes, set region U.\n"
+    "- The region headers 8 and A are refused, and choosing a region does not override this.\n"
+    "- Save-state revisions are per region profile: U and J write 1, E writes 2.\n"
+    "- Input logs do not record the region. Replay a log under the region it was recorded "
+    "with; use U for a log recorded with v0.9.1.\n"
+    "- PAL performance is unmeasured.\n"
+    "- PAL timing follows emulator and community references; the 313-line count has not been "
+    "measured on hardware.\n"
+    "- The behaviour of the region option in a real frontend is unverified.\n"
+    "- Physical hardware behaviour remains unknown.\n"
+    "- Whole-game compatibility, physical display and audio quality, latency and unmeasured "
+    "platforms remain unproven.\n"
+    "- All 43 private commercial named rows remain unknown (reason: private-rom-not-available) "
+    "and are not a compatibility pass.\n"
+    "- No cycle-accuracy claim is made; timing results describe the deterministic model only.\n"
+    "- The TAS Genesis read-modify-write write-completion question remains UNKNOWN.\n"
+    "- Interlace mode 1 remains unknown.\n"
+    "- The window left-boundary disfigurement bug remains unknown.\n"
+    "- The VRAM-copy/sprite-cache corruption asymmetry remains unknown.\n"
+    "- The line-224 HINT/VINT race fallback remains unknown.\n"
+    "- A per-tick H table remains unknown.\n"
+    "- CRAM mid-line effects remain unknown.\n"
+    "- 128 KiB VRAM remains unknown.\n"
+    "- The Phase 12 desktop stock-RetroArch lanes remain owner-deferred human items and are "
+    "unknown.\n"
+    "- MDX support is emulator-derived and declared approximate; it is not proven against a "
+    "real MDX file.\n"
+    "- The serial and Z80 word lanes are measured-secondary and declared approximate.\n"
+    "- The two European post-fix observations are no-black-frame-hypothesis observations and "
+    "are never compatibility passes.\n"
+    "- Save states are implemented for the admitted MIT fixtures; rewind and run-ahead remain "
+    "deferred.\n"
 )
-V12_UNKNOWNS = {**V091_UNKNOWNS}
-V12_UNPROVEN_CLAIMS = [*V091_UNPROVEN_CLAIMS]
+V12_UNKNOWNS = {
+    **V091_UNKNOWNS,
+    "pal_secam_region_selection": (
+        "U, J and E selection implemented; PAL behaviour on physical hardware unknown"),
+    "pal_240_line_mode": "not implemented, stops the machine",
+    "pal_line_count": "313 lines not measured on hardware, unknown",
+    "pal_performance": "unmeasured, unknown",
+    "region_option_in_real_frontends": "unverified, unknown",
+    "auto_save_overwrite_on_upgrade": "unverified, unknown",
+}
+V12_UNPROVEN_CLAIMS = [
+    *V091_UNPROVEN_CLAIMS,
+    "PAL timing against physical hardware",
+    "PAL performance",
+    "region option behaviour in real frontends",
+]
 
 
 @dataclasses.dataclass(frozen=True)
