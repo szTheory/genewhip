@@ -122,7 +122,7 @@ static expectation expect_field(const uint8_t field[3])
             u ? GW_PROFILE_VA3_NTSC_U : GW_PROFILE_VA3_NTSC_J;
     }
     e.flags = e.profile == GW_PROFILE_VA3_PAL_E ?
-        GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED : 0u;
+        GW_LOAD_FLAG_REGION_PAL_NOTICE : 0u;
     return e;
 }
 
@@ -235,7 +235,7 @@ static void named_fields(gw_machine *loaded, gw_machine *unloaded)
     for (i = 0; i < sizeof(admitted) / sizeof(admitted[0]); ++i) {
         const uint8_t *field = rom + 0x1F0;
         uint32_t flags = admitted[i].profile == GW_PROFILE_VA3_PAL_E ?
-            GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED : 0u;
+            GW_LOAD_FLAG_REGION_PAL_NOTICE : 0u;
         gw_load_result r = fresh_result();
         gw_status status;
         memcpy(rom + 0x1F0, admitted[i].field, 3);

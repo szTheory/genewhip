@@ -8,7 +8,7 @@ The two admitted ``genewhip-triage-region-*`` fixtures differ from the admitted
 ``gw_headless``:
 
 * the PAL fixture (``"E  "``, Europe) now loads with status 0, reason ``none``
-  and the manifest ``region-pal-timing-unmodeled`` notice label; the headless
+  and the manifest ``region-pal-notice`` label; the headless
   record carries no flags field, so the typed notice bit is proved separately by
   the C API ``region_notice_contract``;
 * the SECAM fixture (``"8  "``) is still refused at the cartridge stage with the
@@ -42,7 +42,7 @@ CONTROL_ID = "genewhip-triage-control-v1"
 PAL_REGION = b"E  "
 SECAM_REGION = b"8  "
 CONTROL_REGION = b"JUE"
-PAL_NOTICE = "region-pal-timing-unmodeled"
+PAL_NOTICE = "region-pal-notice"
 REGION_START = 0x1F0
 REGION_END = 0x1F3
 EXPECTED_SIZE = 1024

@@ -368,8 +368,8 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
             GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
     }
-    /* A Europe declaration is admitted with a typed notice; malformed or
-     * ambiguous declarations are refused before selection. The check
+    /* A Europe declaration is admitted with a typed notice; malformed
+     * declarations are refused before selection. The check
      * sits after the size and vector gates and before allocation, so a rejected
      * load leaves the machine unchanged and every earlier negative keeps its
      * typed reason. A blank or all-zero field is unspecified and accepted. */
@@ -406,7 +406,7 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
         /* This admission notice describes the declaration or selected PAL profile.
          * Readiness comes from gw_get_timing. Rejections leave the flag clear. */
         if (result && (region == REGION_CLASS_E || selected_profile == GW_PROFILE_VA3_PAL_E))
-            result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
+            result->flags = GW_LOAD_FLAG_REGION_PAL_NOTICE;
     }
     return status;
 }
@@ -492,7 +492,7 @@ static gw_status load_decoded_image(gw_machine *m, const uint8_t *input, size_t 
             GW_LOAD_REASON_NONE, size, sp, pc);
         /* The notice reflects the decoded declaration and resolved profile. */
         if (result && (region == REGION_CLASS_E || selected_profile == GW_PROFILE_VA3_PAL_E))
-            result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
+            result->flags = GW_LOAD_FLAG_REGION_PAL_NOTICE;
     }
     return status;
 }

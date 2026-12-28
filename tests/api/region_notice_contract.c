@@ -4,7 +4,7 @@
  *
  *   60 Hz declarations (legacy J/U, the accepted hex nibbles, blank) load with
  *   flags 0; Europe declarations ('E'/'e', including "EUR") load with
- *   GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED; malformed declarations still
+ *   GW_LOAD_FLAG_REGION_PAL_NOTICE; malformed declarations still
  *   reject with REGION_PROFILE_UNSUPPORTED and flags 0.
  *
  * The expectations are independent literals, never a second copy of the core
@@ -83,7 +83,9 @@ int main(int argc, char **argv)
      * existing flags field, not a struct change. */
     CHECK(GW_API_VERSION == 13, "API version 13");
     CHECK(sizeof(gw_load_result) == 48, "load result stays 48 bytes");
-    CHECK(GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED == 1, "notice is bit 0");
+    CHECK(GW_LOAD_FLAG_REGION_PAL_NOTICE == 1, "notice is bit 0");
+    CHECK(GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED == GW_LOAD_FLAG_REGION_PAL_NOTICE,
+          "deprecated alias equals the notice");
     CHECK(gw_create(&c, &m) == GW_OK, "create AUTO machine");
     CHECK(argc == 1 || argc == 3, "zero or two fixture arguments");
     {
@@ -121,9 +123,9 @@ int main(int argc, char **argv)
     }
 
     /* Europe declarations: admitted with the typed PAL-timing notice. */
-    expect_class(m, "E  ", GW_OK, GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED);
-    expect_class(m, "e  ", GW_OK, GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED);
-    expect_class(m, "EUR", GW_OK, GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED);
+    expect_class(m, "E  ", GW_OK, GW_LOAD_FLAG_REGION_PAL_NOTICE);
+    expect_class(m, "e  ", GW_OK, GW_LOAD_FLAG_REGION_PAL_NOTICE);
+    expect_class(m, "EUR", GW_OK, GW_LOAD_FLAG_REGION_PAL_NOTICE);
 
     /* AUTO resolves the declaration matrix and exposes timing before execution. */
     {
@@ -174,7 +176,7 @@ int main(int argc, char **argv)
                 CHECK(gw_create(&config, &selected) == GW_OK,
                       "create PAL readiness matrix machine");
                 CHECK(load_region(selected, "E  ", &r) == GW_OK &&
-                      r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+                      r.flags == GW_LOAD_FLAG_REGION_PAL_NOTICE,
                       "load E under PAL readiness matrix");
                 CHECK(gw_get_timing(selected, &timing) == GW_OK &&
                       timing.profile == GW_PROFILE_VA3_PAL_E && timing.lines_per_field == 313u &&
@@ -212,7 +214,7 @@ int main(int argc, char **argv)
         rom_init(rom, sizeof(rom));
         memcpy(rom + 0x1f0, "E  ", 3);
         CHECK(gw_load_rom_ex(selected, rom, sizeof(rom), &r) == GW_OK &&
-              r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+              r.flags == GW_LOAD_FLAG_REGION_PAL_NOTICE,
               "queued-event PAL admission notice");
         CHECK(gw_get_timing(selected, &timing) == GW_OK && timing.ready == 1,
               "queued-event PAL timing is ready");
@@ -246,7 +248,7 @@ int main(int argc, char **argv)
         CHECK(gw_create(&explicit_e_config, &explicit_e) == GW_OK,
               "create explicit E override machine");
         CHECK(load_region(explicit_e, "U  ", &r) == GW_OK &&
-              r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+              r.flags == GW_LOAD_FLAG_REGION_PAL_NOTICE,
               "valid U bytes under explicit E keep selected-profile notice");
         CHECK(gw_get_timing(explicit_e, &timing) == GW_OK &&
               timing.profile == GW_PROFILE_VA3_PAL_E && timing.ready == 1 &&
@@ -278,7 +280,7 @@ int main(int argc, char **argv)
                 CHECK(gw_load_rom_ex(selected, rom, sizeof(rom), &r) == GW_OK &&
                       r.flags == ((headers[p][0] == 'E' ||
                           profiles[p] == GW_PROFILE_VA3_PAL_E) ?
-                          GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED : 0u),
+                          GW_LOAD_FLAG_REGION_PAL_NOTICE : 0u),
                       "PAL matrix admission notice retained");
                 CHECK(gw_get_timing(selected, &timing) == GW_OK && timing.ready == 1 &&
                       timing.profile == (p == 2 ? GW_PROFILE_VA3_NTSC_U : GW_PROFILE_VA3_PAL_E),
@@ -316,7 +318,7 @@ int main(int argc, char **argv)
         memcpy(rom + 0x1F0, "EUR", 3);
         CHECK(gw_load_rom_ex(m, rom, sizeof(rom), &r) == GW_OK,
               "negative control Europe loads");
-        CHECK(r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+        CHECK(r.flags == GW_LOAD_FLAG_REGION_PAL_NOTICE,
               "negative control Europe sets the notice");
 
         memcpy(rom + 0x1F0, "JU ", 3);
@@ -351,7 +353,7 @@ int main(int argc, char **argv)
         init_result(&r);
         CHECK(gw_load_rom_ex(explicit_u, rom, sizeof(rom), &r) == GW_OK,
               "explicit U admits E declaration");
-        CHECK(r.flags == GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED,
+        CHECK(r.flags == GW_LOAD_FLAG_REGION_PAL_NOTICE,
               "explicit U retains E notice");
         CHECK(gw_get_timing(explicit_u, &timing) == GW_OK &&
               timing.profile == GW_PROFILE_VA3_NTSC_U &&
