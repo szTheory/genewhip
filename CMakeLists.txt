@@ -208,6 +208,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/base_judge_contract.py)
   set_tests_properties(base_judge_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # The publish job's data-only freshness mode. The Apple-only performance tests
+  # never reach Linux, so this registers unconditionally.
+  add_test(NAME release_freshness_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/release_freshness_contract.py)
+  set_tests_properties(release_freshness_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME ctest_registration_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ctest_registration_contract.py
     --build ${CMAKE_CURRENT_BINARY_DIR})
