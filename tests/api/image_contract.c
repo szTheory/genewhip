@@ -989,7 +989,7 @@ static void region_profile_container_parity(void)
     CHECK(gw_console_reset(m) == GW_OK, "E profile console reset");
     check_resolved_region(m, GW_PROFILE_VA3_PAL_E, 0xe0u);
     memcpy(malformed, raw, sizeof(raw));
-    memcpy(malformed + 0x1f0, "E? ", 3);
+    memcpy(malformed + 0x1f0, "S? ", 3);
     CHECK(gw_get_timing(m, &before) == GW_OK, "save E identity before failure");
     init_result(&result);
     CHECK(gw_load_rom_ex(m, malformed, sizeof(malformed), &result) == GW_ERROR_ROM,
