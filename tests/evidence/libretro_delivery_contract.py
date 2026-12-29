@@ -7,6 +7,7 @@ import io
 import json
 import pathlib
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -596,6 +597,43 @@ class AdopterContract(unittest.TestCase):
         self.assertEqual({lane["outcome"] for lane in written["lanes"].values()}, {"unknown"})
         self.assertEqual((written["region"]["notice"], written["region"]["restore"]),
                          ("unknown", "unknown"))
+
+
+class AdoptionWorkflowContract(unittest.TestCase):
+    """The hosted lane adopts v0.12.0 with the new adopter and one scratch root."""
+
+    def setUp(self):
+        self.text = (ROOT / ".github/workflows/libretro-adoption.yml").read_text()
+        steps = re.split(r"(?m)^      - ", self.text.split("\n    steps:\n", 1)[1])
+        self.steps = [step for step in steps if "inputs.release_tag == 'v0.12.0'" in step]
+
+    def test_v12_is_offered_and_its_steps_call_the_new_adopter(self):
+        options = re.search(r"(?m)^        options: \[(.*)\]$", self.text)
+        self.assertIn("v0.12.0", options.group(1).split(", "))
+        self.assertEqual(len(self.steps), 7,
+                         "verify, checkout, build, staging, adopt, image twins and receipt")
+        joined = "".join(self.steps)
+        for command in ("qualify_delivery.py --verify --download-only",
+                        "scripts/release/adopt.py --version 0.12.0 --linux",
+                        "tests/evidence/image_adoption.py --downloaded --release-tag v0.12.0",
+                        "--target gw_headless libretro_host",
+                        "ref: ${{ inputs.source_sha }}"):
+            self.assertEqual(joined.count(command), 1, command)
+        self.assertEqual(self.text.count("scripts/release/adopt.py "), 1)
+        self.assertEqual(self.text.count("scripts/release/adopt_v091.py --linux"), 1)
+
+    def test_v12_steps_keep_every_path_under_the_release_verify_root(self):
+        paths = re.findall(r"(?<![\w./-])(?:build|evidence|fixtures)/[^\s'\"\\)]+",
+                           "".join(self.steps))
+        self.assertGreaterEqual(len(paths), 20)
+        self.assertEqual(
+            [path for path in paths if not path.startswith("build/release-verify/v0.12.0/")],
+            [])
+
+    def test_v12_dispatch_values_reach_scripts_only_through_env(self):
+        for step in self.steps:
+            run = step.split("run: |", 1)[1] if "run: |" in step else ""
+            self.assertNotIn("${{", run)
 
 
 def qualified_delivery_record():
