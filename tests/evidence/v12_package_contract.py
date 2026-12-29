@@ -20,8 +20,10 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -30,6 +32,7 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from scripts.ci import verify_attestation_inputs as attestation  # noqa: E402
 from scripts.release import promote  # noqa: E402
 from scripts.release import spec as release_spec  # noqa: E402
 
@@ -589,12 +592,56 @@ def check_publisher_sites() -> None:
               == ["inventory-package-roster-incomplete"],
               "the Linux bundle check does not know 0.12.0")
 
+        check_attestation_inputs(fixtures, pathlib.Path(directory), outputs)
+
         # A checksum sidecar keeps the small size limit of the combined releases.
         sidecar = outputs / (promote.V12_SPEC.archives[release_spec.V04_KIND_SDK] + ".sha256")
         sidecar.write_bytes(b"0" * 4097)
         check(promote.validate_release_inventory(outputs, inventory)[1]
               == ["inventory-file-type-or-size-invalid"],
               "an oversized v0.12.0 sidecar passed the size limit")
+
+
+def check_attestation_inputs(fixtures, root: pathlib.Path, assets: pathlib.Path) -> None:
+    """Run the hosted verify step over the prepared set before it is attested."""
+    identity = root / "identity"
+    environment = {"GITHUB_REPOSITORY": "example/genewhip", "GITHUB_SHA": fixtures.SOURCE,
+                   "GITHUB_RUN_ID": fixtures.RUN_ID,
+                   "GITHUB_RUN_ATTEMPT": fixtures.RUN_ATTEMPT,
+                   "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main",
+                   "GITHUB_WORKFLOW": "Required preview checks"}
+
+    def verify(directory: pathlib.Path, **overrides) -> tuple:
+        stderr = io.StringIO()
+        with mock.patch.dict(os.environ, {**environment, **overrides}), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            attestation.main(["write-identity", "--directory", str(identity)])
+            try:
+                code = attestation.main(["verify", "--version", VERSION,
+                                         "--directory", str(directory),
+                                         "--identity-directory", str(identity)])
+            except SystemExit as error:  # argparse refuses an unlisted version
+                code = error.code
+        return code, stderr.getvalue().replace("REJECT: ", "").split()
+
+    def case(name: str) -> pathlib.Path:
+        return pathlib.Path(shutil.copytree(assets, root / name))
+
+    result = verify(assets)
+    check(result == (0, []), f"attestation rejected the exact v0.12.0 set: {result}")
+    result = verify(assets, GITHUB_RUN_ATTEMPT=fixtures.RUN_ATTEMPT + "1")
+    check(result == (1, ["attestation-input-run-identity-mismatch"]),
+          f"attestation accepted another run attempt: {result}")
+    incomplete = case("incomplete")
+    fixtures.rewrite_inventory(incomplete, lambda value: value["packages"].pop())
+    result = verify(incomplete)
+    check(result == (1, ["attestation-input-v12-inventory-package-roster-incomplete"]),
+          f"attestation accepted a missing package kind: {result}")
+    tampered = case("tampered")
+    (tampered / promote.V12_SPEC.archives[release_spec.V04_KIND_SDK]).write_bytes(b"tampered")
+    result = verify(tampered)
+    check(result == (1, ["attestation-input-inventory-invalid"]),
+          f"attestation accepted changed archive bytes: {result}")
 
 
 def check_release_body() -> None:
