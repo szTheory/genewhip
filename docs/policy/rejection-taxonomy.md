@@ -102,9 +102,10 @@ rejection.
 `region-profile-unsupported` is reachable at `config` (an unsupported profile or
 save profile) and at `cartridge` (a malformed or ambiguous declaration at
 `0x1f0`–`0x1f2`). A Europe declaration (`E`/`e` first byte, including `EUR`) is
-admitted with `GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED` instead of this reason.
-This typed admission notice describes the header declaration; it does not select
-a profile or determine readiness. Selected E runs the modeled PAL V28 profile.
+admitted with `GW_LOAD_FLAG_REGION_PAL_NOTICE` instead of this reason.
+This typed admission notice reports a Europe declaration or a selected PAL E
+profile; it does not select a profile or determine readiness. Selected E runs the
+modeled PAL V28 profile.
 The class is unchanged (`region`).
 RT-1's single-stage cell, RT-2's precedence list and RT-6's "not load outcomes"
 interpretation are superseded for this reason only. The historical RT-7 claim

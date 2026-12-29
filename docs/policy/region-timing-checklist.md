@@ -83,8 +83,8 @@ never contradicts an accepted or rejected load.
 ## v0.10 region and timing policy (REG-01..REG-03)
 
 This section records the accepted policy for region-profile selection and the
-evidence for API 13. The historical API 12 baseline classified declarations, admitted E with an
-unmodeled-PAL notice, and ran the built-in NTSC-U timing. RG-1..RG-9 remain the
+evidence for API 13. The historical API 12 baseline classified declarations, admitted E with a
+PAL admission notice, and ran the built-in NTSC-U timing. RG-1..RG-9 remain the
 historical v0.5 admission contract.
 
 ### Declaration matrix
