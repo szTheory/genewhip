@@ -39,6 +39,7 @@ V07_RELEASE_VERSION = "0.7.0"
 V08_RELEASE_VERSION = "0.8.0"
 V09_RELEASE_VERSION = "0.9.0"
 V091_RELEASE_VERSION = "0.9.1"
+V12_RELEASE_VERSION = promote.V12_SPEC.version
 # The per-release limit names exist only to make each bound explicit. Every
 # combined release shares one value triple; they are not per-release fields.
 MAX_DELIVERY_ARCHIVE_BYTES = 256 * 1024 * 1024
@@ -397,6 +398,7 @@ def validate_release(release: Any, repository: str, tag: str,
     if inventory.get("source_revision") != expected_sha:
         raise DeliveryError("release-source-mismatch")
     expected_schema = ("genewhip.release-inventory.v3" if version in V03_RELEASE_VERSIONS else
+                       promote.V12_INVENTORY_SCHEMA if version == V12_RELEASE_VERSION else
                        promote.V091_INVENTORY_SCHEMA if version == V091_RELEASE_VERSION else
                        promote.V09_INVENTORY_SCHEMA if version == V09_RELEASE_VERSION else
                        promote.V08_INVENTORY_SCHEMA if version == V08_RELEASE_VERSION else
@@ -541,6 +543,8 @@ def _safe_path(value: pathlib.Path) -> pathlib.Path:
                (ROOT / "build" / "phase35").resolve(),
                (ROOT / "build" / "phase42").resolve(),
                (ROOT / "build" / "phase48").resolve(),
+               # Permanent root for release downloads and adoption, from v0.12.0.
+               (ROOT / "build" / "release-verify").resolve(),
                (ROOT / "evidence").resolve())
     if not any(root == path or root in path.parents for root in allowed):
         raise DeliveryError("output-path-outside-build")
@@ -880,6 +884,8 @@ def run_delivery(args: argparse.Namespace) -> dict[str, Any]:
 
 def verify_release(args: argparse.Namespace) -> dict[str, Any]:
     if args.download_only:
+        if args.version == V12_RELEASE_VERSION:
+            return verify_v12_download(args)
         if args.version == V091_RELEASE_VERSION:
             return verify_v091_download(args)
         if args.version == V09_RELEASE_VERSION:
@@ -1761,6 +1767,18 @@ def make_v091_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
     return make_failure(args, promote.V091_SPEC, reason)
 
 
+def resolve_v12_download_context(args: argparse.Namespace) -> dict[str, Any]:
+    return resolve_download_context(args, promote.V12_SPEC)
+
+
+def verify_v12_download(args: argparse.Namespace) -> dict[str, Any]:
+    return verify_download(args, promote.V12_SPEC)
+
+
+def make_v12_failure(args: argparse.Namespace, reason: str) -> dict[str, Any]:
+    return make_failure(args, promote.V12_SPEC, reason)
+
+
 def make_v02_adoption_failure(packet: dict[str, Any], reason: str, *, published: bool) -> dict[str, Any]:
     """Record authenticated-path failure without converting readiness into final claims."""
     return {"schema": "genewhip-v02-downloaded-adoption-v1", "version": "0.2.0",
@@ -2043,6 +2061,14 @@ def main() -> int:
                 result = verify_release(args)
                 print(json.dumps(result, sort_keys=True))
                 return 0
+            if args.version == V12_RELEASE_VERSION:
+                if not args.repository or not args.source_sha or not args.run_id or args.run_attempt is None:
+                    parser.error("v0.12 --download-only requires repository, source SHA, run ID and attempt")
+                args.spec = promote.V12_SPEC
+                args.context = resolve_v12_download_context(args)
+                result = verify_release(args)
+                print(json.dumps(result, sort_keys=True))
+                return 0
             try:
                 resolve_v02_download_context(args)
             except (DeliveryError, OSError, ValueError, TypeError, KeyError) as error:
@@ -2115,6 +2141,12 @@ def main() -> int:
                 and args.evidence_out is not None):
             try:
                 _write_json(args.evidence_out, make_v06_failure(args, reason))
+            except (DeliveryError, OSError, ValueError, TypeError):
+                pass
+        if (args.download_only and args.version == V12_RELEASE_VERSION
+                and args.evidence_out is not None):
+            try:
+                _write_json(args.evidence_out, make_v12_failure(args, reason))
             except (DeliveryError, OSError, ValueError, TypeError):
                 pass
         print("BLOCKED: " + reason,
