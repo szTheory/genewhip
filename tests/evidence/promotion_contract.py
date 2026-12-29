@@ -2,6 +2,7 @@
 """Synthetic identity and inventory rejection controls for release promotion."""
 import copy
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -10,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
@@ -1001,6 +1003,300 @@ class V08PromotionContract(unittest.TestCase):
             jobs = [row for row in base if row["name"] != missing]
             with self.subTest(missing=missing), self.assertRaises(promote.PromotionError):
                 promote.GitHub.verify_required_check(FakeGitHub(jobs), "123", 2, "0.8.0")
+
+
+JOB_BLOCKERS = {
+    "required-ci": "required-qualification-check-not-success",
+    "v02-release-qualification": "v02-qualification-job-not-success",
+    "libretro": "libretro-qualification-job-not-success",
+    "attestation": "trusted-attestation-job-not-success",
+}
+
+# The jobs each released version has required. The publisher must keep refusing
+# each with the same blocker name.
+HISTORICAL_JOBS = {
+    "0.1.0": ("required-ci", "attestation"),
+    "0.2.0": ("required-ci", "v02-release-qualification", "attestation"),
+    "0.3.0": ("required-ci", "libretro", "attestation"),
+    "0.3.1": ("required-ci", "libretro", "attestation"),
+    "0.4.0": ("required-ci", "v04-package", "libretro", "attestation"),
+    "0.5.0": ("required-ci", "v05-package", "libretro", "attestation"),
+    "0.6.0": ("required-ci", "v06-package", "release-source", "libretro", "attestation"),
+    "0.7.0": ("required-ci", "v07-package", "release-source", "libretro", "attestation"),
+    "0.8.0": ("required-ci", "v08-package", "release-source", "libretro", "attestation"),
+    "0.9.0": ("required-ci", "v09-package", "release-source", "libretro", "attestation"),
+    "0.9.1": ("required-ci", "v09-package", "release-source", "libretro", "attestation"),
+}
+
+V12_JOBS = ("required-ci", "v09-package", "release-source", "libretro", "attestation",
+            "safety", "safety-linux")
+
+
+def job_row(name, status="completed", conclusion="success"):
+    return {"name": name, "status": status, "conclusion": conclusion}
+
+
+class JobsOnlyGitHub(promote.GitHub):
+    def __init__(self, jobs):
+        super().__init__("token", "example/genewhip")
+        self.jobs = jobs
+
+    def get(self, path):
+        return {"jobs": self.jobs}
+
+
+class RequiredJobContract(unittest.TestCase):
+    """Every mandatory job is load-bearing, and no version is accepted without a roster."""
+
+    def assert_every_job_is_required(self, version, names):
+        def verify(jobs):
+            JobsOnlyGitHub(jobs).verify_required_check("123", 2, version)
+
+        verify([job_row(name) for name in names])
+        for name in names:
+            others = [job_row(other) for other in names if other != name]
+            states = {
+                "missing": [],
+                "failed": [job_row(name, conclusion="failure")],
+                "skipped": [job_row(name, conclusion="skipped")],
+                "cancelled": [job_row(name, conclusion="cancelled")],
+                "unfinished": [job_row(name, status="in_progress", conclusion=None)],
+                "duplicated": [job_row(name), job_row(name)],
+            }
+            for state, rows in states.items():
+                with self.subTest(version=version, job=name, state=state):
+                    with self.assertRaises(promote.PromotionError) as raised:
+                        verify(others + rows)
+                    self.assertEqual(str(raised.exception),
+                                     JOB_BLOCKERS.get(name, name + "-job-not-success"))
+
+    def test_publisher_refuses_every_missing_or_unsuccessful_v12_job(self):
+        self.assertEqual(promote.V12_SPEC.required_jobs, frozenset(V12_JOBS))
+        self.assert_every_job_is_required("0.12.0", V12_JOBS)
+
+    def test_older_versions_keep_their_blocker_names(self):
+        for version, names in HISTORICAL_JOBS.items():
+            self.assert_every_job_is_required(version, names)
+
+    def test_publisher_refuses_a_version_without_a_job_roster(self):
+        every_job = sorted({name for names in HISTORICAL_JOBS.values() for name in names}
+                           | set(V12_JOBS))
+        api = JobsOnlyGitHub([job_row(name) for name in every_job])
+        for version in ("0.0.1", "0.12.1", "0.13.0", "v0.12.0", ""):
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(promote.PromotionError,
+                                            "^release-version-not-allowed$"):
+                    api.verify_required_check("123", 2, version)
+        for version in promote.RELEASE_VERSIONS:
+            with self.subTest(listed=version):
+                api.verify_required_check("123", 2, version)
+
+
+def release_fixtures():
+    """Load the synthetic combined asset builders used by the inventory contracts."""
+    path = pathlib.Path(__file__).resolve().parent / "v06_inventory_contract.py"
+    module_spec = importlib.util.spec_from_file_location("gw_promotion_fixtures", path)
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module
+
+
+class LaggingDraftGitHub(promote.GitHub):
+    """GitHub transport on which a new draft cannot be found by its tag.
+
+    The by-tag endpoint serves published releases only, and the releases list
+    does not yet show the draft. Only the transport is faked: every client
+    method above it is the production one.
+    """
+
+    ROOT = "/repos/example/genewhip"
+
+    def __init__(self, source_sha):
+        super().__init__("token", "example/genewhip")
+        self.source_sha = source_sha
+        self.tags = {}
+        self.draft = None
+        self.patches = []
+        self.permissions = None            # None: the repository response omits them
+        self.listed_after_assets = None    # asset count at which the list shows the draft
+        self.rival_after_assets = None     # asset count at which another release takes the tag
+        self.placeholder_tag = None
+        self.readback_changes = {}
+        self.readback_missing = False
+        self.upload_times_out = False
+
+    def _rival(self, tag):
+        if (self.rival_after_assets is None or self.draft is None
+                or len(self.draft["assets"]) < self.rival_after_assets):
+            return None
+        return {"id": 777, "tag_name": tag, "draft": False, "assets": []}
+
+    def _request(self, method, path, body=None, content_type="application/json",
+                 host=promote.API):
+        root = self.ROOT
+        if method == "POST" and path.startswith("https://uploads.github.com/"):
+            name = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)["name"][0]
+            self.draft["assets"].append({"name": name, "size": len(body), "state": "uploaded",
+                                         "digest": "sha256:" + hashlib.sha256(body).hexdigest()})
+            if self.upload_times_out:
+                raise promote.PromotionError("github-api-transport-error")
+            return copy.deepcopy(self.draft["assets"][-1])
+        value = json.loads(body) if body is not None else None
+        if method == "POST" and path == root + "/git/refs":
+            self.tags[value["ref"].removeprefix("refs/tags/")] = value["sha"]
+            return {"object": {"type": "commit", "sha": value["sha"]}}
+        if method == "POST" and path == root + "/releases":
+            self.draft = {**value, "id": 501, "assets": [], "upload_url":
+                          "https://uploads.github.com/repos/example/genewhip/releases/501/assets"
+                          "{?name,label}"}
+            if self.placeholder_tag:
+                self.draft["tag_name"] = self.placeholder_tag
+            return copy.deepcopy(self.draft)
+        if method == "PATCH" and path == root + "/releases/501":
+            self.patches.append(value)
+            self.draft.update(value)
+            return copy.deepcopy(self.draft)
+        if method != "GET":
+            raise AssertionError("unexpected GitHub API request: " + method + " " + path)
+        if path.startswith(root + "/actions/runs/7/attempts/2/jobs"):
+            return {"jobs": [job_row(name) for name in V12_JOBS]}
+        if path == root + "/actions/runs/7/attempts/2":
+            repo = {"id": 1, "full_name": self.repository}
+            return {"id": 7, "run_attempt": 2, "name": "Required preview checks",
+                    "event": "push", "head_branch": "main", "head_sha": self.source_sha,
+                    "status": "completed", "conclusion": "success", "repository": repo,
+                    "head_repository": repo, "workflow_id": 42}
+        if path == root + "/actions/workflows/42":
+            return {"path": promote.WORKFLOW_PATH}
+        if path.startswith(root + "/git/ref/tags/"):
+            tag = path.rsplit("/", 1)[1]
+            if tag not in self.tags:
+                raise promote.PromotionError("not-found")
+            return {"object": {"type": "commit", "sha": self.tags[tag]}}
+        if path.startswith(root + "/releases/tags/"):
+            tag = path.rsplit("/", 1)[1]
+            rival = self._rival(tag)
+            if rival:
+                return rival
+            if self.draft and not self.draft["draft"] and self.draft["tag_name"] == tag:
+                return copy.deepcopy(self.draft)
+            raise promote.PromotionError("not-found")
+        if path.startswith(root + "/releases?"):
+            listed = self.draft is not None and (not self.draft["draft"] or (
+                self.listed_after_assets is not None
+                and len(self.draft["assets"]) >= self.listed_after_assets))
+            return [copy.deepcopy(self.draft)] if listed and path.endswith("page=1") else []
+        if path == root + "/releases/501":
+            if self.readback_missing:
+                raise promote.PromotionError("not-found")
+            return {**copy.deepcopy(self.draft), **self.readback_changes}
+        if path == root:
+            repo = {"full_name": self.repository, "default_branch": "main"}
+            if self.permissions is not None:
+                repo["permissions"] = self.permissions
+            return repo
+        if path == root + "/rules/branches/main":
+            return [{"type": "required_status_checks", "parameters": {
+                        "required_status_checks": [{"context": "required-ci"}]}},
+                    {"type": "pull_request", "parameters": {
+                        "required_approving_review_count": 0}}]
+        if path == root + "/branches/main/protection":
+            raise promote.PromotionError("permission-denied")
+        raise AssertionError("unexpected GitHub API request: " + method + " " + path)
+
+
+class FirstDispatchContract(unittest.TestCase):
+    """The first v0.12.0 dispatch works while the new draft cannot be found by tag."""
+
+    def setUp(self):
+        self.fixtures = release_fixtures()
+        self.api = LaggingDraftGitHub(self.fixtures.SOURCE)
+        # The publisher reads its own workflow relative to the repository root.
+        previous = os.getcwd()
+        os.chdir(pathlib.Path(__file__).resolve().parents[2])
+        self.addCleanup(os.chdir, previous)
+        environment = mock.patch.dict(os.environ, {
+            "GITHUB_WORKFLOW_REF": self.api.repository
+                                   + "/.github/workflows/release.yml@refs/heads/main",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch"})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def dispatch(self):
+        source, api = self.fixtures.SOURCE, self.api
+        with tempfile.TemporaryDirectory(prefix="gw-first-dispatch-") as directory:
+            root = pathlib.Path(directory)
+            inputs, outputs = self.fixtures.fresh(root)
+            self.fixtures.populate(inputs, promote.V12_SPEC)
+            promote.prepare_assets(inputs, outputs, source, "0.12.0")
+            event = root / "event.json"
+            event.write_text(json.dumps({"repository": {"full_name": api.repository}, "inputs": {
+                "source_sha": source, "run_id": "7", "run_attempt": "2"}}))
+            invocation = f"https://github.com/{api.repository}/actions/runs/7/attempts/2"
+            verified = json.dumps([{"verificationResult": {"statement": {"predicate": {
+                "runDetails": {"metadata": {"invocationId": invocation}}}}}}])
+            completed = promote.subprocess.CompletedProcess(["gh"], 0, verified, "")
+            with mock.patch.object(promote, "GitHub", return_value=api), \
+                    mock.patch.object(promote.subprocess, "run", return_value=completed):
+                return promote.publish(api.repository, source, "7", 2, event, outputs,
+                                       "token", 0, "0.12.0")
+
+    def assert_published(self):
+        try:
+            result = self.dispatch()
+        except promote.PromotionError as error:
+            self.fail("the first dispatch was refused: " + str(error))
+        self.assertEqual(result, "published-complete-inventory")
+        self.assertFalse(self.api.draft["draft"])
+        self.assertEqual(len(self.api.draft["assets"]), 11)
+        self.assertEqual(self.api.draft["body"], promote.V12_RELEASE_BODY)
+        self.assertEqual(self.api.patches[-1], {
+            "tag_name": "v0.12.0", "target_commitish": self.fixtures.SOURCE, "draft": False})
+
+    def assert_refused(self, reason):
+        with self.assertRaisesRegex(promote.PromotionError, "^" + reason + "$"):
+            self.dispatch()
+        self.assertEqual(self.api.patches, [])
+        self.assertTrue(self.api.draft["draft"])
+
+    def test_first_dispatch_publishes_while_the_draft_is_unlisted(self):
+        self.assert_published()
+        self.assertEqual(len(self.api.patches), 1)
+
+    def test_first_dispatch_confirms_a_timed_out_upload_by_id(self):
+        self.api.upload_times_out = True
+        self.assert_published()
+
+    def test_first_dispatch_runs_the_write_probe_once_the_draft_is_listed(self):
+        self.api.permissions = {"push": False, "admin": False}
+        self.api.listed_after_assets = 11
+        self.assert_published()
+        self.assertEqual(len(self.api.patches), 2)
+        self.assertNotIn("draft", self.api.patches[0])
+
+    def test_first_dispatch_binds_a_placeholder_tag_before_publishing(self):
+        self.api.placeholder_tag = "untagged-465cafee"
+        self.api.listed_after_assets = 11
+        self.assert_published()
+        self.assertEqual(self.api.patches[0]["tag_name"], "v0.12.0")
+
+    def test_first_dispatch_refuses_a_draft_that_reads_back_differently(self):
+        for changes in ({"target_commitish": "b" * 40}, {"name": "0.9.1"},
+                        {"tag_name": "v0.9.1"}, {"id": 502}):
+            with self.subTest(changes=changes):
+                self.api = LaggingDraftGitHub(self.fixtures.SOURCE)
+                self.api.readback_changes = changes
+                self.assert_refused("draft-readback-mismatch")
+                self.assertEqual(self.api.draft["assets"], [])
+
+    def test_first_dispatch_refuses_a_draft_it_cannot_read_back(self):
+        self.api.readback_missing = True
+        self.assert_refused("draft-state-unavailable")
+        self.assertEqual(self.api.draft["assets"], [])
+
+    def test_publish_refuses_a_tag_that_resolves_to_another_release(self):
+        self.api.rival_after_assets = 11
+        self.assert_refused("release-state-unavailable")
 
 
 if __name__ == "__main__":
