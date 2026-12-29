@@ -122,7 +122,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   safety-linux:
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:

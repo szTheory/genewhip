@@ -22,7 +22,9 @@ manual runs use the same `required-ci` aggregate, over an event-specific roster.
 Pull requests and merge-queue events run the Linux required set: the
 `safety-linux` lane (privacy, rights, package, documentation, schema, matrix, and
 delivery contracts, plus the bounded evidence contracts), the `libretro` lane,
-the `changes` path filter and the `base-judge` gate. A pull request whose diff
+the `changes` path filter and the `base-judge` gate. Default-branch pushes also
+require the `safety-linux` and `libretro` lanes, so the full Linux release gate
+runs on the merged commit itself. A pull request whose diff
 matches the source, test, tool, fixture, evidence, script, workflow, or
 documented-image path groups also runs the macOS PR lane; that lane is required
 only when the `changes` output selects it, so a docs-only pull request skips it
