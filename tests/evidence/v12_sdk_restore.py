@@ -4,8 +4,16 @@
 
 The downloaded macOS archives ship no libretro state lane, so this builds a
 small public-API probe (v12_sdk_restore.c) against the SDK archive named by a
-delivery record, saves in one process and restores in a second. It writes a
-record of its own; it never changes the adopter's macOS ``state`` outcome.
+delivery record, saves in one process and restores in a second, for the authored
+NTSC and PAL images and the state-stress fixture of the downloaded Desktop
+archive. The NTSC and PAL timing values are literals below. States the machine
+must not accept are offered and must be refused with their typed reason. It
+writes a record of its own; it never changes the adopter's macOS ``state``
+outcome.
+
+Two negative controls run on every invocation and must fire: a restore that
+skips the load must produce a different trace, and an altered archive digest
+must be refused before extraction.
 
 Every downloaded archive is digest-checked before it is extracted, and is
 extracted into a new empty directory apart from the build and from the scripts.
@@ -15,6 +23,7 @@ Run it with ``python3 -I``.
 from __future__ import annotations
 
 import argparse
+import copy
 import os
 import platform
 import subprocess
@@ -33,6 +42,7 @@ from scripts.release.adopt_common import (  # noqa: E402
     display,
     host_class,
     require,
+    require_equal,
     safe_extract,
     sha256_file,
     write_json,
@@ -41,12 +51,42 @@ from scripts.release.adopt_common import (  # noqa: E402
 VERSION = "0.12.0"
 SCHEMA = "genewhip-v12-macos-sdk-restore-v1"
 PROBE_SOURCE = Path(__file__).resolve().with_name("v12_sdk_restore.c")
-AUTHORED_ORIGIN = "committed-authored"
 FIRST_TRACE_FIELD = 4
 TRACE_FIELDS = 4
-# Restore fixtures: record key, source-tree image, requested profile.
+SAVE_RUN_FIELDS = 8
+# Authored restore fixtures: record key, source-tree image, requested profile.
 AUTHORED_FIXTURES = (
     ("U", "tests/devices/roms/region-U.bin", "auto"),
+    ("E", "tests/devices/roms/region-E.bin", "auto"),
+)
+STATE_STRESS_KEY = "state_stress"
+
+# Expected timing, written from the documented timing (docs/core.md) and the
+# phase research table. Never replace a value with one captured from a run.
+LINE_TICKS = 3420
+ACTIVE_LINES = 224
+TIMING = {
+    "U": {"master_hz": 53693175, "lines_per_field": 262, "field_ticks": 896040},
+    "E": {"master_hz": 53203424, "lines_per_field": 313, "field_ticks": 1070460},
+}
+# Work RAM 0xff0000 (4 bytes) three whole field periods after cold init (where
+# gw_headless --fields 3 stops): version register, pad byte, guest field count
+# (tests/devices/roms/pal.s). The first pixel is checked from the third field
+# on: the NTSC image draws red, the PAL image green.
+REGION_PEEK = {"U": "a07f0003", "E": "e07f0003"}
+REGION_PIXEL = {"U": "ff0000", "E": "00ff00"}
+# The state-stress header declares J, U and E, so AUTO resolves it to U.
+FIXTURE_TIMING = {"U": "U", "E": "E", STATE_STRESS_KEY: "U"}
+
+STATE_ERROR = 12  # GW_ERROR_STATE
+# Name, saved state, image, requested profile, flipped byte, expected reason.
+# Reasons follow the load gate order in docs/state.md: checksum (8), then
+# behaviour revision (9), then ROM identity (10).
+REFUSALS = (
+    ("e_state_into_u", "E", "E", "U", "-", 9),
+    ("u_state_into_e", "U", "E", "auto", "-", 9),
+    ("wrong_rom", STATE_STRESS_KEY, "U", "auto", "-", 10),
+    ("bad_checksum", "U", "U", "auto", "1024", 8),
 )
 
 
@@ -83,7 +123,22 @@ def authored_fixture(source_sha: str, member: str) -> tuple[Path, dict]:
     require(bool(committed)
             and committed == git_line("hash-object", "--no-filters", "--", member),
             f"source-tree-fixture-not-committed:{member}")
-    return path, {"origin": AUTHORED_ORIGIN, "sha256": sha256_file(path)}
+    return path, {"origin": adopt.COMMITTED_ORIGIN, "sha256": sha256_file(path)}
+
+
+def packaged_state_stress(desktop_root: Path, spec) -> tuple[Path, dict]:
+    """The Desktop archive's state-stress image, checked against its manifest."""
+    path = desktop_root / adopt.STATE_FIXTURE_MEMBER
+    require(path.is_file() and not path.is_symlink(), "missing-packaged-state-stress-fixture")
+    manifest = adopt_common.read_json(desktop_root / spec.manifest_member)
+    entries = {entry.get("id"): entry.get("sha256")
+               for entry in manifest.get("fixtures", []) if isinstance(entry, dict)}
+    require(adopt.STATE_FIXTURE_ID in entries,
+            f"fixture-manifest-lacks:{adopt.STATE_FIXTURE_ID}")
+    digest = sha256_file(path)
+    require_equal(f"{adopt.STATE_FIXTURE_ID} manifest digest",
+                  digest, entries[adopt.STATE_FIXTURE_ID])
+    return path, {"origin": adopt.DOWNLOADED_ORIGIN, "sha256": digest}
 
 
 def build_probe(sdk_root: Path, work: Path) -> Path:
@@ -141,9 +196,73 @@ def restore_fixture(probe: Path, key: str, image: Path, profile: str,
     require(len(saved) == TRACE_FIELDS and len(restored) == TRACE_FIELDS,
             f"trace-length-unexpected:{key}")
     require(saved == restored, f"restore-trace-mismatch:{key}")
-    return {"state": state, "save_lines": saved_lines,
+    return {"state": state, "save_lines": saved_lines, "saved_trace": saved,
             "end_ticks": [row["end_tick"] for row in
                           adopt_common.json_lines("\n".join(restored))]}
+
+
+def check_timing(key: str, save_lines: list[str]) -> dict:
+    """Compare the save run with the written constants; return what was checked."""
+    profile = FIXTURE_TIMING[key]
+    expected = TIMING[profile]
+    rows = list(adopt_common.json_lines("\n".join(save_lines)))
+    reported = [row["timing"] for row in rows if "timing" in row]
+    require(len(reported) == 1, f"timing-report-missing:{key}")
+    for name, value in expected.items():
+        require_equal(f"{key} {name}", reported[0].get(name), value)
+    fields = [row for row in rows if "field" in row]
+    require_equal(f"{key} field numbers", [row["field"] for row in fields],
+                  list(range(SAVE_RUN_FIELDS)))
+    end_ticks = [row["end_tick"] for row in fields]
+    require_equal(f"{key} field end ticks", end_ticks,
+                  [k * expected["field_ticks"] + ACTIVE_LINES * LINE_TICKS
+                   for k in range(SAVE_RUN_FIELDS)])
+    checked = dict(expected, end_ticks=end_ticks)
+    if key in REGION_PEEK:
+        peeks = [row["peek"] for row in rows if "peek" in row]
+        require_equal(f"{key} peek after three fields", peeks, [REGION_PEEK[key]])
+        pixels = {row["first_pixel"] for row in fields[2:]}
+        require_equal(f"{key} first pixel", pixels, {REGION_PIXEL[key]})
+        checked.update(peek=peeks[0], first_pixel=REGION_PIXEL[key])
+    return checked
+
+
+def refuse(probe: Path, image: Path, profile: str, state: Path, flip: str) -> dict:
+    result = adopt_common.run_command(
+        [probe, "refuse", image, profile, state, flip], os.environ, timeout=120)
+    require(result.returncode == 0,
+            f"probe-refuse-failed: {result.stderr.decode(errors='replace').strip()[-300:]}")
+    rows = list(adopt_common.json_lines(result.stdout.decode()))
+    require(len(rows) == 1, "probe-refuse-output-unexpected")
+    return rows[0]
+
+
+def control_skip_restore(probe: Path, images: dict, restores: dict) -> str:
+    """A restore process that never loads must not reproduce the saved trace."""
+    for key, (image, profile) in images.items():
+        skipped = trace_of(run_probe(probe, "restore-skip", image, profile,
+                                     restores[key]["state"]))
+        require(len(skipped) == TRACE_FIELDS and skipped != restores[key]["saved_trace"],
+                f"control-did-not-fire:skip_restore:{key}")
+    return "mismatch-detected"
+
+
+def control_corrupt_archive_digest(record: dict, download_dir: Path, spec,
+                                   work: Path) -> str:
+    """A record naming another SDK digest must be refused before extraction."""
+    altered = copy.deepcopy(record)
+    digest = altered["asset_digests"][spec.sdk_archive]
+    altered["asset_digests"][spec.sdk_archive] = ("0" if digest[0] != "0" else "1") + digest[1:]
+    write_json(work / "altered-delivery.json", altered)
+    altered = adopt_common.load_release_record(work / "altered-delivery.json", spec)
+    destination = work / "control-sdk"
+    try:
+        open_archive(altered, download_dir, spec.sdk_archive, destination)
+    except AdoptionError as error:
+        require(str(error) == "archive-digest-mismatch" and not destination.exists(),
+                "control-did-not-fire:corrupt_archive_digest")
+        return "refused"
+    raise AdoptionError("control-did-not-fire:corrupt_archive_digest")
 
 
 def run(release_evidence: Path, download_dir: Path) -> dict:
@@ -153,18 +272,40 @@ def run(release_evidence: Path, download_dir: Path) -> dict:
     record = adopt_common.load_release_record(release_evidence, spec)
     spec.scratch_root.mkdir(parents=True, exist_ok=True)
     fixtures: dict[str, dict] = {}
-    restore: dict[str, dict] = {}
+    images: dict[str, tuple[Path, str]] = {}
+    restores: dict[str, dict] = {}
+    timing: dict[str, dict] = {}
+    refusals: dict[str, dict] = {}
+    controls: dict[str, str] = {}
     with tempfile.TemporaryDirectory(prefix="genewhip-sdk-restore-",
                                      dir=spec.scratch_root) as scratch:
         work = Path(scratch)
+        controls["corrupt_archive_digest"] = control_corrupt_archive_digest(
+            record, download_dir, spec, work)
         sdk_root = open_archive(record, download_dir, spec.sdk_archive, work / "sdk")
+        desktop_root = open_archive(record, download_dir, spec.desktop_archive,
+                                    work / "desktop")
         probe = build_probe(sdk_root, work)
         states = work / "states"
         states.mkdir()
         for key, member, profile in AUTHORED_FIXTURES:
             image, fixtures[key] = authored_fixture(record["source_sha"], member)
-            result = restore_fixture(probe, key, image, profile, states)
-            restore[key] = {"outcome": "pass", "end_ticks": result["end_ticks"]}
+            images[key] = (image, profile)
+        image, fixtures[STATE_STRESS_KEY] = packaged_state_stress(desktop_root, spec)
+        images[STATE_STRESS_KEY] = (image, "auto")
+        for key, (image, profile) in images.items():
+            restores[key] = restore_fixture(probe, key, image, profile, states)
+            checked = check_timing(key, restores[key]["save_lines"])
+            if key in REGION_PEEK:
+                timing[key] = checked
+        controls["skip_restore"] = control_skip_restore(probe, images, restores)
+        for name, state_key, image_key, profile, flip, reason in REFUSALS:
+            observed = refuse(probe, images[image_key][0], profile,
+                              restores[state_key]["state"], flip)
+            require_equal(f"{name} refusal",
+                          observed, {"status": STATE_ERROR, "reason": reason,
+                                     "machine_unchanged": True})
+            refusals[name] = observed
     report = {
         "schema": SCHEMA,
         "outcome": "pass",
@@ -176,7 +317,11 @@ def run(release_evidence: Path, download_dir: Path) -> dict:
         "probe": {"c_sha256": sha256_file(PROBE_SOURCE),
                   "driver_sha256": sha256_file(Path(__file__))},
         "fixtures": fixtures,
-        "restore": restore,
+        "restore": {key: {"outcome": "pass", "end_ticks": result["end_ticks"]}
+                    for key, result in restores.items()},
+        "timing": timing,
+        "refusals": refusals,
+        "controls": controls,
         "privacy": "repository-relative member names and digests only",
     }
     assert_privacy(report)

@@ -4,12 +4,19 @@
  *
  *   sdk_restore save    <image> <auto|U|J|E> <state-file>
  *   sdk_restore restore <image> <auto|U|J|E> <state-file>
+ *   sdk_restore restore-skip <image> <auto|U|J|E> <state-file>
+ *   sdk_restore refuse <image> <auto|U|J|E> <state-file> <flip-offset|->
  *
  * save runs four fields, writes the state and runs four more. restore creates a
  * fresh machine, runs nine fields, confirms that its state differs from the
  * file, loads the file and runs four fields. Every field must stop with
  * GW_STOP_FIELD_COMPLETE. Output is one JSON object per line; the lines that
  * start with "field" for fields 4 onwards are the trace the driver compares.
+ *
+ * restore-skip is the negative control: the same process without the load, so
+ * its trace must differ. refuse offers a state the machine must not accept
+ * (optionally with the low bit of one body byte flipped) and reports the status,
+ * the typed reason and whether the serialized machine stayed byte-identical.
  */
 #include <genewhip/genewhip.h>
 
@@ -23,6 +30,8 @@
 #define TRACE_FIELDS 4u
 #define FRESH_FIELDS 9u
 #define PEEK_AFTER_FIELDS 3u
+#define REFUSE_AFTER_FIELDS 2u
+#define STATE_HEADER_SIZE 64ul
 #define FNV_OFFSET UINT64_C(14695981039346656037)
 #define FNV_PRIME UINT64_C(1099511628211)
 
@@ -191,15 +200,32 @@ static void print_timing(const gw_timing_info *timing)
            timing->field_ticks);
 }
 
-static void print_peek(const gw_machine *machine)
+/* Work RAM 0xff0000 at the documented sampling point: three whole field periods
+ * after cold init, where gw_headless --fields 3 stops. That is past the third
+ * vertical blank, so the guest has counted three fields; at the third field's
+ * own publish boundary it has not yet. A second machine takes the sample, so the
+ * traced one is not disturbed. */
+static void print_peek(const char *image, uint32_t profile)
 {
+    gw_timing_info timing;
+    gw_machine *machine = open_machine(image, profile, &timing);
+    gw_run_result run;
     uint8_t bytes[4];
 
+    memset(&run, 0, sizeof(run));
+    run.struct_size = sizeof(run);
+    run.version = GW_API_VERSION;
+    run.flags = GW_RUN_CONTINUE_PAST_FIELD;
+    if (gw_run_until(machine, (uint64_t)PEEK_AFTER_FIELDS * timing.field_ticks,
+                     &run) != GW_OK || run.stop_reason != GW_STOP_TARGET) {
+        die("run to the peek point failed");
+    }
     if (gw_peek_memory(machine, UINT32_C(0xff0000), bytes, sizeof(bytes)) != GW_OK) {
         die("peek refused");
     }
     printf("{\"peek\":\"%02x%02x%02x%02x\"}\n", (unsigned)bytes[0],
            (unsigned)bytes[1], (unsigned)bytes[2], (unsigned)bytes[3]);
+    gw_destroy(machine);
 }
 
 static uint8_t *copy_state(const gw_machine *machine, size_t *size)
@@ -234,11 +260,9 @@ static void run_save(const char *image, uint32_t profile, const char *path)
     unsigned k;
 
     print_timing(&timing);
+    print_peek(image, profile);
     for (k = 0; k < SAVE_AFTER_FIELDS; ++k) {
         run_field(machine, &timing, k, 1);
-        if (k + 1u == PEEK_AFTER_FIELDS) {
-            print_peek(machine);
-        }
     }
     state = copy_state(machine, &size);
     write_file(path, state, size);
@@ -249,7 +273,8 @@ static void run_save(const char *image, uint32_t profile, const char *path)
     gw_destroy(machine);
 }
 
-static void run_restore(const char *image, uint32_t profile, const char *path)
+static void run_restore(const char *image, uint32_t profile, const char *path,
+                        int load)
 {
     gw_timing_info timing;
     gw_machine *machine = open_machine(image, profile, &timing);
@@ -258,6 +283,7 @@ static void run_restore(const char *image, uint32_t profile, const char *path)
     uint8_t *fresh;
     size_t saved_size = 0;
     size_t fresh_size = 0;
+    unsigned first = SAVE_AFTER_FIELDS;
     unsigned k;
 
     for (k = 0; k < FRESH_FIELDS; ++k) {
@@ -269,30 +295,84 @@ static void run_restore(const char *image, uint32_t profile, const char *path)
         die("the fresh machine already matches the saved state");
     }
     free(fresh);
-    memset(&loaded, 0, sizeof(loaded));
-    loaded.struct_size = sizeof(loaded);
-    loaded.version = GW_API_VERSION;
-    if (gw_set_state_data(machine, saved, saved_size, &loaded) != GW_OK) {
-        die("state load refused");
+    if (load) {
+        memset(&loaded, 0, sizeof(loaded));
+        loaded.struct_size = sizeof(loaded);
+        loaded.version = GW_API_VERSION;
+        if (gw_set_state_data(machine, saved, saved_size, &loaded) != GW_OK) {
+            die("state load refused");
+        }
+    } else {
+        first = FRESH_FIELDS;
     }
     free(saved);
-    for (k = SAVE_AFTER_FIELDS; k < SAVE_AFTER_FIELDS + TRACE_FIELDS; ++k) {
+    for (k = first; k < first + TRACE_FIELDS; ++k) {
         run_field(machine, &timing, k, 1);
     }
     gw_destroy(machine);
 }
 
+static void run_refuse(const char *image, uint32_t profile, const char *path,
+                       const char *flip)
+{
+    gw_timing_info timing;
+    gw_machine *machine = open_machine(image, profile, &timing);
+    gw_state_load_result loaded;
+    gw_status status;
+    uint8_t *offered;
+    uint8_t *before;
+    uint8_t *after;
+    size_t offered_size = 0;
+    size_t before_size = 0;
+    size_t after_size = 0;
+    unsigned k;
+
+    for (k = 0; k < REFUSE_AFTER_FIELDS; ++k) {
+        run_field(machine, &timing, k, 0);
+    }
+    offered = read_file(path, &offered_size);
+    if (strcmp(flip, "-") != 0) {
+        char *end = NULL;
+        unsigned long offset = strtoul(flip, &end, 10);
+
+        if (*flip == '\0' || *end != '\0' || offset < STATE_HEADER_SIZE ||
+            offset >= offered_size) {
+            die("flip offset is not a body byte");
+        }
+        offered[offset] = (uint8_t)(offered[offset] ^ 1u);
+    }
+    before = copy_state(machine, &before_size);
+    memset(&loaded, 0, sizeof(loaded));
+    loaded.struct_size = sizeof(loaded);
+    loaded.version = GW_API_VERSION;
+    status = gw_set_state_data(machine, offered, offered_size, &loaded);
+    if (status != loaded.status) {
+        die("returned status and result status differ");
+    }
+    after = copy_state(machine, &after_size);
+    printf("{\"status\":%" PRIu32 ",\"reason\":%" PRIu32 ",\"machine_unchanged\":%s}\n",
+           status, loaded.reason,
+           before_size == after_size && memcmp(before, after, before_size) == 0
+               ? "true" : "false");
+    free(offered);
+    free(before);
+    free(after);
+    gw_destroy(machine);
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 5) {
-        die("usage: sdk_restore save|restore <image> <auto|U|J|E> <state-file>");
-    }
-    if (strcmp(argv[1], "save") == 0) {
+    if (argc == 5 && strcmp(argv[1], "save") == 0) {
         run_save(argv[2], parse_profile(argv[3]), argv[4]);
-    } else if (strcmp(argv[1], "restore") == 0) {
-        run_restore(argv[2], parse_profile(argv[3]), argv[4]);
+    } else if (argc == 5 && strcmp(argv[1], "restore") == 0) {
+        run_restore(argv[2], parse_profile(argv[3]), argv[4], 1);
+    } else if (argc == 5 && strcmp(argv[1], "restore-skip") == 0) {
+        run_restore(argv[2], parse_profile(argv[3]), argv[4], 0);
+    } else if (argc == 6 && strcmp(argv[1], "refuse") == 0) {
+        run_refuse(argv[2], parse_profile(argv[3]), argv[4], argv[5]);
     } else {
-        die("unknown mode");
+        die("usage: sdk_restore save|restore|restore-skip|refuse "
+            "<image> <auto|U|J|E> <state-file> [flip-offset|-]");
     }
     return fflush(stdout) == 0 ? 0 : 2;
 }
