@@ -42,9 +42,10 @@ Linux. Each lane is recorded separately in
 other.
 
 Downloaded-byte adoption passed for v0.9.0 on macOS arm64 and hosted Linux. The
-v0.9.0 downloaded-image twin lanes reached the same decoded identity, field-hash
-checkpoint and save transition as their `.bin` twins; the macOS lane used the
-archive's own twin members and the hosted Linux lane used the committed twins.
+In both v0.9.0 downloaded-image lanes the `.smd` twin reached the same decoded
+identity, field-hash checkpoint and save transition as its `.bin` twin; neither
+lane ran the `.mdx` twin. The macOS lane used the archive's own twin members and
+the hosted Linux lane used the committed twins.
 The adapter state lane is proven on hosted Linux on downloaded bytes, and the
 macOS state lane is recorded as an explicit `unknown` because the downloaded
 macOS Desktop archive ships no `libretro_host`. Each lane is recorded separately

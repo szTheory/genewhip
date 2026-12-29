@@ -494,10 +494,10 @@ continuation, and the downloaded SDK's shipped consumer configured, built,
 linked and passed its CTest suite. The hosted Ubuntu 24.04 x86_64 lane
 ([run 51080690372, attempt 1](https://github.com/szTheory/genewhip/actions/runs/51080690372/attempts/1))
 built only `libretro_host` from the exact source checkout and passed the smoke,
-save-memory and mapper modes against the downloaded Linux core. The
-downloaded-image twin lanes reached the same decoded identity, field-hash
-checkpoint and save transition as their `.bin` twins on both hosts. Each lane
-is recorded separately in
+save-memory and mapper modes against the downloaded Linux core. In both
+downloaded-image lanes the `.smd` twin reached the same decoded identity,
+field-hash checkpoint and save transition as its `.bin` twin; neither lane ran
+the `.mdx` twin. Each lane is recorded separately in
 [`evidence/phase42-adoption.json`](../evidence/phase42-adoption.json),
 [`evidence/phase42-image-adoption-macos.json`](../evidence/phase42-image-adoption-macos.json)
 and
@@ -574,7 +574,7 @@ Downloaded-byte adoption passed for v0.9.0 on macOS arm64 and hosted Linux.
 The combined adoption outcome is `pass`. On macOS the digest-verified Desktop
 archive reproduced the save continuation and the mapper page checkpoints,
 the downloaded SDK's shipped consumer configured, built, linked and passed its
-CTest suite, and the downloaded image twin reached the same decoded identity,
+CTest suite, and the downloaded `.smd` twin reached the same decoded identity,
 field-hash checkpoint and save transition as its `.bin` twin. The adapter state
 lane is proven on hosted Ubuntu 24.04 x86_64 on downloaded bytes: the hosted
 lane ([run 51508686175, attempt 1](https://github.com/szTheory/genewhip/actions/runs/51508686175/attempts/1))
@@ -646,7 +646,7 @@ Downloaded-byte adoption passed for v0.9.1 on macOS arm64 and hosted Linux.
 The combined adoption outcome is `pass`. On macOS the digest-verified Desktop
 archive reproduced the save continuation and the mapper page checkpoints,
 the downloaded SDK's shipped consumer configured, built, linked and passed its
-CTest suite, and the downloaded image twin reached the same decoded identity,
+CTest suite, and the downloaded `.smd` twin reached the same decoded identity,
 field-hash checkpoint and save transition as its `.bin` twin. The adapter state
 lane is proven on hosted Ubuntu 24.04 x86_64 on downloaded bytes: the hosted
 lane built only `libretro_host` from the exact source checkout and ran the
@@ -758,19 +758,22 @@ Downloaded-byte adoption passed for v0.12.0 on macOS arm64 and hosted Linux.
 The combined adoption outcome is `pass`. The two host lanes are recorded
 separately and neither is promoted from the other.
 
-On macOS 26.6.2 arm64 the digest-verified Desktop archive reproduced the save
-continuation, the mapper page checkpoints and the recorded visible checkpoint,
-the downloaded SDK's shipped consumer configured, built, linked and passed its
-CTest suite, and the image twins from the downloaded archive reached the same
-decoded identity, field-hash checkpoint and save transition as their `.bin`
-twin through the downloaded `gw_headless`.
+On macOS arm64 (Darwin 25.6.0) the digest-verified Desktop archive reproduced
+the save continuation, the mapper page checkpoints and the recorded visible
+checkpoint, the downloaded SDK's shipped consumer configured, built, linked and
+passed its CTest suite, and the downloaded `gw_headless` ran the archive's
+`save.smd` twin to the same decoded identity, field-hash checkpoint and save
+transition as `save.bin`. The `save.mdx` member was hashed, not run.
 
 On hosted Ubuntu 24.04 x86_64 the downloaded core passed the smoke, save-memory,
 mapper, state, region-notice and region-state lanes
 ([`libretro-adoption.yml` run 52581467030, attempt 1](https://github.com/szTheory/genewhip/actions/runs/52581467030/attempts/1)).
-The committed image twins passed through the downloaded core and through
-`gw_headless`; that lane built `gw_headless` and `libretro_host` from the exact
-source checkout. The state lane used the `state-stress` fixture from the
+Of the committed image twins, `save.bin` and `save.smd` ran and `save.mdx` was
+hashed, not run. The downloaded core reported the same decoded identity for the
+two that ran. `gw_headless` took them to the same field-hash checkpoint and save
+transition; that lane built `gw_headless` and `libretro_host` from the exact
+source checkout, so the checkpoint and save transition were not checked through
+the downloaded core. The state lane used the `state-stress` fixture from the
 downloaded Desktop archive. The two region lanes used committed authored
 fixtures and cover the U-E-U region sequence and a region-E state restore.
 
