@@ -149,6 +149,12 @@ on an idle named host to refresh the committed report and baseline. A changed
 `performance-gate: FINDING: baseline-stale: ...` finding in the deterministic
 checks and fails closed under `--check-freshness`.
 
+Publication adds one more gate. `release.yml` refuses to publish when the
+baseline's measurement identity does not match the release source commit, or when
+its `review_by` date has passed. It runs `--check-release-source`, which reads
+that commit as data and measures nothing. The full `--check-freshness` runs
+locally on macOS arm64.
+
 ## v0.6.0 timing and resource evidence
 
 The v0.6.0 release re-measures the same three-title playable corpus on the exact

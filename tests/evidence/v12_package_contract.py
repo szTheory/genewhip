@@ -361,9 +361,53 @@ SCAN_SKIPPED_PREFIXES = ("evidence/", "tests/")
 SCAN_SKIPPED_FILES = ("scripts/release/spec.py",)
 
 
+ALIAS_DEFINITION = ("include/genewhip/genewhip.h",
+                    "#define GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED GW_LOAD_FLAG_REGION_PAL_NOTICE")
+# Matches both the flag identifier and the hyphenated manifest label.
+OLD_NAME = re.compile(r"pal[_-]timing[_-]unmodell?ed", re.IGNORECASE)
+PAL_WORD = re.compile(r"\b(?:pal|secam)\b", re.IGNORECASE)
+UNMODELLED = re.compile(r"\bunmodell?ed\b|\bnot modell?ed\b", re.IGNORECASE)
+
+
+def _prose_sentences(text: str):
+    """Yield `(line, sentence)` with line wrapping and comment markers removed.
+
+    A blank line, a list item and a table row each end a sentence, as does
+    closing punctuation.
+    """
+    words, start = [], 0
+    for number, raw in enumerate(text.splitlines() + [""], 1):
+        body = re.sub(r"^\s*(?://+|/\*+|\*+/?|#+|>+)", " ", raw)
+        body = body.replace("\\n", " ").replace('"', " ").strip()
+        if words and (not body or body.startswith(("- ", "|"))):
+            yield start, " ".join(words)
+            words = []
+        for word in body.split():
+            if not words:
+                start = number
+            words.append(word)
+            if word.rstrip(")]*_`'").endswith((".", "!", "?")):
+                yield start, " ".join(words)
+                words = []
+
+
 def pal_wording_problems(label: str, text: str) -> list:
     """Return one `label:line: reason` entry for each stale PAL statement."""
-    return []
+    problems = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        if (OLD_NAME.search(raw) and "deprecated" not in raw.lower()
+                and (label, " ".join(raw.split())) != ALIAS_DEFINITION):
+            problems.append(f"{label}:{number}: names the former flag as current")
+    excused = list(HISTORICAL_SENTENCES.get(label, ()))
+    for number, sentence in _prose_sentences(text):
+        if sentence in excused:
+            excused.remove(sentence)
+            continue
+        # The former name is judged above; do not count it as prose here.
+        prose = " ".join(word for word in sentence.split() if not OLD_NAME.search(word))
+        if PAL_WORD.search(prose) and UNMODELLED.search(prose):
+            problems.append(f"{label}:{number}: says PAL or SECAM is unmodelled")
+    return problems
 
 
 def check_pal_wording_controls() -> None:
@@ -377,6 +421,7 @@ def check_pal_wording_controls() -> None:
         ("a wrapped bad sentence", "docs/x.md", "SECAM and pal\ntiming are Not\nModelled.\n", 1),
         ("a wrapped bad comment", "src/x.c", "/* The PAL raster is not\n * modeled. */\n", 1),
         ("a split string literal", "scripts/x.py", '("PAL timing stays "\n "unmodelled.")\n', 1),
+        ("a wrapped bad quotation", "docs/x.md", "> PAL is not\n> modeled.\n", 1),
         ("a bare old identifier", "docs/x.md", f"Test {old.lower()} after loading.\n", 1),
         ("the old manifest label", "packaging/x.json", '"region-pal-timing-unmodeled"\n', 1),
         ("the alias outside the header", "src/x.h",
