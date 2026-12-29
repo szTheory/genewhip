@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Contracts for exact-source downloaded Linux Libretro qualification."""
 import contextlib
+import dataclasses
 import importlib.util
 import io
 import json
 import pathlib
 import hashlib
 import shutil
+import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -215,6 +218,384 @@ class V12DownloadContract(unittest.TestCase):
         record = json.loads(evidence_out.read_text())
         self.assertEqual((record["schema"], record["outcome"], record["blocker"]),
                          ("genewhip-v12-delivery-v1", "failed", "output-path-outside-build"))
+
+
+ADOPTER = ROOT / "scripts" / "release" / "adopt.py"
+REGION_FIXTURES = ("fixtures/triage-controls/region-pal.bin",
+                   "tests/devices/roms/region-E.bin",
+                   "tests/devices/roms/region-U.bin")
+
+
+def load_module(name, path):
+    module_spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def tar_tree(archive, files, executable=()):
+    """Write a gzip tar of ``{member name: bytes}``."""
+    with tarfile.open(archive, "w:gz") as bundle:
+        for name, data in sorted(files.items()):
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            member.mode = 0o755 if name in executable else 0o644
+            bundle.addfile(member, io.BytesIO(data))
+
+
+def adoption_release(root, version, source_sha, runner, consumer_version=None):
+    """A synthetic verified download: eleven digests, three archives, one record."""
+    download = root / f"download-{version}"
+    download.mkdir()
+    desktop = f"genewhip-{version}-playable-preview-macos-arm64.tar.gz"
+    linux = f"genewhip-{version}-linux-x86_64-libretro.tar.gz"
+    sdk = f"genewhip-{version}-sdk-diagnostic-darwin-arm64.tar.gz"
+    fixtures = "share/genewhip/fixtures/"
+    files = {"bin/gw_headless": runner, "bin/genewhip-desktop": runner,
+             fixtures + "battery-save-v1/save.bin": b"save-fixture",
+             fixtures + "sega-mapper-v1/mapper.bin": b"mapper-fixture",
+             fixtures + "state-stress/state-stress.bin": b"state-stress-fixture"}
+    files["share/genewhip/manifest.json"] = json.dumps({"fixtures": [
+        {"id": identity, "sha256": digest(files[fixtures + member])}
+        for identity, member in (
+            ("genewhip-battery-save-v1", "battery-save-v1/save.bin"),
+            ("genewhip-sega-mapper-v1", "sega-mapper-v1/mapper.bin"),
+            ("genewhip-state-stress-v1", "state-stress/state-stress.bin"))]}).encode()
+    files["checksums.json"] = json.dumps(
+        {name: digest(files[name]) for name in ("bin/gw_headless",
+                                                "bin/genewhip-desktop")}).encode()
+    prefix = desktop[:-len(".tar.gz")]
+    tar_tree(download / desktop, {f"{prefix}/{name}": data for name, data in files.items()},
+             executable={f"{prefix}/bin/gw_headless", f"{prefix}/bin/genewhip-desktop"})
+    module = b"downloaded-module"
+    tar_tree(download / linux, {"genewhip_libretro.so": module})
+    consumer = (f"find_package(Genewhip {consumer_version or version} "
+                "EXACT CONFIG REQUIRED)\n").encode()
+    sdk_prefix = sdk[:-len(".tar.gz")]
+    tar_tree(download / sdk, {
+        f"{sdk_prefix}/share/genewhip/consumer/CMakeLists.txt": consumer,
+        f"{sdk_prefix}/share/genewhip/diagnostic.bin": b"diagnostic"})
+    qualification = linux + ".qualification.json"
+    (download / qualification).write_text(json.dumps({
+        "schema": "genewhip-libretro-qualification-v1", "outcome": "pass",
+        "version": version, "source_revision": source_sha,
+        "archive_sha256": digest((download / linux).read_bytes()),
+        "members": [{"name": "genewhip_libretro.so", "sha256": digest(module)}]}))
+    names = [desktop, linux, sdk]
+    names += [name + suffix for name in (desktop, linux, sdk)
+              for suffix in (".sha256", ".qualification.json")]
+    names += ["inventory.json", "SHA256SUMS"]
+    digests = {name: digest((download / name).read_bytes())
+               if (download / name).is_file() else digest(name.encode()) for name in names}
+    record = root / f"delivery-{version}.json"
+    record.write_text(json.dumps({
+        "schema": "genewhip-v12-delivery-v1" if version == "0.12.0" else
+                  "genewhip-v09-delivery-v1",
+        "outcome": "qualified", "downloaded_bytes": "verified", "version": version,
+        "release_tag": "v" + version, "source_sha": source_sha,
+        "repository": "szTheory/genewhip", "asset_digests": digests}))
+    return record, download
+
+
+def source_checkout(root, members):
+    """A committed source tree holding authored fixture stand-ins."""
+    tree = root / "source"
+    tree.mkdir()
+    for member in members:
+        path = tree / member
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(member.encode())
+    git = ["git", "-C", str(tree), "-c", "core.hooksPath=/dev/null",
+           "-c", "commit.gpgsign=false", "-c", "user.name=contract",
+           "-c", "user.email=contract@invalid"]
+    for arguments in (["init", "-q"], ["add", "-A"],
+                      ["commit", "-q", "--allow-empty", "-m", "fixtures"]):
+        subprocess.run(git + arguments, check=True, capture_output=True, timeout=60)
+    sha = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True,
+                         text=True, timeout=60).stdout.strip()
+    return tree, sha
+
+
+def fake_libretro_host(root, failing=()):
+    """A host that logs its arguments and passes every mode outside ``failing``."""
+    log = root / "host-calls.jsonl"
+    host = root / "libretro_host"
+    host.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, pathlib, sys\n"
+        f"with open({str(log)!r}, 'a') as handle:\n"
+        "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "rom = pathlib.Path(sys.argv[3]).name\n"
+        f"if (sys.argv[1], rom) in {set(failing)!r}:\n"
+        "    print('FAIL: refused'); sys.exit(1)\n"
+        "print('PASS: ' + sys.argv[1])\n")
+    host.chmod(0o755)
+    return host, log
+
+
+class AdopterContract(unittest.TestCase):
+    """One adopter serves 0.9.1 and 0.12.0 and fails closed elsewhere."""
+
+    def adopter(self):
+        self.assertTrue(ADOPTER.is_file(), "scripts/release/adopt.py does not exist")
+        return importlib.import_module("scripts.release.adopt")
+
+    def temporary(self):
+        temporary = tempfile.TemporaryDirectory(prefix="gw-adopter-")
+        self.addCleanup(temporary.cleanup)
+        return pathlib.Path(temporary.name).resolve()
+
+    def run_cli(self, adopt, *argv):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "argv", ["adopt.py", *map(str, argv)]), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                code = adopt.main()
+            except SystemExit as error:
+                code = error.code
+        return code, stdout.getvalue() + stderr.getvalue()
+
+    def linux_lane(self, adopt, root, version, tree, sha, failing=()):
+        record, download = adoption_release(root, version, sha, b"#!/bin/sh\nexit 0\n")
+        host, log = fake_libretro_host(root, failing)
+        out = root / f"linux-{version}.json"
+        with mock.patch.object(adopt, "SCRATCH_PARENT", root / "scratch"), \
+                mock.patch.object(adopt.platform, "system", return_value="Linux"), \
+                mock.patch.object(adopt.platform, "machine", return_value="x86_64"), \
+                mock.patch.object(adopt, "build_libretro_host", return_value=host) as build:
+            code, text = self.run_cli(
+                adopt, "--version", version, "--linux", "--release-evidence", record,
+                "--download-dir", download, "--source-tree", tree, "--out", out)
+        calls = [json.loads(line) for line in log.read_text().splitlines()] \
+            if log.exists() else []
+        written = json.loads(out.read_text()) if out.exists() else None
+        return code, text, written, calls, build
+
+    def macos_lane(self, adopt, root, sha, consumer_version=None):
+        fixtures = load_module("gw_adopter_runner_fixtures",
+                               ROOT / "tests/evidence/v09_adoption_contract.py")
+        runner_path = root / "runner"
+        fixtures.write_fake_runner(runner_path)
+        record, download = adoption_release(root, "0.12.0", sha, runner_path.read_bytes(),
+                                            consumer_version)
+        out = root / "macos.json"
+        real = adopt.run_command
+
+        def run_command(command, env, timeout=180):
+            if str(command[0]) in ("cmake", "ctest"):
+                return subprocess.CompletedProcess(command, 0, b"", b"")
+            return real(command, env, timeout)
+
+        with mock.patch.object(adopt, "SCRATCH_PARENT", root / "scratch"), \
+                mock.patch.object(adopt.platform, "system", return_value="Darwin"), \
+                mock.patch.object(adopt.platform, "machine", return_value="arm64"), \
+                mock.patch.object(adopt, "run_command", side_effect=run_command), \
+                mock.patch.object(adopt, "expected_save_values",
+                                  return_value=fixtures.expected_save_values()), \
+                mock.patch.object(adopt, "expected_mapper_values",
+                                  return_value=fixtures.expected_mapper_values()):
+            code, text = self.run_cli(
+                adopt, "--version", "0.12.0", "--macos", "--release-evidence", record,
+                "--download-dir", download, "--out", out)
+        return code, text, json.loads(out.read_text()) if out.exists() else None
+
+    def test_adopter_resolves_the_frozen_v091_constants(self):
+        adopt = self.adopter()
+        frozen = dataclasses.asdict(importlib.import_module(
+            "scripts.release.adopt_v091").V091_ADOPT)
+        spec = adopt.adopt_spec("0.9.1")
+        resolved = dataclasses.asdict(spec)
+        self.assertEqual(resolved.pop("scratch_root"),
+                         ROOT / "build" / "release-verify" / "v0.9.1")
+        frozen.pop("scratch_root")
+        self.assertEqual(resolved, frozen)
+        self.assertEqual(adopt.default_download_dir(spec),
+                         ROOT / "build" / "release-verify" / "v0.9.1" / "downloaded-release")
+
+    def test_adopter_resolves_v12_archive_names_and_schemas(self):
+        adopt = self.adopter()
+        spec = adopt.adopt_spec("0.12.0")
+        self.assertEqual(
+            (spec.release_tag, spec.desktop_archive, spec.desktop_prefix, spec.linux_archive,
+             spec.sdk_archive, spec.linux_qualification),
+            ("v0.12.0", "genewhip-0.12.0-playable-preview-macos-arm64.tar.gz",
+             "genewhip-0.12.0-playable-preview-macos-arm64",
+             "genewhip-0.12.0-linux-x86_64-libretro.tar.gz",
+             "genewhip-0.12.0-sdk-diagnostic-darwin-arm64.tar.gz",
+             "genewhip-0.12.0-linux-x86_64-libretro.tar.gz.qualification.json"))
+        self.assertEqual(
+            (spec.delivery_schema, spec.macos_schema, spec.linux_schema, spec.combined_schema,
+             spec.expected_asset_count, spec.require_state_lane),
+            ("genewhip-v12-delivery-v1", "genewhip-v12-adoption-macos-v1",
+             "genewhip-v12-adoption-linux-v1", "genewhip-v12-adoption-v1", 11, True))
+        self.assertEqual(spec.scratch_root, ROOT / "build" / "release-verify" / "v0.12.0")
+
+    def test_adopter_refuses_unsupported_versions(self):
+        adopt = self.adopter()
+        for version in ("0.8.0", "0.9.0", "9.9.9"):
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(adopt.AdoptionError,
+                                            "^release-version-not-supported"):
+                    adopt.adopt_spec(version)
+                code, text = self.run_cli(adopt, "--version", version, "--validate",
+                                          "--evidence", "unused.json")
+                self.assertEqual(code, 2, text)
+        code, text = self.run_cli(adopt, "--validate", "--evidence", "unused.json")
+        self.assertEqual(code, 2, text)
+        self.assertIn("--version", text)
+
+    def test_adopter_requires_a_release_record_from_the_caller(self):
+        adopt = self.adopter()
+        root = self.temporary()
+        for mode in ("--macos", "--linux", "--linux-blocked"):
+            with self.subTest(mode=mode):
+                code, text = self.run_cli(adopt, "--version", "0.12.0", mode,
+                                          "--out", root / "out.json")
+                self.assertEqual(code, 2, text)
+                self.assertIn("--release-evidence", text)
+        self.assertFalse((root / "out.json").exists())
+
+    def test_v12_linux_lane_runs_the_region_modes_on_committed_fixtures(self):
+        adopt = self.adopter()
+        root = self.temporary()
+        tree, sha = source_checkout(root, REGION_FIXTURES)
+        code, text, record, calls, build = self.linux_lane(adopt, root, "0.12.0", tree, sha)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(build.call_args.args[0], tree)
+        self.assertEqual([call[0] for call in calls],
+                         ["smoke", "save-memory", "mapper", "state", "region-notice", "state"])
+        self.assertEqual(len({call[1] for call in calls}), 1, "one downloaded module")
+        self.assertEqual(calls[4][2:], [str(tree / member) for member in REGION_FIXTURES])
+        self.assertEqual(calls[5][2:], [str(tree / REGION_FIXTURES[1])])
+        self.assertEqual(record["outcome"], "pass")
+        origins = {name: lane["fixture_origin"] for name, lane in record["lanes"].items()}
+        downloaded = dict.fromkeys(("smoke", "save_memory", "mapper", "state"),
+                                   "downloaded-desktop-archive")
+        self.assertEqual(origins, {**downloaded, "region_notice": "committed-authored",
+                                   "region_state": "committed-authored"})
+        self.assertEqual(
+            (record["region"]["fixture_origin"], record["region"]["notice"],
+             record["region"]["restore"]), ("committed-authored", "pass", "pass"))
+        self.assertEqual(record["region"]["fixtures"],
+                         {member: digest(member.encode()) for member in REGION_FIXTURES})
+
+    def test_v12_linux_region_failure_fails_the_record(self):
+        adopt = self.adopter()
+        for label, failing, key in (
+                ("notice", ("region-notice", "region-pal.bin"), "notice"),
+                ("restore", ("state", "region-E.bin"), "restore")):
+            with self.subTest(lane=label):
+                root = self.temporary()
+                tree, sha = source_checkout(root, REGION_FIXTURES)
+                code, text, record, _, _ = self.linux_lane(
+                    adopt, root, "0.12.0", tree, sha, failing=(failing,))
+                self.assertEqual(code, 1, text)
+                self.assertEqual((record["outcome"], record["region"][key]), ("fail", "fail"))
+                self.assertEqual(record["state"]["save_load"], "pass",
+                                 "the downloaded state lane is reported on its own")
+
+    def test_v12_linux_lane_blocks_a_source_tree_without_a_region_fixture(self):
+        adopt = self.adopter()
+        for member in REGION_FIXTURES:
+            for change, blocker in (("remove", "source-tree-fixture-missing:"),
+                                    ("edit", "source-tree-fixture-not-committed:")):
+                with self.subTest(member=member, change=change):
+                    root = self.temporary()
+                    tree, sha = source_checkout(root, REGION_FIXTURES)
+                    if change == "remove":
+                        (tree / member).unlink()
+                    else:
+                        (tree / member).write_bytes(b"local edit")
+                    code, text, record, calls, build = self.linux_lane(
+                        adopt, root, "0.12.0", tree, sha)
+                    self.assertEqual(code, 1, text)
+                    self.assertIn("BLOCKED: " + blocker + member, text)
+                    self.assertIsNone(record)
+                    self.assertEqual(calls, [])
+                    build.assert_not_called()
+
+    def test_v091_linux_lane_keeps_the_four_downloaded_lanes(self):
+        adopt = self.adopter()
+        root = self.temporary()
+        tree, sha = source_checkout(root, ())
+        code, text, record, calls, _ = self.linux_lane(adopt, root, "0.9.1", tree, sha)
+        self.assertEqual(code, 0, text)
+        self.assertEqual([call[0] for call in calls],
+                         ["smoke", "save-memory", "mapper", "state"])
+        self.assertEqual(set(record["lanes"]), {"smoke", "save_memory", "mapper", "state"})
+        self.assertNotIn("region", record)
+        self.assertEqual(record["schema"], "genewhip-v091-adoption-linux-v1")
+
+    def test_v12_combined_record_keeps_state_unknown_and_region_origin(self):
+        adopt = self.adopter()
+        root = self.temporary()
+        tree, sha = source_checkout(root, REGION_FIXTURES)
+        code, text, macos = self.macos_lane(adopt, root, sha)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(macos["schema"], "genewhip-v12-adoption-macos-v1")
+        self.assertEqual(macos["state"]["outcome"], "unknown")
+        self.assertIn("libretro_host", macos["state"]["reason"])
+        self.assertNotIn("region", macos)
+        self.assertEqual(macos["sdk"]["consumer_request"],
+                         "find_package(Genewhip 0.12.0 EXACT CONFIG REQUIRED)")
+        linux_root = root / "linux"
+        linux_root.mkdir()
+        code, text, linux, _, _ = self.linux_lane(adopt, linux_root, "0.12.0", tree, sha)
+        self.assertEqual(code, 0, text)
+        # Both hosts adopt one asset set; the two synthetic sets differ only in bytes.
+        linux["asset_digests"] = macos["asset_digests"]
+        (root / "linux.json").write_text(json.dumps(linux))
+        code, text = self.run_cli(
+            adopt, "--version", "0.12.0", "--combine", "--macos-record", root / "macos.json",
+            "--linux-record", root / "linux.json", "--out", root / "combined.json")
+        self.assertEqual(code, 0, text)
+        combined = json.loads((root / "combined.json").read_text())
+        self.assertEqual(combined["lanes"]["linux"]["region"], linux["region"])
+        self.assertNotIn("region", combined["lanes"]["macos"])
+        self.assertEqual(combined["lanes"]["macos"]["state"]["outcome"], "unknown")
+        code, text = self.run_cli(adopt, "--version", "0.12.0", "--validate",
+                                  "--evidence", root / "combined.json")
+        self.assertEqual(code, 0, text)
+        for label, region in (("absent", None),
+                              ("failed", dict(linux["region"], restore="fail")),
+                              ("relabelled", dict(linux["region"],
+                                                  fixture_origin="downloaded-desktop-archive"))):
+            with self.subTest(region=label):
+                broken = json.loads(json.dumps(combined))
+                if region is None:
+                    del broken["lanes"]["linux"]["region"]
+                else:
+                    broken["lanes"]["linux"]["region"] = region
+                self.assertEqual(adopt.validate_combined(broken, adopt.adopt_spec("0.12.0")),
+                                 ["combined-linux-region-not-passed"])
+
+    def test_v12_macos_lane_refuses_a_consumer_for_another_version(self):
+        adopt = self.adopter()
+        root = self.temporary()
+        code, text, record = self.macos_lane(adopt, root, "a" * 40, consumer_version="0.9.1")
+        self.assertEqual(code, 1, text)
+        self.assertIn("BLOCKED: downloaded SDK consumer does not request version 0.12.0", text)
+        self.assertIsNone(record)
+
+    def test_v12_linux_blocked_record_keeps_every_lane_unknown(self):
+        adopt = self.adopter()
+        root = self.temporary()
+        record, download = adoption_release(root, "0.12.0", "a" * 40, b"#!/bin/sh\n")
+        out = root / "blocked.json"
+        code, text = self.run_cli(
+            adopt, "--version", "0.12.0", "--linux-blocked", "--release-evidence", record,
+            "--download-dir", download, "--blocker", "no hosted runner", "--out", out)
+        self.assertEqual(code, 1, text)
+        written = json.loads(out.read_text())
+        self.assertEqual(set(written["lanes"]), {"smoke", "save_memory", "mapper", "state",
+                                                 "region_notice", "region_state"})
+        self.assertEqual({lane["outcome"] for lane in written["lanes"].values()}, {"unknown"})
+        self.assertEqual((written["region"]["notice"], written["region"]["restore"]),
+                         ("unknown", "unknown"))
 
 
 def qualified_delivery_record():
