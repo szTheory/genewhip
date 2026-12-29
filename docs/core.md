@@ -48,10 +48,15 @@ public-client cases (840 requested fields) plus a separate 720-field scenario. T
 is bounded evidence for that guest and profile; broad game compatibility remains
 unproven.
 
-The explicit profile is Model 1 VA3 NTSC-U, pre-TMSS. The nominal 53,693,175 Hz
-master clock and CPU divider 7 are emulator conventions. Zeroed cold RAM and
-registers are deterministic Genewhip policies, not power-on hardware claims.
-No firmware, TMSS bypass, environment configuration or runtime dependency is used.
+The core models Model 1 VA3, pre-TMSS, under one of three region profiles: U, J
+or E. A caller requests one explicitly or asks for AUTO, which resolves it from
+the cartridge header (see the integrator contract below). U and J use a nominal
+53,693,175 Hz master clock. E runs as PAL at a nominal 53,203,424 Hz.
+`GW_MASTER_HZ` is the U/J value; read a loaded title's clock from
+`gw_get_timing`. These clocks and the CPU divider 7 are emulator conventions.
+Zeroed cold RAM and registers are deterministic Genewhip policies, not power-on
+hardware claims. No firmware, TMSS bypass, environment configuration or runtime
+dependency is used.
 
 ## Integrator contract (API 13)
 
