@@ -669,8 +669,8 @@ are in [`evidence/phase48-v091-release.json`](../evidence/phase48-v091-release.j
 
 v0.12.0 selects the cartridge region (U, J or E) from the header; a blank header
 selects U, and E runs as PAL, with 313 lines per field at about 49.70 fields per
-second. It ships API 13 and the same three package kinds and eleven assets as
-v0.9.1 under the `genewhip-0.12.0-` archive names: the macOS arm64 SDL-free
+second. It ships API 13. It has the same three package kinds and eleven assets
+as v0.9.1, under the `genewhip-0.12.0-` archive names: the macOS arm64 SDL-free
 SDK/diagnostic archive, the macOS arm64 SDL3 Desktop archive and the Linux
 x86_64 Libretro core archive, each with a checksum sidecar and a qualification
 receipt, bound by `inventory.json` and `SHA256SUMS`. It is a limited preview and
@@ -763,16 +763,16 @@ continuation, the mapper page checkpoints and the recorded visible checkpoint,
 the downloaded SDK's shipped consumer configured, built, linked and passed its
 CTest suite, and the image twins from the downloaded archive reached the same
 decoded identity, field-hash checkpoint and save transition as their `.bin`
-twin.
+twin through the downloaded `gw_headless`.
 
 On hosted Ubuntu 24.04 x86_64 the downloaded core passed the smoke, save-memory,
-mapper, state, region-notice and region-state lanes, and the committed image
-twins passed against it
+mapper, state, region-notice and region-state lanes
 ([`libretro-adoption.yml` run 52581467030, attempt 1](https://github.com/szTheory/genewhip/actions/runs/52581467030/attempts/1)).
-The lane built `libretro_host` from the exact source checkout. The state lane
-used the `state-stress` fixture from the downloaded Desktop archive; the two
-region lanes used committed authored fixtures, and cover the U-E-U region
-sequence and a region-E state restore.
+The committed image twins passed through the downloaded core and through
+`gw_headless`; that lane built `gw_headless` and `libretro_host` from the exact
+source checkout. The state lane used the `state-stress` fixture from the
+downloaded Desktop archive. The two region lanes used committed authored
+fixtures and cover the U-E-U region sequence and a region-E state restore.
 
 Save-state restore and NTSC/PAL timing on macOS arm64 were checked separately
 through the downloaded SDK, not through a libretro host. For an authored
