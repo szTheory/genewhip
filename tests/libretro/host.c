@@ -2006,6 +2006,11 @@ static void run_state(libretro_api *api, const char *rom_path)
         uint8_t no_sram_rom[1024];
 
         build_no_sram_rom(no_sram_rom);
+        /* Share the loaded cartridge's region field so that only its identity
+         * differs: a Europe state offered to a blank header is refused for its
+         * profile before the identity gate is reached. */
+        CHECK(rom_size >= 0x1F3u, "the state fixture carries a region field");
+        memcpy(no_sram_rom + 0x1F0u, rom + 0x1F0u, 3u);
         api->unload_game();
         game = memory_game(no_sram_rom, sizeof(no_sram_rom));
         CHECK(api->load_game(&game),

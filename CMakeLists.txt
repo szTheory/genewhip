@@ -341,6 +341,12 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin")
     set_tests_properties(libretro_state PROPERTIES TIMEOUT 30)
+    # The downloaded-core adoption lane runs the same mode on the PAL image.
+    add_test(NAME libretro_state_region_e COMMAND libretro_host
+      state
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin")
+    set_tests_properties(libretro_state_region_e PROPERTIES TIMEOUT 30)
     add_test(NAME libretro_state_save_ram COMMAND libretro_host
       state-save-ram
       "$<TARGET_FILE:genewhip_libretro>"
