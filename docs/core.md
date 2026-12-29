@@ -460,10 +460,10 @@ checked (`INVALID_STACK_VECTOR`), then the reset PC (`INVALID_RESET_VECTOR`), th
 the Sega mapper size gate (`MAPPER_SIZE_UNSUPPORTED`), then the documented region
 declaration, and finally an allocation failure is `MEMORY` with `GW_ERROR_MEMORY`.
 A Europe declaration is admitted with `GW_LOAD_FLAG_REGION_PAL_NOTICE`; selected
-E reports the executable PAL V28 tuple. A blank or all-zero region field falls
-back to U. A field outside the matrix that v0.9.1 loaded still loads under the
-rule above, and a field that holds only `0`, `2`, `8` or `A` (either case) stays
-refused. A malformed declaration rejects with `REGION_PROFILE_UNSUPPORTED` at
+E reports the executable PAL V28 tuple. A region field holding only spaces and
+NUL bytes (`0x00`) is blank, and AUTO resolves it to U. A field outside the matrix
+that v0.9.1 loaded still loads under the rule above, and a field that holds only
+`0`, `2`, `8` or `A` (either case) stays refused. A malformed declaration rejects with `REGION_PROFILE_UNSUPPORTED` at
 the cartridge stage, before explicit override. The check reads
 `[0x1F0,0x1F3)`. Length and
 oddness are checked before the vectors are read and before any allocation, so
