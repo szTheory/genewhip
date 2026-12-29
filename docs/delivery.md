@@ -665,6 +665,146 @@ The release remains unsigned and unnotarized. The source-bound release record,
 the eleven asset digests and every remaining unproven claim and named unknown
 are in [`evidence/phase48-v091-release.json`](../evidence/phase48-v091-release.json).
 
+## v0.12.0 prerelease documentation
+
+v0.12.0 selects the cartridge region (U, J or E) from the header; a blank header
+selects U, and E runs as PAL, with 313 lines per field at about 49.70 fields per
+second. It ships API 13. It has the same three package kinds and eleven assets
+as v0.9.1, under the `genewhip-0.12.0-` archive names: the macOS arm64 SDL-free
+SDK/diagnostic archive, the macOS arm64 SDL3 Desktop archive and the Linux
+x86_64 Libretro core archive, each with a checksum sidecar and a qualification
+receipt, bound by `inventory.json` and `SHA256SUMS`. It is a limited preview and
+is unsigned and unnotarized.
+
+Upgrading from v0.9.1:
+
+- Back up your save states before updating. Whether a frontend's automatic save
+  can overwrite a state that this release refuses to load is unverified.
+- v0.9.1 ran every title as NTSC-U, so its save states restore under region U.
+  Under automatic selection, a title whose header selects J or E refuses them.
+- In libretro frontends, set the core option `genewhip_region` (`auto`, `U`, `J`
+  or `E`; default `auto`) to `U`, preferably as a per-game override. It is applied
+  when content loads, not on reset. See [libretro](libretro.md).
+- The desktop runner and `gw_headless` take `--region auto|U|J|E`.
+
+Limitations:
+
+- 240-line (V30) video mode is not implemented and stops the machine, including
+  in PAL. If a PAL game freezes, set region `U`.
+- A region header that holds only `0`, `2`, `8` or `A` (either case) is refused,
+  and choosing a region does not override this.
+- Save-state revisions are per region profile: U and J write 1, E writes 2.
+- Input logs do not record the region. Replay a log under the region it was
+  recorded with; use U for a log recorded with v0.9.1.
+- PAL performance is unmeasured.
+- PAL timing follows emulator and community references; the 313-line count has
+  not been measured on hardware.
+- The behaviour of the region option in a real frontend is unverified.
+- Physical hardware behaviour remains unknown.
+- Whole-game compatibility, physical display and audio quality, latency and
+  unmeasured platforms remain unproven, and no cycle-accuracy claim is made.
+- All 43 private commercial named rows remain unknown (reason:
+  private-rom-not-available) and are not a compatibility pass.
+- Save states are implemented for the admitted MIT fixtures; rewind and
+  run-ahead remain deferred.
+- The Genesis read-modify-write write-completion behaviour of TAS remains
+  unknown.
+- Interlace mode 1, the window left-boundary disfigurement bug, the
+  VRAM-copy/sprite-cache corruption asymmetry, the line-224 HINT/VINT race
+  fallback, a per-tick H table, CRAM mid-line effects and 128 KiB VRAM remain
+  unknown.
+- The Phase 12 desktop stock-RetroArch lanes remain owner-deferred human items
+  and are unknown.
+- MDX support is emulator-derived and declared approximate; it is not proven
+  against a real MDX file.
+- The serial and Z80 word lanes are measured-secondary and declared approximate.
+- The two European post-fix observations are no-black-frame-hypothesis
+  observations and are never compatibility passes.
+- Some relative links in the packaged documentation pages, for example to
+  `video.md`, do not resolve inside the archives.
+
+### Published v0.12.0 release
+
+The [v0.12.0 prerelease](https://github.com/szTheory/genewhip/releases/tag/v0.12.0)
+was published from source commit
+[`220507cd7b39242cb1cce0307ed8e82d499f546b`](https://github.com/szTheory/genewhip/commit/220507cd7b39242cb1cce0307ed8e82d499f546b),
+whose tree is `e45711d0d8374bfa0190b8c35530e91f27fd8333`. Exact-source
+qualification passed as
+[`ci.yml` run 52559668018, attempt 1](https://github.com/szTheory/genewhip/actions/runs/52559668018/attempts/1);
+the publisher ran as
+[`release.yml` run 52580700231, attempt 1](https://github.com/szTheory/genewhip/actions/runs/52580700231/attempts/1).
+Downloaded-byte qualification recorded `qualified` with `downloaded_bytes`
+verified and `release_signature_status` `unsigned_and_unnotarized`. The
+`v0.12.0` tag resolves to the same commit, so the qualified source and the
+published source are identical.
+
+The release carries eleven digest-bound files:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `8bb6e789bab10574db41d7570ba42edf867ccf100af98d62ed6d6fe4a3bfc73a` |
+| `genewhip-0.12.0-linux-x86_64-libretro.tar.gz` | `62f10d3463776117d793b75fa835887ce2e3c17ef5ddfe2b00eb0dbfd8ae5553` |
+| `genewhip-0.12.0-linux-x86_64-libretro.tar.gz.qualification.json` | `16f177525322fe72de6d275a21ed696c46a5b8313045e9fe51c1c2319266c301` |
+| `genewhip-0.12.0-linux-x86_64-libretro.tar.gz.sha256` | `f187181eb3555863734a5f889617b883483d7ce327e89a5f24ebc1b5b37e8a9a` |
+| `genewhip-0.12.0-playable-preview-macos-arm64.tar.gz` | `236f4c91f1102af202b31981637dbcc67e18e46ff7ff77bbf5490506982612a5` |
+| `genewhip-0.12.0-playable-preview-macos-arm64.tar.gz.qualification.json` | `971cd7210fe2206325e4d579ac0a431c5c3b037c0d0cd3b6d606024af76ecfbf` |
+| `genewhip-0.12.0-playable-preview-macos-arm64.tar.gz.sha256` | `f526d220e8734bae063eca06af75aa6110f803f4ed20936a1f5589c3ef85c318` |
+| `genewhip-0.12.0-sdk-diagnostic-darwin-arm64.tar.gz` | `39c43ae7611f1914126bb8f45ea397d15ed1ee57b8139e9e824fc711629e6f0b` |
+| `genewhip-0.12.0-sdk-diagnostic-darwin-arm64.tar.gz.qualification.json` | `0fb200ce65e559c21d144d1ddfbde55454c165af625fce58a32bb3a36d795343` |
+| `genewhip-0.12.0-sdk-diagnostic-darwin-arm64.tar.gz.sha256` | `06def4ef8c7a925d6feb2e43f7112964d5521e7795f5e89a0a793094debfcf90` |
+| `inventory.json` | `49dfc28bef5b54dd1eb9aeb4c218c8a27d794c47f099ea02901ee5eed0e74874` |
+
+Downloaded-byte adoption passed for v0.12.0 on macOS arm64 and hosted Linux.
+The combined adoption outcome is `pass`. The two host lanes are recorded
+separately and neither is promoted from the other.
+
+On macOS 26.6.2 arm64 the digest-verified Desktop archive reproduced the save
+continuation, the mapper page checkpoints and the recorded visible checkpoint,
+the downloaded SDK's shipped consumer configured, built, linked and passed its
+CTest suite, and the image twins from the downloaded archive reached the same
+decoded identity, field-hash checkpoint and save transition as their `.bin`
+twin through the downloaded `gw_headless`.
+
+On hosted Ubuntu 24.04 x86_64 the downloaded core passed the smoke, save-memory,
+mapper, state, region-notice and region-state lanes
+([`libretro-adoption.yml` run 52581467030, attempt 1](https://github.com/szTheory/genewhip/actions/runs/52581467030/attempts/1)).
+The committed image twins passed through the downloaded core and through
+`gw_headless`; that lane built `gw_headless` and `libretro_host` from the exact
+source checkout. The state lane used the `state-stress` fixture from the
+downloaded Desktop archive. The two region lanes used committed authored
+fixtures and cover the U-E-U region sequence and a region-E state restore.
+
+Save-state restore and NTSC/PAL timing on macOS arm64 were checked separately
+through the downloaded SDK, not through a libretro host. For an authored
+region-U image, an authored region-E image and the `state-stress` fixture from
+the downloaded Desktop archive, a state saved by one process and restored in a
+second gave the same four-field trace and the same whole machine state. A
+region-E state offered to its image forced to U, a region-U state offered to the
+region-E image, a state for a different ROM and a state with a bad checksum were
+each refused, leaving the machine unchanged. NTSC ran at 53693175 Hz with 262 lines and 896040 ticks per
+field, and PAL at 53203424 Hz with 313 lines and 1070460 ticks; these are values
+of the deterministic model, not hardware measurements. The macOS libretro state
+lane is an explicit `unknown` because the downloaded macOS Desktop archive ships
+no `libretro_host`, and the SDK result is not promoted into that lane.
+
+The records are
+[`evidence/v12-release.json`](../evidence/v12-release.json),
+[`evidence/v12-adoption.json`](../evidence/v12-adoption.json),
+[`evidence/v12-adoption-macos.json`](../evidence/v12-adoption-macos.json),
+[`evidence/v12-adoption-linux.json`](../evidence/v12-adoption-linux.json),
+[`evidence/v12-image-adoption-macos.json`](../evidence/v12-image-adoption-macos.json),
+[`evidence/v12-image-adoption-linux.json`](../evidence/v12-image-adoption-linux.json)
+and
+[`evidence/v12-sdk-restore-macos.json`](../evidence/v12-sdk-restore-macos.json).
+
+The release remains unsigned and unnotarized. The release record holds the
+source identity, the eleven asset digests and every remaining unproven claim and
+named unknown.
+
+A published release is never corrected by replacing or deleting its assets or
+tag. A bad release gets a warning on its release page and in these docs,
+followed by a new patch version.
+
 ## Local repository preflight
 
 ### Phase 7 v0.2 sanitized source preparation

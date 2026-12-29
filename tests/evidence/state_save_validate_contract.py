@@ -59,6 +59,11 @@ EXEMPTIONS = (
      "the gate serializes the base and mutated machines to locate body bytes by "
      "diff and repairs the CRC, so it deliberately produces bytes that must not "
      "validate"),
+    ("tests/evidence/v12_sdk_restore.c",
+     "the probe links a downloaded SDK and includes only its public header, so it "
+     "cannot use state_save_and_validate (which needs src/state.h); "
+     "v12_sdk_restore.py loads every file it saves in a second process and "
+     "requires the same continuation and whole state"),
 )
 
 WRITER_PATTERNS = (

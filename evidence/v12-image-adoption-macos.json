@@ -1,0 +1,320 @@
+{
+  "archive": {
+    "members": [
+      {
+        "name": "bin/genewhip-desktop",
+        "sha256": "d1abfb2036683a02ff2df25382791bb92a315c93755080433ae0bdd6eb85cb45",
+        "size": 3129904
+      },
+      {
+        "name": "bin/gw_headless",
+        "sha256": "81e5d4455cb3cbdd147738ef6aaec2a15c5143f51101bd9df5139688d58a104d",
+        "size": 180632
+      },
+      {
+        "name": "checksums.json",
+        "sha256": "687aba9ba274bfb6b29ad636bc4e48b5c5ddc84cf3c366aae53531e9f7b9a9c8",
+        "size": 5598
+      },
+      {
+        "name": "metadata.json",
+        "sha256": "cfb18c9a45836bb7b34db958db1db55c76f499f9a34ebfc2ca3cd460a5366378",
+        "size": 7439
+      },
+      {
+        "name": "share/genewhip/LICENSE",
+        "sha256": "b8e36e8389389d6bd3e76b1253cde60220aab9b2539b49e86f210a8a25a57139",
+        "size": 1078
+      },
+      {
+        "name": "share/genewhip/README.md",
+        "sha256": "fbf3f908eb3433b1f2e2153e74f0df301f951629e48cfbd3b8bc7c74962343c2",
+        "size": 7552
+      },
+      {
+        "name": "share/genewhip/SDL3-LICENSE.txt",
+        "sha256": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
+        "size": 884
+      },
+      {
+        "name": "share/genewhip/THIRD-PARTY-ymfm.txt",
+        "sha256": "10d443941f2ed0397beeab140c0f8acd2303f932168d74456982403aba85c4b1",
+        "size": 6268
+      },
+      {
+        "name": "share/genewhip/compatibility.md",
+        "sha256": "59f03dbdadb67df432d540268bba93afa02692ec87de1b136116d153132975db",
+        "size": 17035
+      },
+      {
+        "name": "share/genewhip/core.md",
+        "sha256": "b105c5744800f43210feea3e023ebeaec71cbe6a98566d4ff8bbee56cf4635ca",
+        "size": 84068
+      },
+      {
+        "name": "share/genewhip/desktop.md",
+        "sha256": "01626854bb8679aa120513561a8f96b12857a79ebc34e24362d5b64aab51b1a1",
+        "size": 28264
+      },
+      {
+        "name": "share/genewhip/evidence/phase10-save-checkpoint.json",
+        "sha256": "ceaa8efc7e3ca97f82b9c7c5797120dee5759ac64128f4dc1c7991a8310721f0",
+        "size": 5552
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-battery-save-rtf.json",
+        "sha256": "14679f39c72cbe91e5464ca11862c88ed7c17fbcc94547c6806180e0cc0426c7",
+        "size": 1559
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-corpus-checkpoint.json",
+        "sha256": "92847a2645c9643d4f915441bdc4d12c670729a59ccfeed12ff0880fd421c139",
+        "size": 7026
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-independent-game-v2-checkpoint.json",
+        "sha256": "3fa77c4c53d1497005dda8166234cda87ffa33f95262d89357663b346c0be5fa",
+        "size": 5479
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-recursion94-checkpoint.json",
+        "sha256": "9ce95c0be0acb4725dcf0a8f15a1161c4702bd96fe3e412a188b33f778618527",
+        "size": 6387
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-rtf-baseline.json",
+        "sha256": "d6695fae3052be7607e309cd8d7b11607b8c1323d40700c42f69bd94245ae7d0",
+        "size": 2085
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-rtf.json",
+        "sha256": "c8ea562d8547dac7dc50c26769de1a17daaf8edea4bb55b9313658e42fca6377",
+        "size": 9769
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-sega-mapper-rtf.json",
+        "sha256": "e86cb1b132c4f9724e19e662b62f01f10d7e5fc0c77760363ea970bbe13fa793",
+        "size": 1528
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-supplementary-checkpoints.json",
+        "sha256": "6c9d495338f9b3196dc617daf6e67b16124db059e8f29073235c1fde0c0899a3",
+        "size": 3579
+      },
+      {
+        "name": "share/genewhip/evidence/phase12-tank-battle-checkpoint.json",
+        "sha256": "18b53db1c6809a12291dc3247d101475e2708809412a3ae95f8fd4d95b2ee28d",
+        "size": 6176
+      },
+      {
+        "name": "share/genewhip/evidence/sega-mapper-checkpoint.json",
+        "sha256": "33fa2077f8c94c117972ebec82f3d3afd4091105bd1c0619d6c03500ffc2747b",
+        "size": 4973
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/NOTICES.md",
+        "sha256": "849653d03712b5fedaee32cd90dc328a7d8fac355bde32939372252520e68ed1",
+        "size": 1197
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/build.sh",
+        "sha256": "ad7d62b3ac69529d0ec21a3132cb99800aecff8996656e5dc6e0f98a11c4e70f",
+        "size": 10380
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/oracle.json",
+        "sha256": "571db27fdace881eb71da87cc5ac1969a04d455151ee07e77f558b7a39d8c47e",
+        "size": 443
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/save.bin",
+        "sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+        "size": 16384
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/save.mdx",
+        "sha256": "3916257c5fe089abbce94e57b1c395f409b814b6d508261db1ff5752c8a3c215",
+        "size": 16388
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/save.s",
+        "sha256": "2cd0c263a244ec5346bcc7758249cfec1db240fafcbac53486fef58bbc366f76",
+        "size": 2962
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/save.smd",
+        "sha256": "df921bc0a7e6b7e0eff609904fae8c9894d6e2275630b9f99f62d6a3fee18079",
+        "size": 16896
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/scenario.json",
+        "sha256": "469288bb4743c6cdbc45d590bc210f150ef850a71d5ec4583837f02e658b5261",
+        "size": 1791
+      },
+      {
+        "name": "share/genewhip/fixtures/battery-save-v1/toolchain.lock",
+        "sha256": "9c0ee204a283e9c8eb1b16e3ba4527656c737602c32a3c79790181426c120691",
+        "size": 547
+      },
+      {
+        "name": "share/genewhip/fixtures/sega-mapper-v1/NOTICES.md",
+        "sha256": "1df8bd8dfde5d945dd5c2a19ccc38883c46b9c766c265cc308208ac196418372",
+        "size": 1247
+      },
+      {
+        "name": "share/genewhip/fixtures/sega-mapper-v1/build.sh",
+        "sha256": "8f0cf7039e13aede74ee4fd40619b9c83c140321637fc8b549ae9551d96a2e04",
+        "size": 10630
+      },
+      {
+        "name": "share/genewhip/fixtures/sega-mapper-v1/mapper.bin",
+        "sha256": "82a3c39f57b480f556d810bdc0cae1f326137fc39b0a4e85c071737d551df9e1",
+        "size": 1048576
+      },
+      {
+        "name": "share/genewhip/fixtures/sega-mapper-v1/mapper.s",
+        "sha256": "cccdcb46b9a18b86276687d5b900a2451e4c5acf5aed12d87aae943b7ef0d80a",
+        "size": 3473
+      },
+      {
+        "name": "share/genewhip/fixtures/sega-mapper-v1/oracle.json",
+        "sha256": "3d2f4e5bdac102fa7484b92126d1079ff0ff3f504bb60e3cb726300e2097fa99",
+        "size": 442
+      },
+      {
+        "name": "share/genewhip/fixtures/sega-mapper-v1/scenario.json",
+        "sha256": "dd3a8400bc1e51683eead576fd1fee879a2fc21d6056e4f351246accaa174f70",
+        "size": 1180
+      },
+      {
+        "name": "share/genewhip/fixtures/sega-mapper-v1/toolchain.lock",
+        "sha256": "cde152df6f257dc258719d0c24806b62d0f7e595fbd7b7b402ad68343741593e",
+        "size": 546
+      },
+      {
+        "name": "share/genewhip/fixtures/state-stress/NOTICES.md",
+        "sha256": "fb529f49e7951fcfe01fb46fca64942c3861370337e447f9a35c9e05f99ebdcd",
+        "size": 1723
+      },
+      {
+        "name": "share/genewhip/fixtures/state-stress/state-stress.bin",
+        "sha256": "e111d82ae1c5f2ec569c7ea29c8807bb5b05bdf0e7040b58c90d6244a7d28d27",
+        "size": 32768
+      },
+      {
+        "name": "share/genewhip/fixtures/triage-controls/NOTICES.md",
+        "sha256": "a467918f3ccd684c29d46f6ddd4543958813f61974660636ee00a88083657797",
+        "size": 4083
+      },
+      {
+        "name": "share/genewhip/fixtures/triage-controls/checkpoint.json",
+        "sha256": "b36f9538f30a3cc5fa196e71ed738fb81fc14cdcdbbf9132094b003a3c6ee6a1",
+        "size": 1104
+      },
+      {
+        "name": "share/genewhip/fixtures/triage-controls/control.bin",
+        "sha256": "d0208c13831dc16ebe88ee0702a860b52d594673f7cff6d16e94cfbe03fe7622",
+        "size": 1024
+      },
+      {
+        "name": "share/genewhip/image.md",
+        "sha256": "59515e7e014b7d6f727f2ab813d4374b93d93c1ec24201f18ab5a5a810252246",
+        "size": 8615
+      },
+      {
+        "name": "share/genewhip/manifest.json",
+        "sha256": "795027e163efdaa2ca99fbab7db2f52aebf2cc6a9ba29b9d6acc7d7576e442cf",
+        "size": 55482
+      },
+      {
+        "name": "share/genewhip/performance.md",
+        "sha256": "e29b5be0dbb67a51d2f42b54e98b1bb88687d89fe2a5c8047c74077a91b41f6c",
+        "size": 18738
+      },
+      {
+        "name": "share/genewhip/sdl3.json",
+        "sha256": "9ae5e429d05578036df21cfde9e39a4aacedc839e1adea0c33b847a78f7092d3",
+        "size": 2280
+      },
+      {
+        "name": "share/genewhip/state.md",
+        "sha256": "8c67379e5b793d492059bfddad8d6a5bc8da85c7d93ec977ee0ef78ca304445e",
+        "size": 20251
+      },
+      {
+        "name": "share/genewhip/v12-members.json",
+        "sha256": "321f6ebbf107f2a33a73bf1be3e4562ca26cf1fa708d4281400cc69b13ec3fd9",
+        "size": 18909
+      }
+    ],
+    "name": "genewhip-0.12.0-playable-preview-macos-arm64.tar.gz",
+    "sha256": "236f4c91f1102af202b31981637dbcc67e18e46ff7ff77bbf5490506982612a5"
+  },
+  "asset_digest": "236f4c91f1102af202b31981637dbcc67e18e46ff7ff77bbf5490506982612a5",
+  "byte_source": "downloaded-release",
+  "checkpoint": {
+    "field_hashes": [
+      "b24a561a899e7b25",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325",
+      "6a8a05d08abb2325"
+    ],
+    "fields": 8,
+    "final_fields": 8,
+    "final_ram_fnv1a64": "eb05052ea5b62325",
+    "save_words": {
+      "raw_fresh": 1,
+      "smd_continued": 2,
+      "smd_fresh": 1
+    },
+    "sequence_digest": "dc6e232409148baad1eb5987aa564b766d99c173efc4016963339a71eba608a2"
+  },
+  "fixture_source": "downloaded-archive",
+  "host": {
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "outcome": "pass",
+  "platform": "macos",
+  "release_tag": "v0.12.0",
+  "routes": {
+    "desktop": "skipped",
+    "headless": "pass",
+    "libretro": "skipped"
+  },
+  "save": {
+    "continuation_seed": "raw-fresh-container",
+    "rejection": null
+  },
+  "schema": "genewhip-image-adoption-v1",
+  "source_sha": "220507cd7b39242cb1cce0307ed8e82d499f546b",
+  "twins": {
+    "mdx": {
+      "container_sha256": "3916257c5fe089abbce94e57b1c395f409b814b6d508261db1ff5752c8a3c215",
+      "member": "share/genewhip/fixtures/battery-save-v1/save.mdx"
+    },
+    "raw": {
+      "container_sha256": "60967b0d8bc97ef0cc13d875998a6949e27646eae45a395934c1b2ea3d98202f",
+      "header_flags": 1,
+      "input_digest": "0bfbbbb7450f52ab",
+      "input_size": 16384,
+      "member": "share/genewhip/fixtures/battery-save-v1/save.bin",
+      "rom_digest": "0bfbbbb7450f52ab",
+      "rom_size": 16384
+    },
+    "smd": {
+      "container_sha256": "df921bc0a7e6b7e0eff609904fae8c9894d6e2275630b9f99f62d6a3fee18079",
+      "header_flags": 1,
+      "input_digest": "d71b56666f32d18b",
+      "input_size": 16896,
+      "member": "share/genewhip/fixtures/battery-save-v1/save.smd",
+      "rom_digest": "0bfbbbb7450f52ab",
+      "rom_size": 16384
+    }
+  }
+}
