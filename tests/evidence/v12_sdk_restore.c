@@ -12,9 +12,12 @@
  * file, loads the file and runs four fields. Every field must stop with
  * GW_STOP_FIELD_COMPLETE. Output is one JSON object per line; the lines that
  * start with "field" for fields 4 onwards are the trace the driver compares.
+ * Both end with a digest of the whole serialized machine, which the driver also
+ * compares: these fixtures draw and often sound the same from field to field,
+ * so the trace alone says little about what was restored.
  *
  * restore-skip is the negative control: the same process without the load, so
- * its trace must differ. refuse offers a state the machine must not accept
+ * its trace and final state must differ. refuse offers a state the machine must not accept
  * (optionally with the low bit of one body byte flipped) and reports the status,
  * the typed reason and whether the serialized machine stayed byte-identical.
  */
@@ -251,6 +254,16 @@ static uint8_t *copy_state(const gw_machine *machine, size_t *size)
     return state;
 }
 
+static void print_state_digest(const gw_machine *machine)
+{
+    size_t size = 0;
+    uint8_t *state = copy_state(machine, &size);
+
+    printf("{\"state_fnv1a64\":\"%016" PRIx64 "\"}\n",
+           fnv1a64(FNV_OFFSET, state, size));
+    free(state);
+}
+
 static void run_save(const char *image, uint32_t profile, const char *path)
 {
     gw_timing_info timing;
@@ -270,6 +283,7 @@ static void run_save(const char *image, uint32_t profile, const char *path)
     for (k = SAVE_AFTER_FIELDS; k < SAVE_AFTER_FIELDS + TRACE_FIELDS; ++k) {
         run_field(machine, &timing, k, 1);
     }
+    print_state_digest(machine);
     gw_destroy(machine);
 }
 
@@ -309,6 +323,7 @@ static void run_restore(const char *image, uint32_t profile, const char *path,
     for (k = first; k < first + TRACE_FIELDS; ++k) {
         run_field(machine, &timing, k, 1);
     }
+    print_state_digest(machine);
     gw_destroy(machine);
 }
 

@@ -186,17 +186,29 @@ def trace_of(lines: list[str]) -> list[str]:
             if row["field"] >= FIRST_TRACE_FIELD]
 
 
+def state_digest(lines: list[str]) -> str:
+    """The digest of the whole serialized machine after the last traced field."""
+    digests = [row["state_fnv1a64"] for row in
+               adopt_common.json_lines("\n".join(lines)) if "state_fnv1a64" in row]
+    require(len(digests) == 1, "state-digest-missing")
+    return digests[0]
+
+
 def restore_fixture(probe: Path, key: str, image: Path, profile: str,
                     states: Path) -> dict:
-    """Save in one process, restore in another, require byte-equal traces."""
+    """Save in one process, restore in another, require the same continuation."""
     state = states / f"{key}.state"
     saved_lines = run_probe(probe, "save", image, profile, state)
     saved = trace_of(saved_lines)
-    restored = trace_of(run_probe(probe, "restore", image, profile, state))
+    restored_lines = run_probe(probe, "restore", image, profile, state)
+    restored = trace_of(restored_lines)
     require(len(saved) == TRACE_FIELDS and len(restored) == TRACE_FIELDS,
             f"trace-length-unexpected:{key}")
     require(saved == restored, f"restore-trace-mismatch:{key}")
+    digest = state_digest(saved_lines)
+    require(state_digest(restored_lines) == digest, f"restore-state-mismatch:{key}")
     return {"state": state, "save_lines": saved_lines, "saved_trace": saved,
+            "state_digest": digest,
             "end_ticks": [row["end_tick"] for row in
                           adopt_common.json_lines("\n".join(restored))]}
 
@@ -240,9 +252,11 @@ def refuse(probe: Path, image: Path, profile: str, state: Path, flip: str) -> di
 def control_skip_restore(probe: Path, images: dict, restores: dict) -> str:
     """A restore process that never loads must not reproduce the saved trace."""
     for key, (image, profile) in images.items():
-        skipped = trace_of(run_probe(probe, "restore-skip", image, profile,
-                                     restores[key]["state"]))
-        require(len(skipped) == TRACE_FIELDS and skipped != restores[key]["saved_trace"],
+        lines = run_probe(probe, "restore-skip", image, profile, restores[key]["state"])
+        skipped = trace_of(lines)
+        require(len(skipped) == TRACE_FIELDS
+                and skipped != restores[key]["saved_trace"]
+                and state_digest(lines) != restores[key]["state_digest"],
                 f"control-did-not-fire:skip_restore:{key}")
     return "mismatch-detected"
 
@@ -317,7 +331,8 @@ def run(release_evidence: Path, download_dir: Path) -> dict:
         "probe": {"c_sha256": sha256_file(PROBE_SOURCE),
                   "driver_sha256": sha256_file(Path(__file__))},
         "fixtures": fixtures,
-        "restore": {key: {"outcome": "pass", "end_ticks": result["end_ticks"]}
+        "restore": {key: {"outcome": "pass", "end_ticks": result["end_ticks"],
+                          "state_fnv1a64": result["state_digest"]}
                     for key, result in restores.items()},
         "timing": timing,
         "refusals": refusals,
