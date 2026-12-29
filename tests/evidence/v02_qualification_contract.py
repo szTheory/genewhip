@@ -266,7 +266,7 @@ class QualificationCoordinatorContract(unittest.TestCase):
         import shutil
 
         module = load_module(self)
-        expected_stdout = ("hygiene controls: 9/9 intended rejections; plain-text accepted; "
+        expected_stdout = ("hygiene controls: 12/12 intended rejections; plain-text accepted; "
                            "original upstream notices preserved\n"
                            "public hygiene: PASS\n")
         identity = {"source_sha": "a" * 40, "head_sha": "a" * 40, "base_sha": "b" * 40,
@@ -276,7 +276,8 @@ class QualificationCoordinatorContract(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="gw-privacy-dimension-") as temporary:
             root = Path(temporary)
             for relative in ("LICENSE", "scripts/ci/public-hygiene.sh", "scripts/ci/public_hygiene.py",
-                             "tests/vectors/manifest.json"):
+                             "tests/vectors/manifest.json", "tests/devices/roms/pal.s",
+                             "tests/devices/roms/region-E.bin", "tests/devices/roms/region-U.bin"):
                 source = ROOT / relative
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
