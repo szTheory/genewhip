@@ -1,0 +1,124 @@
+{
+  "controls": {
+    "corrupt_archive_digest": "refused",
+    "skip_restore": "mismatch-detected"
+  },
+  "fixtures": {
+    "E": {
+      "origin": "committed-authored",
+      "sha256": "b6652c2efcf74e0708d1087e2df7c064cf07fb7a75405426480d8fc00252b67c"
+    },
+    "U": {
+      "origin": "committed-authored",
+      "sha256": "100eedc98ec40035c019713e5edd743dd4799152f13b3a851d0034a4fb856486"
+    },
+    "state_stress": {
+      "origin": "downloaded-desktop-archive",
+      "sha256": "e111d82ae1c5f2ec569c7ea29c8807bb5b05bdf0e7040b58c90d6244a7d28d27"
+    }
+  },
+  "host": "Darwin 25.6.0 arm64",
+  "outcome": "pass",
+  "privacy": "repository-relative member names and digests only",
+  "probe": {
+    "c_sha256": "eb433dab5fad78fe7d0c32c088ef986b6ba4abdb466b0b2182e07337e3ad4114",
+    "driver_sha256": "2e042549bb6b849ab2b8ce442bbf0de1b0e4c9dfc439faf884ef5c01435739ae"
+  },
+  "refusals": {
+    "bad_checksum": {
+      "machine_unchanged": true,
+      "reason": 8,
+      "status": 12
+    },
+    "e_state_into_u": {
+      "machine_unchanged": true,
+      "reason": 9,
+      "status": 12
+    },
+    "u_state_into_e": {
+      "machine_unchanged": true,
+      "reason": 9,
+      "status": 12
+    },
+    "wrong_rom": {
+      "machine_unchanged": true,
+      "reason": 10,
+      "status": 12
+    }
+  },
+  "release_tag": "v0.12.0",
+  "restore": {
+    "E": {
+      "end_ticks": [
+        5047920,
+        6118380,
+        7188840,
+        8259300
+      ],
+      "outcome": "pass",
+      "state_fnv1a64": "15fa48d02b8b7fb8"
+    },
+    "U": {
+      "end_ticks": [
+        4350240,
+        5246280,
+        6142320,
+        7038360
+      ],
+      "outcome": "pass",
+      "state_fnv1a64": "b8f261405f94f9c6"
+    },
+    "state_stress": {
+      "end_ticks": [
+        4350240,
+        5246280,
+        6142320,
+        7038360
+      ],
+      "outcome": "pass",
+      "state_fnv1a64": "b4dc63b3fd2ff858"
+    }
+  },
+  "schema": "genewhip-v12-macos-sdk-restore-v1",
+  "sdk_archive": {
+    "name": "genewhip-0.12.0-sdk-diagnostic-darwin-arm64.tar.gz",
+    "sha256": "39c43ae7611f1914126bb8f45ea397d15ed1ee57b8139e9e824fc711629e6f0b"
+  },
+  "source_sha": "220507cd7b39242cb1cce0307ed8e82d499f546b",
+  "timing": {
+    "E": {
+      "end_ticks": [
+        766080,
+        1836540,
+        2907000,
+        3977460,
+        5047920,
+        6118380,
+        7188840,
+        8259300
+      ],
+      "field_ticks": 1070460,
+      "first_pixel": "00ff00",
+      "lines_per_field": 313,
+      "master_hz": 53203424,
+      "peek": "e07f0003"
+    },
+    "U": {
+      "end_ticks": [
+        766080,
+        1662120,
+        2558160,
+        3454200,
+        4350240,
+        5246280,
+        6142320,
+        7038360
+      ],
+      "field_ticks": 896040,
+      "first_pixel": "ff0000",
+      "lines_per_field": 262,
+      "master_hz": 53693175,
+      "peek": "a07f0003"
+    }
+  }
+}
