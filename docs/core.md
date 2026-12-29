@@ -989,8 +989,7 @@ the source-bound Phase 4 reports described in `evidence/README.md`.
   840-requested-field Genewhip gameplay result and a 720-field sustained case through
   headless and desktop clients. That exact guest/profile/scenario result does not imply
   broad compatibility; CPU/VDP subsets, other games, hardware timing and other hosts
-  remain unproven. See the Phase 4 report, `evidence/phase4-gameplay.json`, in the source
-  repository.
+  remain unproven.
 - Evidence environment: the independent-game admission and consumer checks (CTest label `mame`)
   were run against a source-built signed MAME 0.289 for the corrected v2 fixture. The
   exact v1 executable is no longer available for a fresh historical probe: its current

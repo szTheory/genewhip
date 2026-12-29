@@ -346,7 +346,7 @@ was not a published release. The current archive identity and use instructions a
 That script built in fresh temporary directories, then ran `tests/package/desktop_smoke.py` on the
 exact archive bytes before copying anything to `artifacts/`. The smoke checked the archive SHA-256,
 full inventory, named tamper rejection and label, then relocated the extracted prefix and ran it
-under SDL dummy drivers. It played the toy for 60 fields, replays the bundled A/B/C schedule for 240
+under SDL dummy drivers. It played the toy for 60 fields, replayed the bundled A/B/C schedule for 240
 fields with audio on, checked `produced_frames = consumed_frames + queued_frames + dropped_frames`
 and `core_lost=0`, and required field hashes to match `gw_headless` replaying the same log. It also
 checked a missing ROM and the host-control script. SDK and desktop archive listings and contents were

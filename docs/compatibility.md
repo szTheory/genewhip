@@ -2,7 +2,7 @@
 
 Genewhip publishes scoped evidence for three named titles: the independently authored Genewhip control, Tank Battle, and RECURSION94. Each title is tied to its admitted source revision, fixture, VA3-NTSC-U profile, scenario, route oracle, input program and build identity. Shared Genewhip runtime and CMake/toolchain ancestry is disclosed; it does not merge the games' author lineages.
 
-Each section names the release, phase or matrix that produced its evidence. An earlier result is not restated as a v0.12.0 result.
+An earlier result is not restated as a v0.12.0 result.
 
 The generated v0.2 matrix separates the `core`, `software-sdl`, and `native-sdl` clients and reports `load`, `boot`, `interaction`, `sustained`, and `completion` stages. Every cell has one of six outcomes: `pass`, `fail`, `unsupported`, `skipped`, `unknown`, or `infrastructure-error`, together with a reason, whether the stage was reached, and its evidence dependencies. A pass requires source-derived progress observations and bound evidence identities. A status string alone cannot qualify a row.
 
