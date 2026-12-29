@@ -204,8 +204,8 @@ Instruction extensions use the same bus. Internal delays are explicitly charged
 for BRA/TRAP/RTE/RESET. This is an initial deterministic transaction model, **not
 cycle-accurate 68000 timing**: prefetch, dummy accesses, physical exception-write
 ordering and device stalls remain unqualified. STOP takes two explicit fetches.
-There are no waiting devices yet; integrating one requires resumable pending bus
-operations before claiming its timing. No device effects are batched to frame end.
+VDP FIFO and DMA stalls advance time inside one bus access (see [video.md](video.md)).
+No device effects are batched to frame end.
 
 Run calls finish at instruction boundaries and report overshoot. Do not re-use a
 target less than the returned actual tick. Run-field rule (D-27, 02-01 option-d):
@@ -227,9 +227,9 @@ line (never past the next queued event, a scheduled VINT or HINT or the target),
 interrupt resumes at the instruction after STOP through the normal interrupt entry,
 and with no wake source the call returns `GW_STOP_CPU_STOPPED` at the requested target.
 A field-stop request still returns `GW_STOP_FIELD_COMPLETE` at a field end while the
-CPU is stopped. An unsupported stop needs a direct reset. Only console-reset
-events exist, so equal-time insertion order has no distinguishable payload;
-tests verify that all duplicates execute and consume their vector-fetch time.
+CPU is stopped. An unsupported stop needs a direct reset. Duplicate
+console-reset events all execute and consume their vector-fetch time; pad events
+apply in tick and insertion order (see [input.md](input.md)).
 
 `gw_run_result.overshoot_ticks` reports `max(actual_tick-requested_tick,0)`.
 `GW_STOP_FIELD_COMPLETE` reports `actual_tick - end_tick` of the completed field.
@@ -335,12 +335,11 @@ not affect later machine execution and are excluded from the execution digest.
 | YM registers, operators, channels, timers, status, busy deadline, sample grid and engine clocks | initialized from pinned ymfm reset routine | reset on asserted edge under approved provisional model | yes |
 | YM shared address latch, DAC 9-bit value/enable and pending output level | cleared at cold init | DAC latch/enable retained; writes suppressed while reset held | yes |
 | Held-reset write suppression and reset edge state | released | held writes ignored; repeated asserted writes do not reset again | yes |
-| Audio resampler integrator and delta ring | cleared | retained; continuation across restore is deferred | yes |
+| Audio resampler integrator and delta ring | cleared | retained | yes |
 | PCM queue, lost/clipped counters, first-frame index and audio-write trace | cleared | retained as output/observation | no; excluded from execution digest |
 | Test-only YM sample buffers, bus events and trace records | cleared | instrumentation only | no; absent from production build |
 
-Exact VA3 reset wiring, pulse width, envelope/phase reset replay and continuation after a
-future save/restore remain unknown. See [docs/audio.md](audio.md) for the FM field inventory
+Exact VA3 reset wiring, pulse width and envelope/phase reset replay remain unknown. See [docs/audio.md](audio.md) for the FM field inventory
 and evidence boundaries.
 
 The existing Z80 serial bank register is reachable by a granted 68000 byte write
@@ -683,7 +682,7 @@ rejection.
 `GW_IMAGE_HEADER_SEGA_MAPPER` as advisory facts for RAW and decoded SMD/MDX, read
 through the format's decoded view; they select no profile or mapper. `ARGUMENT` and `VERSION` leave the struct bytes unchanged.
 
-`gw_load_rom_ex` stays raw-only and byte-identical to its API 8 behavior; a
+`gw_load_rom_ex` stays raw-only; a
 direct raw load after an SMD load reports RAW through `gw_get_image_info`. A
 headerless SMD (no 512-byte copier header) whose decoded cartridge header lacks
 `SEGA` at offset `0x100` remains a documented limitation: it is not detected and
@@ -828,7 +827,7 @@ in `state.md`, so native layouts must not be serialized.
 | I/O data and control latches (two pads plus unconnected EXT GPIO) | cleared | cleared | yes |
 | CPU USP (explicit supervisor MOVE access only) | zero policy | zero policy | yes, tagged nonzero extension |
 | Held buttons per port | cleared | kept | yes |
-| Port device configuration, version register | from `gw_config`; 0xA0 | kept | yes |
+| Port device configuration, version register | from `gw_config`; 0xA0 (U), 0x20 (J) or 0xE0 (E) by resolved profile | kept | yes |
 | Save profile (`gw_config.save_profile`) | from `gw_config`; kept | kept | yes |
 | 8 KiB save buffer | zeroed by a successful load; kept by cold init | kept | yes |
 | Save enable latch (`0xA130F1` bit 0) | cleared by load and cold init | kept | yes |
@@ -937,8 +936,9 @@ Five points are worth stating explicitly. `video.buffers` is one roster row with
 the `active-only` disposition: only `buffers[video.back]` travels as
 output-continuation. `buffers[video.back^1]`
 is not serialized because a load clears `has_field`, so the destination
-re-renders it. `io.version` and `ym.waveform` are pure constants excluded with
-the `none` disposition because every machine already holds the identical value.
+re-renders it. `io.version` follows the profile, which a load requires to match, and
+`ym.waveform` is a pure constant; both are excluded with the `none` disposition
+because the destination already holds the same value.
 The `GW_TEST_HOOKS` tail is not production state. Phase 44 freezes the serializer,
 the byte layout and the size constant and documents them in `state.md`.
 
@@ -982,8 +982,8 @@ the source-bound Phase 4 reports described in `evidence/README.md`.
 - Input ([docs/input.md](input.md)): only the three-button pad; no six-button protocol or other
   peripherals; no controller settling delay; TH does not raise an interrupt.
 - Desktop ([docs/desktop.md](desktop.md)): PSG playback is automated through the SDL stream; keyboard and gamepad paths are covered by
-  scripts, not physical devices; the display path also passes an opt-in real-window lane locally;
-  the hosted desktop job has not run. Actual vsync, renderer readback, physical scanout,
+  scripts, not physical devices; the display path also passes an opt-in real-window lane locally.
+  Actual vsync, renderer readback, physical scanout,
   acoustic quality and latency remain unknown.
 - Game compatibility: the corrected independent-game-v2 has a separate six-case,
   840-requested-field Genewhip gameplay result and a 720-field sustained case through

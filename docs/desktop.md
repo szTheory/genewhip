@@ -261,9 +261,9 @@ automation establishes event chronology and reproducibility, not perceived respo
 
 The runner owns the window, integer-scaled nearest-neighbour presentation and vsync. The session
 module (`tools/session`) is SDL-free, reads no host clock and runs the core only to field-start
-targets, `(n+1) * GW_FIELD_TICKS`, with `GW_RUN_CONTINUE_PAST_FIELD`. The runner paces from the
-emulated field period, `GW_FIELD_TICKS / GW_MASTER_HZ` seconds (about 16.688 ms), using the host
-monotonic clock. When the host falls behind it steps at most 4 fields per presented frame
+targets, `(n+1) * field_ticks`, with `GW_RUN_CONTINUE_PAST_FIELD`. The runner paces from the
+emulated field period, `field_ticks / master_hz` seconds from `gw_get_timing` (about 16.688 ms
+for U and J, 20.120 ms for E), using the host monotonic clock. When the host falls behind it steps at most 4 fields per presented frame
 (`GW_SESSION_CATCHUP_FIELDS`) and discards the remaining debt, so emulated time slows and is never
 skipped. Host timing never changes machine results.
 
@@ -321,10 +321,10 @@ still applies, so any other bytes are rejected. The override does not skip signa
 
 ## CI lane
 
-The `desktop` job in `.github/workflows/ci.yml` configures with `-DGENEWHIP_BUILD_DESKTOP=ON` from the
-real URL and runs `ctest -R runner_` with the dummy video and audio drivers, plus the opt-in
-`runner_live_display` case (`GENEWHIP_LIVE_DISPLAY=1`) and `runner_live_audio`
-(`GENEWHIP_LIVE_AUDIO=1`). The display case opens a real Cocoa window, replays a
+The `desktop` job in `.github/workflows/ci.yml` configures with `-DGENEWHIP_BUILD_DESKTOP=ON`,
+runs the CTest suite without `runner_live_display`, `runner_live_audio` and `phase4_host_live`,
+then runs `tests/desktop/phase4_sessions.py live` with `GENEWHIP_LIVE_DISPLAY=1` and
+`GENEWHIP_LIVE_AUDIO=1`. The opt-in `runner_live_display` case opens a real Cocoa window, replays a
 scripted two-port session with pause, resume and reset, and requires the same per-field hashes as the
 dummy driver within a real-time pacing bound. Without the variable or a window server it reports
 Skipped, not Passed. The job is dispatch-only and is not a required check. It is not part of
