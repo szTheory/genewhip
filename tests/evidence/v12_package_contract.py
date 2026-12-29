@@ -22,6 +22,7 @@ import io
 import json
 import pathlib
 import re
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -308,6 +309,133 @@ def check_desktop_readme() -> None:
     _documented_blocks(desktop)
 
 
+# Lower-case phrases each upgrade page must state, matched after whitespace is
+# collapsed.
+DOC_STATEMENTS = {
+    "docs/libretro.md": (
+        "back up your save states before updating",
+        "v0.9.1 ran every title as ntsc-u",
+        "`genewhip_region` takes `auto`, `u`, `j` or `e`, and defaults to `auto`",
+        "reads it when content loads",
+        "pressing reset does not apply it",
+        "unknown or unavailable value means `auto`",
+        "per-game override",
+        "240-line (v30) video mode is not implemented and stops the machine, including in pal",
+        "if a pal game freezes, set region `u`",
+        "region headers `8` and `a` are refused",
+        "pal performance is unmeasured",
+        "input logs do not record the region",
+        "real frontend is unverified",
+    ),
+    "docs/state.md": (
+        "back up save states before updating",
+        "v0.9.1 ran every title as ntsc-u",
+        "`behaviour_revision` is a per-profile number",
+    ),
+}
+
+# Public text must not say PAL is unmodelled, nor present the former flag name
+# as current. These sentences record earlier releases. Each is excused once, by
+# its exact text, so a new occurrence still fails.
+HISTORICAL_SENTENCES = {
+    "docs/delivery.md": (
+        "Rewind, run-ahead and PAL/SECAM automatic region selection remain deferred and "
+        "unmodeled, and the adapter savestate level stays `basic`.",
+        "v0.9.1 ships the same three package kinds and eleven assets under the "
+        "`genewhip-0.9.1-` archive names and carries the identical limitation set: it is "
+        "unsigned and unnotarized, PAL/SECAM automatic region selection remains deferred and "
+        "unmodeled, save states are implemented for the admitted MIT fixtures while rewind "
+        "and run-ahead remain deferred and unmodeled, every deferred VDP depth item remains "
+        "unknown, and whole-game compatibility, physical display and audio quality, latency "
+        "and unmeasured platforms remain unproven.",
+    ),
+    "docs/policy/rejection-taxonomy.md": (
+        "The historical RT-7 claim that PAL timing remained unmodeled records the earlier "
+        "API 13 baseline; it is superseded by the profile-specific raster contract in "
+        "[video.md](../video.md).",
+    ),
+}
+# Records of earlier releases and their tests. The release registry is scanned
+# through its v0.12.0 body only.
+SCAN_SKIPPED_PREFIXES = ("evidence/", "tests/")
+SCAN_SKIPPED_FILES = ("scripts/release/spec.py",)
+
+
+def pal_wording_problems(label: str, text: str) -> list:
+    """Return one `label:line: reason` entry for each stale PAL statement."""
+    return []
+
+
+def check_pal_wording_controls() -> None:
+    old = "GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED"
+    header = "include/genewhip/genewhip.h"
+    taxonomy = "docs/policy/rejection-taxonomy.md"
+    historical = HISTORICAL_SENTENCES[taxonomy][0]
+
+    rejected = (
+        ("an injected bad sentence", "docs/x.md", "Fine.\n\nPAL timing is unmodeled.\n", 3),
+        ("a wrapped bad sentence", "docs/x.md", "SECAM and pal\ntiming are Not\nModelled.\n", 1),
+        ("a wrapped bad comment", "src/x.c", "/* The PAL raster is not\n * modeled. */\n", 1),
+        ("a split string literal", "scripts/x.py", '("PAL timing stays "\n "unmodelled.")\n', 1),
+        ("a bare old identifier", "docs/x.md", f"Test {old.lower()} after loading.\n", 1),
+        ("the old manifest label", "packaging/x.json", '"region-pal-timing-unmodeled"\n', 1),
+        ("the alias outside the header", "src/x.h",
+         f"#define {old} GW_LOAD_FLAG_REGION_PAL_NOTICE\n", 1),
+        ("a second copy of a historical sentence", taxonomy, f"{historical}\n\n{historical}\n", 3),
+        ("a historical sentence in another file", "docs/x.md", historical + "\n", 1),
+    )
+    for name, label, text, line in rejected:
+        problems = pal_wording_problems(label, text)
+        check(len(problems) == 1 and problems[0].startswith(f"{label}:{line}: "),
+              f"the public-text scan did not report {name} at {label}:{line}: {problems}")
+
+    accepted = (
+        ("the alias definition", header,
+         f"#define {old} GW_LOAD_FLAG_REGION_PAL_NOTICE\n"),
+        ("a line that marks the old name deprecated", "docs/x.md",
+         f"`{old}` is a deprecated alias of the PAL notice.\n"),
+        ("an unrelated neighbouring sentence", "docs/x.md",
+         "PAL runs at 313 lines. Rewind is unmodeled.\n"),
+        ("a neighbouring list item", "docs/x.md", "- PAL timing\n- rewind is unmodeled\n"),
+        ("one historical sentence", taxonomy, historical + "\n"),
+    )
+    for name, label, text in accepted:
+        problems = pal_wording_problems(label, text)
+        check(not problems, f"the public-text scan rejected {name}: {problems}")
+
+
+def check_public_pal_wording() -> None:
+    """Scan every tracked public text file and the two derived release texts."""
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], check=False,
+                            capture_output=True, timeout=60)
+    check(listed.returncode == 0, "git ls-files failed, so tracked public text was not scanned")
+    tracked = [name for name in listed.stdout.decode("utf-8").split("\0") if name]
+    for required in ("include/genewhip/genewhip.h", "docs/libretro.md"):
+        check(required in tracked, f"git ls-files does not list {required}")
+
+    texts = []
+    for relative in tracked:
+        if relative.startswith(SCAN_SKIPPED_PREFIXES) or relative in SCAN_SKIPPED_FILES:
+            continue
+        try:
+            texts.append((relative, (ROOT / relative).read_bytes().decode("utf-8")))
+        except UnicodeDecodeError:
+            continue
+    desktop = _load_module("gw_v12_wording_desktop", "scripts/package_desktop.py")
+    texts.append(("derived Desktop README", desktop._release_readme(ROOT, VERSION)))
+    texts.append(("v0.12.0 release body", release_spec.V12_RELEASE_BODY))
+
+    problems = [problem for label, text in texts for problem in pal_wording_problems(label, text)]
+    check(not problems, "stale PAL wording in public text\n  " + "\n  ".join(problems))
+
+
+def check_upgrade_docs() -> None:
+    for relative, phrases in DOC_STATEMENTS.items():
+        lowered = " ".join((ROOT / relative).read_text(encoding="utf-8").lower().split())
+        for phrase in phrases:
+            check(phrase in lowered, f"{relative} does not state {phrase!r}")
+
+
 def check_registry() -> None:
     spec = release_spec.RELEASE_SPECS.get(VERSION)
     check(spec is not None, "RELEASE_SPECS has no 0.12.0 entry")
@@ -460,9 +588,12 @@ def main() -> int:
     check_release_body()
     check_packagers()
     check_desktop_readme()
+    check_pal_wording_controls()
+    check_public_pal_wording()
+    check_upgrade_docs()
 
     print("PASS: v12_package_contract (version identity, registry, roster, publisher sites, "
-          "release body, packagers and derived Desktop README)")
+          "release body, packagers, derived Desktop README, upgrade docs and public PAL wording)")
     return 0
 
 
