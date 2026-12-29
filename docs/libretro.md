@@ -404,7 +404,10 @@ the public v0.8.0 leg: it verifies the published archive and the downloaded
 `.smd` reached the same decoded identity, field-hash checkpoint and save word
 as its `.bin` twin on macOS arm64 and hosted Linux. The lanes are recorded
 separately in `evidence/phase42-image-adoption-macos.json` and
-`evidence/phase42-image-adoption-linux.json`.
+`evidence/phase42-image-adoption-linux.json`. On hosted Linux this lane and the
+v0.9.0 and v0.9.1 lanes used the committed twins, not downloaded ones, and took
+the checkpoint and save word from a `gw_headless` built from source. None of
+these lanes ran the `.mdx` twin.
 
 The Phase 48 downloaded-release lane is the public v0.9.0 leg: it verifies the
 published archive, the downloaded `.smd` reached the same decoded identity,
@@ -425,10 +428,11 @@ v0.9.0 remains exactly as published.
 The v0.12.0 downloaded-release result: on hosted Ubuntu 24.04 x86_64 the
 downloaded Linux core passed the smoke, save-memory, mapper, state,
 region-notice and region-state lanes through `libretro_host`, built from the
-exact release source, and the committed image twins passed through the same
-downloaded core. The region lanes used committed authored fixtures and cover the
-U-E-U region sequence and a region-E state restore. The macOS state lane remains an explicit
-`unknown`. These lanes drive the adapter with a stub host, so behaviour in a
+exact release source. The same downloaded core reported the same decoded
+identity for the committed `save.bin` and `save.smd` twins; `save.mdx` was
+hashed, not run. The region lanes used committed authored fixtures and cover the
+U-E-U region sequence and a region-E state restore. The macOS state lane remains
+an explicit `unknown`. These lanes drive the adapter with a stub host, so behaviour in a
 real frontend stays unverified. The records are
 `evidence/v12-adoption-linux.json`, `evidence/v12-image-adoption-linux.json`
 and `evidence/v12-adoption.json`.
