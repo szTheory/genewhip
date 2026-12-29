@@ -2,29 +2,29 @@
 
 <a id="v04-package"></a>
 
-## v0.4.0 package scope
+## v0.12.0 package scope
 
-Package version 0.4.0 is a distinct release label, not an API version: this source
+Package version 0.12.0 is a distinct release label, not an API version: this source
 header reports API 13, and input logs keep the independent `genewhip-input-log 1`
-format. The 0.4.0 SDL-free SDK archive is built from exact clean source and contains
+format. The 0.12.0 SDL-free SDK archive is built from exact clean source and contains
 the installed C API, static core, CMake package files, diagnostic runner/validator,
 consumer example, notices and metadata; it contains no admitted game corpus. The
-0.4.0 playable desktop archive contains the SDL3 and headless runners plus the
-admitted `genewhip-battery-save-v1` and `genewhip-sega-mapper-v1` fixtures with their
-notices and checkpoint records. Both archives are native macOS arm64, unsigned and
-unnotarized. Physical Steam Deck routes, Sega CD/32X, state snapshots for
-commercial titles, whole-game and commercial compatibility, and unmeasured
+0.12.0 playable desktop archive contains the SDL3 and headless runners plus the
+admitted `genewhip-battery-save-v1`, `genewhip-sega-mapper-v1`, triage-control and
+state-stress fixtures with their notices. Both archives are native macOS arm64,
+unsigned and unnotarized. Physical Steam Deck routes, Sega CD/32X, state snapshots
+for commercial titles, whole-game and commercial compatibility, and unmeasured
 platforms remain unproven.
 
 <a id="v02-embed"></a>
 
-## Embed the exact v0.2.0 SDK
+## Embed the exact v0.12.0 SDK
 
-The SDK contains an external C17 consumer and C++11 header/link check. Extract the archive only after trusted provenance and the archive subject digest have been checked; the local development-only archive instead uses the trusted checkout's receipt verifier. Prerequisites are a trusted checkout, the exact SDK archive/receipt/sidecar, CMake 3.27 or newer, Ninja, and C17/C++11 compilers. This consumer needs no network or developer cache:
+The SDK contains an external C17 consumer and C++11 header/link check. Extract the archive only after trusted provenance and the archive subject digest have been checked; a locally built archive instead uses the trusted checkout's receipt verifier. Prerequisites are a trusted checkout of the same release, the exact SDK archive/receipt/sidecar, CMake 3.27 or newer, Ninja, and C17/C++11 compilers. This consumer needs no network or developer cache:
 
 ```sh
 python3 -I "$CHECKOUT/tests/package/docs_commands.py" --verify-local \
-  --local-artifacts "$ARTIFACT_DIR" --archive "$SDK_ARCHIVE" --role sdk --version 0.2.0
+  --local-artifacts "$ARTIFACT_DIR" --archive "$SDK_ARCHIVE" --role sdk --version 0.12.0
 cd "$ARTIFACT_DIR"
 shasum -a 256 -c "$ARTIFACT_DIR/$SDK_ARCHIVE.sha256"
 mkdir -p "$EXTRACT_DIR"
@@ -37,7 +37,7 @@ cmake --build "$BUILD_DIR"
 ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 ```
 
-The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. Package 0.2.0 is not an API version: the current source header reports API 13, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
+The example checks the installed C API, compiles and links the public header from C++, and runs the diagnostic consumer. The package version is not an API version: package 0.12.0 carries API 13, while the already-published v0.2.0 SDK artifact remains API 4. Input logs independently use `genewhip-input-log 1`.
 
 The C17 API 13 core executes original diagnostic and independent-game guests through
 an instance-owned 68000 subset, ROM/RAM bus, bounded VDP path, two controller ports,
@@ -60,11 +60,10 @@ dependency is used.
 
 ## Integrator contract (API 13)
 
-`GW_API_VERSION` is 13 and is independent of the published 0.1.0 package and local
-v0.2.0 development package. The already-published v0.2.0 SDK artifact was built at
-API 4 and remains historical; this source tree is API 13. Input logs use the separate
-format string
-`genewhip-input-log 1`; neither contract changed for package version 0.2.0.
+`GW_API_VERSION` is 13 and is independent of the package version, 0.12.0. The
+published v0.9.1 archives used API 12 and the published v0.2.0 SDK artifact was
+built at API 4; both remain historical. Input logs use the separate format string
+`genewhip-input-log 1`.
 Configuration/event/result structures must be
 zero-initialized with `struct_size = sizeof(value)` and the current version; exact
 size/version mismatches return `GW_ERROR_VERSION`. Unknown flags/invalid pointers,
@@ -967,8 +966,10 @@ checked. Evidence counts, including every unknown, unsupported and skipped outco
 the source-bound Phase 4 reports described in `evidence/README.md`.
 
 - CPU ([docs/cpu.md](cpu.md)): a subset of the 68000 instruction set; unsupported forms stop
-  fail-closed. In the full pinned vector corpus 41097 of 210000 records pass and 168903 are
-  reported unsupported. Timing is a deterministic transaction model, not cycle accuracy.
+  fail-closed. When this Phase 2/4 list was recorded, 41097 of 210000 pinned vector records
+  passed and 168903 were reported unsupported; the current lane and its denominators are under
+  [Diagnostic and oracle](#diagnostic-and-oracle). Timing is a deterministic transaction
+  model, not cycle accuracy.
 - Video ([docs/video.md](video.md)): FIFO/DMA slot rates, the VINT sub-line tick, the HINT
   due tick, the HV counter anchors and between-anchor map, and sprite
   limits are model-scoped; the p.45 DMA Transfer Capacity table is reconciled against the
@@ -988,8 +989,8 @@ the source-bound Phase 4 reports described in `evidence/README.md`.
   840-requested-field Genewhip gameplay result and a 720-field sustained case through
   headless and desktop clients. That exact guest/profile/scenario result does not imply
   broad compatibility; CPU/VDP subsets, other games, hardware timing and other hosts
-  remain unproven. See the current report in `evidence/phase4-gameplay.json` and its
-  identity-qualified package copy.
+  remain unproven. See the Phase 4 report, `evidence/phase4-gameplay.json`, in the source
+  repository.
 - Evidence environment: the independent-game admission and consumer checks (CTest label `mame`)
   were run against a source-built signed MAME 0.289 for the corrected v2 fixture. The
   exact v1 executable is no longer available for a fresh historical probe: its current

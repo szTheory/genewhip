@@ -1,15 +1,16 @@
 # Desktop runner
 
 `genewhip-desktop` is an opt-in SDL3 runner. The core never depends on it: a default configure, build
-and install stays offline and SDL-free. The published [v0.4.0 playable preview](https://github.com/szTheory/genewhip/releases/tag/v0.4.0)
-is unsigned and unnotarized and was exercised on macOS 26.6.2 arm64; no other OS/architecture or older deployment
-target is qualified. It bundles the corrected independent-game-v2, the original PSG/FM/DAC
-raster diagnostic, and the admitted battery-save and Sega mapper fixtures with their notices.
-The game result is bounded to six source-derived cases/840 fields plus a
-720-field scenario; it does not establish broad game or game-audio compatibility. Physical scanout,
-actual vsync, acoustic quality, and latency remain unknown. Package identities and checksums are in
-[`packaging/desktop/README.md`](../packaging/desktop/README.md); the published source, run and
-adoption identities are in [delivery](delivery.md).
+and install stays offline and SDL-free. The v0.12.0 playable preview is a native macOS arm64 archive,
+unsigned and unnotarized; no other OS/architecture or older deployment target is qualified. It bundles
+the admitted battery-save, Sega mapper, triage-control and state-stress fixtures with their notices.
+These are authored diagnostic programs, not games. The bounded independent-game-v2 result, six
+source-derived cases/840 fields plus a 720-field scenario, is historical: the v0.12.0 archive does not
+bundle that game, and the result does not establish broad game or game-audio compatibility. Physical
+scanout, actual vsync, acoustic quality, and latency remain unknown. Run instructions are in
+[`packaging/desktop/README.md`](../packaging/desktop/README.md) (`README.md` beside this file in an
+extracted package); the published source, run and adoption identities of earlier releases are in
+[delivery](delivery.md).
 
 <a id="phase12-corpus"></a>
 
@@ -25,7 +26,7 @@ For a downloaded unsigned and unnotarized app, first verify its provenance and a
 
 The desktop runner reports missing files as `REJECT: missing`, malformed or truncated cartridge bytes with the core's typed `REJECT: <stage>/<reason>`, and unsupported input-log headers as `REJECT: input-log ...`. An invalid dropped cartridge prints a sanitized reason and leaves the current session running. A successful drop prints `LOADED:` and replaces the cartridge. If SDL audio cannot initialize, the runner prints `audio: disabled (<reason>)`, continues video-only, and reports `audio=off`; this is not evidence for an audio-qualified route. Use the exact messages and retained-session behavior described here when diagnosing startup; core rejection and host device failures are separate outcomes.
 
-For the local development archive, set `CHECKOUT`, `ARTIFACT_DIR`, `DESKTOP_ARCHIVE`, `PACKAGE_DIR`, `ROM`, `MISSING_ROM`, `TRUNCATED_ROM`, `UNSUPPORTED_LOG`, `DROP_SCRIPT`, and `ERROR_LOG` to the trusted checkout, exact extracted package and test fixtures. The runner performs these input checks before starting SDL for command-line load errors:
+To check these messages against an extracted archive, set `CHECKOUT`, `ARTIFACT_DIR`, `DESKTOP_ARCHIVE`, `PACKAGE_DIR`, `ROM`, `MISSING_ROM`, `TRUNCATED_ROM`, `UNSUPPORTED_LOG`, `DROP_SCRIPT`, and `ERROR_LOG` to the trusted checkout, exact extracted package and test fixtures. The runner performs these input checks before starting SDL for command-line load errors:
 
 ```sh
 if "$PACKAGE_DIR/bin/genewhip-desktop" "$MISSING_ROM" >"$ERROR_LOG" 2>&1; then
@@ -45,7 +46,7 @@ grep -q '^REJECT: cartridge/' "$ERROR_LOG"
 grep -q '^fields=30 ' "$ERROR_LOG"
 ```
 
-The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of package 0.4.0 and current source API 13; do not change an API version just because the package version changed.
+The drop script contains a frame-1 drop of the truncated input followed by a frame-30 quit. The final field count proves the active cartridge session continued after the failed replacement. Input-log format version 1 is independent of the package version (0.12.0) and of API 13; do not change an API version just because the package version changed.
 
 ## Build
 
@@ -326,30 +327,30 @@ real URL and runs `ctest -R runner_` with the dummy video and audio drivers, plu
 (`GENEWHIP_LIVE_AUDIO=1`). The display case opens a real Cocoa window, replays a
 scripted two-port session with pause, resume and reset, and requires the same per-field hashes as the
 dummy driver within a real-time pacing bound. Without the variable or a window server it reports
-Skipped, not Passed. For v0.4.0 this job is dispatch-only; the normal-event required roster is
-`safety`, `performance`, `product-smoke`, `libretro` and `v04-package`. The job is not part of
+Skipped, not Passed. The job is dispatch-only and is not a required check. It is not part of
 `scripts/ci/required-gate.sh`, which stays SDL-free and offline. The macOS arm64 Desktop archive is
-built and attested by the `v04-package` lane, and its downloaded bytes are exercised by the
-v0.4.0 adoption record.
+built by the `v09-package` lane on pushes to `main` and attested by the `attestation` job.
 
 ## Historical Phase 3 audio desktop archive
 
-`bash scripts/package-desktop.sh` (from a clean checkout; the script rejects dirty sources) builds
-`artifacts/genewhip-0.1.0-desktop-audio-preview-darwin-arm64-<rev12>.tar.gz` and a `.sha256` sidecar.
+This section records the Phase 3 archive and is not a build instruction for this release; the current
+build command is in the package README. In Phase 3, `scripts/package-desktop.sh` built
+`artifacts/genewhip-0.1.0-desktop-audio-preview-darwin-arm64-<rev12>.tar.gz` and a `.sha256` sidecar
+from a clean checkout.
 That historical archive contains `bin/genewhip-desktop`, `bin/gw_headless`, the original raster toy
 and a recorded A/B/C input log, the Phase 3 evidence report, and MIT, SDL3 zlib, ymfm BSD-3-Clause
 and fixture notices. It did not contain the independent game. It was unsigned and unnotarized and
 was not a published release. The current archive identity and use instructions are in
 [`packaging/desktop/README.md`](../packaging/desktop/README.md).
 
-The script builds in fresh temporary directories, then runs `tests/package/desktop_smoke.py` on the
-exact archive bytes before copying anything to `artifacts/`. The smoke checks the archive SHA-256,
-full inventory, named tamper rejection and label, then relocates the extracted prefix and runs it
-under SDL dummy drivers. It plays the toy for 60 fields, replays the bundled A/B/C schedule for 240
-fields with audio on, checks `produced_frames = consumed_frames + queued_frames + dropped_frames`
-and `core_lost=0`, and requires field hashes to match `gw_headless` replaying the same log. It also
-checks a missing ROM and the host-control script. SDK and desktop archive listings and contents are
-scanned for LGPL reference material. These checks exercise the delivered bytes, not a prior build
+That script built in fresh temporary directories, then ran `tests/package/desktop_smoke.py` on the
+exact archive bytes before copying anything to `artifacts/`. The smoke checked the archive SHA-256,
+full inventory, named tamper rejection and label, then relocated the extracted prefix and ran it
+under SDL dummy drivers. It played the toy for 60 fields, replays the bundled A/B/C schedule for 240
+fields with audio on, checked `produced_frames = consumed_frames + queued_frames + dropped_frames`
+and `core_lost=0`, and required field hashes to match `gw_headless` replaying the same log. It also
+checked a missing ROM and the host-control script. SDK and desktop archive listings and contents were
+scanned for LGPL reference material. Those checks exercised the delivered bytes, not a prior build
 directory.
 
 FM uses the attributed ymfm port. The Phase 3 report records 54,925 of 54,991 FM samples and 87 of
@@ -370,8 +371,9 @@ listener preference or physical output quality.
   paths are covered by script tests. The display path is also checked on a real Cocoa window
   (`runner_live_display`, local macOS arm64), but no physical keyboard or gamepad is exercised.
 - The pinned SDL3 source archive was downloaded and its digest/notices verified during the local
-  build. The v0.4.0 Desktop archive is published and its downloaded bytes passed the save and mapper
-  adoption checks; physical scanout, achieved vsync, acoustic quality and latency remain unknown.
+  build. The published v0.4.0 Desktop archive passed the save and mapper adoption checks on its
+  downloaded bytes; that is not a v0.12.0 result. Physical scanout, achieved vsync, acoustic quality
+  and latency remain unknown.
 - A rejected file never opens a window, so the error appears only on stderr.
 
 ## Phase 6 SDL host qualification

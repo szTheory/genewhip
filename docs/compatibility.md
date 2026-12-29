@@ -2,6 +2,8 @@
 
 Genewhip publishes scoped evidence for three named titles: the independently authored Genewhip control, Tank Battle, and RECURSION94. Each title is tied to its admitted source revision, fixture, VA3-NTSC-U profile, scenario, route oracle, input program and build identity. Shared Genewhip runtime and CMake/toolchain ancestry is disclosed; it does not merge the games' author lineages.
 
+Each section names the release, phase or matrix that produced its evidence. An earlier result is not restated as a v0.12.0 result.
+
 The generated v0.2 matrix separates the `core`, `software-sdl`, and `native-sdl` clients and reports `load`, `boot`, `interaction`, `sustained`, and `completion` stages. Every cell has one of six outcomes: `pass`, `fail`, `unsupported`, `skipped`, `unknown`, or `infrastructure-error`, together with a reason, whether the stage was reached, and its evidence dependencies. A pass requires source-derived progress observations and bound evidence identities. A status string alone cannot qualify a row.
 
 ## Boot-check record contract
@@ -103,7 +105,9 @@ These counts describe the declared matrix. They are not a compatibility percenta
 
 Phase 5 baselines, failed attempts, excluded candidates and unattempted rows remain retained as separate historical records. The roster keeps the baseline and failure-inventory digests, dispositions, reasons and lineages; the generated matrix marks those historical details as not independently re-verified. See [Phase 5 evidence](phase5-evidence.md) for the full historical record. Equality and content hashes establish byte identity; they do not establish hardware truth, rights or authorship on their own.
 
-## Generate and verify a public closure
+## Generate and verify a v0.2 public closure
+
+These commands run from a source checkout on the v0.2 matrix; they do not check a v0.12.0 archive.
 
 Real process contract controls require a host context that can signal and reap
 their owned process groups. Local contract invocations opt in with

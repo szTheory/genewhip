@@ -9,6 +9,9 @@ The release body is published verbatim, so each statement a user relies on when
 upgrading from v0.9.1 is asserted here by phrase. The roster is the reviewed
 v0.9.1 member set: the release adds no packaged file.
 
+A command documented in a packaged page, or in the SDK build guide, runs against
+this release's files, so it may not name another version.
+
 The contract holds no downstream consumer name. Writing one into a tracked file
 would publish it, so the scan for it stays outside the public tree.
 """
@@ -477,6 +480,127 @@ def check_public_pal_wording() -> None:
     check(not problems, "stale PAL wording in public text\n  " + "\n  ".join(problems))
 
 
+# The SDK build guide is not packaged; the repository README sends users to it.
+BUILD_GUIDE = "packaging/README.md"
+DESKTOP_README_SOURCE = "packaging/desktop/README.md"
+
+# Commands that fetch an earlier release on purpose, under a historical heading.
+# Each is excused once, by its exact line.
+HISTORICAL_COMMANDS = {
+    BUILD_GUIDE: (
+        'gh release download v0.1.0 --repo szTheory/genewhip --dir "$ARTIFACT_DIR"',
+    ),
+}
+
+SHELL_FENCES = ("", "sh", "bash", "shell", "console", "zsh")
+# Genewhip versions are 0.x.y. The pinned SDL3 version is not.
+COMMAND_VERSION = re.compile(r"(?<![\d.])0\.\d+\.\d+(?![\d.])")
+# A packager run without a version labels this source as an earlier release.
+PACKAGER = re.compile(r"package_(?:sdk|desktop|libretro)\.py|package-(?:sdk|desktop)\.sh"
+                      r"|package_smoke\.cmake")
+
+
+def documented_commands(text: str):
+    """Yield each command a page gives.
+
+    These are the lines of shell fences, with continuations joined, and inline
+    code that starts with a command word.
+    """
+    prose, block, shell = [], None, False
+    for line in text.splitlines():
+        fence = re.match(r"\s*```(\S*)", line)
+        if fence is None:
+            (prose if block is None else block).append(line)
+        elif block is None:
+            block, shell = [], fence.group(1) in SHELL_FENCES
+        else:
+            if shell:
+                for command in "\n".join(block).replace("\\\n", " ").splitlines():
+                    if command.strip():
+                        yield " ".join(command.split())
+            block = None
+    check(block is None, "a documented code fence is not closed")
+    for span in re.findall(r"`([^`]+)`", "\n".join(prose)):
+        command = " ".join(span.split())
+        if re.match(r"(?:python3|bash|cmake|ctest|gh) ", command):
+            yield command
+
+
+def command_version_problems(label: str, text: str) -> list:
+    """Return one entry for each command that does not name this release."""
+    problems = []
+    excused = list(HISTORICAL_COMMANDS.get(label, ()))
+    for command in documented_commands(text):
+        if command in excused:
+            excused.remove(command)
+            continue
+        versions = set(COMMAND_VERSION.findall(command))
+        if versions - {VERSION}:
+            problems.append(f"{label}: names {sorted(versions - {VERSION})}: {command}")
+        elif PACKAGER.search(command) and VERSION not in versions:
+            problems.append(f"{label}: runs a packager without {VERSION}: {command}")
+    return problems
+
+
+def check_command_version_controls() -> None:
+    historical = HISTORICAL_COMMANDS[BUILD_GUIDE][0]
+    rejected = (
+        ("an earlier --version", "docs/x.md",
+         "```sh\nverify --role sdk \\\n  --version 0.2.0\n```\n"),
+        ("an earlier archive name", "docs/x.md",
+         "```sh\ntar -xzf genewhip-0.4.0-sdk.tar.gz\n```\n"),
+        ("an earlier download in an unlabelled fence", "docs/x.md",
+         "```\ngh release download v0.9.1\n```\n"),
+        ("an unversioned packager", "docs/x.md",
+         "```sh\ncmake -P tests/package/package_smoke.cmake\n```\n"),
+        ("a wrapped inline command", "docs/x.md",
+         "Run `bash\nscripts/package-desktop.sh` here.\n"),
+        ("a second copy of a historical command", BUILD_GUIDE,
+         f"```sh\n{historical}\n{historical}\n```\n"),
+        ("a historical command in another file", "docs/x.md",
+         f"```sh\n{historical}\n```\n"),
+    )
+    for name, label, text in rejected:
+        problems = command_version_problems(label, text)
+        check(len(problems) == 1, f"the command scan did not report {name}: {problems}")
+
+    accepted = (
+        ("this release", "docs/x.md", f"```sh\nverify --version {VERSION}\n```\n"),
+        ("this release's packager", "docs/x.md",
+         f"```sh\npython3 scripts/package_sdk.py --release-version {VERSION}\n```\n"),
+        ("the SDL3 pin", "docs/x.md", "```sh\nfetch SDL3-3.4.18.tar.gz\n```\n"),
+        ("an earlier version in prose", "docs/x.md", "The `v0.9.1` archive used API 12.\n"),
+        ("one historical command", BUILD_GUIDE, f"```sh\n{historical}\n```\n"),
+    )
+    for name, label, text in accepted:
+        problems = command_version_problems(label, text)
+        check(not problems, f"the command scan rejected {name}: {problems}")
+
+
+def check_documented_command_versions() -> None:
+    """Scan every packaged Markdown page, as shipped, and the SDK build guide."""
+    desktop = _load_module("gw_v12_command_desktop", "scripts/package_desktop.py")
+    roster = json.loads(ROSTER.read_text(encoding="utf-8"))
+    sources = {row["source"] for kind in ("sdk", "desktop") for row in roster[kind]["members"]
+               if row["source"].endswith(".md")}
+    for required in ("docs/core.md", "docs/desktop.md", DESKTOP_README_SOURCE):
+        check(required in sources, f"the v0.12 roster no longer ships {required}")
+    pages = {source: (desktop._release_readme(ROOT, VERSION) if source == DESKTOP_README_SOURCE
+                      else (ROOT / source).read_text(encoding="utf-8"))
+             for source in sorted(sources | {BUILD_GUIDE})}
+    problems = [problem for label, text in pages.items()
+                for problem in command_version_problems(label, text)]
+    check(not problems,
+          "documented command for another version\n  " + "\n  ".join(problems))
+
+    # The two documented SDK builds must keep verifying this release.
+    docs = _load_module("gw_v12_command_docs", "tests/package/docs_commands.py")
+    for source, anchor in (("docs/core.md", "v02-embed"), (BUILD_GUIDE, "v02-build-core")):
+        block = docs.anchored_shell_block(pages[source], anchor)
+        check(f"--role sdk --version {VERSION}" in block,
+              f"{source} {anchor} does not verify a {VERSION} SDK archive")
+
+
 def check_upgrade_docs() -> None:
     for relative, phrases in DOC_STATEMENTS.items():
         lowered = " ".join((ROOT / relative).read_text(encoding="utf-8").lower().split())
@@ -682,10 +806,13 @@ def main() -> int:
     check_desktop_readme()
     check_pal_wording_controls()
     check_public_pal_wording()
+    check_command_version_controls()
+    check_documented_command_versions()
     check_upgrade_docs()
 
     print("PASS: v12_package_contract (version identity, registry, roster, publisher sites, "
-          "release body, packagers, derived Desktop README, upgrade docs and public PAL wording)")
+          "release body, packagers, derived Desktop README, upgrade docs, documented command "
+          "versions and public PAL wording)")
     return 0
 
 

@@ -1,8 +1,8 @@
 # Input contract (API 13)
 
-The runner accepts input-log format `genewhip-input-log 1`. Package version 0.2.0
-and current C API version 13 are separate contracts; neither changes the input-log
-format. A missing, malformed, or unsupported log header is rejected as
+The runner accepts input-log format `genewhip-input-log 1`. The package version
+(0.12.0) and the C API version (13) are separate contracts; neither changes the
+input-log format. A missing, malformed, or unsupported log header is rejected as
 `REJECT: input-log <reason>` before SDL starts. Dropped cartridge replacement
 is separate: a rejected ROM reports `REJECT:` and preserves the active session.
 
