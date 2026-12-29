@@ -142,8 +142,11 @@ successful load:
   proven against a real MDX file.
 - The published v0.9.1 PAL/SECAM limitation remains in the release record.
   The API 12 observation admitted E with the typed notice but still ran the
-  NTSC-U profile. The current source checkout runs selected E on the 313-line
-  PAL V28 profile at supported audio rates; the notice remains distinct from
-  timing selection. SECAM remains unsupported.
+  NTSC-U profile. API 13 selects U, then J, then E from the header, and selected
+  E runs on the 313-line PAL V28 profile at supported audio rates. A field that
+  v0.9.1 loaded still loads; a field that holds only the header digit `0`, `2`,
+  `8` or `A` (either case) is refused.
+  `GW_LOAD_FLAG_REGION_PAL_NOTICE` remains distinct from timing selection.
+  SECAM remains unsupported.
 - Save states are implemented for the admitted MIT fixtures; rewind and
   run-ahead remain deferred and unmodeled.

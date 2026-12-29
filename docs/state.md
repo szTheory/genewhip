@@ -99,10 +99,27 @@ changes without altering the pinned NTSC-U trajectory. Revision 1 is retained
 for NTSC-U/J; PAL-E uses revision 2. A future trajectory change to either
 profile must update that profile's revision and its applicable golden evidence.
 
+`behaviour_revision` is a per-profile number, not one global version: revision 2
+names the PAL-E trajectory, not a newer NTSC one. Compare revisions only between
+states of the same profile.
+
 `tests/evidence/state_size.txt` moves only if the body size changes, and a
 body-size change additionally requires a new `format_version` and is a separate,
 larger change. `tests/evidence/vdp_free_a_manifest.json` does not move: it is
 vector data, not a state pin.
+
+## Upgrading from v0.9.1
+
+Back up save states before updating. Whether a host that saves automatically can
+overwrite a state that this release refuses to load is unverified.
+
+v0.9.1 ran every title as NTSC-U, so a state it wrote restores only into a
+machine whose resolved profile is U, with the same ROM and configuration. Under
+AUTO, a title whose header selects J refuses such a state with `config-identity`,
+and a title whose header selects E refuses it with `behaviour-revision`. To
+restore it, request U: `GW_PROFILE_VA3_NTSC_U`, or `U` in the libretro option
+`genewhip_region`. A title whose header selects U, or is blank, restores it under
+AUTO.
 
 ## Body rule
 
@@ -247,7 +264,7 @@ Battery-backed SRAM travels in the body. Loading an older state performs the
 documented rollback: it rolls a newer in-game save back as intended behaviour.
 The load-path rollback is tested in Phase 45; cross-process replay is exercised
 by the Phase 46 replay contract, and the libretro adapter's state lane is
-exercised by Phase 47. The v0.9.0 release that ships this document is unsigned
+exercised by Phase 47. The release archives that ship this document are unsigned
 and unnotarized.
 
 ## API 13 surface

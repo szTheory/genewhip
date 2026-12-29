@@ -1,8 +1,10 @@
 # Performance observations
 
-These are descriptive results from one bounded development measurement on macOS arm64. They establish that the measured inputs completed with equivalent outputs under the stated runner; they do not establish broad compatibility, a speed guarantee, or release qualification. The report binds the runtime input identity, build, fixture inputs, host, every run, and cleanup receipts. The runtime source revision is recorded separately from the source identity and is not a public-source SHA.
+The figures on this page belong to the release or phase that each section names; PAL performance is unmeasured. The development batch is one bounded v0.2 measurement on macOS arm64. Its results are descriptive: they establish that the measured inputs completed with equivalent outputs under the stated runner; they do not establish broad compatibility, a speed guarantee, or release qualification. The report binds the runtime input identity, build, fixture inputs, host, every run, and cleanup receipts. The runtime source revision is recorded separately from the source identity and is not a public-source SHA.
 
-## Reproduce
+## Reproduce the v0.2 development batch
+
+These commands run from a source checkout against the v0.2 execution scope; they do not check a v0.12.0 archive.
 
 Use macOS with CMake 3.27+, Ninja, Python 3, and the project fixtures. The bounded scope is `evidence/v02-execution.json`: serial children, at most 600 seconds per child, 4 GiB process RSS, 2 GiB capture, finite output, and a 12-hour measurement sub-batch.
 
@@ -149,6 +151,12 @@ on an idle named host to refresh the committed report and baseline. A changed
 `performance-gate: FINDING: baseline-stale: ...` finding in the deterministic
 checks and fails closed under `--check-freshness`.
 
+Publication adds one more gate. `release.yml` refuses to publish when the
+baseline's measurement identity does not match the release source commit, or when
+its `review_by` date has passed. It runs `--check-release-source`, which reads
+that commit as data and measures nothing. The full `--check-freshness` runs
+locally on macOS arm64.
+
 ## v0.6.0 timing and resource evidence
 
 The v0.6.0 release re-measures the same three-title playable corpus on the exact
@@ -200,7 +208,7 @@ records the skipped outcome, the attempted load values and the unchanged
 identity, and the re-measurement belongs to a future quiet-window refresh on a
 quiet macOS arm64 host.
 
-## Measured development batch
+## Measured v0.2 development batch
 
 The completed batch ran 60 timed children: five fresh processes in each combination of diagnostics disabled/enabled and sampled/aggregate observation for each workload. It also ran one untimed correctness reference per workload. All 63 process starts were serial, exited successfully, and had confirmed process-group cleanup. No timed-out, cancelled, or failed child counted toward the roster.
 

@@ -120,7 +120,7 @@ DESKTOP_TOKENS = (
 )
 
 LIBRETRO_TOKENS = (
-    "`.info` version is `0.9.1`",
+    "`.info` version is `0.12.0`",
     "downloaded-release",
 )
 LIBRETRO_RETIRED = "stays `0.7.0`"

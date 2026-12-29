@@ -29,7 +29,7 @@ rejects.
 ### RG-3 — `E`/Europe is admitted with a notice; SECAM is unsupported
 
 An `E`-only declaration is documented as `Europe` and is admitted with
-`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; the notice is an admission change, not
+`GW_LOAD_FLAG_REGION_PAL_NOTICE`; the notice is an admission change, not
 a PAL-timing fix. No distinct SECAM header code is documented, so a
 SECAM-declaring cartridge is still rejected by the same check and recorded as
 `unsupported`; it is never silently accepted as a Japanese or American profile.
@@ -83,8 +83,8 @@ never contradicts an accepted or rejected load.
 ## v0.10 region and timing policy (REG-01..REG-03)
 
 This section records the accepted policy for region-profile selection and the
-evidence for API 13. The historical API 12 baseline classified declarations, admitted E with an
-unmodeled-PAL notice, and ran the built-in NTSC-U timing. RG-1..RG-9 remain the
+evidence for API 13. The historical API 12 baseline classified declarations, admitted E with a
+PAL admission notice, and ran the built-in NTSC-U timing. RG-1..RG-9 remain the
 historical v0.5 admission contract.
 
 ### Declaration matrix
@@ -124,10 +124,21 @@ letter declaration before hex parsing.
 The historical API 12 outcomes are separately pinned by `region_notice_contract` and
 do not select or configure a timing profile.
 
-Malformed content is rejected before override application: unknown bytes,
-ambiguous suffixes, partial aliases, and SECAM do not become supported because
-an override was supplied. Explicit J, U, and E overrides are the only supported
-override values. API 13 applies the declaration matrix before selecting timing.
+A field the matrix does not decode still loads if v0.9.1 loaded it, so that an
+upgrade does not stop a cartridge from loading. A leading `E` or `e` selects PAL
+Europe; otherwise any `U` selects NTSC-U; otherwise any `J` selects NTSC-J.
+Unlike a mixed declaration in the matrix, the leading `E` wins here, as it did
+in v0.9.1. This covers partial aliases and letter suffixes such as `Eur`, `EUX`,
+`USA`, `JAP` and `JPN`. Lowercase `usa` and `jap`, and the unsupported-only
+masks above, were refused by v0.9.1 and stay refused.
+`region_admission_sweep` loads all 16,777,216 field values against frozen copies
+of both rules.
+
+Malformed content is rejected before override application: a field that neither
+the matrix nor the v0.9.1 rule admits, including SECAM, does not become
+supported because an override was supplied. Explicit J, U, and E overrides are
+the only supported override values. API 13 applies the declaration matrix, then
+the v0.9.1 rule, before selecting timing.
 
 ### Independent timing evidence
 
@@ -163,8 +174,8 @@ and supported nonzero rates, including 48,000 Hz. It publishes the same
 224-line display geometry at line 224; line-end and field-stop timestamps use
 the selected profile. The 312-line manual statement remains `declared-unknown`
 as to mode and counting boundary. The typed
-`REGION_PAL_TIMING_UNMODELED` notice is an admission notice for E-declared
-content; it remains present under explicit U but does not select E or report
+`REGION_PAL_NOTICE` flag reports declared Europe or selected PAL; it remains
+present for E-declared content under explicit U but does not select E or report
 readiness. Other supported display modes and the explicit-U adapter policy are
 unchanged.
 

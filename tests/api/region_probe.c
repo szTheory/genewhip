@@ -441,6 +441,35 @@ static int restore_prerun(const char *rom_path, uint32_t rate, const char *state
     return 0;
 }
 
+/* One state as the v0.9.1 adapter configured every title: NTSC-U. The digest
+ * recorded in evidence/region_legacy.json depends on every step of this recipe. */
+static int save_upgrade(const char *rom_path, const char *state_path)
+{
+    unsigned char rom[16384];
+    gw_config config = INIT(gw_config);
+    gw_load_result loaded = INIT(gw_load_result);
+    gw_run_result run = INIT(gw_run_result);
+    gw_machine *machine = NULL;
+    unsigned char *bytes = NULL;
+    uint32_t size = 0;
+
+    REQUIRE(read_image(rom_path, rom) && (rom[0x1f0] == 'E' || rom[0x1f0] == 'J'));
+    config.profile = GW_PROFILE_VA3_NTSC_U;
+    config.reset_policy = GW_RESET_DETERMINISTIC_ZERO;
+    config.port_device[0] = GW_DEVICE_PAD3;
+    config.port_device[1] = GW_DEVICE_PAD3;
+    config.audio_rate_hz = 48000;
+    REQUIRE(gw_create(&config, &machine) == GW_OK);
+    REQUIRE(gw_load_rom_ex(machine, rom, sizeof(rom), &loaded) == GW_OK);
+    run.flags = GW_RUN_CONTINUE_PAST_FIELD;
+    REQUIRE(gw_run_until(machine, UINT64_C(1662136), &run) == GW_OK);
+    REQUIRE(get_state_bytes(machine, &bytes, &size));
+    REQUIRE(write_state_file(state_path, bytes, size));
+    free(bytes);
+    gw_destroy(machine);
+    return 0;
+}
+
 static int state_mode(int argc, char **argv)
 {
     int saving = strcmp(argv[1], "--save-two") == 0;
@@ -634,6 +663,8 @@ static int state_mode(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
+    if (argc == 4 && strcmp(argv[1], "--save-upgrade") == 0)
+        return save_upgrade(argv[2], argv[3]);
     if (argc == 5 && (strcmp(argv[1], "--save-prerun") == 0 ||
                       strcmp(argv[1], "--restore-prerun") == 0 ||
                       strcmp(argv[1], "--reject-prerun-rate") == 0)) {

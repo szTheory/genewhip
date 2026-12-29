@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Genewhip VERSION 0.9.1 LANGUAGES C)
+project(Genewhip VERSION 0.12.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -208,6 +208,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/base_judge_contract.py)
   set_tests_properties(base_judge_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # The publish job's data-only freshness mode. The Apple-only performance tests
+  # never reach Linux, so this registers unconditionally.
+  add_test(NAME release_freshness_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/release_freshness_contract.py)
+  set_tests_properties(release_freshness_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME ctest_registration_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/ctest_registration_contract.py
     --build ${CMAKE_CURRENT_BINARY_DIR})
@@ -335,6 +341,12 @@ if(BUILD_TESTING)
       "$<TARGET_FILE:genewhip_libretro>"
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/state-stress/state-stress.bin")
     set_tests_properties(libretro_state PROPERTIES TIMEOUT 30)
+    # The downloaded-core adoption lane runs the same mode on the PAL image.
+    add_test(NAME libretro_state_region_e COMMAND libretro_host
+      state
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin")
+    set_tests_properties(libretro_state_region_e PROPERTIES TIMEOUT 30)
     add_test(NAME libretro_state_save_ram COMMAND libretro_host
       state-save-ram
       "$<TARGET_FILE:genewhip_libretro>"
@@ -368,6 +380,13 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin"
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin")
     set_tests_properties(libretro_region_notice PROPERTIES TIMEOUT 30
+      LABELS triage-contract)
+    add_test(NAME libretro_region_option COMMAND libretro_host
+      region-option
+      "$<TARGET_FILE:genewhip_libretro>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin")
+    set_tests_properties(libretro_region_option PROPERTIES TIMEOUT 30
       LABELS triage-contract)
     add_test(NAME libretro_image_route COMMAND ${Python3_EXECUTABLE} -I
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/libretro_image_route.py
@@ -690,6 +709,10 @@ if(BUILD_TESTING)
   add_test(NAME v09_package_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v09_package_contract.py)
   set_tests_properties(v09_package_contract PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  add_test(NAME v12_package_contract COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v12_package_contract.py)
+  set_tests_properties(v12_package_contract PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
   add_test(NAME v08_inventory_contract COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence/v08_inventory_contract.py)
@@ -1037,6 +1060,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-E.bin
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/devices/roms/region-U.bin)
   set_tests_properties(region_notice_contract PROPERTIES TIMEOUT 15 LABELS triage-contract)
+  # Every one of the 256^3 region fields against the frozen v0.9.1 admission.
+  add_executable(region_admission_sweep tests/api/region_admission_sweep.c)
+  target_link_libraries(region_admission_sweep PRIVATE Genewhip::core)
+  set_target_properties(region_admission_sweep PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_test(NAME region_admission_sweep COMMAND region_admission_sweep)
+  set_tests_properties(region_admission_sweep PROPERTIES TIMEOUT 300 LABELS triage-contract)
   # Independent API-13 E/U observations and source-bound region/timing targets.
   add_executable(region_probe tests/api/region_probe.c)
   target_link_libraries(region_probe PRIVATE Genewhip::core)
@@ -1046,6 +1075,17 @@ if(BUILD_TESTING)
     --helper $<TARGET_FILE:region_probe>)
   set_tests_properties(region_probe_contract PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} LABELS triage-contract)
+  if(GENEWHIP_BUILD_LIBRETRO)
+    # The libretro lane builds libretro_host by name, so the probe comes with it.
+    add_dependencies(libretro_host region_probe)
+    add_test(NAME libretro_region_state_upgrade COMMAND ${Python3_EXECUTABLE} -I
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/region_state_upgrade.py
+      --host $<TARGET_FILE:libretro_host>
+      --library $<TARGET_FILE:genewhip_libretro>
+      --probe $<TARGET_FILE:region_probe>)
+    set_tests_properties(libretro_region_state_upgrade PROPERTIES TIMEOUT 60
+      LABELS triage-contract)
+  endif()
   # Public-API-only twin contract: the committed raw/SMD twins and the save API,
   # so it needs no test hooks and registers unconditionally.
   add_executable(save_twin_contract tests/api/save_twin_contract.c)

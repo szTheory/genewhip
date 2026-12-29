@@ -188,15 +188,16 @@ void gw_destroy(gw_machine *m)
 }
 
 /* Bounded region classification gate: reject malformed content before the
- * caller's profile override, then resolve a profile. Reads the
- * documented region field [0x1F0,0x1F3). A first byte 'E'/'e' is Europe (so the
- * first three bytes of EUROPE, "EUR", do not take the legacy U path); otherwise
- * legacy J/U may appear in any of the three bytes; new-style uses 0x1F0 as a
- * space-padded ASCII hex nibble where bit 0 = 60 Hz Japan and bit 2 = 60 Hz
- * Americas. A blank/all-zero field is unspecified and accepted (user decision
- * 2026-12-14). PAL execution readiness is checked after profile selection.
- * GW_MIN_ROM_SIZE (514) exceeds the field's exclusive end (499), and
- * the size and vector gates return first, so this read is always in bounds. No
+ * caller's profile override, then resolve a profile. Reads the documented
+ * region field [0x1F0,0x1F3). The declaration matrix takes the complete alias
+ * "EUR" as Europe (so its 'U' does not select NTSC-U); otherwise J, U and E/e
+ * letters in any order (U, then J, then E), or a space-padded ASCII hex nibble
+ * at 0x1F0 where bit 0 = 60 Hz Japan, bit 2 = 60 Hz Americas and bit 3 =
+ * Europe. A blank/all-zero field is unspecified and accepted (user decision
+ * 2026-12-14). A field the matrix does not decode still takes the v0.9.1
+ * admission below. PAL execution readiness is checked after profile selection.
+ * GW_MIN_ROM_SIZE (514) exceeds the field's exclusive end (499), and the size
+ * and vector gates return first, so this read is always in bounds. No
  * allocation and no machine write precedes it. */
 enum region_class { REGION_CLASS_MALFORMED = 0, REGION_CLASS_BLANK = 1,
     REGION_CLASS_J = 2, REGION_CLASS_U = 3, REGION_CLASS_E = 4 };
@@ -209,7 +210,7 @@ static int ascii_hex_nibble(uint8_t byte)
     return -1;
 }
 
-static int region_declaration_class_field(const uint8_t field[3])
+static int region_matrix_class(const uint8_t field[3])
 {
     unsigned i;
     int saw_j = 0, saw_u = 0, saw_e = 0, blank = 1;
@@ -241,6 +242,19 @@ static int region_declaration_class_field(const uint8_t field[3])
     if (saw_u) return REGION_CLASS_U;
     if (saw_j) return REGION_CLASS_J;
     if (saw_e) return REGION_CLASS_E;
+    return REGION_CLASS_MALFORMED;
+}
+
+/* v0.9.1 loaded every field with a leading E/e, or a J or U anywhere, so an
+ * upgrade must not refuse one. Its blank and hex-mask admissions are already
+ * inside the matrix. A leading E wins here, as it did then. */
+static int region_declaration_class_field(const uint8_t field[3])
+{
+    int region = region_matrix_class(field);
+    if (region != REGION_CLASS_MALFORMED) return region;
+    if (field[0] == 'E' || field[0] == 'e') return REGION_CLASS_E;
+    if (memchr(field, 'U', 3)) return REGION_CLASS_U;
+    if (memchr(field, 'J', 3)) return REGION_CLASS_J;
     return REGION_CLASS_MALFORMED;
 }
 
@@ -354,8 +368,8 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
             GW_LOAD_REASON_MAPPER_SIZE_UNSUPPORTED, size, sp, pc);
         return GW_ERROR_ROM;
     }
-    /* A Europe declaration is admitted with a typed notice; malformed or
-     * ambiguous declarations are refused before selection. The check
+    /* A Europe declaration is admitted with a typed notice; malformed
+     * declarations are refused before selection. The check
      * sits after the size and vector gates and before allocation, so a rejected
      * load leaves the machine unchanged and every earlier negative keeps its
      * typed reason. A blank or all-zero field is unspecified and accepted. */
@@ -392,7 +406,7 @@ gw_status gw_load_rom_ex(gw_machine *m, const void *bytes, size_t size,
         /* This admission notice describes the declaration or selected PAL profile.
          * Readiness comes from gw_get_timing. Rejections leave the flag clear. */
         if (result && (region == REGION_CLASS_E || selected_profile == GW_PROFILE_VA3_PAL_E))
-            result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
+            result->flags = GW_LOAD_FLAG_REGION_PAL_NOTICE;
     }
     return status;
 }
@@ -478,7 +492,7 @@ static gw_status load_decoded_image(gw_machine *m, const uint8_t *input, size_t 
             GW_LOAD_REASON_NONE, size, sp, pc);
         /* The notice reflects the decoded declaration and resolved profile. */
         if (result && (region == REGION_CLASS_E || selected_profile == GW_PROFILE_VA3_PAL_E))
-            result->flags = GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED;
+            result->flags = GW_LOAD_FLAG_REGION_PAL_NOTICE;
     }
     return status;
 }

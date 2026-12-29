@@ -22,7 +22,9 @@ manual runs use the same `required-ci` aggregate, over an event-specific roster.
 Pull requests and merge-queue events run the Linux required set: the
 `safety-linux` lane (privacy, rights, package, documentation, schema, matrix, and
 delivery contracts, plus the bounded evidence contracts), the `libretro` lane,
-the `changes` path filter and the `base-judge` gate. A pull request whose diff
+the `changes` path filter and the `base-judge` gate. Default-branch pushes also
+require the `safety-linux` and `libretro` lanes, so the full Linux release gate
+runs on the merged commit itself. A pull request whose diff
 matches the source, test, tool, fixture, evidence, script, workflow, or
 documented-image path groups also runs the macOS PR lane; that lane is required
 only when the `changes` output selects it, so a docs-only pull request skips it
@@ -46,11 +48,12 @@ own harness: a head may shadow `python3`, `uname` or `ctest` with a shell
 function, or satisfy `add_test_names` from an orphan or quoted declaration.
 Those are recorded limitations, not guarantees; review and branch protection
 remain the control for a head that rewrites its own harness.
-Default-branch pushes, manual runs, and the weekly changed-only schedule add the
-macOS release gate — `safety`, `product-smoke`, `performance`, `v07-package`, and
-`release-source` — including a bounded current-source smoke through both public
-title paths. The macOS lanes are what qualify a release; a green pull request
-does not. The v0.2
+Default-branch pushes add the macOS release gate — `safety`, `product-smoke`,
+`performance`, `v09-package`, and `release-source` — including a bounded
+current-source smoke through both public title paths. Manual runs add `safety`,
+`product-smoke`, and `performance` only, and the weekly changed-only schedule
+runs none of these jobs. The macOS lanes are what qualify a release; a green pull
+request does not. The v0.2
 runtime, benchmark, package, and full qualification-close lanes run only on
 explicit `workflow_dispatch`. The three workload benchmarks run serially; only
 the control benchmark overlaps the runtime job, and each workload keeps a

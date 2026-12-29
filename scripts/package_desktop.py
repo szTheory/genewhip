@@ -320,7 +320,7 @@ def _release_readme(source, version):
     readme = (source / "packaging/desktop/README.md").read_text()
     for stale in STALE_README_VERSIONS:
         readme = readme.replace(stale, version)
-    readme += ("\nThis exact " + version + " local package includes the admitted battery-save "
+    readme += ("\nThis exact " + version + " package includes the admitted battery-save "
                "and Sega mapper fixtures with notices and checkpoint records. It is "
                "unsigned and unnotarized; physical Steam Deck, Sega CD/32X, "
                "whole-game and commercial compatibility, and unmeasured platforms remain "
@@ -726,14 +726,14 @@ def main():
     legacy_source_sha = None
     if "--release-version" in sys.argv[1:]:
         parser = argparse.ArgumentParser(description="Build explicitly versioned Genewhip desktop archives")
-        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.9.1"))
+        parser.add_argument("--release-version", required=True, choices=("0.1.0", "0.2.0", "0.12.0"))
         parser.add_argument("--source-sha", required=True)
         parser.add_argument("--public-evidence", type=pathlib.Path)
         parser.add_argument("--output-dir", required=True, type=pathlib.Path)
         parser.add_argument("--development-only", action="store_true")
         args = parser.parse_args()
-        if args.release_version == "0.9.1":
-            _build_release_desktop(args, _load_package_sdk().V091_SPEC)
+        if args.release_version == "0.12.0":
+            _build_release_desktop(args, _load_package_sdk().V12_SPEC)
             return
         if args.release_version == "0.2.0":
             if args.public_evidence is None:

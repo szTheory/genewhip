@@ -1323,7 +1323,7 @@
       },
       "expect": {
         "outcome": "pass",
-        "reason": "region-pal-timing-unmodeled",
+        "reason": "region-pal-notice",
         "stage": "load"
       },
       "id": "genewhip-triage-region-pal-v1",

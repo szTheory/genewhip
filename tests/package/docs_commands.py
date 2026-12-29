@@ -20,6 +20,10 @@ import unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from scripts.release import promote as _PROMOTE  # noqa: E402
+from scripts.release import spec as _RELEASES  # noqa: E402
+
 _DELIVERY_SPEC = importlib.util.spec_from_file_location(
     "gw_docs_delivery", ROOT / "scripts/release/qualify_delivery.py")
 _DELIVERY = importlib.util.module_from_spec(_DELIVERY_SPEC)
@@ -213,6 +217,51 @@ def verify_local_archive(artifact_dir, archive_name, role, *, version="0.2.0", e
         _SDK.inspect_v02_archive(archive, digest, revision, ROOT / "packaging/v02-members.json")
     else:
         _DESKTOP.validate_v02_archive(archive, digest, revision, ROOT / "packaging/v02-members.json")
+    return {"archive": archive, "receipt_path": receipt_path, "receipt": receipt,
+            "source_revision": revision, "sha256": digest, "role": role}
+
+
+def verify_local_release_archive(artifact_dir, archive_name, role, *, version,
+                                 expected_source=None):
+    """Check a locally built registered-release archive before an adopter extracts it.
+
+    The receipt and sidecar must name these exact bytes, and the member list must
+    be the release's reviewed roster.
+    """
+    artifact_dir = pathlib.Path(artifact_dir).resolve()
+    release = _RELEASES.RELEASE_SPECS.get(version)
+    if release is None or role not in ("sdk", "desktop"):
+        raise ValueError("local-package-version-or-role")
+    kind = _RELEASES.V04_KIND_SDK if role == "sdk" else _RELEASES.V04_KIND_DESKTOP
+    if archive_name != release.archives[kind]:
+        raise ValueError("local-archive-name")
+    archive = artifact_dir / archive_name
+    if not archive.is_file():
+        raise ValueError("local-archive-missing")
+    receipt_path = artifact_dir / (archive_name + ".qualification.json")
+    if not receipt_path.is_file():
+        raise ValueError("local-receipt-missing")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    data = archive.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    revision = receipt.get("source_revision")
+    if (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or receipt.get("outcome") != "pass" or receipt.get("archive") != archive_name
+            or receipt.get("release_version") != version
+            or receipt.get("source_state") != "clean" or receipt.get("archive_sha256") != digest
+            or not str(receipt.get("publication", "")).startswith("not published")):
+        raise ValueError("local-receipt-identity")
+    if expected_source is not None and expected_source != revision:
+        raise ValueError("local-expected-source")
+    sidecar = archive.with_suffix(archive.suffix + ".sha256")
+    try:
+        parts = sidecar.read_text(encoding="utf-8").split()
+    except OSError as error:
+        raise ValueError("local-sidecar-missing") from error
+    if parts != [digest, archive_name]:
+        raise ValueError("local-sidecar-checksum")
+    if not _PROMOTE._mac_archive_ok(data, kind, archive_name, revision, release):
+        raise ValueError("local-archive-members")
     return {"archive": archive, "receipt_path": receipt_path, "receipt": receipt,
             "source_revision": revision, "sha256": digest, "role": role}
 
@@ -484,7 +533,8 @@ def run_v02(artifact_dir, *, expected_source=None, refresh_local=False, offline=
             ROOT / "packaging/desktop/README.md", "v02-play",
             {"CHECKOUT": str(ROOT), "ARTIFACT_DIR": str(artifact_dir),
              "DESKTOP_ARCHIVE": artifacts["desktop"]["archive"].name,
-             "EXTRACT_DIR": str(play / "extract"), "PACKAGE_DIR": str(play / "unused-package")},
+             "EXTRACT_DIR": str(play / "extract"), "PACKAGE_DIR": str(play / "unused-package"),
+             "CARTRIDGE": "share/genewhip/tank-battle.bin"},
             play, process_runs, offline=offline,
             monitored_files=((artifacts["desktop"]["archive"], _DESKTOP.MAX_V02_ARCHIVE_BYTES),
                              (artifacts["desktop"]["receipt_path"], 1024 * 1024)),
@@ -602,7 +652,8 @@ def run_all(artifact_dir, release_url=None):
                               "SDK_ARCHIVE": sdk_name})
         run_documented_shell(ROOT / "packaging/desktop/README.md", "desktop-local-verify-extract-run",
                              {"ARTIFACT_DIR": str(artifact_dir), "EXTRACT_DIR": str(parent / "desktop-extract"),
-                              "DESKTOP_ARCHIVE": desktop_name},
+                              "DESKTOP_ARCHIVE": desktop_name,
+                              "CARTRIDGE": "share/genewhip/independent-game-v2.bin"},
                              audio_dummy=True)
         sdk_smoke = run_package_smoke(ROOT / "tests/package/smoke.py", sdk_archive,
                                       sdk_digest, source_revision)
@@ -935,12 +986,22 @@ def main():
     if args.verify_local:
         if args.public_download or args.publisher_packet is not None:
             parser.error("--verify-local cannot authenticate public-download inputs; use the public-download mode")
-        if args.local_artifacts is None or not args.archive or args.version != "0.2.0" or not args.role:
-            parser.error("--verify-local requires --local-artifacts, --archive, --role, and --version 0.2.0")
-        print(json.dumps(_receipt_for_artifact(verify_local_archive(
-            args.local_artifacts, args.archive, args.role, version=args.version,
-            expected_source=args.expected_source,
-            expected_state="clean" if args.require_clean_local else None)), sort_keys=True))
+        released = args.version in _RELEASES.RELEASE_SPECS
+        if (args.local_artifacts is None or not args.archive or not args.role
+                or not (released or args.version == "0.2.0")):
+            parser.error("--verify-local requires --local-artifacts, --archive, --role, "
+                         "and --version 0.2.0 or a registered release")
+        if released:
+            # Registered releases are only ever built from a clean checkout.
+            artifact = verify_local_release_archive(
+                args.local_artifacts, args.archive, args.role, version=args.version,
+                expected_source=args.expected_source)
+        else:
+            artifact = verify_local_archive(
+                args.local_artifacts, args.archive, args.role, version=args.version,
+                expected_source=args.expected_source,
+                expected_state="clean" if args.require_clean_local else None)
+        print(json.dumps(_receipt_for_artifact(artifact), sort_keys=True))
         return
     if args.local_artifacts is None:
         parser.error("--local-artifacts is required unless --contracts-only is selected")

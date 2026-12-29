@@ -11,6 +11,14 @@
 #define GW_LIBRETRO_AUDIO_RATE UINT32_C(48000)
 #define GW_LIBRETRO_MAX_WIDTH UINT32_C(320)
 #define GW_LIBRETRO_MAX_PIXELS ((size_t)GW_LIBRETRO_MAX_WIDTH * GW_ACTIVE_LINES)
+#define GW_LIBRETRO_REGION_KEY "genewhip_region"
+
+/* Frontends store this key and these values in per-game override files, so
+ * neither may be renamed. The first value is the default. */
+static const struct retro_variable core_variables[] = {
+    {GW_LIBRETRO_REGION_KEY, "Region (applied when content loads); auto|U|J|E"},
+    {NULL, NULL}
+};
 
 static retro_environment_t environment_callback;
 static retro_log_printf_t log_printf;
@@ -331,6 +339,26 @@ static bool reject_game_load(gw_machine *candidate)
     return false;
 }
 
+/* The player's region choice, read at each load and never at reset. Only an
+ * exact U, J or E replaces `profile`; the core still refuses a header it does
+ * not admit. */
+static uint32_t apply_region_option(uint32_t profile)
+{
+    struct retro_variable variable = {GW_LIBRETRO_REGION_KEY, NULL};
+
+    if (environment_callback == NULL ||
+        !environment_callback(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) ||
+        variable.value == NULL)
+        return profile;
+    if (strcmp(variable.value, "U") == 0)
+        return GW_PROFILE_VA3_NTSC_U;
+    if (strcmp(variable.value, "J") == 0)
+        return GW_PROFILE_VA3_NTSC_J;
+    if (strcmp(variable.value, "E") == 0)
+        return GW_PROFILE_VA3_PAL_E;
+    return profile;
+}
+
 static void request_pixel_format(void)
 {
     enum retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
@@ -508,6 +536,10 @@ RETRO_API void retro_set_environment(retro_environment_t callback)
     environment_callback = callback;
     log_printf = NULL;
     request_log_interface();
+    /* The frontend keeps its own copy and does not write through the pointer. */
+    if (environment_callback != NULL)
+        (void)environment_callback(RETRO_ENVIRONMENT_SET_VARIABLES,
+            (void *)core_variables);
 }
 
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t callback)
@@ -559,7 +591,7 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
     if (info == NULL)
         return;
     info->library_name = "Genewhip";
-    info->library_version = "0.9.1";
+    info->library_version = "0.12.0";
     info->valid_extensions = "bin|gen|md|smd|mdx";
     /* need_fullpath = false and block_extract = false delegate archive
      * extraction to the frontend: RetroArch extracts a member and passes the
@@ -794,6 +826,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         ? GW_SAVE_PROFILE_SRAM_8K_16BIT : GW_SAVE_PROFILE_NONE;
     config.mapper_profile = (image.header_flags & GW_IMAGE_HEADER_SEGA_MAPPER) != 0
         ? GW_MAPPER_PROFILE_SEGA_512K_8BANK : GW_MAPPER_PROFILE_NONE;
+    config.profile = apply_region_option(config.profile);
     if (gw_classify_config(&config, &typed_load_result) != GW_OK) {
         log_typed_rejection(&typed_load_result);
         return reject_game_load(NULL);

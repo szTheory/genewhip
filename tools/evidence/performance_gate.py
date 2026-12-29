@@ -9,7 +9,11 @@ structurally invalid baseline. The deterministic modes (``--validate-only`` and
 ``--check-report``) treat a well-formed identity that merely predates the
 current tree as a named ``performance-gate: FINDING: baseline-stale: ...``
 line; ``--check-freshness`` fails closed on the same condition for release
-qualification and human review. An explicit, unexpired, reasoned allowance may
+qualification and human review. ``--check-release-source`` is the
+host-independent half of that check for the publish job: it compares only the
+committed baseline's measurement identity and ``review_by`` with the tree named
+by ``--source-tree``, reads that tree as data (nothing in it is imported or run)
+and takes its measured path list from the running checkout. An explicit, unexpired, reasoned allowance may
 relax only the relative-drop check for its named row; it can never waive the
 floor, a missing row, an unmeasured row, a host mismatch or a missing baseline.
 
@@ -36,6 +40,8 @@ import importlib.util
 import json
 import math
 import os
+import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -384,6 +390,63 @@ def validate_baseline(baseline, today=None, require_fresh_identity=True):
         validate_allowance(allowance, reference)
     audience_public(baseline, "baseline")
     return baseline
+
+
+# ---------------------------------------------------------------------------
+# Release source (data only, any host)
+# ---------------------------------------------------------------------------
+def _require_regular(path, message):
+    try:
+        mode = os.lstat(path).st_mode
+    except OSError:
+        raise GateError(message)
+    if not stat.S_ISREG(mode):
+        raise GateError(message)
+
+
+def check_release_source(source_tree, today=None):
+    """Refuse a release source whose committed baseline is stale or expired.
+
+    The publish job calls this on Linux while holding a write token, so
+    ``source_tree`` is data: nothing in it is imported or run, and no host fact
+    is read. The path list and hashing are the running checkout's. Messages are
+    fixed because the tree's contents must not reach the job log.
+    """
+    tree = Path(source_tree)
+    baseline_path = tree / DEFAULT_BASELINE.relative_to(ROOT)
+    _require_regular(baseline_path,
+                     "release source baseline is not a regular file")
+    try:
+        baseline = json.loads(baseline_path.read_text())
+    except (OSError, ValueError):
+        baseline = None
+    if not isinstance(baseline, dict):
+        raise GateError("release source baseline is unreadable")
+    recorded = baseline.get("measurement_identity_sha256")
+    if not isinstance(recorded, str) or not re.fullmatch("[0-9a-f]{64}", recorded):
+        raise GateError("release source baseline measurement identity is not "
+                        "a SHA-256 digest")
+    try:
+        review_by = parse_date(baseline.get("review_by"), "review_by")
+    except GateError:
+        raise GateError("release source baseline review date is not an ISO date")
+
+    scope = corpus_rtf()
+    try:
+        measured = scope.measured_input_files(tree)
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        raise GateError("release source is not a readable git tree")
+    if not measured:
+        raise GateError("release source has no measured input")
+    for relative in measured:
+        _require_regular(tree / relative,
+                         "release source measured path is not a regular file")
+    if scope.measurement_identity_sha256(tree) != recorded:
+        raise GateError("release source measurement identity differs from the "
+                        "baseline")
+    if review_by < today_value(today):
+        raise GateError("baseline review date has passed without renewal")
+    return recorded
 
 
 # ---------------------------------------------------------------------------
@@ -839,11 +902,13 @@ def main(argv=None):
     mode.add_argument("--validate-only", action="store_true")
     mode.add_argument("--check-report", action="store_true")
     mode.add_argument("--check-freshness", action="store_true")
+    mode.add_argument("--check-release-source", action="store_true")
     mode.add_argument("--measure", action="store_true")
     mode.add_argument("--refresh", action="store_true")
     mode.add_argument("--self-test", action="store_true")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
+    parser.add_argument("--source-tree", type=Path, default=None)
     parser.add_argument("--build", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--allow-host-skip", action="store_true")
@@ -868,6 +933,12 @@ def main(argv=None):
                                          today=args.today)
             print(f"baseline fresh: {_display(args.baseline)} "
                   f"measurement={baseline['measurement_identity_sha256'][:12]}")
+            return 0
+        if args.check_release_source:
+            if args.source_tree is None:
+                raise GateError("--check-release-source requires --source-tree")
+            identity = check_release_source(args.source_tree, today=args.today)
+            print(f"release source fresh: measurement={identity[:12]}")
             return 0
         if args.check_report:
             payload = check_report(load_report(args.report),

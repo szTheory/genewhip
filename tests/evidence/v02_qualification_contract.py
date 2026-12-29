@@ -266,7 +266,7 @@ class QualificationCoordinatorContract(unittest.TestCase):
         import shutil
 
         module = load_module(self)
-        expected_stdout = ("hygiene controls: 9/9 intended rejections; plain-text accepted; "
+        expected_stdout = ("hygiene controls: 12/12 intended rejections; plain-text accepted; "
                            "original upstream notices preserved\n"
                            "public hygiene: PASS\n")
         identity = {"source_sha": "a" * 40, "head_sha": "a" * 40, "base_sha": "b" * 40,
@@ -276,7 +276,8 @@ class QualificationCoordinatorContract(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="gw-privacy-dimension-") as temporary:
             root = Path(temporary)
             for relative in ("LICENSE", "scripts/ci/public-hygiene.sh", "scripts/ci/public_hygiene.py",
-                             "tests/vectors/manifest.json"):
+                             "tests/vectors/manifest.json", "tests/devices/roms/pal.s",
+                             "tests/devices/roms/region-E.bin", "tests/devices/roms/region-U.bin"):
                 source = ROOT / relative
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -2773,7 +2774,7 @@ print(json.dumps({'parent_limit':resource.getrlimit(resource.RLIMIT_FSIZE),'stat
         pr_selected = {"safety-linux", "changes", "macos-pr", "base-judge",
                        "libretro", "required-aggregate"}
         pr_doc_only = pr_selected - {"macos-pr"}
-        push_selected = {"safety", "product-smoke", "performance", "libretro",
+        push_selected = {"safety", "safety-linux", "product-smoke", "performance", "libretro",
                          "v09-package", "release-source", "attestation",
                          "required-aggregate"}
         dispatch_none = set(jobs) - {"safety-linux", "changes", "macos-pr",

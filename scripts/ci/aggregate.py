@@ -23,12 +23,14 @@ BASE_JUDGE_LANE = "base-judge"
 MACOS_PR_LANE = "macos-pr"
 # Pull-request and merge-queue CI runs the Linux required lanes and the
 # path-selected macOS lane. The macOS release lanes still run only on trusted
-# main pushes (the release gate), on schedule, and on dispatch.
+# main pushes (the release gate), on schedule, and on dispatch. A main push also
+# runs the full Linux gate, so the commit that landed is the one proven.
 PULL_REQUEST_LANES = (SAFETY_LINUX_LANE, LIBRETRO_LANE, CHANGES_LANE, BASE_JUDGE_LANE)
 # Selected by the `changes` job output rather than by the event: required when
 # the source path group matches, skipped when it does not.
 CONDITIONAL_PR_LANES = (MACOS_PR_LANE,)
-PUSH_MAIN_LANES = COMMON_LANES + ("v09-package", RELEASE_SOURCE_LANE, LIBRETRO_LANE)
+PUSH_MAIN_LANES = COMMON_LANES + ("v09-package", RELEASE_SOURCE_LANE, LIBRETRO_LANE,
+                                  SAFETY_LINUX_LANE)
 NORMAL_LANES = PULL_REQUEST_LANES
 DISPATCH_LANES = COMMON_LANES + LEGACY_LANES + (FULL_V02_LANE,)
 RUN_BOUND_LANES = ("product-smoke", "phase7-fast", FULL_V02_LANE, LIBRETRO_LANE,

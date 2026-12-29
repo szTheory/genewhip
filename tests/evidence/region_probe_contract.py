@@ -115,7 +115,9 @@ def validate_libretro_timing_source(source):
     )
     missing = [token for token in required if token not in source]
     assert not missing, f"Libretro timing is not bound to the admitted profile: {missing}"
-    assert "GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED" not in source and \
+    assert "GW_LOAD_FLAG_REGION_PAL_NOTICE" not in source and \
+        "GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED" not in source and \
+        "region_pal_notice" not in source and \
         "region_pal_timing_unmodeled" not in source, \
         "an advisory flag must not substitute for selected Libretro timing"
 
@@ -129,6 +131,8 @@ def validate_libretro_timing_controls():
         source.replace(
             "(double)selected_timing.master_hz / (double)selected_timing.field_ticks",
             "(double)GW_MASTER_HZ / (double)GW_FIELD_TICKS", 1),
+        source.replace("selected_timing.profile == GW_PROFILE_VA3_PAL_E",
+                       "typed_load_result.flags & GW_LOAD_FLAG_REGION_PAL_NOTICE", 1),
         source.replace("selected_timing.profile == GW_PROFILE_VA3_PAL_E",
                        "typed_load_result.flags & GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED", 1),
         source.replace("field_ticks = (uint64_t)selected_timing.field_ticks;",

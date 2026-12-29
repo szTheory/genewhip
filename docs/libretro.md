@@ -194,10 +194,11 @@ must not reenter the core. Repeated-image pitch is `width * 4` for XRGB8888 or
 
 Before a game is loaded, after unload, and after a rejected content candidate,
 the AV query reports the NTSC-U default. A successful content load requests
-`GW_PROFILE_AUTO`, then adopts the candidate's ready `gw_get_timing` tuple with
-the machine. The first AV query after admission therefore reports that selected
-profile's `master_hz / field_ticks` cadence, before the first `retro_run`; later
-queries and field targets use the same tuple. U and J report NTSC, while E
+`GW_PROFILE_AUTO`, unless the `genewhip_region` option names a region, then
+adopts the candidate's ready `gw_get_timing` tuple with the machine. The first AV
+query after admission therefore reports that selected profile's
+`master_hz / field_ticks` cadence, before the first `retro_run`; later queries
+and field targets use the same tuple. U and J report NTSC, while E
 reports PAL. The typed E advisory remains load metadata and does not select the
 Libretro region or cadence. Blank declarations use the core's U fallback, and
 malformed declarations are rejected and clear the active game's timing and
@@ -211,6 +212,37 @@ accepts only part of a batch, the unaccepted frames are discarded once; this
 does not spin or change emulated time. If no batch callback is registered, the
 per-sample callback receives the same ordered pairs. If neither audio callback
 exists, the bounded queue is drained and discarded.
+
+## Region, and upgrading from v0.9.1
+
+Back up your save states before updating. Whether a frontend's automatic save can
+overwrite a state that this release refuses to load is unverified.
+
+v0.9.1 ran every title as NTSC-U. This release selects the region from the
+cartridge header. Under `auto`, a title whose header selects J or E therefore
+refuses its v0.9.1 save states and logs `reason=config-identity` (J) or
+`reason=behaviour-revision` (E). To restore them, set `genewhip_region` to `U` and
+load the content again. A title whose header selects U, or is blank, still runs
+as U.
+
+The core option `genewhip_region` takes `auto`, `U`, `J` or `E`, and defaults to
+`auto`. The core reads it when content loads: changing it during a session or
+pressing reset does not apply it, so load the content again. An unknown or
+unavailable value means `auto`. `U`, `J` and `E` replace the header's choice, so
+prefer a per-game override to a global setting.
+
+Limits:
+
+- 240-line (V30) video mode is not implemented and stops the machine, including
+  in PAL. The adapter then repeats the last completed image. If a PAL game
+  freezes, set region `U` and load it again.
+- A region header that holds only `0`, `2`, `8` or `A` (either case) is refused,
+  and choosing a region does not override this.
+- PAL performance is unmeasured.
+- The desktop and headless tools' input logs do not record the region. Replay a
+  log under the region it was recorded with.
+- The behaviour of this option in a real frontend is unverified; the tests drive
+  the adapter with a stub host.
 
 ## Content-load rejection log
 
@@ -302,8 +334,9 @@ frontend reads save states as manual save and load only.
 
 ## Reported capabilities and limits
 
-The adapter requests `GW_PROFILE_AUTO`; after image admission it obtains and
-stores the successful candidate's API 13 `gw_get_timing` tuple. The core can
+The adapter requests `GW_PROFILE_AUTO`, or the region `genewhip_region` names;
+after image admission it obtains and stores the successful candidate's
+API 13 `gw_get_timing` tuple. The core can
 execute the selected PAL V28 profile at all supported audio rates.
 `retro_get_region` reports `RETRO_REGION_NTSC` before any load, after
 `retro_unload_game`, and for U or J selections; it reports `RETRO_REGION_PAL`
@@ -333,7 +366,8 @@ unsupported size declared by that header fails the load, and other mappers
 remain unsupported.
 The adapter does not support other memory regions, special or subsystem
 loads, cheats, filesystem/VFS content, no-game operation, hardware rendering,
-analog/six-button input, other region timing profiles, or unsupported mappers.
+analog/six-button input, region profiles beyond NTSC-U, NTSC-J and PAL-E, or
+unsupported mappers.
 The adapter supports single-slot save and load of the whole machine state:
 `retro_serialize_size` returns the cached state size after a successful load and
 0 before one, `retro_serialize` writes exactly that state and zeroes any tail
@@ -365,7 +399,7 @@ release tooling from the tested binaries and the committed twins, served from a
 loopback endpoint, digest-verified and safely extracted, and the downloaded
 `.smd` must reach the same decoded identity, field-hash checkpoint and save word
 as its `.bin` twin. That archive is release-shaped, not a public release. The
-live `.info` version is `0.9.1`. The Phase 42 downloaded-release lane is
+live `.info` version is `0.12.0`. The Phase 42 downloaded-release lane is
 the public v0.8.0 leg: it verifies the published archive and the downloaded
 `.smd` reached the same decoded identity, field-hash checkpoint and save word
 as its `.bin` twin on macOS arm64 and hosted Linux. The lanes are recorded

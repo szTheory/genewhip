@@ -77,9 +77,10 @@ schedule remain model-scoped approximations.
 The implemented display contract is Mode 5 V28, 224 active lines, H32/H40, and
 the existing interlace-mode-2 model. V30, interlace mode 1, and the prohibited
 LSM 10 stop as unsupported. Mid-line V increments and exact hardware transfer
-contention remain unknown. The typed E-region admission notice reports header
-classification; it does not select timing or mean the selected E profile is
-unready. Explicit U remains NTSC-U even for E-declared content.
+contention remain unknown. The typed PAL admission notice reports a Europe
+declaration or a selected PAL E profile; it does not select timing or mean the
+selected E profile is unready. Explicit U remains NTSC-U even for E-declared
+content.
 
 The call returns `GW_ERROR_EMPTY` before the first completed field after load or cold
 init, `GW_ERROR_ARGUMENT` for NULL arguments and `GW_ERROR_VERSION` for a wrong
@@ -239,9 +240,9 @@ the PAL tuple. Host field periods use the floored integer nanosecond conversion 
 integer tick targets. A successful content replacement refreshes the host period.
 Selected E is ready at every supported audio rate (`8000..192000 Hz`); rate zero
 also remains a ready, silent configuration. A Europe declaration loaded under explicit U still carries
-`GW_LOAD_FLAG_REGION_PAL_TIMING_UNMODELED`; the PAL status bit
+`GW_LOAD_FLAG_REGION_PAL_NOTICE`; the PAL status bit
 (`GW_OBSERVATION_STATUS_PAL`) remains clear on the running NTSC-U profile. The
-typed notice records declaration admission only; it is not a timing selector or
+typed notice is not a timing selector or
 a speed-correctness claim. The historical 312/313-line source disagreement remains
 unknown; the supported V28 model follows the 313-line target.
 
@@ -427,6 +428,9 @@ display-enabled non-Mode-5 setting (register 1 bit 6 set, bit 2 clear). LSM 11 r
 interlace mode 2. The stop is sticky until reset/load and
 `fault_address = 0x80000000 | (register << 8) | value` (bit 31 is never a 24-bit bus
 address). Transient writes between render points do not stop.
+
+The V30 stop applies under PAL-E as well as NTSC: a PAL title that selects the
+240-line mode stops the machine.
 
 ### Interlace field descriptor decision (Phase 30)
 
