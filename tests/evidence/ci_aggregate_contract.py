@@ -18,7 +18,7 @@ ATTESTATION_INPUTS = ROOT / "scripts/ci/verify_attestation_inputs.py"
 PULL_REQUEST_LANES = ("safety-linux", "libretro", "changes", "base-judge")
 MACOS_LANES = ("safety", "performance", "product-smoke", "v09-package",
                "release-source")
-PUSH_MAIN_LANES = MACOS_LANES + ("libretro",)
+PUSH_MAIN_LANES = MACOS_LANES + ("libretro", "safety-linux")
 LEGACY_LANES = ("gameplay", "desktop", "package", "phase7-fast")
 LANES = PULL_REQUEST_LANES + MACOS_LANES + LEGACY_LANES
 LIBRETRO_LANE = "libretro"
@@ -72,7 +72,6 @@ def push_main_needs(attestation_result="success"):
     """A trusted main push: the release gate runs the macOS and Linux lanes."""
     needs = {name: lane(name, event="push", head=SOURCE_SHA)
              for name in PUSH_MAIN_LANES}
-    needs[SAFETY_LINUX_LANE] = {"result": "skipped", "outputs": {}}
     for name in LEGACY_LANES + (V02_LANE, CHANGES_LANE, BASE_JUDGE_LANE, MACOS_PR_LANE):
         needs[name] = {"result": "skipped", "outputs": {}}
     needs["attestation"] = {"result": attestation_result, "outputs": {
@@ -251,6 +250,24 @@ class AggregateContract(unittest.TestCase):
             else:
                 self.assertIn(f"lane-event-identity-mismatch:libretro:{field}", reasons)
 
+    def test_push_to_main_requires_the_linux_release_gate_lane(self):
+        # The release commit is proven on main itself, not by tree equality
+        # with the pull request that produced it.
+        module = load_aggregate(self)
+        pushed = push_main_needs("success")
+        for result in ("skipped", "failure", "cancelled", "missing"):
+            with self.subTest(result=result):
+                mutated = json.loads(json.dumps(pushed))
+                if result == "missing":
+                    del mutated[SAFETY_LINUX_LANE]
+                else:
+                    mutated[SAFETY_LINUX_LANE]["result"] = result
+                self.assertIn(f"required-lane-{result}:{SAFETY_LINUX_LANE}", module.validate_lanes(
+                    mutated, "push", SOURCE_SHA, SOURCE_SHA, BASE_SHA,
+                    "refs/heads/main", "123", "2"))
+        self.assertEqual(module.validate_lanes(pushed, "push", SOURCE_SHA, SOURCE_SHA, BASE_SHA,
+                                               "refs/heads/main", "123", "2"), [])
+
     def test_conditional_macos_lane_is_required_only_when_changes_selects_it(self):
         module = load_aggregate(self)
         required = passing_needs(changes_macos="true")
@@ -330,8 +347,8 @@ class AggregateContract(unittest.TestCase):
         self.assertIn("needs.changes.outputs.macos == 'true'", macos_pr["body"],
                       "macos-pr-not-selected-by-changes-output")
         self.assertIn("CHANGES_MACOS", text, "aggregate-changes-output-missing")
-        self.assertRegex(text, r"(?ms)^  safety-linux:\n(?:(?!^  [a-z0-9_-]+:\n).)*?if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'",
-                         "safety-linux-pr-only-policy-mismatch")
+        self.assertRegex(text, r"(?m)^  safety-linux:\n    if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group' \|\| \(github\.event_name == 'push' && github\.ref == 'refs/heads/main'\)$",
+                         "safety-linux-event-policy-mismatch")
         for lane in MACOS_LANES:
             body = re.search(rf"(?ms)^  {lane}:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)", text)
             self.assertIsNotNone(body, f"macos-lane-missing:{lane}")

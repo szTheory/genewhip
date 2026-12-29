@@ -12,7 +12,7 @@ WORKFLOW = ROOT / ".github/workflows/ci.yml"
 AGGREGATE = ROOT / "scripts/ci/aggregate.py"
 PULL_REQUEST = ("safety-linux", "libretro", "changes", "base-judge")
 PUSH_MAIN = ("safety", "performance", "product-smoke", "v09-package",
-             "release-source", "libretro")
+             "release-source", "libretro", "safety-linux")
 DISPATCH = ("safety", "performance", "product-smoke", "gameplay", "desktop", "package",
             "phase7-fast", "v02-release-qualification")
 LEGACY = ("gameplay", "desktop", "package", "phase7-fast")

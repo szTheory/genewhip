@@ -2774,7 +2774,7 @@ print(json.dumps({'parent_limit':resource.getrlimit(resource.RLIMIT_FSIZE),'stat
         pr_selected = {"safety-linux", "changes", "macos-pr", "base-judge",
                        "libretro", "required-aggregate"}
         pr_doc_only = pr_selected - {"macos-pr"}
-        push_selected = {"safety", "product-smoke", "performance", "libretro",
+        push_selected = {"safety", "safety-linux", "product-smoke", "performance", "libretro",
                          "v09-package", "release-source", "attestation",
                          "required-aggregate"}
         dispatch_none = set(jobs) - {"safety-linux", "changes", "macos-pr",
