@@ -149,16 +149,25 @@ to fail with `mismatch`; `seam_events_reject` covers malformed and oversized sch
 
 REF-derived passes are reported under their own class and are not documented hardware
 evidence. The version register case stays `unknown` in the denominator: the layout is
-described by plutiedev, but no independent source fixes the value for this profile, so A6
-remains a documented choice. A7 (pull-ups on an empty port, TH input reads high) is
-reference-derived only. Bit 7 of data reads is masked out of every judged case.
+described by plutiedev, but no independent source fixes the value for the U profile the
+seam runner selects, so A6 remains a documented choice. A7 (pull-ups on an empty port,
+TH input reads high) is reference-derived only. Bit 7 of data reads is masked out of
+every judged case.
 
 ## Version register (assumption A6)
 
-`0xA10001` returns `0xA0`: overseas (bit 7), NTSC (bit 6 clear), no expansion
-unit (bit 5), hardware version 0. This follows the plutiedev I/O ports
-description for the profile's overseas NTSC console; it is a documented choice,
-not a measurement from a console.
+`0xA10001` follows the region profile resolved at load: the explicit request, or
+the cartridge header under AUTO. `gw_get_timing` reports that profile.
+
+| Profile | Value | Bit 7 (overseas) | Bit 6 (PAL) |
+|---|---|---|---|
+| U | `0xA0` | set | clear |
+| J | `0x20` | clear | clear |
+| E | `0xE0` | set | set |
+
+In all three, bit 5 is set (no expansion unit) and the hardware version
+(bits 3-0) is 0. The layout follows the plutiedev I/O ports description; each
+value is a documented choice, not a measurement from a console.
 
 ## Reset policy (assumption A8, I/O part)
 
