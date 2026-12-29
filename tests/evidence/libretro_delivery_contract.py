@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Contracts for exact-source downloaded Linux Libretro qualification."""
+import contextlib
+import importlib.util
+import io
+import json
 import pathlib
 import hashlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -13,6 +18,203 @@ sys.path.insert(0, str(ROOT))
 from scripts.release import qualify_delivery
 
 SOURCE = "a" * 40
+
+V12_JOBS = ("required-ci", "v09-package", "release-source", "libretro", "attestation",
+            "safety", "safety-linux")
+V12_USAGE = "v0.12 --download-only requires repository, source SHA, run ID and attempt"
+V12_IDENTITY = {"--repository": "example/genewhip", "--source-sha": SOURCE,
+                "--run-id": "7", "--run-attempt": "2"}
+
+
+def v12_download_argv(identity, download_dir, evidence_out):
+    return ["qualify_delivery.py", "--verify", "--download-only", "--version", "0.12.0",
+            *(part for pair in identity.items() for part in pair),
+            "--download-dir", str(download_dir), "--evidence-out", str(evidence_out)]
+
+
+def v12_source_run(job_names=V12_JOBS):
+    return {"event": "push", "headSha": SOURCE, "status": "completed", "conclusion": "success",
+            "databaseId": 7, "attempt": 2,
+            "jobs": [{"name": name, "status": "completed", "conclusion": "success"}
+                     for name in job_names]}
+
+
+def v12_source_identity():
+    return {"path": ".github/workflows/ci.yml", "head_sha": SOURCE, "event": "push",
+            "status": "completed", "conclusion": "success", "head_branch": "main",
+            "id": 7, "run_attempt": 2}
+
+
+def publish_v12_assets(directory):
+    """Build the eleven-file v0.12.0 set from the inventory contracts' fixtures."""
+    path = ROOT / "tests/evidence/v06_inventory_contract.py"
+    module_spec = importlib.util.spec_from_file_location("gw_delivery_fixtures", path)
+    fixtures = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(fixtures)
+    inputs, outputs = fixtures.fresh(directory)
+    fixtures.populate(inputs, qualify_delivery.promote.V12_SPEC)
+    qualify_delivery.promote.prepare_assets(inputs, outputs, fixtures.SOURCE, "0.12.0")
+    return outputs
+
+
+def fake_v12_github(published):
+    """Answer the read-only calls of a download verification for one published set."""
+    repository, tag = "example/genewhip", "v0.12.0"
+    base = f"https://github.com/{repository}/releases"
+    release = {"tag_name": tag, "draft": False, "prerelease": True,
+               "html_url": f"{base}/tag/{tag}",
+               "assets": [{"name": path.name, "state": "uploaded", "size": path.stat().st_size,
+                           "digest": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+                           "browser_download_url": f"{base}/download/{tag}/{path.name}"}
+                          for path in sorted(published.iterdir())]}
+    title = qualify_delivery.publisher_display_title(SOURCE, "7", 2, "corr-v12-0001")
+    publisher = {"display_title": title, "status": "completed", "conclusion": "success",
+                 "head_branch": "main", "path": ".github/workflows/release.yml", "id": 77,
+                 "run_attempt": 1, "head_sha": SOURCE}
+
+    def gh_json(args, timeout=60):
+        if args[:3] == ["run", "view", "7"]:
+            return v12_source_run()
+        if args[:3] == ["run", "view", "77"]:
+            return {"event": "workflow_dispatch", "headSha": SOURCE, "status": "completed",
+                    "conclusion": "success", "databaseId": 77, "attempt": 1,
+                    "displayTitle": title,
+                    "jobs": [{"name": "promote", "conclusion": "success"}]}
+        endpoint = args[1]
+        if endpoint.endswith("/actions/runs/7/attempts/2"):
+            return v12_source_identity()
+        if endpoint.endswith("/actions/runs/77/attempts/1"):
+            return {"path": ".github/workflows/release.yml", "head_sha": SOURCE,
+                    "event": "workflow_dispatch", "status": "completed", "conclusion": "success",
+                    "head_branch": "main", "id": 77, "run_attempt": 1}
+        if endpoint.endswith("/releases/tags/" + tag):
+            return release
+        if "/actions/workflows/release.yml/runs" in endpoint:
+            return {"workflow_runs": [publisher]}
+        if endpoint.endswith("/git/ref/tags/" + tag):
+            return {"object": {"type": "commit", "sha": SOURCE}}
+        raise AssertionError("unexpected gh request: " + " ".join(args))
+
+    def gh(args, timeout=60):
+        destination = pathlib.Path(args[args.index("--dir") + 1])
+        for path in published.iterdir():
+            shutil.copy(path, destination / path.name)
+        return ""
+
+    return gh_json, gh
+
+
+class V12DownloadContract(unittest.TestCase):
+    """A v0.12.0 download validates under build/release-verify and nowhere new."""
+
+    def scratch(self):
+        """A temporary directory under the permanent root, leaving no empty root behind."""
+        root = ROOT / "build" / "release-verify"
+        created = not root.exists()
+        root.mkdir(parents=True, exist_ok=True)
+        if created:
+            self.addCleanup(lambda: any(root.iterdir()) or root.rmdir())
+        temporary = tempfile.TemporaryDirectory(prefix="gw-v12-delivery-", dir=root)
+        self.addCleanup(temporary.cleanup)
+        return pathlib.Path(temporary.name)
+
+    def run_cli(self, argv):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            try:
+                code = qualify_delivery.main()
+            except SystemExit as error:
+                code = error.code
+        return code, stderr.getvalue()
+
+    def test_release_verify_scratch_root_is_allow_listed_and_siblings_are_not(self):
+        for value in ("build/release-verify",
+                      "build/release-verify/v0.12.0/downloaded-release"):
+            with self.subTest(allowed=value):
+                try:
+                    allowed = qualify_delivery._safe_path(pathlib.Path(value))
+                except qualify_delivery.DeliveryError as error:
+                    self.fail(f"{value} was refused: {error}")
+                self.assertEqual(allowed, (ROOT / value).resolve())
+        for value in ("build/phase99/x", "build/release-verify-other/x",
+                      "build/release-verify/../phase99/x", "build/x"):
+            with self.subTest(refused=value):
+                with self.assertRaisesRegex(qualify_delivery.DeliveryError,
+                                            "^output-path-outside-build$"):
+                    qualify_delivery._safe_path(pathlib.Path(value))
+
+    def test_v12_download_only_requires_repository_source_run_and_attempt(self):
+        root = self.scratch()
+        for omitted in V12_IDENTITY:
+            identity = {key: value for key, value in V12_IDENTITY.items() if key != omitted}
+            with self.subTest(omitted=omitted), \
+                    mock.patch.object(qualify_delivery, "_gh_json") as gh_json:
+                code, stderr = self.run_cli(v12_download_argv(
+                    identity, root / "download", root / "delivery.json"))
+                self.assertEqual(code, 2, stderr)
+                self.assertIn(V12_USAGE, stderr)
+                gh_json.assert_not_called()
+
+    def test_v12_download_context_requires_every_registry_job(self):
+        resolve = getattr(qualify_delivery, "resolve_v12_download_context", None)
+        self.assertIsNotNone(resolve, "the validator has no v0.12.0 download context")
+        root = self.scratch()
+        args = type("Args", (), {"version": "0.12.0", "release_tag": "v0.12.0",
+                                 "repository": "example/genewhip", "source_sha": SOURCE,
+                                 "run_id": "7", "run_attempt": 2,
+                                 "evidence_out": root / "delivery.json",
+                                 "download_dir": root / "download"})()
+        with mock.patch.object(qualify_delivery, "_gh_json",
+                               side_effect=[v12_source_run(), v12_source_identity()]):
+            self.assertEqual(resolve(args)["run"], v12_source_run())
+        for missing in V12_JOBS:
+            remaining = [name for name in V12_JOBS if name != missing]
+            with self.subTest(missing=missing), \
+                    mock.patch.object(qualify_delivery, "_gh_json",
+                                      return_value=v12_source_run(remaining)), \
+                    self.assertRaisesRegex(qualify_delivery.DeliveryError,
+                                           "^v12-source-required-job-invalid$"):
+                resolve(args)
+
+    def test_v12_delivery_under_release_verify_is_qualified(self):
+        root = self.scratch()
+        published = publish_v12_assets(root / "published")
+        gh_json, gh = fake_v12_github(published)
+        evidence_out = root / "delivery.json"
+        with mock.patch.object(qualify_delivery, "_gh_json", side_effect=gh_json), \
+                mock.patch.object(qualify_delivery, "_gh", side_effect=gh), \
+                mock.patch.object(qualify_delivery.promote, "verify_attestation",
+                                  return_value={}) as attest:
+            code, stderr = self.run_cli(v12_download_argv(
+                V12_IDENTITY, root / "download", evidence_out))
+        self.assertEqual(code, 0, stderr)
+        evidence = json.loads(evidence_out.read_text())
+        self.assertEqual(
+            (evidence["schema"], evidence["version"], evidence["outcome"],
+             evidence["downloaded_bytes"]),
+            ("genewhip-v12-delivery-v1", "0.12.0", "qualified", "verified"))
+        self.assertEqual(len(evidence["asset_digests"]), 11)
+        self.assertEqual(attest.call_count, 4)
+        self.assertEqual(qualify_delivery.validate_delivery_record(
+            evidence, qualify_delivery.promote.V12_SPEC), [])
+
+    def test_v12_download_outside_the_scratch_roots_is_refused_and_recorded(self):
+        root = self.scratch()
+        outside = ROOT / "build" / "phase99" / "downloaded-release"
+        evidence_out = root / "delivery.json"
+        with mock.patch.object(qualify_delivery, "_gh_json",
+                               side_effect=[v12_source_run(), v12_source_identity()]), \
+                mock.patch.object(qualify_delivery, "_gh") as download:
+            code, stderr = self.run_cli(v12_download_argv(V12_IDENTITY, outside, evidence_out))
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("BLOCKED: output-path-outside-build", stderr)
+        download.assert_not_called()
+        self.assertFalse(outside.exists())
+        self.assertTrue(evidence_out.exists(), "no failure record was written")
+        record = json.loads(evidence_out.read_text())
+        self.assertEqual((record["schema"], record["outcome"], record["blocker"]),
+                         ("genewhip-v12-delivery-v1", "failed", "output-path-outside-build"))
 
 
 def qualified_delivery_record():
