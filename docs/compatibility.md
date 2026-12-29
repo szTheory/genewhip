@@ -58,6 +58,16 @@ for v0.9.1 on macOS arm64 and hosted Linux with the same lane separation: the
 macOS state lane is an explicit `unknown`, and the Linux adapter state lane
 passed on downloaded bytes.
 
+v0.12.0 adds U, J and E region selection and PAL timing. Downloaded-byte
+adoption passed for v0.12.0 on macOS arm64 and hosted Linux. Each lane is
+recorded separately and neither is promoted from the other. The macOS libretro
+state lane is an explicit `unknown`; state restore on macOS arm64 was checked
+through the downloaded SDK on three authored fixtures and is recorded on its
+own in `evidence/v12-sdk-restore-macos.json`. This result covers the authored
+fixtures and named checks only. It is not a per-title compatibility claim, and
+PAL behaviour on physical hardware and PAL performance remain unknown. The
+identities and digests are in [delivery status](delivery.md).
+
 ## Phase 12 playable corpus and visible checkpoints
 
 Phase 12 publishes a three-title playable corpus with named visible checkpoints in the SDL3 desktop runner. The desktop stock RetroArch lane is recorded separately: all three automated lanes are `unknown` boot/title screenshots with a reason and a human check, and none is counted as a pass.

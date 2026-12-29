@@ -422,6 +422,17 @@ the v0.9.1 bytes: the Linux adapter state lane passed on the downloaded
 `state-stress` fixture, and the macOS state lane remains an explicit `unknown`.
 v0.9.0 remains exactly as published.
 
+The v0.12.0 downloaded-release result: on hosted Ubuntu 24.04 x86_64 the
+downloaded Linux core passed the smoke, save-memory, mapper, state,
+region-notice and region-state lanes through `libretro_host`, built from the
+exact release source, and the committed image twins passed against it. The
+region lanes used committed authored fixtures and cover the U-E-U region
+sequence and a region-E state restore. The macOS state lane remains an explicit
+`unknown`. These lanes drive the adapter with a stub host, so behaviour in a
+real frontend stays unverified. The records are
+`evidence/v12-adoption-linux.json`, `evidence/v12-image-adoption-linux.json`
+and `evidence/v12-adoption.json`.
+
 These statements describe the implemented adapter contract. They do not claim
 whole-game compatibility, broad hardware correctness, physical video/audio
 quality, latency, or support on platforms that have not been tested.
