@@ -24,7 +24,9 @@ current v0.9.0 section is scanned.
 Once ``evidence/v12-release.json`` exists it also binds the published v0.12.0
 record: the release, adoption, image-twin and SDK-restore records must agree and
 pass, and the delivery and compatibility pages must state them, including the
-rule that a bad release is corrected by a warning and a new patch version.
+rule that a bad release is corrected by a warning and a new patch version. No
+public sentence about v0.12.0 may say more ran than the image records show:
+``save.bin`` and ``save.smd`` ran, ``save.mdx`` was only hashed.
 
 Beyond the stale-claim sweep this contract asserts the REL-04 Deck row (a named
 human observation, never an automated pass) and the PRIV-01 state invariants
@@ -121,10 +123,22 @@ PUBLISHED_V12_HEADING = "### Published v0.12.0 release"
 COMPATIBILITY_DOC = "docs/compatibility.md"
 V12_RELEASE_RECORD = "evidence/v12-release.json"
 V12_ADOPTION_RECORD = "evidence/v12-adoption.json"
-V12_IMAGE_RECORDS = (
-    "evidence/v12-image-adoption-macos.json",
-    "evidence/v12-image-adoption-linux.json",
-)
+README_DOC = "README.md"
+LIBRETRO_DOC = "docs/libretro.md"
+V12_LANE_RECORDS = {
+    "macos": "evidence/v12-adoption-macos.json",
+    "linux": "evidence/v12-adoption-linux.json",
+}
+V12_IMAGE_RECORDS = {
+    "macos": "evidence/v12-image-adoption-macos.json",
+    "linux": "evidence/v12-image-adoption-linux.json",
+}
+#: Combined-lane keys that must equal the host record. ``label`` and
+#: ``downloaded_digest`` are derived by the combine step.
+V12_LANE_KEYS = ("outcome", "blocker", "host", "save", "mapper", "state",
+                 "region", "adoption_workflow")
+V12_LINUX_LANES = ("smoke", "save_memory", "mapper", "state", "region_notice",
+                   "region_state")
 V12_SDK_RESTORE_RECORD = "evidence/v12-sdk-restore-macos.json"
 V12_SDK_RESTORE_SCHEMA = "genewhip-v12-macos-sdk-restore-v1"
 V12_SOURCE_SHA = "220507cd7b39242cb1cce0307ed8e82d499f546b"
@@ -144,6 +158,28 @@ V12_CONTROLS = {
 }
 ADOPTION_SENTENCE_V12 = (
     "Downloaded-byte adoption passed for v0.12.0 on macOS arm64 and hosted Linux."
+)
+#: Written from the documented timing (docs/core.md), never captured from a run.
+V12_TIMING = {
+    "U": {"master_hz": 53693175, "lines_per_field": 262, "field_ticks": 896040,
+          "peek": "a07f0003", "first_pixel": "ff0000"},
+    "E": {"master_hz": 53203424, "lines_per_field": 313, "field_ticks": 1070460,
+          "peek": "e07f0003", "first_pixel": "00ff00"},
+}
+V12_ACTIVE_TICKS = 224 * 3420
+#: The probe saves after four of these eight fields.
+V12_PROBE_FIELDS = 8
+V12_RESTORE_PROFILES = {"U": "U", "E": "E", "state_stress": "U"}
+V12_MACOS_STATE_SENTENCE = "The macOS libretro state lane is an explicit `unknown`"
+V12_MDX_NOT_RUN = "The `save.mdx` member was hashed, not run."
+#: A v0.12.0 sentence that names MDX must state one of these limits, or be an
+#: inventory sentence with no word that says something ran.
+V12_MDX_LIMITS = ("hashed, not run", "not proven against a real MDX file")
+V12_INVENTORY_WORDS = r"\b(?:carries|includes|ships)\b"
+V12_RUN_WORDS = (
+    r"\b(?:pass(?:ed|es)?|reach(?:ed|es)?|ran|runs?|load(?:ed|s)?|"
+    r"match(?:ed|es)?|decode[ds]?|checks?|checked|gave|agree[ds]?|tested|"
+    r"exercised|verified)\b"
 )
 CORRECTION_RULE = (
     "A published release is never corrected by replacing or deleting its assets "
@@ -413,6 +449,9 @@ def check_v12_release_record(record, release_spec):
     )
     if not agrees:
         bad("publication block does not agree with the publisher block")
+    if (record.get("outcome") != "qualified"
+            or record.get("downloaded_bytes") != "verified"):
+        bad("does not record qualified, verified downloaded bytes")
     if record.get("unknowns") != release_spec.V12_UNKNOWNS:
         bad("unknowns differ from the release definition")
     if record.get("unproven_claims") != release_spec.V12_UNPROVEN_CLAIMS:
@@ -420,24 +459,118 @@ def check_v12_release_record(record, release_spec):
     return problems
 
 
-def check_v12_lane_records(root, digests, release_spec):
-    """Adoption, image twins and the SDK restore all pass on the released bytes."""
-    problems = []
+def linux_lanes_pass(record):
+    """Every adapter lane and result in the hosted Linux record is a pass."""
+    lanes = record.get("lanes") or {}
+    region = record.get("region") or {}
+    return (
+        all((lanes.get(name) or {}).get("outcome") == "pass"
+            for name in V12_LINUX_LANES)
+        and (record.get("save") or {}).get("continuation") == "pass"
+        and (record.get("mapper") or {}).get("pages_distinct") is True
+        and (record.get("state") or {}).get("save_load") == "pass"
+        and region.get("notice") == region.get("restore") == "pass"
+    )
 
-    adoption = read_record(root, V12_ADOPTION_RECORD, problems)
-    if adoption is not None:
-        if adoption.get("adoption_outcome") != "pass":
+
+def check_v12_adoption(root, digests):
+    """The combined record and both host records agree on the released bytes.
+
+    Returns ``(problems, records)`` with the host records that could be read.
+    """
+    problems = []
+    records = {}
+
+    def bad(relative, reason):
+        problems.append("FAIL: %s: %s" % (relative, reason))
+
+    combined = read_record(root, V12_ADOPTION_RECORD, problems)
+    if combined is not None:
+        if combined.get("adoption_outcome") != "pass":
             problems.append("FAIL: %s: adoption_outcome is %r, not 'pass'"
-                            % (V12_ADOPTION_RECORD, adoption.get("adoption_outcome")))
-        if adoption.get("asset_digests") != digests:
+                            % (V12_ADOPTION_RECORD, combined.get("adoption_outcome")))
+        if combined.get("asset_digests") != digests:
             problems.append("FAIL: %s: asset digests differ from the release record"
                             % V12_ADOPTION_RECORD)
+    lanes = (combined or {}).get("lanes") or {}
 
-    for relative in V12_IMAGE_RECORDS:
+    for host, relative in V12_LANE_RECORDS.items():
+        lane = lanes.get(host) or {}
+        if combined is not None:
+            if lane.get("outcome") != "pass":
+                bad(V12_ADOPTION_RECORD, "%s lane is not pass" % host)
+            if (host == "macos"
+                    and (lane.get("state") or {}).get("outcome") != "unknown"):
+                bad(V12_ADOPTION_RECORD, "macOS state lane is not 'unknown'")
+        record = read_record(root, relative, problems)
+        if record is None:
+            continue
+        records[host] = record
+        identity = tuple(record.get(key) for key in (
+            "outcome", "source_sha", "release_tag", "asset_digests"))
+        if identity != ("pass", V12_SOURCE_SHA, "v0.12.0", digests):
+            bad(relative, "does not record a pass on the released bytes")
+        elif host == "linux" and not linux_lanes_pass(record):
+            bad(relative, "a Linux lane did not pass")
+        elif (host == "macos"
+                and (record.get("state") or {}).get("outcome") != "unknown"):
+            bad(relative, "macOS state lane is not 'unknown'")
+        elif combined is not None and any(
+                lane.get(key) != record.get(key) for key in V12_LANE_KEYS):
+            bad(relative, "disagrees with the combined record")
+    return problems, records
+
+
+def check_v12_image_records(root, record, linux, release_spec):
+    """Each image record names the released archive and only what it ran."""
+    problems = []
+    digests = record.get("asset_digests") or {}
+    containers = record.get("twin_container_digests") or {}
+    fixtures = (linux or {}).get("fixtures") or {}
+    archives = release_spec.RELEASE_SPECS["0.12.0"].archives
+    names = {"macos": archives[release_spec.V04_KIND_DESKTOP],
+             "linux": archives[release_spec.V04_KIND_LINUX]}
+
+    for host, relative in V12_IMAGE_RECORDS.items():
         image = read_record(root, relative, problems)
-        if image is not None and image.get("outcome") != "pass":
-            problems.append("FAIL: %s: outcome is %r, not 'pass'"
-                            % (relative, image.get("outcome")))
+        if image is None:
+            continue
+
+        def bad(reason):
+            problems.append("FAIL: %s: %s" % (relative, reason))
+
+        if image.get("outcome") != "pass":
+            bad("outcome is %r, not 'pass'" % image.get("outcome"))
+        archive = image.get("archive") or {}
+        name = names[host]
+        digest = digests.get(name, "absent from the release record")
+        observed = (image.get("platform"), image.get("byte_source"),
+                    image.get("release_tag"), image.get("source_sha"),
+                    archive.get("name"), image.get("asset_digest"),
+                    archive.get("sha256"))
+        if observed != (host, "downloaded-release", "v0.12.0", V12_SOURCE_SHA,
+                        name, digest, digest):
+            bad("does not bind the released %s archive" % host)
+        raw, smd, mdx = ((image.get("twins") or {}).get(key) or {}
+                         for key in ("raw", "smd", "mdx"))
+        if (raw.get("container_sha256"), smd.get("container_sha256"),
+                mdx.get("container_sha256")) != (
+                    fixtures.get("battery_save_sha256"),
+                    containers.get("smd"), containers.get("mdx")):
+            bad("twin container digests differ from the released fixtures")
+        if (not raw.get("rom_digest")
+                or raw.get("rom_digest") != smd.get("rom_digest")
+                or "rom_digest" in mdx):
+            bad("does not record save.bin and save.smd run and save.mdx only hashed")
+    return problems
+
+
+def check_v12_lane_records(root, record, release_spec):
+    """Adoption, image twins and the SDK restore all pass on the released bytes."""
+    digests = record.get("asset_digests") or {}
+    problems, lane_records = check_v12_adoption(root, digests)
+    linux = lane_records.get("linux")
+    problems.extend(check_v12_image_records(root, record, linux, release_spec))
 
     restore = read_record(root, V12_SDK_RESTORE_RECORD, problems)
     if restore is None:
@@ -448,6 +581,7 @@ def check_v12_lane_records(root, digests, release_spec):
 
     if (restore.get("schema") != V12_SDK_RESTORE_SCHEMA
             or restore.get("outcome") != "pass"
+            or restore.get("release_tag") != "v0.12.0"
             or restore.get("source_sha") != V12_SOURCE_SHA):
         bad("is not a passing SDK restore record for the release source")
     for key in V12_RESTORES:
@@ -462,6 +596,71 @@ def check_v12_lane_records(root, digests, release_spec):
     sdk = release_spec.RELEASE_SPECS["0.12.0"].archives[release_spec.V04_KIND_SDK]
     if restore.get("sdk_archive") != {"name": sdk, "sha256": digests.get(sdk)}:
         bad("SDK archive digest differs from the release record")
+
+    expected = {
+        key: dict(values, end_ticks=[
+            field * values["field_ticks"] + V12_ACTIVE_TICKS
+            for field in range(V12_PROBE_FIELDS)])
+        for key, values in V12_TIMING.items()
+    }
+    for key, values in expected.items():
+        if (restore.get("timing") or {}).get(key) != values:
+            bad("region %s timing differs from the documented values" % key)
+    for key, profile in V12_RESTORE_PROFILES.items():
+        observed = ((restore.get("restore") or {}).get(key) or {}).get("end_ticks")
+        if observed != expected[profile]["end_ticks"][V12_PROBE_FIELDS // 2:]:
+            bad("restore %s field ticks differ from the documented values" % key)
+    if linux is not None:
+        roms = (linux.get("region") or {}).get("fixtures") or {}
+        used = {
+            "U": roms.get("tests/devices/roms/region-U.bin"),
+            "E": roms.get("tests/devices/roms/region-E.bin"),
+            "state_stress": (linux.get("fixtures") or {}).get("state_stress_sha256"),
+        }
+        if {key: (value or {}).get("sha256")
+                for key, value in (restore.get("fixtures") or {}).items()} != used:
+            bad("fixture digests differ from the Linux lane record")
+    return problems
+
+
+def v12_sentences(root):
+    """Every public sentence about v0.12.0, as ``(page, sentence)``.
+
+    The delivery page contributes its whole v0.12.0 section; the README,
+    libretro and compatibility pages contribute each paragraph or table that
+    names v0.12.0.
+    """
+    blocks = []
+    raw = read_page(root, DELIVERY_DOC)
+    if V12_SECTION in raw:
+        section = raw.split(V12_SECTION, 1)[1].split("\n## ", 1)[0]
+        blocks.extend((DELIVERY_DOC, part)
+                      for part in re.split(r"\n\s*\n", section))
+    for relative in (README_DOC, LIBRETRO_DOC, COMPATIBILITY_DOC):
+        blocks.extend((relative, part)
+                      for part in re.split(r"\n\s*\n", read_page(root, relative))
+                      if "v0.12.0" in part)
+    for relative, block in blocks:
+        for sentence in re.split(r"(?<=[.!?])\s+|\s*\|\s*",
+                                 " ".join(block.split())):
+            yield relative, sentence
+
+
+def check_v12_twin_claims(root):
+    """Refuse a public sentence that says an unrun image twin ran."""
+    problems = []
+    for relative, sentence in v12_sentences(root):
+        ran = re.search(V12_RUN_WORDS, sentence)
+        reason = None
+        if ("mdx" in sentence.lower()
+                and not any(limit in sentence for limit in V12_MDX_LIMITS)
+                and (ran or not re.search(V12_INVENTORY_WORDS, sentence))):
+            reason = "names MDX without saying it was not run"
+        elif ran and re.search(r"\btwins?\b", sentence) and ".smd" not in sentence:
+            reason = "says an image twin ran without naming save.smd"
+        if reason:
+            problems.append("FAIL: %s: a v0.12.0 sentence %s: %r"
+                            % (relative, reason, sentence))
     return problems
 
 
@@ -513,6 +712,11 @@ def check_v12_pages(root, record):
         bad("published v0.12.0 section omits the adoption sentence")
     if CORRECTION_RULE not in published:
         bad("published v0.12.0 section omits the correction rule")
+    if V12_MDX_NOT_RUN not in published:
+        bad("published v0.12.0 section does not state that save.mdx was not run")
+    if V12_MACOS_STATE_SENTENCE not in published:
+        bad("published v0.12.0 section does not keep the macOS libretro state "
+            "lane unknown")
     return problems
 
 
@@ -530,9 +734,9 @@ def check_published_v12(root):
     if record is not None:
         problems.extend(check_v12_release_record(record, release_spec))
     record = record or {}
-    problems.extend(check_v12_lane_records(
-        root, record.get("asset_digests") or {}, release_spec))
+    problems.extend(check_v12_lane_records(root, record, release_spec))
     problems.extend(check_v12_pages(root, record))
+    problems.extend(check_v12_twin_claims(root))
     return problems
 
 
@@ -540,17 +744,26 @@ def write_v12_tree(root):
     """A synthetic tree whose v0.12.0 record is complete and consistent."""
     from scripts.release import spec as release_spec
 
-    sdk = release_spec.RELEASE_SPECS["0.12.0"].archives[release_spec.V04_KIND_SDK]
-    names = [sdk] + ["synthetic-asset-%02d" % n for n in range(1, V12_ASSET_COUNT)]
-    digests = {name: "%064x" % n for n, name in enumerate(names, 1)}
+    archives = release_spec.RELEASE_SPECS["0.12.0"].archives
+    sdk = archives[release_spec.V04_KIND_SDK]
+    names = {"macos": archives[release_spec.V04_KIND_DESKTOP],
+             "linux": archives[release_spec.V04_KIND_LINUX]}
+    roster = [sdk] + sorted(names.values())
+    roster += ["synthetic-asset-%02d" % n
+               for n in range(len(roster), V12_ASSET_COUNT)]
+    digests = {name: "%064x" % n for n, name in enumerate(roster, 1)}
+    containers = {"smd": "b" * 64, "mdx": "c" * 64}
     publisher = {"run_id": "2", "run_attempt": 1, "correlation_id": "synthetic-id"}
     record = {
+        "outcome": "qualified",
+        "downloaded_bytes": "verified",
         "release_tag": "v0.12.0",
         "source_sha": V12_SOURCE_SHA,
         "source_commit": V12_SOURCE_SHA,
         "tag_commit": V12_SOURCE_SHA,
         "release_signature_status": V12_SIGNATURE_STATUS,
         "asset_digests": digests,
+        "twin_container_digests": containers,
         "qualification": {"run_id": "1", "run_attempt": 1},
         "publisher": publisher,
         "publication": {
@@ -563,11 +776,49 @@ def write_v12_tree(root):
         "unknowns": release_spec.V12_UNKNOWNS,
         "unproven_claims": release_spec.V12_UNPROVEN_CLAIMS,
     }
+    host_results = {
+        "outcome": "pass",
+        "save": {"continuation": "pass"},
+        "mapper": {"pages_distinct": True},
+    }
+    linux = dict(
+        host_results,
+        state={"save_load": "pass"},
+        region={"notice": "pass", "restore": "pass", "fixtures": {
+            "tests/devices/roms/region-U.bin": "d" * 64,
+            "tests/devices/roms/region-E.bin": "e" * 64,
+        }},
+    )
+    macos = dict(host_results, state={"outcome": "unknown"})
+    combined = {"adoption_outcome": "pass", "asset_digests": digests,
+                "lanes": {"linux": linux, "macos": macos}}
+    identity = {"source_sha": V12_SOURCE_SHA, "release_tag": "v0.12.0",
+                "asset_digests": digests}
+    lane_records = {
+        "linux": dict(
+            linux, **identity,
+            lanes={name: {"outcome": "pass"} for name in V12_LINUX_LANES},
+            fixtures={"battery_save_sha256": "a" * 64,
+                      "state_stress_sha256": "f" * 64}),
+        "macos": dict(macos, **identity),
+    }
     restore = {
         "schema": V12_SDK_RESTORE_SCHEMA,
         "outcome": "pass",
+        "release_tag": "v0.12.0",
         "source_sha": V12_SOURCE_SHA,
-        "restore": {key: {"outcome": "pass"} for key in V12_RESTORES},
+        "restore": {
+            key: {"outcome": "pass", "end_ticks": [
+                field * V12_TIMING[profile]["field_ticks"] + V12_ACTIVE_TICKS
+                for field in range(4, V12_PROBE_FIELDS)]}
+            for key, profile in V12_RESTORE_PROFILES.items()},
+        "timing": {
+            key: dict(values, end_ticks=[
+                field * values["field_ticks"] + V12_ACTIVE_TICKS
+                for field in range(V12_PROBE_FIELDS)])
+            for key, values in V12_TIMING.items()},
+        "fixtures": {"U": {"sha256": "d" * 64}, "E": {"sha256": "e" * 64},
+                     "state_stress": {"sha256": "f" * 64}},
         "refusals": {name: {"status": 12, "reason": reason, "machine_unchanged": True}
                      for name, reason in V12_REFUSAL_REASONS.items()},
         "controls": V12_CONTROLS,
@@ -578,22 +829,142 @@ def write_v12_tree(root):
         V091_SECTION, V12_SECTION, PUBLISHED_V12_HEADING,
         "Source %s, actions/runs/1/attempts/1 and actions/runs/2/attempts/1, "
         "unsigned and unnotarized." % V12_SOURCE_SHA,
-        rows, ADOPTION_SENTENCE_V12, CORRECTION_RULE, "## Later section", ""))
+        rows, ADOPTION_SENTENCE_V12, V12_MDX_NOT_RUN,
+        V12_MACOS_STATE_SENTENCE + ".", CORRECTION_RULE, "## Later section", ""))
     pages = {
         V12_RELEASE_RECORD: json.dumps(record),
-        V12_ADOPTION_RECORD: json.dumps(
-            {"adoption_outcome": "pass", "asset_digests": digests}),
+        V12_ADOPTION_RECORD: json.dumps(combined),
         V12_SDK_RESTORE_RECORD: json.dumps(restore),
         DELIVERY_DOC: delivery,
         COMPATIBILITY_DOC: ADOPTION_SENTENCE_V12 + "\n",
+        README_DOC: "v0.12.0 carries the `save.smd` and `save.mdx` twins.\n",
+        LIBRETRO_DOC: "The v0.12.0 result: `save.mdx` was hashed, not run.\n",
     }
-    for relative in V12_IMAGE_RECORDS:
-        pages[relative] = json.dumps({"outcome": "pass"})
+    for host, relative in V12_LANE_RECORDS.items():
+        pages[relative] = json.dumps(lane_records[host])
+    for host, relative in V12_IMAGE_RECORDS.items():
+        pages[relative] = json.dumps({
+            "outcome": "pass", "platform": host,
+            "byte_source": "downloaded-release", "release_tag": "v0.12.0",
+            "source_sha": V12_SOURCE_SHA, "asset_digest": digests[names[host]],
+            "archive": {"name": names[host], "sha256": digests[names[host]]},
+            "twins": {
+                "raw": {"container_sha256": "a" * 64, "rom_digest": "0" * 16},
+                "smd": {"container_sha256": containers["smd"],
+                        "rom_digest": "0" * 16},
+                "mdx": {"container_sha256": containers["mdx"]},
+            },
+        })
     for relative, text in pages.items():
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
     return digests
+
+
+def altered(text, keys, value):
+    """One JSON record with the value at ``keys`` replaced."""
+    document = json.loads(text)
+    target = document
+    for key in keys[:-1]:
+        target = target[key]
+    target[keys[-1]] = value
+    return json.dumps(document)
+
+
+def v12_record_breaks(root):
+    """``(page, altered text, expected messages)`` for the record and claim rules."""
+    def text(relative):
+        return (root / relative).read_text(encoding="utf-8")
+
+    def edit(relative, keys, value, *messages):
+        return (relative, altered(text(relative), keys, value), list(messages))
+
+    def fail_line(relative, reason):
+        return "FAIL: %s: %s" % (relative, reason)
+
+    def claim(relative, sentence, reason):
+        return (relative, text(relative) + "\n" + sentence + "\n",
+                [fail_line(relative, "a v0.12.0 sentence %s: %r"
+                           % (reason, sentence))])
+
+    zero = "0" * 64
+    macos_image = V12_IMAGE_RECORDS["macos"]
+    linux_image = V12_IMAGE_RECORDS["linux"]
+    macos_lane = V12_LANE_RECORDS["macos"]
+    linux_lane = V12_LANE_RECORDS["linux"]
+    unbound_macos = fail_line(macos_image, "does not bind the released macos archive")
+    unbound_linux = fail_line(linux_image, "does not bind the released linux archive")
+    failed_linux = fail_line(linux_lane, "does not record a pass on the released bytes")
+    unverified = fail_line(V12_RELEASE_RECORD,
+                           "does not record qualified, verified downloaded bytes")
+    disagrees_macos = fail_line(macos_lane, "disagrees with the combined record")
+    disagrees_linux = fail_line(linux_lane, "disagrees with the combined record")
+
+    delivery = text(DELIVERY_DOC)
+    inside = lambda sentence: delivery.replace(
+        V12_MDX_NOT_RUN, V12_MDX_NOT_RUN + "\n\n" + sentence)
+    twin_reason = "says an image twin ran without naming save.smd"
+    mdx_reason = "names MDX without saying it was not run"
+
+    def delivery_claim(sentence, reason):
+        return (DELIVERY_DOC, inside(sentence), [fail_line(
+            DELIVERY_DOC, "a v0.12.0 sentence %s: %r" % (reason, sentence))])
+
+    return (
+        edit(macos_image, ("release_tag",), "v0.9.1", unbound_macos),
+        edit(macos_image, ("source_sha",), "0" * 40, unbound_macos),
+        edit(macos_image, ("asset_digest",), zero, unbound_macos),
+        edit(linux_image, ("archive", "sha256"), zero, unbound_linux),
+        edit(linux_image, ("twins", "smd", "container_sha256"), zero,
+             fail_line(linux_image,
+                       "twin container digests differ from the released fixtures")),
+        edit(linux_image, ("twins", "mdx", "rom_digest"), "0" * 16,
+             fail_line(linux_image,
+                       "does not record save.bin and save.smd run and save.mdx "
+                       "only hashed")),
+        edit(linux_lane, ("outcome",), "fail", failed_linux),
+        edit(linux_lane, ("source_sha",), "0" * 40, failed_linux),
+        edit(linux_lane, ("lanes", "state", "outcome"), "fail",
+             fail_line(linux_lane, "a Linux lane did not pass")),
+        edit(linux_lane, ("save", "extra"), "changed", disagrees_linux),
+        edit(V12_ADOPTION_RECORD, ("lanes", "linux", "outcome"), "fail",
+             fail_line(V12_ADOPTION_RECORD, "linux lane is not pass"),
+             disagrees_linux),
+        edit(macos_lane, ("state", "outcome"), "pass",
+             fail_line(macos_lane, "macOS state lane is not 'unknown'")),
+        edit(V12_ADOPTION_RECORD, ("lanes", "macos", "state", "outcome"), "pass",
+             fail_line(V12_ADOPTION_RECORD, "macOS state lane is not 'unknown'"),
+             disagrees_macos),
+        edit(V12_RELEASE_RECORD, ("downloaded_bytes",), "not_verified", unverified),
+        edit(V12_RELEASE_RECORD, ("outcome",), "failed", unverified),
+        edit(V12_SDK_RESTORE_RECORD, ("timing", "E", "lines_per_field"), 262,
+             fail_line(V12_SDK_RESTORE_RECORD,
+                       "region E timing differs from the documented values")),
+        edit(V12_SDK_RESTORE_RECORD, ("timing", "U", "master_hz"), 53203424,
+             fail_line(V12_SDK_RESTORE_RECORD,
+                       "region U timing differs from the documented values")),
+        edit(V12_SDK_RESTORE_RECORD, ("restore", "E", "end_ticks"), [],
+             fail_line(V12_SDK_RESTORE_RECORD,
+                       "restore E field ticks differ from the documented values")),
+        edit(V12_SDK_RESTORE_RECORD, ("fixtures", "U", "sha256"), zero,
+             fail_line(V12_SDK_RESTORE_RECORD,
+                       "fixture digests differ from the Linux lane record")),
+        (DELIVERY_DOC, delivery.replace(V12_MDX_NOT_RUN, ""),
+         [fail_line(DELIVERY_DOC, "published v0.12.0 section does not state that "
+                    "save.mdx was not run")]),
+        (DELIVERY_DOC, delivery.replace(
+            V12_MACOS_STATE_SENTENCE, "The macOS libretro state lane is a `pass`"),
+         [fail_line(DELIVERY_DOC, "published v0.12.0 section does not keep the "
+                    "macOS libretro state lane unknown")]),
+        delivery_claim("The committed image twins passed through the downloaded "
+                       "core.", twin_reason),
+        delivery_claim("The `.smd` and `.mdx` twins reached the same decoded "
+                       "identity.", mdx_reason),
+        delivery_claim("MDX is covered on the downloaded bytes.", mdx_reason),
+        claim(README_DOC, "In v0.12.0 the `save.mdx` member loaded.", mdx_reason),
+        claim(LIBRETRO_DOC, "The v0.12.0 image twin checks passed.", twin_reason),
+    )
 
 
 def self_test_v12():
@@ -612,24 +983,25 @@ def self_test_v12():
         row = "| `%s` | `%s` |" % sorted(digests.items())[0]
         breaks = (
             (DELIVERY_DOC, delivery.replace(row + "\n", ""),
-             "FAIL: docs/delivery.md: published v0.12.0 table lacks the row %r" % row),
-            (V12_ADOPTION_RECORD, adoption.replace('"pass"', '"partial"'),
-             "FAIL: evidence/v12-adoption.json: adoption_outcome is 'partial', "
-             "not 'pass'"),
+             ["FAIL: docs/delivery.md: published v0.12.0 table lacks the row %r"
+              % row]),
+            (V12_ADOPTION_RECORD, adoption.replace('"pass"', '"partial"', 1),
+             ["FAIL: evidence/v12-adoption.json: adoption_outcome is 'partial', "
+              "not 'pass'"]),
             (DELIVERY_DOC, delivery.replace(CORRECTION_RULE, ""),
-             "FAIL: docs/delivery.md: published v0.12.0 section omits the "
-             "correction rule"),
+             ["FAIL: docs/delivery.md: published v0.12.0 section omits the "
+              "correction rule"]),
             (DELIVERY_DOC, delivery.replace(PUBLISHED_V12_HEADING, ""),
-             "FAIL: docs/delivery.md: missing '### Published v0.12.0 release' "
-             "section"),
-        )
-        for relative, broken, message in breaks:
+             ["FAIL: docs/delivery.md: missing '### Published v0.12.0 release' "
+              "section"]),
+        ) + v12_record_breaks(root)
+        for relative, broken, messages in breaks:
             original = (root / relative).read_text(encoding="utf-8")
             (root / relative).write_text(broken, encoding="utf-8")
             observed = check_published_v12(root)
             (root / relative).write_text(original, encoding="utf-8")
-            if observed != [message]:
-                return "expected %r, observed %r" % (message, observed)
+            if observed != messages:
+                return "expected %r, observed %r" % (messages, observed)
     return None
 
 
