@@ -1344,6 +1344,19 @@ class GitHub:
         value = self.get(f"/repos/{self.repository}/releases/{release_id}")
         return value if isinstance(value, dict) else None
 
+    def reread_release(self, release_id: int) -> dict[str, Any] | None:
+        """Read a release already known by id; a missing one is None, not an error.
+
+        The by-tag lookup omits drafts and the releases list can lag a new one,
+        so a draft this run holds is never re-read by tag.
+        """
+        try:
+            return self.release_by_id(release_id)
+        except PromotionError as error:
+            if str(error) == "not-found":
+                return None
+            raise
+
     def recover_untagged_draft(self, tag: str, source_sha: str, version: str,
                                desired: dict[str, str],
                                authorized_release_id: int) -> dict[str, Any] | None:
@@ -1419,6 +1432,11 @@ class GitHub:
         return result
 
     def verify_required_check(self, run_id: str, attempt: int, release_version: str = "0.1.0") -> None:
+        spec = RELEASE_SPECS.get(release_version)
+        # v0.1-v0.3 have no registry entry. Any other version without one has no
+        # job roster, so it is refused rather than accepted on two jobs.
+        if spec is None and release_version not in ("0.1.0", V02_RELEASE_VERSION, *V03_RELEASE_VERSIONS):
+            raise PromotionError("release-version-not-allowed")
         path = f"/repos/{self.repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
         response = self.get(path)
         rows = response.get("jobs") if isinstance(response, dict) else None
@@ -1454,66 +1472,12 @@ class GitHub:
             if (len(libretro) != 1 or libretro[0].get("status") != "completed"
                     or libretro[0].get("conclusion") != "success"):
                 raise PromotionError("libretro-qualification-job-not-success")
-        if release_version == V06_RELEASE_VERSION:
+        # v0.4 and v0.5 keep the explicit branches above. Every later version takes
+        # its jobs from the registry.
+        if spec is not None and release_version not in (V04_RELEASE_VERSION, V05_RELEASE_VERSION):
             # required-ci is enforced above with the same blocker; every other job
             # name in the spec derives its own stable blocker.
-            for name in sorted(V06_SPEC.required_jobs):
-                if name == "required-ci":
-                    continue
-                blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
-                           "trusted-attestation-job-not-success" if name == "attestation" else
-                           f"{name}-job-not-success")
-                observed = [row for row in rows or []
-                            if isinstance(row, dict) and row.get("name") == name]
-                if (len(observed) != 1 or observed[0].get("status") != "completed"
-                        or observed[0].get("conclusion") != "success"):
-                    raise PromotionError(blocker)
-        if release_version == V07_RELEASE_VERSION:
-            # required-ci is enforced above with the same blocker; every other job
-            # name in the spec derives its own stable blocker.
-            for name in sorted(V07_SPEC.required_jobs):
-                if name == "required-ci":
-                    continue
-                blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
-                           "trusted-attestation-job-not-success" if name == "attestation" else
-                           f"{name}-job-not-success")
-                observed = [row for row in rows or []
-                            if isinstance(row, dict) and row.get("name") == name]
-                if (len(observed) != 1 or observed[0].get("status") != "completed"
-                        or observed[0].get("conclusion") != "success"):
-                    raise PromotionError(blocker)
-        if release_version == V08_RELEASE_VERSION:
-            # required-ci is enforced above with the same blocker; every other job
-            # name in the spec derives its own stable blocker.
-            for name in sorted(V08_SPEC.required_jobs):
-                if name == "required-ci":
-                    continue
-                blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
-                           "trusted-attestation-job-not-success" if name == "attestation" else
-                           f"{name}-job-not-success")
-                observed = [row for row in rows or []
-                            if isinstance(row, dict) and row.get("name") == name]
-                if (len(observed) != 1 or observed[0].get("status") != "completed"
-                        or observed[0].get("conclusion") != "success"):
-                    raise PromotionError(blocker)
-        if release_version == V09_RELEASE_VERSION:
-            # required-ci is enforced above with the same blocker; every other job
-            # name in the spec derives its own stable blocker.
-            for name in sorted(V09_SPEC.required_jobs):
-                if name == "required-ci":
-                    continue
-                blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
-                           "trusted-attestation-job-not-success" if name == "attestation" else
-                           f"{name}-job-not-success")
-                observed = [row for row in rows or []
-                            if isinstance(row, dict) and row.get("name") == name]
-                if (len(observed) != 1 or observed[0].get("status") != "completed"
-                        or observed[0].get("conclusion") != "success"):
-                    raise PromotionError(blocker)
-        if release_version == V091_RELEASE_VERSION:
-            # The corrective release reuses the v09-package lane; the required
-            # job names and their stable blockers are identical to v0.9.0.
-            for name in sorted(V091_SPEC.required_jobs):
+            for name in sorted(spec.required_jobs):
                 if name == "required-ci":
                     continue
                 blocker = ("libretro-qualification-job-not-success" if name == "libretro" else
@@ -1698,7 +1662,7 @@ class GitHub:
             self.upload(upload_url, name, data)
         except PromotionError:
             # A timed out upload may have completed. Requery by exact name and digest.
-            refreshed = self.release_by_tag(str(release.get("tag_name", "")))
+            refreshed = self.reread_release(release.get("id"))
             if refreshed is None:
                 raise PromotionError("release-upload-state-unknown") from None
             rows = self.release_assets(refreshed)
@@ -1708,7 +1672,7 @@ class GitHub:
             if matches:
                 raise PromotionError("release-asset-conflict") from None
             raise PromotionError("release-upload-state-unknown") from None
-        refreshed = self.release_by_tag(str(release.get("tag_name", "")))
+        refreshed = self.reread_release(release.get("id"))
         if refreshed is None:
             raise PromotionError("release-upload-state-unknown")
         matches = [row for row in self.release_assets(refreshed) if row.get("name") == name]
@@ -1804,11 +1768,19 @@ def publish(repository: str, source_sha: str, run_id: str, attempt: int,
             if matches:
                 raise PromotionError("release-draft-recovery-version-forbidden")
         if release is None:
-            release = api.create_draft(tag, version, source_sha, body)
+            created = api.create_draft(tag, version, source_sha, body)
             # Re-read after creation so later decisions use server state, not POST response order.
-            release = api.release_by_tag(tag)
+            release = api.reread_release(created["id"])
             if release is None:
                 raise PromotionError("draft-state-unavailable")
+            stated_tag = release.get("tag_name")
+            # An untagged placeholder states no tag yet; the write probe binds it.
+            if (release.get("id") != created["id"]
+                    or release.get("target_commitish") != source_sha
+                    or release.get("name") != version
+                    or (isinstance(stated_tag, str) and stated_tag != tag
+                        and not stated_tag.startswith("untagged-"))):
+                raise PromotionError("draft-readback-mismatch")
     release_id = release.get("id")
     if type(release_id) is not int:
         raise PromotionError("release-id-invalid")
@@ -1826,10 +1798,10 @@ def publish(repository: str, source_sha: str, run_id: str, attempt: int,
         api.upload_asset(release, name, (asset_dir / name).read_bytes())
 
     # Requery the entire set and all mutable qualification inputs immediately before visibility.
-    refreshed = api.release_by_tag(tag)
-    if refreshed is None and release.get("tag_name", "").startswith("untagged-"):
-        refreshed = api.release_by_id(release_id)
-    release = refreshed
+    tagged = api.release_by_tag(tag)
+    if tagged is not None and tagged.get("id") != release_id:
+        raise PromotionError("release-state-unavailable")
+    release = api.reread_release(release_id)
     if release is None or release.get("id") != release_id:
         raise PromotionError("release-state-unavailable")
     tag_sha = api.tag_commit(tag)
