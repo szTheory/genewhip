@@ -173,7 +173,8 @@ declarations; valid explicit requests override declarations, while malformed
 declarations reject before override. Blank declarations fall back to U. A field
 outside the declaration matrix still loads if v0.9.1 loaded it: a leading `E` or
 `e` selects E, otherwise any `U` selects U, otherwise any `J` selects J.
-Lowercase `usa` and `jap`, and the header digits `8` and `A`, are refused.
+Lowercase `usa` and `jap` are refused, as is a field that holds only the digit
+`0`, `2`, `8` or `A` (either case).
 After a successful load, call `gw_get_timing` before running to read the resolved
 profile, selection reason, readiness, master rate and raster tuple. Initialize
 `gw_timing_info` with its exact `struct_size` and `version`; `ARGUMENT`, `VERSION`
@@ -462,9 +463,10 @@ declaration, and finally an allocation failure is `MEMORY` with `GW_ERROR_MEMORY
 A Europe declaration is admitted with `GW_LOAD_FLAG_REGION_PAL_NOTICE`; selected
 E reports the executable PAL V28 tuple. A blank or all-zero region field falls
 back to U. A field outside the matrix that v0.9.1 loaded still loads under the
-rule above, and the header digits `8` and `A` stay refused. A malformed
-declaration rejects with `REGION_PROFILE_UNSUPPORTED` at the cartridge stage,
-before explicit override. The check reads `[0x1F0,0x1F3)`. Length and
+rule above, and a field that holds only `0`, `2`, `8` or `A` (either case) stays
+refused. A malformed declaration rejects with `REGION_PROFILE_UNSUPPORTED` at
+the cartridge stage, before explicit override. The check reads
+`[0x1F0,0x1F3)`. Length and
 oddness are checked before the vectors are read and before any allocation, so
 every rejection leaves the machine (CPU, time, RAM, ROM, video and PCM)
 unchanged. `gw_load_rom` keeps its exact prior status codes.

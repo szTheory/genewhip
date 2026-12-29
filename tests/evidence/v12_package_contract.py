@@ -65,7 +65,7 @@ BODY_STATEMENTS = (
     # The limits.
     "240-line (v30) video mode is not implemented and stops the machine, including in pal",
     "if a pal game freezes, set region u",
-    "region headers 8 and a are refused",
+    "a region header that holds only 0, 2, 8 or a (either case) is refused",
     "save-state revisions are per region profile",
     "input logs do not record the region",
     "pal performance is unmeasured",
@@ -325,7 +325,7 @@ DOC_STATEMENTS = {
         "per-game override",
         "240-line (v30) video mode is not implemented and stops the machine, including in pal",
         "if a pal game freezes, set region `u`",
-        "region headers `8` and `a` are refused",
+        "region header that holds only `0`, `2`, `8` or `a` (either case) is refused",
         "pal performance is unmeasured",
         "input logs do not record the region",
         "real frontend is unverified",

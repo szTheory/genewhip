@@ -144,7 +144,8 @@ successful load:
   The API 12 observation admitted E with the typed notice but still ran the
   NTSC-U profile. API 13 selects U, then J, then E from the header, and selected
   E runs on the 313-line PAL V28 profile at supported audio rates. A field that
-  v0.9.1 loaded still loads; the header digits `8` and `A` are refused.
+  v0.9.1 loaded still loads; a field that holds only the header digit `0`, `2`,
+  `8` or `A` (either case) is refused.
   `GW_LOAD_FLAG_REGION_PAL_NOTICE` remains distinct from timing selection.
   SECAM remains unsupported.
 - Save states are implemented for the admitted MIT fixtures; rewind and

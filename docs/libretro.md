@@ -236,8 +236,8 @@ Limits:
 - 240-line (V30) video mode is not implemented and stops the machine, including
   in PAL. The adapter then repeats the last completed image. If a PAL game
   freezes, set region `U` and load it again.
-- The region headers `8` and `A` are refused, and choosing a region does not
-  override this.
+- A region header that holds only `0`, `2`, `8` or `A` (either case) is refused,
+  and choosing a region does not override this.
 - PAL performance is unmeasured.
 - The desktop and headless tools' input logs do not record the region. Replay a
   log under the region it was recorded with.
